@@ -62,6 +62,11 @@ export class ArtSheetScene extends Phaser.Scene {
       this.newTowersPage(['serum', 'spray'], 1);
       return;
     }
+    if (ART_SHEET_PAGE === 's7c') {
+      // этап 7, пачка 3: Вакцина и Сорбент, уровни I–VIII
+      this.newTowersPage(['vaccine', 'sorbent'], 3);
+      return;
+    }
     if (ART_SHEET_PAGE === 's7b') {
       // этап 7, пачка 2: Пробиотик и Капельница, уровни I–VIII
       this.newTowersPage(['probiotic', 'drip'], 2);

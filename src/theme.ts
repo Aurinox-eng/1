@@ -166,6 +166,10 @@ export const COLORS = {
   probioticEdge: 0xa0457a,
   drip: 0x8ab4ff,
   dripEdge: 0x3a5fb0,
+  vaccine: 0x5fe0c8,
+  vaccineEdge: 0x1f7a6a,
+  sorbent: 0x8a93a8,
+  sorbentEdge: 0x2c303a,
   /** Лёд на замороженной бактерии, нить паразита к башне, радужные пятна мутанта. */
   ice: 0xcff3ff,
   iceEdge: 0xffffff,
@@ -239,6 +243,9 @@ export const TOWER_ART = {
   probioticRod: 0x7ad06a,
   dripBag: 0xeef4ff,
   dripTube: 0xc8d4e8,
+  vaccineGlass: 0xeafffb,
+  sorbentCoal: 0x3b3f4a,
+  sorbentArrow: 0xd6dcec,
 } as const;
 
 /** Цвет метки «запомненный вид башни» у мутанта (по id башни). */
@@ -257,6 +264,8 @@ export const TOWER_MARK: Record<string, number> = {
   spray: 0x9fe05a,
   probiotic: 0xff9ad5,
   drip: 0x8ab4ff,
+  vaccine: 0x5fe0c8,
+  sorbent: 0x8a93a8,
 };
 
 /** Цвета карты в формате CSS (карта рисуется один раз в текстуры обычным canvas). */

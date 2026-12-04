@@ -18,9 +18,9 @@ import type { Bacterium } from './Bacterium';
 export type TowerId = TowerKey;
 
 /** Как далеко от центра башни вылетает снаряд (длина ствола), пикселей. */
-const MUZZLE: Record<TowerId, number> = { pill: 40, syrup: 36, fizz: 34, syringe: 56, ampule: 54, antibiotic: 44, lamp: 40, vitamin: 0, frost: 0, patch: 0, serum: 40, spray: 44, probiotic: 0, drip: 34 };
+const MUZZLE: Record<TowerId, number> = { pill: 40, syrup: 36, fizz: 34, syringe: 56, ampule: 54, antibiotic: 44, lamp: 40, vitamin: 0, frost: 0, patch: 0, serum: 40, spray: 44, probiotic: 0, drip: 34, vaccine: 0, sorbent: 0 };
 /** На сколько пикселей дальше дуло с каждым следующим уровнем (стволы 2–4 уровней длиннее: снаряд вылетает из конца ствола). */
-const MUZZLE_PER_LEVEL: Record<TowerId, number> = { pill: 7, syrup: 8, fizz: 6, syringe: 9, ampule: 8, antibiotic: 6, lamp: 6, vitamin: 0, frost: 0, patch: 0, serum: 4, spray: 4, probiotic: 0, drip: 3 };
+const MUZZLE_PER_LEVEL: Record<TowerId, number> = { pill: 7, syrup: 8, fizz: 6, syringe: 9, ampule: 8, antibiotic: 6, lamp: 6, vitamin: 0, frost: 0, patch: 0, serum: 4, spray: 4, probiotic: 0, drip: 3, vaccine: 0, sorbent: 0 };
 
 /** Рамка рисунка ствола (ствол смотрит вправо; центр башни — 0,0): вмещает самые длинные и широкие стволы уровней 2–4 со свечением. */
 const BARREL_BOX: ArtBox = { x: -50, y: -50, w: 148, h: 100 };
@@ -55,7 +55,7 @@ function isHighFrame(level: number, legacy: boolean): boolean {
  * Свой ствол V–VIII у остальных семи башен (вариант Б, сообщение 3 от 28 октября 2026, п. 3; `drawBarrelHigh`). В игре — у всех семи башен («да» по листам l3–l5, сообщение 4 от 28 октября 2026, п. 2;
  * Шипучка и Пластырь после поправок — «да» по листу `?qa&artsheet=l6`, сообщение 1 от 29 октября 2026, п. 3).
  */
-const OWN_HIGH_IN_GAME: ReadonlySet<TowerId> = new Set<TowerId>(['fizz', 'ampule', 'antibiotic', 'lamp', 'vitamin', 'frost', 'patch', 'serum', 'spray', 'probiotic', 'drip']);
+const OWN_HIGH_IN_GAME: ReadonlySet<TowerId> = new Set<TowerId>(['fizz', 'ampule', 'antibiotic', 'lamp', 'vitamin', 'frost', 'patch', 'serum', 'spray', 'probiotic', 'drip', 'vaccine', 'sorbent']);
 function hasOwnHighBarrel(id: TowerId, level: number, legacy: boolean): boolean {
   return (OWN_HIGH_PREVIEW || OWN_HIGH_IN_GAME.has(id)) && !legacy && level >= 5 && !hasHighArt(id);
 }
@@ -110,6 +110,8 @@ function drawBarrel(g: Phaser.GameObjects.Graphics, id: TowerId, lv: number): vo
   else if (id === 'spray') drawSpray(g, lv);
   else if (id === 'probiotic') drawProbiotic(g, lv);
   else if (id === 'drip') drawDrip(g, lv);
+  else if (id === 'vaccine') drawVaccine(g, lv);
+  else if (id === 'sorbent') drawSorbent(g, lv);
   else drawSyringe(g, lv);
 }
 
@@ -947,6 +949,83 @@ function drawProbiotic(g: Gfx, lv: number): void {
   for (const [x, y, r] of [[44, -22, 6], [46, 20, 5]]) shStar(g, x, y, r, 0xffffff);
 }
 
+/** Флакон вакцины: стеклянный флакон (центр (cx, cy), масштаб s) с крышкой сзади, жидкостью и белым медицинским крестом на этикетке. */
+function vaccineVial(g: Gfx, cx: number, cy: number, s: number, cap: number = COLORS.vaccineEdge, edge: number = COLORS.vaccineEdge, liquid: number = COLORS.vaccine): void {
+  shRR(g, cx - 24 * s, cy - 8 * s, 9 * s, 16 * s, 3 * s, cap, edge, 1.6);
+  shRR(g, cx - 17 * s, cy - 14 * s, 34 * s, 28 * s, 9 * s, A.vaccineGlass, edge, 2);
+  shRR(g, cx - 13 * s, cy - 10 * s, 26 * s, 20 * s, 6 * s, liquid, null, 0);
+  shRR(g, cx - 2 * s, cy - 7.5 * s, 4 * s, 15 * s, 1.2 * s, 0xffffff, null, 0);
+  shRR(g, cx - 7.5 * s, cy - 2 * s, 15 * s, 4 * s, 1.2 * s, 0xffffff, null, 0);
+  shArc(g, cx, cy, 11 * s, Math.PI * 1.1, Math.PI * 1.4, 0xffffff, 2, 0.55);
+}
+
+/** Вакцина: флакон с крестом; уровни добавляют второй и третий флакон, золото и свечение. Не бьёт: метит. */
+function drawVaccine(g: Gfx, lv: number): void {
+  if (lv <= 1) {
+    vaccineVial(g, 4, 0, 1);
+    return;
+  }
+  if (lv === 2) {
+    vaccineVial(g, 0, -12, 0.78);
+    vaccineVial(g, 4, 12, 0.85);
+    return;
+  }
+  if (lv === 3) {
+    glowCircle(g, 6, 0, 26, COLORS.vaccine, 10, 0.25);
+    vaccineVial(g, -6, -16, 0.7);
+    vaccineVial(g, -6, 16, 0.7);
+    vaccineVial(g, 14, 0, 0.9);
+    return;
+  }
+  // уровень 4: золотые крышки, свечение и искры
+  glowCircle(g, 6, 0, 32, COLORS.vaccine, 14, 0.35);
+  vaccineVial(g, -8, -17, 0.72, COLORS.gold, COLORS.goldEdge);
+  vaccineVial(g, -8, 17, 0.72, COLORS.gold, COLORS.goldEdge);
+  vaccineVial(g, 14, 0, 1, COLORS.gold, COLORS.goldEdge);
+  for (const [x, y, r] of [[42, -22, 6], [44, 20, 5]]) shStar(g, x, y, r, 0xffffff);
+}
+
+/** Таблетка сорбента: тёмная шестигранная таблетка (центр (cx, cy), радиус r) с крупинками и четырьмя светлыми стрелками внутрь — тянет к себе. */
+function sorbentTab(g: Gfx, cx: number, cy: number, r: number, arrow: number = A.sorbentArrow, edge: number = COLORS.sorbentEdge): void {
+  const hex: [number, number][] = [];
+  for (let i = 0; i < 6; i++) hex.push([cx + Math.cos((i * Math.PI) / 3) * r, cy + Math.sin((i * Math.PI) / 3) * r]);
+  shPoly(g, hex, A.sorbentCoal, edge, 2.2);
+  for (let i = 0; i < 4; i++) {
+    const a = Math.PI / 4 + (i * Math.PI) / 2;
+    const tip: [number, number] = [cx + Math.cos(a) * r * 0.3, cy + Math.sin(a) * r * 0.3];
+    const back = r * 0.74;
+    const side = 0.34;
+    shPoly(g, [[cx + Math.cos(a - side) * back, cy + Math.sin(a - side) * back], tip, [cx + Math.cos(a + side) * back, cy + Math.sin(a + side) * back]], arrow, edge, 1.2);
+  }
+  for (const [dx, dy] of [[-0.5, 0.05], [0.15, -0.55], [0.2, 0.5]]) shRR(g, cx + dx * r - 1.6, cy + dy * r - 1.6, 3.2, 3.2, 1, 0x6b7180, null, 0);
+}
+
+/** Сорбент: тёмная таблетка со стрелками внутрь; уровни добавляют вторую и третью таблетку, золото и свечение. Не бьёт: стягивает. */
+function drawSorbent(g: Gfx, lv: number): void {
+  if (lv <= 1) {
+    sorbentTab(g, 4, 0, 21);
+    return;
+  }
+  if (lv === 2) {
+    sorbentTab(g, -6, -12, 15);
+    sorbentTab(g, 12, 10, 17);
+    return;
+  }
+  if (lv === 3) {
+    glowCircle(g, 4, 0, 26, COLORS.sorbent, 10, 0.25);
+    sorbentTab(g, -10, -15, 14);
+    sorbentTab(g, -10, 15, 14);
+    sorbentTab(g, 15, 0, 18);
+    return;
+  }
+  // уровень 4: золотые стрелки, свечение и искры
+  glowCircle(g, 4, 0, 34, COLORS.sorbent, 14, 0.35);
+  sorbentTab(g, -12, -16, 15, A.sorbentArrow, COLORS.goldEdge);
+  sorbentTab(g, -12, 18, 15, A.sorbentArrow, COLORS.goldEdge);
+  sorbentTab(g, 17, 0, 21, A.sorbentArrow, COLORS.goldEdge);
+  for (const [x, y, r] of [[44, -22, 6], [46, 20, 5]]) shStar(g, x, y, r, 0xffffff);
+}
+
 /** Пакет капельницы: мягкий пакет (сзади) с жидкостью, трубка и капельная камера с каплей впереди (по оси x). */
 function dripSet(g: Gfx, cx: number, cy: number, s: number, liquid: number = COLORS.drip, edge: number = COLORS.dripEdge, cap: number = A.dripTube): void {
   shRR(g, cx - 22 * s, cy - 16 * s, 26 * s, 32 * s, 8 * s, A.dripBag, edge, 2);
@@ -1316,6 +1395,30 @@ function drawBarrelHigh(g: Gfx, id: TowerId, lv: number): void {
     for (const [x, y, r] of [[48, -24, 6], [50, 22, 5]]) shStar(g, x, y, r, 0xffffff);
     return;
   }
+  if (id === 'vaccine') {
+    // основа — IV; V: крышки цвета уровня; VI: два малых флакона-крыла; VII: светящиеся кольца; VIII: золотая корона
+    glowCircle(g, 6, 0, 32, lv >= 7 ? c : COLORS.vaccine, 14, 0.35);
+    if (lv >= 6) for (const s of [-1, 1]) vaccineVial(g, -30, s * 30, 0.48, lv === 8 ? acc(s + 1) : c, COLORS.goldEdge);
+    vaccineVial(g, -8, -17, 0.72, c, COLORS.goldEdge);
+    vaccineVial(g, -8, 17, 0.72, c, COLORS.goldEdge);
+    vaccineVial(g, 14, 0, 1, COLORS.gold, COLORS.goldEdge);
+    if (lv >= 7) coil(14, 0, 3, 22);
+    if (lv === 8) for (let i = 0; i < 5; i++) crown(14 + Math.cos(Math.PI * 1.6 + i * 0.2) * 22, Math.sin(Math.PI * 1.6 + i * 0.2) * 22, Math.PI * 1.6 + i * 0.2, 5);
+    for (const [x, y, r] of [[44, -24, 6], [46, 22, 5]]) shStar(g, x, y, r, 0xffffff);
+    return;
+  }
+  if (id === 'sorbent') {
+    // основа — IV; V: стрелки цвета уровня; VI: две малые таблетки-крылья; VII: светящиеся кольца; VIII: золотая корона
+    glowCircle(g, 4, 0, 34, lv >= 7 ? c : COLORS.sorbent, 14, 0.35);
+    if (lv >= 6) for (const s of [-1, 1]) sorbentTab(g, -30, s * 30, 10, lv === 8 ? acc(s + 1) : c, COLORS.goldEdge);
+    sorbentTab(g, -12, -16, 15, c, COLORS.goldEdge);
+    sorbentTab(g, -12, 18, 15, c, COLORS.goldEdge);
+    sorbentTab(g, 17, 0, 21, A.sorbentArrow, COLORS.goldEdge);
+    if (lv >= 7) coil(17, 0, 3, 24);
+    if (lv === 8) for (let i = 0; i < 5; i++) crown(17 + Math.cos(Math.PI * 1.6 + i * 0.2) * 22, Math.sin(Math.PI * 1.6 + i * 0.2) * 22, Math.PI * 1.6 + i * 0.2, 5);
+    for (const [x, y, r] of [[44, -24, 6], [46, 22, 5]]) shStar(g, x, y, r, 0xffffff);
+    return;
+  }
   // Пластырь
   glowCircle(g, 18, 0, 34, lv >= 7 ? c : A.patchRed, 14, 0.25);
   // рулон один, как у IV (два рулона один над другим читались как пара глаз — решение владельца 28 октября 2026, сообщение 4, п. 2.1); V: лента цвета уровня на рулоне
@@ -1441,10 +1544,10 @@ function drawBase(g: Gfx, id: TowerId, lv: number): void {
         shRR(g, x - 5, y - 1.5, 10, 3, 1, 0xffffff);
       }
     }
-  } else if (id === 'lamp' || id === 'vitamin' || id === 'frost' || id === 'patch' || id === 'serum' || id === 'spray' || id === 'probiotic' || id === 'drip') {
+  } else if (id === 'lamp' || id === 'vitamin' || id === 'frost' || id === 'patch' || id === 'serum' || id === 'spray' || id === 'probiotic' || id === 'drip' || id === 'vaccine' || id === 'sorbent') {
     // лампа, витамин, холод, пластырь, сыворотка и спрей: кольцо цвета башни; выше — точки, на 4-м — светящееся кольцо и золотые точки
-    const main = { lamp: COLORS.lamp, vitamin: COLORS.vitamin, frost: COLORS.frost, patch: COLORS.patch, serum: COLORS.serum, spray: COLORS.spray, probiotic: COLORS.probiotic, drip: COLORS.drip }[id];
-    const dark = { lamp: COLORS.lampEdge, vitamin: COLORS.vitaminEdge, frost: COLORS.frostEdge, patch: COLORS.patchEdge, serum: COLORS.serumEdge, spray: COLORS.sprayEdge, probiotic: COLORS.probioticEdge, drip: COLORS.dripEdge }[id];
+    const main = { lamp: COLORS.lamp, vitamin: COLORS.vitamin, frost: COLORS.frost, patch: COLORS.patch, serum: COLORS.serum, spray: COLORS.spray, probiotic: COLORS.probiotic, drip: COLORS.drip, vaccine: COLORS.vaccine, sorbent: COLORS.sorbent }[id];
+    const dark = { lamp: COLORS.lampEdge, vitamin: COLORS.vitaminEdge, frost: COLORS.frostEdge, patch: COLORS.patchEdge, serum: COLORS.serumEdge, spray: COLORS.sprayEdge, probiotic: COLORS.probioticEdge, drip: COLORS.dripEdge, vaccine: COLORS.vaccineEdge, sorbent: COLORS.sorbentEdge }[id];
     if (lv >= 2) shCirc(g, 0, 0, 29, null, lv >= 4 ? COLORS.gold : dark, 3);
     if (lv === 3) {
       for (let i = 0; i < 6; i++) {
@@ -1572,7 +1675,7 @@ function topTexture(scene: Phaser.Scene, id: TowerId, level: number, legacy = fa
       shCirc(g, 0, 0, 9, COLORS.background, COLORS.towerEdge, 2);
     }
     if (lv === 4) {
-      const core = { pill: COLORS.gold, syrup: COLORS.gold, fizz: COLORS.acid, syringe: COLORS.needle, ampule: A.ampuleLiquid, antibiotic: COLORS.antibiotic, lamp: COLORS.lamp, vitamin: COLORS.vitamin, frost: COLORS.frost, patch: COLORS.patch, serum: COLORS.serum, spray: COLORS.spray, probiotic: COLORS.probiotic, drip: COLORS.drip }[id];
+      const core = { pill: COLORS.gold, syrup: COLORS.gold, fizz: COLORS.acid, syringe: COLORS.needle, ampule: A.ampuleLiquid, antibiotic: COLORS.antibiotic, lamp: COLORS.lamp, vitamin: COLORS.vitamin, frost: COLORS.frost, patch: COLORS.patch, serum: COLORS.serum, spray: COLORS.spray, probiotic: COLORS.probiotic, drip: COLORS.drip, vaccine: COLORS.vaccine, sorbent: COLORS.sorbent }[id];
       if (id === 'pill') {
         // золотая корона вокруг втулки
         for (let i = 0; i < 8; i++) shPoly(g, shRot([[9, -4], [20, 0], [9, 4]], 0, 0, (i * Math.PI) / 4), COLORS.gold, COLORS.goldEdge, 1.2);
