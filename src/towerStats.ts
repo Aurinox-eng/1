@@ -48,6 +48,9 @@ export interface TowerRow {
   /** Пробиотик ('income'): монет за волну на I уровне и рост с уровнем слияния (×). */
   incomeBase?: number;
   incomeLevelMul?: number;
+  /** Вакцина ('mark'): меченые получают ×markMul урона markSec секунд (радиус метки — `range`). */
+  markMul?: number;
+  markSec?: number;
 }
 
 /** Потолок мутаций и улучшений (документ дизайна, п. 4.2), в который упёрлись числа башни: урон в секунду от мутаций (`mutationCaps.dpsMul`), лишние цели, удары очереди луча, угол конуса,
@@ -120,6 +123,18 @@ export interface TowerStats extends TowerRow {
   community: number;
   doubleDose: boolean;
   drops: number;
+  /** Вакцина: множитель урона по меченым и срок метки (уровень, Сила, мутации, ранги); «Перекрёстная»; порог «сильнее против вида» (ключ «Иммунная память» — меньше).
+   *  Сорбент: «Губка» (замедление стянутых), «Очистка» (убирает плёнку), «Поглощение» (ключ: стянутые absorbSec секунд получают ×absorbMul), ★8 — ×pullDamageMul, пока стоят. */
+  markMul: number;
+  markSec: number;
+  crossKinds: boolean;
+  memoryKills: number;
+  spongeSec: number;
+  spongeFactor: number;
+  cleanse: boolean;
+  absorbSec: number;
+  absorbMul: number;
+  pullDamageMul: number;
   /** Потолки, в которые упёрлись числа (для карточки выбора мутации: «достигнутый потолок»). */
   caps: MutationCap[];
 }
@@ -253,6 +268,16 @@ export function computeStats(id: TowerKey, level: number, picks: readonly string
     community: 0,
     doubleDose: false,
     drops: 1,
+    markMul: base.markMul ?? 1,
+    markSec: base.markSec ?? 0,
+    crossKinds: false,
+    memoryKills: CONFIG.vaccine.memoryKills,
+    spongeSec: 0,
+    spongeFactor: 1,
+    cleanse: false,
+    absorbSec: 0,
+    absorbMul: 1,
+    pullDamageMul: 1,
     caps: [],
   };
   const caps = CONFIG.mutationCaps;
@@ -275,7 +300,9 @@ export function computeStats(id: TowerKey, level: number, picks: readonly string
   s.slowFactor = base.slowFactor < 1 ? Math.pow(base.slowFactor, lv.slowPower) : 1;
   s.beamPulses = base.beamPulses > 0 ? base.beamPulses + lv.pulsesAdd : 0;
   // Сыворотка и Спрей: удержание и отброс растут с уровнем, как заморозка Холода (damageMul уровня в степени freezeLevelPower)
-  if (base.targeting === 'antibody') s.trapSec = base.trapSec * Math.pow(lv.damageMul, CONFIG.freezeLevelPower);
+  if (base.targeting === 'antibody' || base.targeting === 'pull') s.trapSec = base.trapSec * Math.pow(lv.damageMul, CONFIG.freezeLevelPower);
+  // Вакцина: прибавка урона по меченым растёт с уровнем так же
+  if (base.targeting === 'mark') s.markMul = 1 + ((base.markMul ?? 1) - 1) * Math.pow(lv.damageMul, CONFIG.freezeLevelPower);
   s.knockPx *= Math.pow(lv.damageMul, CONFIG.freezeLevelPower);
   let antibodyMul = 1;
   let incomeMul = 1;
@@ -353,6 +380,16 @@ export function computeStats(id: TowerKey, level: number, picks: readonly string
     if (spec.growPerWave) s.growPerWave += spec.growPerWave * share;
     if (spec.lifeEvery && share > 0) s.lifeEvery = s.lifeEvery > 0 ? Math.min(s.lifeEvery, spec.lifeEvery) : spec.lifeEvery;
     if (spec.doubleDose) s.doubleDose = true;
+    if (spec.markRadiusMul) s.range *= scaled(spec.markRadiusMul);
+    if (spec.markSec) s.markSec = Math.max(s.markSec, s.markSec + (spec.markSec - s.markSec) * share);
+    if (spec.markMul) s.markMul *= scaled(spec.markMul);
+    if (spec.crossKinds) s.crossKinds = true;
+    if (spec.pullRadiusMul) s.range *= scaled(spec.pullRadiusMul);
+    if (spec.spongeSec) {
+      s.spongeSec = Math.max(s.spongeSec, spec.spongeSec * share);
+      s.spongeFactor = Math.min(s.spongeFactor, spec.spongeFactor ?? 1);
+    }
+    if (spec.cleanse) s.cleanse = true;
   }
   s.antibodies = Math.round(s.antibodies * antibodyMul);
   if (coneMul !== 1) {
@@ -387,7 +424,9 @@ export function computeStats(id: TowerKey, level: number, picks: readonly string
   // «Связка» (перемычки древа): сила башни +2 % за уровень своей перемычки и перемычки предыдущего сектора — там же, где действует Сила ветки
   const link = linkBonus(id);
   s.damage *= 1 + bonus('towerDamage') + link;
-  if (base.targeting === 'antibody') s.trapSec *= 1 + bonus('towerDamage') + link;
+  if (base.targeting === 'antibody' || base.targeting === 'pull') s.trapSec *= 1 + bonus('towerDamage') + link;
+  // Вакцина: Сила ветки — урон по меченым (+4 % за узел)
+  if (base.targeting === 'mark') s.markMul *= 1 + bonus('towerDamage') + link;
   s.knockPx *= 1 + bonus('towerDamage') + link;
   // Пробиотик: доход уровня × мутации × Сила ветки и «Связка» (+5 % за узел Силы) + «Урожай»; Капельница: Дальность ветки — радиус капли
   if (base.targeting === 'income') s.income = (base.incomeBase ?? 0) * Math.pow(base.incomeLevelMul ?? 1, Math.min(Math.max(1, level), MAX_TOWER_LEVEL) - 1) * incomeMul * (1 + bonus('towerDamage') + link) + bonus('harvest');
@@ -441,6 +480,11 @@ export function computeStats(id: TowerKey, level: number, picks: readonly string
     else if (id === 'spray') s.smallKnockMul = k.spray.smallMul;
     else if (id === 'probiotic') s.community = k.probiotic.perNeighbor;
     else if (id === 'drip') s.drops = k.drip.drops;
+    else if (id === 'vaccine') s.memoryKills = k.vaccine.kills;
+    else if (id === 'sorbent') {
+      s.absorbSec = k.sorbent.absorbSec;
+      s.absorbMul = k.sorbent.damageMul;
+    }
   }
   applyRank(s, id, rank);
   // путь антител растёт вместе с радиусом Сыворотки (уровень, мутации, Дальность ветки, ранги): «Дальний путь» — путь +3 % за узел
@@ -496,6 +540,9 @@ function applyRank(s: TowerStats, id: TowerKey, rank: number): void {
     if (e.knockMul) s.knockPx *= e.knockMul;
     if (e.incomeMul) s.income *= e.incomeMul;
     if (e.incomeAdd) s.income += e.incomeAdd;
+    if (e.markSecMul) s.markSec *= e.markSecMul;
+    if (e.markAdd) s.markMul += e.markAdd;
+    if (e.pullDamageMul) s.pullDamageMul = e.pullDamageMul;
   }
   // потолок урона в секунду от рангов: прибавка урона урезается, пауза — нет
   const cap = CONFIG.ranks.dpsCap;
