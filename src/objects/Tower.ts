@@ -18,9 +18,9 @@ import type { Bacterium } from './Bacterium';
 export type TowerId = TowerKey;
 
 /** Как далеко от центра башни вылетает снаряд (длина ствола), пикселей. */
-const MUZZLE: Record<TowerId, number> = { pill: 40, syrup: 36, fizz: 34, syringe: 56, ampule: 54, antibiotic: 44, lamp: 40, vitamin: 0, frost: 0, patch: 0, serum: 40, spray: 44 };
+const MUZZLE: Record<TowerId, number> = { pill: 40, syrup: 36, fizz: 34, syringe: 56, ampule: 54, antibiotic: 44, lamp: 40, vitamin: 0, frost: 0, patch: 0, serum: 40, spray: 44, probiotic: 0, drip: 34 };
 /** На сколько пикселей дальше дуло с каждым следующим уровнем (стволы 2–4 уровней длиннее: снаряд вылетает из конца ствола). */
-const MUZZLE_PER_LEVEL: Record<TowerId, number> = { pill: 7, syrup: 8, fizz: 6, syringe: 9, ampule: 8, antibiotic: 6, lamp: 6, vitamin: 0, frost: 0, patch: 0, serum: 4, spray: 4 };
+const MUZZLE_PER_LEVEL: Record<TowerId, number> = { pill: 7, syrup: 8, fizz: 6, syringe: 9, ampule: 8, antibiotic: 6, lamp: 6, vitamin: 0, frost: 0, patch: 0, serum: 4, spray: 4, probiotic: 0, drip: 3 };
 
 /** Рамка рисунка ствола (ствол смотрит вправо; центр башни — 0,0): вмещает самые длинные и широкие стволы уровней 2–4 со свечением. */
 const BARREL_BOX: ArtBox = { x: -50, y: -50, w: 148, h: 100 };
@@ -55,7 +55,7 @@ function isHighFrame(level: number, legacy: boolean): boolean {
  * Свой ствол V–VIII у остальных семи башен (вариант Б, сообщение 3 от 28 октября 2026, п. 3; `drawBarrelHigh`). В игре — у всех семи башен («да» по листам l3–l5, сообщение 4 от 28 октября 2026, п. 2;
  * Шипучка и Пластырь после поправок — «да» по листу `?qa&artsheet=l6`, сообщение 1 от 29 октября 2026, п. 3).
  */
-const OWN_HIGH_IN_GAME: ReadonlySet<TowerId> = new Set<TowerId>(['fizz', 'ampule', 'antibiotic', 'lamp', 'vitamin', 'frost', 'patch', 'serum', 'spray']);
+const OWN_HIGH_IN_GAME: ReadonlySet<TowerId> = new Set<TowerId>(['fizz', 'ampule', 'antibiotic', 'lamp', 'vitamin', 'frost', 'patch', 'serum', 'spray', 'probiotic', 'drip']);
 function hasOwnHighBarrel(id: TowerId, level: number, legacy: boolean): boolean {
   return (OWN_HIGH_PREVIEW || OWN_HIGH_IN_GAME.has(id)) && !legacy && level >= 5 && !hasHighArt(id);
 }
@@ -108,6 +108,8 @@ function drawBarrel(g: Phaser.GameObjects.Graphics, id: TowerId, lv: number): vo
   else if (id === 'patch') drawPatch(g, lv);
   else if (id === 'serum') drawSerum(g, lv);
   else if (id === 'spray') drawSpray(g, lv);
+  else if (id === 'probiotic') drawProbiotic(g, lv);
+  else if (id === 'drip') drawDrip(g, lv);
   else drawSyringe(g, lv);
 }
 
@@ -902,6 +904,85 @@ function drawSpray(g: Gfx, lv: number): void {
   for (const [x, y, r] of [[56, -24, 6], [58, 22, 5]]) shStar(g, x, y, r, 0xffffff);
 }
 
+// ---------------------------------------------------------------- Пробиотик и Капельница (этап 7, пачка 2)
+
+/** Полезная палочка (лактобактерия) — короткая скруглённая полоска в точке (cx, cy), повёрнутая на angle. Лица нет. */
+function goodRod(g: Gfx, cx: number, cy: number, len: number, angle: number, fill: number = A.probioticRod, edge: number = COLORS.probioticEdge): void {
+  shPoly(g, shRot(shBox(-len / 2, -3.2, len, 6.4), cx, cy, angle), fill, edge, 1.4);
+}
+
+/** Банка пробиотика: круглая банка (центр (cx, cy), радиус r) с крышкой сзади и палочками внутри. */
+function probioticJar(g: Gfx, cx: number, cy: number, r: number, lid: number = COLORS.probiotic, edge: number = COLORS.probioticEdge): void {
+  shRR(g, cx - r - 9, cy - r * 0.8, 10, r * 1.6, 3, lid, edge, 2);
+  shCirc(g, cx, cy, r, A.probioticJar, edge, 2.2);
+  goodRod(g, cx - r * 0.3, cy - r * 0.3, r * 0.7, 0.5);
+  goodRod(g, cx + r * 0.25, cy + r * 0.2, r * 0.7, -0.4);
+  goodRod(g, cx + r * 0.15, cy - r * 0.45, r * 0.5, 1.4);
+  shArc(g, cx, cy, r - 3, Math.PI * 1.15, Math.PI * 1.45, 0xffffff, 2.5, 0.6);
+}
+
+/** Пробиотик: банка с полезными палочками; уровни добавляют вторую и третью банку, листья, золото и свечение. Не стреляет. */
+function drawProbiotic(g: Gfx, lv: number): void {
+  if (lv <= 1) {
+    probioticJar(g, 6, 0, 20);
+    return;
+  }
+  if (lv === 2) {
+    probioticJar(g, -6, -12, 15);
+    probioticJar(g, 14, 10, 17);
+    return;
+  }
+  if (lv === 3) {
+    glowCircle(g, 4, 0, 26, COLORS.probiotic, 10, 0.25);
+    probioticJar(g, -10, -14, 14);
+    probioticJar(g, -10, 16, 14);
+    probioticJar(g, 16, 0, 19);
+    return;
+  }
+  // уровень 4: золотые крышки, свечение и искры
+  glowCircle(g, 4, 0, 34, COLORS.probiotic, 14, 0.35);
+  probioticJar(g, -12, -16, 15, COLORS.gold, COLORS.goldEdge);
+  probioticJar(g, -12, 18, 15, COLORS.gold, COLORS.goldEdge);
+  probioticJar(g, 18, 0, 21, COLORS.gold, COLORS.goldEdge);
+  for (const [x, y, r] of [[44, -22, 6], [46, 20, 5]]) shStar(g, x, y, r, 0xffffff);
+}
+
+/** Пакет капельницы: мягкий пакет (сзади) с жидкостью, трубка и капельная камера с каплей впереди (по оси x). */
+function dripSet(g: Gfx, cx: number, cy: number, s: number, liquid: number = COLORS.drip, edge: number = COLORS.dripEdge, cap: number = A.dripTube): void {
+  shRR(g, cx - 22 * s, cy - 16 * s, 26 * s, 32 * s, 8 * s, A.dripBag, edge, 2);
+  shRR(g, cx - 19 * s, cy - 6 * s, 20 * s, 19 * s, 6 * s, liquid, null, 0);
+  shRR(g, cx + 4 * s, cy - 2.5 * s, 12 * s, 5 * s, 2 * s, cap, edge, 1.4);
+  shRR(g, cx + 16 * s, cy - 7 * s, 14 * s, 14 * s, 5 * s, A.dripBag, edge, 1.8);
+  // капля в камере — вытянутая (круглая точка в круге читалась как глаз)
+  shRR(g, cx + 22.5 * s, cy - 4.5 * s, 5 * s, 9 * s, 2.5 * s, liquid, edge, 1.2);
+  shArc(g, cx - 9 * s, cy, 12 * s, Math.PI * 1.1, Math.PI * 1.45, 0xffffff, 2.2, 0.55);
+}
+
+/** Капельница: пакет с трубкой и каплей; уровни добавляют второй пакет, третий, золото и свечение. */
+function drawDrip(g: Gfx, lv: number): void {
+  if (lv <= 1) {
+    dripSet(g, 0, 0, 1);
+    return;
+  }
+  if (lv === 2) {
+    dripSet(g, -2, -12, 0.8);
+    dripSet(g, -2, 12, 0.8);
+    return;
+  }
+  if (lv === 3) {
+    glowCircle(g, 22, 0, 22, COLORS.drip, 10, 0.25);
+    dripSet(g, -8, -16, 0.72);
+    dripSet(g, -8, 16, 0.72);
+    dripSet(g, 4, 0, 0.95);
+    return;
+  }
+  glowCircle(g, 22, 0, 30, COLORS.drip, 14, 0.35);
+  dripSet(g, -10, -18, 0.72, COLORS.drip, COLORS.goldEdge, COLORS.gold);
+  dripSet(g, -10, 18, 0.72, COLORS.drip, COLORS.goldEdge, COLORS.gold);
+  dripSet(g, 4, 0, 1.05, COLORS.drip, COLORS.goldEdge, COLORS.gold);
+  for (const [x, y, r] of [[48, -22, 6], [50, 20, 5]]) shStar(g, x, y, r, 0xffffff);
+}
+
 // ---------------------------------------------------------------- стволы V–VIII остальных семи башен
 
 /**
@@ -1208,6 +1289,33 @@ function drawBarrelHigh(g: Gfx, id: TowerId, lv: number): void {
     for (const [x, y, r] of [[56, -24, 6], [58, 22, 5]]) shStar(g, x, y, r, 0xffffff);
     return;
   }
+  if (id === 'probiotic') {
+    // основа — IV; V: пояса крышек цвета уровня; VI: две малые банки-крылья; VII: светящиеся кольца; VIII: золотая корона и радужные палочки
+    glowCircle(g, 4, 0, 34, lv >= 7 ? c : COLORS.probiotic, 14, 0.35);
+    if (lv >= 6) for (const s of [-1, 1]) probioticJar(g, -30, s * 30, 10, lv === 8 ? acc(s + 1) : c, COLORS.goldEdge);
+    probioticJar(g, -12, -16, 15, c, COLORS.goldEdge);
+    probioticJar(g, -12, 18, 15, c, COLORS.goldEdge);
+    probioticJar(g, 18, 0, 21, COLORS.gold, COLORS.goldEdge);
+    if (lv >= 7) coil(18, 0, 3, 24);
+    if (lv === 8) {
+      for (let i = 0; i < 4; i++) goodRod(g, 36 + (i % 2) * 6, -12 + i * 8, 9, 0.6, acc(i), COLORS.goldEdge);
+      for (let i = 0; i < 5; i++) crown(18 + Math.cos(Math.PI * 1.6 + i * 0.2) * 22, Math.sin(Math.PI * 1.6 + i * 0.2) * 22, Math.PI * 1.6 + i * 0.2, 5);
+    }
+    for (const [x, y, r] of [[44, -24, 6], [46, 22, 5]]) shStar(g, x, y, r, 0xffffff);
+    return;
+  }
+  if (id === 'drip') {
+    // основа — IV; V: колпачки цвета уровня; VI: два малых пакета-крыла; VII: светящиеся кольца на камере; VIII: золотая корона
+    glowCircle(g, 22, 0, 30, lv >= 7 ? c : COLORS.drip, 14, 0.35);
+    if (lv >= 6) for (const s of [-1, 1]) dripSet(g, -30, s * 30, 0.5, lv === 8 ? acc(s + 1) : c, COLORS.goldEdge, COLORS.gold);
+    dripSet(g, -10, -18, 0.72, COLORS.drip, COLORS.goldEdge, c);
+    dripSet(g, -10, 18, 0.72, COLORS.drip, COLORS.goldEdge, c);
+    dripSet(g, 4, 0, 1.05, COLORS.drip, COLORS.goldEdge, COLORS.gold);
+    if (lv >= 7) coil(29, 0, 3, 11);
+    if (lv === 8) for (let i = 0; i < 5; i++) crown(-6 + Math.cos(Math.PI * 0.6 + i * 0.2) * 22, Math.sin(Math.PI * 0.6 + i * 0.2) * 22, Math.PI * 0.6 + i * 0.2, 5);
+    for (const [x, y, r] of [[48, -24, 6], [50, 22, 5]]) shStar(g, x, y, r, 0xffffff);
+    return;
+  }
   // Пластырь
   glowCircle(g, 18, 0, 34, lv >= 7 ? c : A.patchRed, 14, 0.25);
   // рулон один, как у IV (два рулона один над другим читались как пара глаз — решение владельца 28 октября 2026, сообщение 4, п. 2.1); V: лента цвета уровня на рулоне
@@ -1333,10 +1441,10 @@ function drawBase(g: Gfx, id: TowerId, lv: number): void {
         shRR(g, x - 5, y - 1.5, 10, 3, 1, 0xffffff);
       }
     }
-  } else if (id === 'lamp' || id === 'vitamin' || id === 'frost' || id === 'patch' || id === 'serum' || id === 'spray') {
+  } else if (id === 'lamp' || id === 'vitamin' || id === 'frost' || id === 'patch' || id === 'serum' || id === 'spray' || id === 'probiotic' || id === 'drip') {
     // лампа, витамин, холод, пластырь, сыворотка и спрей: кольцо цвета башни; выше — точки, на 4-м — светящееся кольцо и золотые точки
-    const main = { lamp: COLORS.lamp, vitamin: COLORS.vitamin, frost: COLORS.frost, patch: COLORS.patch, serum: COLORS.serum, spray: COLORS.spray }[id];
-    const dark = { lamp: COLORS.lampEdge, vitamin: COLORS.vitaminEdge, frost: COLORS.frostEdge, patch: COLORS.patchEdge, serum: COLORS.serumEdge, spray: COLORS.sprayEdge }[id];
+    const main = { lamp: COLORS.lamp, vitamin: COLORS.vitamin, frost: COLORS.frost, patch: COLORS.patch, serum: COLORS.serum, spray: COLORS.spray, probiotic: COLORS.probiotic, drip: COLORS.drip }[id];
+    const dark = { lamp: COLORS.lampEdge, vitamin: COLORS.vitaminEdge, frost: COLORS.frostEdge, patch: COLORS.patchEdge, serum: COLORS.serumEdge, spray: COLORS.sprayEdge, probiotic: COLORS.probioticEdge, drip: COLORS.dripEdge }[id];
     if (lv >= 2) shCirc(g, 0, 0, 29, null, lv >= 4 ? COLORS.gold : dark, 3);
     if (lv === 3) {
       for (let i = 0; i < 6; i++) {
@@ -1464,7 +1572,7 @@ function topTexture(scene: Phaser.Scene, id: TowerId, level: number, legacy = fa
       shCirc(g, 0, 0, 9, COLORS.background, COLORS.towerEdge, 2);
     }
     if (lv === 4) {
-      const core = { pill: COLORS.gold, syrup: COLORS.gold, fizz: COLORS.acid, syringe: COLORS.needle, ampule: A.ampuleLiquid, antibiotic: COLORS.antibiotic, lamp: COLORS.lamp, vitamin: COLORS.vitamin, frost: COLORS.frost, patch: COLORS.patch, serum: COLORS.serum, spray: COLORS.spray }[id];
+      const core = { pill: COLORS.gold, syrup: COLORS.gold, fizz: COLORS.acid, syringe: COLORS.needle, ampule: A.ampuleLiquid, antibiotic: COLORS.antibiotic, lamp: COLORS.lamp, vitamin: COLORS.vitamin, frost: COLORS.frost, patch: COLORS.patch, serum: COLORS.serum, spray: COLORS.spray, probiotic: COLORS.probiotic, drip: COLORS.drip }[id];
       if (id === 'pill') {
         // золотая корона вокруг втулки
         for (let i = 0; i < 8; i++) shPoly(g, shRot([[9, -4], [20, 0], [9, 4]], 0, 0, (i * Math.PI) / 4), COLORS.gold, COLORS.goldEdge, 1.2);
@@ -1658,6 +1766,8 @@ export class Tower {
   rank = 0;
   /** Сколько выстрелов сделала башня (для «каждого N-го выстрела» умения ранга Таблетки). */
   shotCount = 0;
+  /** Пробиотик: сколько раз башня уже принесла монеты (для «Закваски» и «Микрофлоры»). */
+  payouts = 0;
   /** Знак ранга: одна звезда с цифрой справа вверху башни (план, раздел 5; лист `?qa&artsheet=l`); нет до ★1. */
   private rankMark: Phaser.GameObjects.Image | null = null;
   /** Сколько порогов мутаций эта башня уже прошла выбором (свой выбор на уровнях 2 и 4; мутации, пришедшие со слиянием, порогов не закрывают). */
@@ -1790,6 +1900,11 @@ export class Tower {
   /** Усиливает ли башня соседей аурой (Витамин): сама не стреляет. */
   get isAura(): boolean {
     return this.cfg.targeting === 'aura';
+  }
+
+  /** Приносит ли башня монеты в начале волны (Пробиотик): сама не стреляет. */
+  get isIncome(): boolean {
+    return this.cfg.targeting === 'income';
   }
 
   /** Угол луча, радианы. */
@@ -1953,7 +2068,7 @@ export class Tower {
    * у Лампы — конус; у Витамина зоны нет (он получает долю опыта башен в ауре).
    */
   inXpZone(b: Bacterium): boolean {
-    if (this.isAura) return false;
+    if (this.isAura || this.isIncome) return false;
     const dx = b.x - this.x;
     const dy = b.y - this.y;
     if (this.isBeam) {
@@ -1986,7 +2101,7 @@ export class Tower {
 
   /** Повернуть ствол к точке (x, y) — удар по налёту (глава 2); у луча направление задаёт игрок, его башня не поворачивает. */
   faceTo(x: number, y: number): void {
-    if (this.isBeam || this.isAura) return;
+    if (this.isBeam || this.isAura || this.isIncome) return;
     const angle = Math.atan2(y - this.y, x - this.x);
     this.lookAngle = angle;
     this.barrel.setRotation(angle);
@@ -2099,7 +2214,7 @@ export class Tower {
       this.coneClock = 0;
       return;
     }
-    if (this.isAura) return;
+    if (this.isAura || this.isIncome) return;
     const muzzle = MUZZLE[this.id] + (Math.min(this.level, 4) - 1) * MUZZLE_PER_LEVEL[this.id]; // у V–VIII дуло там же, где у IV
     if (this.isCone) {
       this.updateCone(dt, bacteria, fire, muzzle);

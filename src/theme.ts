@@ -161,6 +161,11 @@ export const COLORS = {
   spray: 0x9fe05a,
   sprayEdge: 0x4c7a1c,
   sprayLight: 0xe8ffd0,
+  /** Пробиотик (банка с полезными палочками) и Капельница (пакет и капельная камера) — этап 7, пачка 2. */
+  probiotic: 0xff9ad5,
+  probioticEdge: 0xa0457a,
+  drip: 0x8ab4ff,
+  dripEdge: 0x3a5fb0,
   /** Лёд на замороженной бактерии, нить паразита к башне, радужные пятна мутанта. */
   ice: 0xcff3ff,
   iceEdge: 0xffffff,
@@ -230,6 +235,10 @@ export const TOWER_ART = {
   serumCap: 0x8a7fb8,
   sprayBody: 0x4e9a8a,
   sprayMist: 0xd8fff0,
+  probioticJar: 0xfff4fa,
+  probioticRod: 0x7ad06a,
+  dripBag: 0xeef4ff,
+  dripTube: 0xc8d4e8,
 } as const;
 
 /** Цвет метки «запомненный вид башни» у мутанта (по id башни). */
@@ -246,6 +255,8 @@ export const TOWER_MARK: Record<string, number> = {
   patch: 0xf2c48a,
   serum: 0xc9a7ff,
   spray: 0x9fe05a,
+  probiotic: 0xff9ad5,
+  drip: 0x8ab4ff,
 };
 
 /** Цвета карты в формате CSS (карта рисуется один раз в текстуры обычным canvas). */
