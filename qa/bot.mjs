@@ -140,6 +140,9 @@ const DEFAULT_MUT = {
   vitamin: ['vitaminBoost', 'vitaminStrong'],
   frost: ['frostDeep', 'frostLong'],
   patch: ['patchQuick', 'patchCaustic'],
+  // этап 7, пачка 1 (силу не замеряем — решение владельца 4 декабря 2026, сообщение 2, п. 3.2): Сыворотка «Рой антител» и «Лизис», Спрей «Мокрая» и «Ледяная»
+  serum: ['serumSwarm', 'serumLysis'],
+  spray: ['sprayWet', 'sprayIce'],
 };
 // Новые башни (этап 7): сколько «обычных» Таблеток приходится на одну Ампулу (3–4: первая при 3 Таблетках, дальше при 7, 10, 14…), на один Антибиотик, и что нужно Антибиотику до первой покупки
 const AMPULE_PILLS_PER = 3.5;
@@ -164,13 +167,18 @@ const FROST_MIN_FIGHTING = 3;
 const FROST_FIGHTING_PER = 3;
 const PATCH_MIN_FIGHTING = 5;
 const PATCH_FIGHTING_PER = 5;
+// Сыворотка и Спрей (этап 7, пачка 1; урона нет, как у Холода): не раньше SERUM_MIN_FIGHTING / SPRAY_MIN_FIGHTING стреляющих башен, дальше по одной на каждые …_FIGHTING_PER
+const SERUM_MIN_FIGHTING = 3;
+const SERUM_FIGHTING_PER = 4;
+const SPRAY_MIN_FIGHTING = 4;
+const SPRAY_FIGHTING_PER = 5;
 const PATCH_NEAR_ORGANISM = 0.5; // Пластырь: оценка клетки × (1 − это × расстояние до организма / наибольшее) — клетки ближе к организму ценятся до 2 раз выше
-const CONTROL_TOWERS = ['frost', 'patch']; // башни управления: клетку выбирает controlSpot, а не охват «по умолчанию»
+const CONTROL_TOWERS = ['frost', 'patch', 'serum', 'spray']; // башни управления: клетку выбирает controlSpot, а не охват «по умолчанию»
 const CONE_MARGIN_DEG = 6; // Лампа: запас к половине угла конуса при подсчёте охвата (бактерия шире своей середины; конус поворачивается на цель)
 const STALL_SEC = 30; // игровое время не идёт столько реальных секунд подряд — партия зависла
 
-const NAMES = { pill: 'Таблетка', syrup: 'Сироп', fizz: 'Шипучка', syringe: 'Шприц', ampule: 'Ампула', antibiotic: 'Антибиотик', lamp: 'Лампа', vitamin: 'Витамин', frost: 'Холод', patch: 'Пластырь' };
-const SHORT = { pill: 'Таб', syrup: 'Сир', fizz: 'Шип', syringe: 'Шпр', ampule: 'Амп', antibiotic: 'Ант', lamp: 'Лмп', vitamin: 'Вит', frost: 'Хол', patch: 'Пла' };
+const NAMES = { pill: 'Таблетка', syrup: 'Сироп', fizz: 'Шипучка', syringe: 'Шприц', ampule: 'Ампула', antibiotic: 'Антибиотик', lamp: 'Лампа', vitamin: 'Витамин', frost: 'Холод', patch: 'Пластырь', serum: 'Сыворотка', spray: 'Спрей' };
+const SHORT = { pill: 'Таб', syrup: 'Сир', fizz: 'Шип', syringe: 'Шпр', ampule: 'Амп', antibiotic: 'Ант', lamp: 'Лмп', vitamin: 'Вит', frost: 'Хол', patch: 'Пла', serum: 'Сыв', spray: 'Спр' };
 /** Профиль один — эксперт; название строки итогов — эксперт и его стратегия. */
 const PROFILE = 'expert';
 const PROFILE_TITLE = 'эксперт';
@@ -497,7 +505,7 @@ function stealthIntroWave(level) {
   const found = /\bstealth:\s*(\d+)/.exec(rows[level - 1] ?? '');
   return found ? Number(found[1]) : null;
 }
-const SOLO_SUPPORT = ['vitamin', 'frost', 'patch']; // не бьют сами: идут поверх Таблеток
+const SOLO_SUPPORT = ['vitamin', 'frost', 'patch', 'serum', 'spray']; // не бьют сами: идут поверх Таблеток
 /** --solo=syrup (план уровня 2, правило 4.3): «Сироп один» — только Сиропы, без Таблеток и других башен; бьёт яд лужи — мутация «Едкая» (Сироп IV, второй порог); по умолчанию мутации Сиропа — «Липкая» и «Едкая». */
 const SOLO_SYRUP = args.solo === 'syrup';
 const SOLO = args.solo === undefined ? null : String(args.solo);
@@ -1258,6 +1266,8 @@ function makePlayer({ world, rng, buttons, forced = null, mapId = null }) {
     const controlAllowed = (min, per) => (fightingCount >= min ? 1 + Math.floor((fightingCount - min) / per) : 0);
     if (available('frost') && !extraGaveUp.has('frost') && view.towers.filter((tw) => tw.id === 'frost').length < controlAllowed(FROST_MIN_FIGHTING, FROST_FIGHTING_PER)) return 'frost';
     if (available('patch') && !extraGaveUp.has('patch') && view.towers.filter((tw) => tw.id === 'patch').length < controlAllowed(PATCH_MIN_FIGHTING, PATCH_FIGHTING_PER)) return 'patch';
+    if (available('serum') && !extraGaveUp.has('serum') && view.towers.filter((tw) => tw.id === 'serum').length < controlAllowed(SERUM_MIN_FIGHTING, SERUM_FIGHTING_PER)) return 'serum';
+    if (available('spray') && !extraGaveUp.has('spray') && view.towers.filter((tw) => tw.id === 'spray').length < controlAllowed(SPRAY_MIN_FIGHTING, SPRAY_FIGHTING_PER)) return 'spray';
     return null;
   };
 
