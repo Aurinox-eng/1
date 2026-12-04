@@ -43,7 +43,7 @@ on:
         type: string
         default: ''
       solos:
-        description: 'Варианты «одна башня» (--solo) через «;»: «-;fizz» — обычная игра и только Шипучка + 1 Сироп; башни: pill, fizz, syringe, ampule, antibiotic, lamp, vitamin, frost, patch, serum, spray, probiotic, drip; только стратегия expert (пусто или «-» — без ограничения)'
+        description: 'Варианты «одна башня» (--solo) через «;»: «-;fizz» — обычная игра и только Шипучка + 1 Сироп; башни: pill, fizz, syringe, ampule, antibiotic, lamp, vitamin, frost, patch, serum, spray, probiotic, drip, vaccine, sorbent; только стратегия expert (пусто или «-» — без ограничения)'
         type: string
         default: '-'
       cfg:
