@@ -2478,7 +2478,8 @@ async function runSoundEvents(browser, baseUrl) {
   check(`${p} башня получила ранг ★ — звук rankUp (${n(c, 'rankUp')})`, n(c, 'rankUp') >= 1, JSON.stringify(c));
   await game.page.close();
   // ---- Б. Кариес: плёнка и гибель босса
-  game = await openGame(context, baseUrl, `${p} Кариес`, { query: ALL_TOWERS, speed: 4, cfg: [...base, 'bosses.caries.hp:60', 'towers.pill.range:3000', 'towers.pill.damage:0.25', 'towers.pill.cooldownMs:100'].join(',') });
+  // урон 1 (на плёнке — вдвое меньше, 5 в секунду): Кариес успевает положить плёнку в первой фазе и гибнет раньше, чем дойдёт до организма (при 0,25 доходил — поражение)
+  game = await openGame(context, baseUrl, `${p} Кариес`, { query: ALL_TOWERS, speed: 4, cfg: [...base, 'bosses.caries.hp:60', 'towers.pill.range:3000', 'towers.pill.damage:1', 'towers.pill.cooldownMs:100'].join(',') });
   await game.placeTowersOf('pill', [[FREE.a[0], FREE.a[1]]]);
   await game.page.evaluate(() => window.__pvb.spawnBoss('caries'));
   await pollUntil(game, (st) => (st.sound.calls?.bossDown ?? 0) >= 1 || st.state !== 'playing', 150000, 50);
@@ -2600,7 +2601,11 @@ async function runSettings(browser, baseUrl) {
   const wm = await info(app.page);
   check(`${p} «−» у музыки: ${musicDef} → ${wm.music} %, громкость звуков не изменилась (${w.volume} → ${wm.volume}), записано в хранилище`, wm.music === musicDef - step && wm.volume === w.volume && (await stored(app.page))?.music === musicDef - step, JSON.stringify(await stored(app.page)));
   await app.page.close();
-  // ---- (Б) 0 % — тишина в бою (стресс-сценарий)
+  // ---- (Б) 0 % — тишина в бою (стресс-сценарий); музыка — свой ползунок (вариант Б), её тоже на 0 %, чтобы тонов не было совсем
+  await context.addInitScript(() => {
+    const raw = JSON.parse(window.localStorage.getItem('pvb.settings') ?? '{}');
+    window.localStorage.setItem('pvb.settings', JSON.stringify({ ...raw, music: 0 }));
+  });
   let game = await openGame(context, baseUrl, `${p} тишина`, { query: '&stress', speed: 1 });
   await game.input.tap(game.g(640, 300));
   await sleep(4000);

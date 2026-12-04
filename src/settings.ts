@@ -38,8 +38,9 @@ function load(): Settings {
       if (typeof raw.music === 'number') out.music = clampVolume(raw.music, CONFIG.settings.musicDefault);
       if (typeof raw.calm === 'boolean') out.calm = raw.calm;
     } else if (window.localStorage.getItem(OLD_SOUND_KEY) === '0') {
-      // прежняя кнопка «Звук: выкл»
+      // прежняя кнопка «Звук: выкл» выключала всё: и звуки, и музыку
       out.volume = 0;
+      out.music = 0;
     }
   } catch {
     /* хранилище недоступно или запись испорчена: настройки по умолчанию */
