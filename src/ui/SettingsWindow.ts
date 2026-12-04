@@ -152,7 +152,7 @@ export class SettingsWindow {
         .setInteractive({ useHandCursor: true })
         .on('pointerdown', (_p: Phaser.Input.Pointer, _x: number, _y: number, e: Phaser.Types.Input.EventData) => {
           stop(e);
-          sfx.place();
+          sfx.uiTap();
           this.close();
         }),
     );

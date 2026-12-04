@@ -433,7 +433,7 @@ export class UpgradesScene extends Phaser.Scene {
     // выбран купленный узел — покупается следующий узел того же улучшения, который можно взять
     const key = nodeBought(this.selectedKey) ? nextNodeOf(id) : this.selectedKey;
     if (key && buyNode(key)) {
-      sfx.place();
+      sfx.nodeBuy(CONFIG.meta.upgrades[id].effect === 'tower');
       this.selectedKey = representative(id);
       this.refresh();
       // Узел башни: уведомление «Открыта башня» (конфликт 3 документа дизайна, принят владельцем 19 октября 2026)
@@ -449,7 +449,7 @@ export class UpgradesScene extends Phaser.Scene {
   /** Сброс сети: все малые и ключевые узлы возвращают ДНК (узлы башен остаются). */
   private onRespec(): void {
     if (resetNetwork() > 0) {
-      sfx.select();
+      sfx.treeReset();
       this.selectedKey = representative(this.selected);
       this.refresh();
       return;
@@ -605,6 +605,7 @@ export class UpgradesScene extends Phaser.Scene {
     const id = this.selected;
     return {
       visible: this.scene.isActive(),
+      sound: { ...sfx.calls },
       balance: this.balance.text,
       selected: id,
       scroll: Math.round(this.pan.x * 1000 + this.pan.y),

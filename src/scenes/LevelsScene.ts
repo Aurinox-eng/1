@@ -105,7 +105,7 @@ export class LevelsScene extends Phaser.Scene {
       .setInteractive({ useHandCursor: true })
       .on('pointerdown', () => {
         if (isLevelOpen(level)) {
-          sfx.place();
+          sfx.uiTap();
           this.scene.start('Game', { level });
         } else {
           sfx.denied();

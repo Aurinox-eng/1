@@ -81,6 +81,7 @@
  *                          без `&levelwaves` на любом уровне волны уровня 1 (так идут остальные проверки и бот)
  *   progress-save          сохранение версии 2 (этап 5, шаг 2): прогресс по уровням (звёзды, лучшая волна) и показанные уведомления — чтение, версия 1 без прогресса, чужие и испорченные значения, показанные уведомления остаются записанными после обновления страницы (&persistseen)
  *   stars                  звёзды: победа без потерь — три, пороги по потерянным жизням, очки ДНК только за впервые полученные звёзды, результат не ухудшается, лучшая волна при проигрыше, звёзды на экране конца уровня
+ *   sound-events          звуки пачки 1 плана звука (4 декабря 2026): выход и гибель босса, невидимость Тени, плёнка Кариеса, пауза, скорость, ранг ★, начисление ДНК, кнопка конца
  *   sound                 звук (15 октября 2026): в стресс-сценарии одновременно звучит не больше soundMaxVoices тонов, с выключенным звуком (pvb.sound = 0) тонов нет
  *   sdk                   SDK Яндекс Игр (этап 9, раздел 1 плана): подставной window.YaGames — LoadingAPI.ready() один раз, язык из SDK главнее языка браузера, game_api_pause глушит звук и ставит партию на паузу, game_api_resume возвращает звук и снимает паузу площадки (пауза игрока кнопкой остаётся), разметка GameplayAPI; без SDK — язык браузера
  *   sdk-ads               SDK Яндекс Игр, реклама и прерванная попытка (этап 9, раздел 2 плана): подставной window.YaGames с рекламой — на экране конца попытки GameplayAPI.stop() и кнопка рекламы
@@ -174,7 +175,7 @@ if (['stage-1', 'stage-1b', 'stage-1b-qa', 'td-1-mockup', 'tmp'].includes(tag)) 
   process.exit(2);
 }
 
-const SCENARIOS = ['desktop-ru', 'phone-ru', 'desktop-en', 'phone-en', 'rules', 'graph', 'combat', 'dash', 'split', 'spore', 'armored', 'intro', 'lose-ru', 'lose-en', 'win-ru', 'win-en', 'towers', 'card', 'merge', 'mutations', 'sell', 'special', 'danger', 'rotate', 'production', 'fullgame', 'locked', 'strip', 'almanac', 'almanac-pause', 'damage-numbers', 'sell-gap', 'restart-button', 'deflation', 'camera-fit', 'colors', 'meta-save', 'meta-dna', 'meta-shop', 'meta-effects', 'tree-effects', 'tree-shop', 'level-waves', 'progress-save', 'stars', 'menu-flow', 'menu-reset', 'levels-lock', 'step-dps', 'sound', 'sdk', 'sdk-ads', 'lose-line', 'attempt-line', 'toast-queue', 'toast-boss', 'keys', 'settings', 'fonts', 'shake', 'bosses', 'level2', 'wards', 'spiral-cap', 'marks', 'menu-exit', 'resume-tap', 'two-tabs', 'treemock', 'faces', 'real-game', 'dna-cap', 'xp', 'names', 'ranks']
+const SCENARIOS = ['desktop-ru', 'phone-ru', 'desktop-en', 'phone-en', 'rules', 'graph', 'combat', 'dash', 'split', 'spore', 'armored', 'intro', 'lose-ru', 'lose-en', 'win-ru', 'win-en', 'towers', 'card', 'merge', 'mutations', 'sell', 'special', 'danger', 'rotate', 'production', 'fullgame', 'locked', 'strip', 'almanac', 'almanac-pause', 'damage-numbers', 'sell-gap', 'restart-button', 'deflation', 'camera-fit', 'colors', 'meta-save', 'meta-dna', 'meta-shop', 'meta-effects', 'tree-effects', 'tree-shop', 'level-waves', 'progress-save', 'stars', 'menu-flow', 'menu-reset', 'levels-lock', 'step-dps', 'sound', 'sound-events', 'sdk', 'sdk-ads', 'lose-line', 'attempt-line', 'toast-queue', 'toast-boss', 'keys', 'settings', 'fonts', 'shake', 'bosses', 'level2', 'wards', 'spiral-cap', 'marks', 'menu-exit', 'resume-tap', 'two-tabs', 'treemock', 'faces', 'real-game', 'dna-cap', 'xp', 'names', 'ranks']
 const only = args.only === undefined ? null : String(args.only);
 if (only !== null && !SCENARIOS.includes(only)) {
   console.error(`Неизвестный сценарий --only=${only}. Есть: ${SCENARIOS.join(', ')}`);
@@ -2436,6 +2437,62 @@ const OSC_SPY = () => {
  * Звук (пункт 6 плана тестировщика, решение владельца 15 октября 2026): в стресс-сценарии (40 башен, ≈ 200 бактерий, ×3) одновременно звучит не больше `feedback.soundMaxVoices` тонов
  * (с запасом на тоны одного составного звука); с выключенным звуком (`pvb.sound` = 0 в хранилище) не создаётся ни одного тона, а в состоянии игры muted = true.
  */
+/**
+ * Звуки пачки 1 плана звука (docs/sound-plan-2026-12-04.md, п. 2; решение владельца 4 декабря 2026, сообщение 2, п. 5): каждый звук вызывается в своём событии (`sound.calls` снимка —
+ * сколько раз игра вызвала звук, даже если звук сейчас молчит). (А) Тень, выпущенная `spawnBoss`: выход босса, невидимость; Пробел дважды — пауза и продолжение; F — скорость; опыт — ранг ★.
+ * (Б) Кариес со слабой прочностью: плёнка, гибель босса. (В) Кариес доходит до организма — проигрыш: начисление ДНК (`meta.dna.floor` 5, чтобы ДНК было), кнопка «Заново» — звук кнопки.
+ * Звуки древа (покупка узла, сброс) — сценарий `tree-shop`.
+ */
+async function runSoundEvents(browser, baseUrl) {
+  const p = '[звук: события пачки 1]';
+  const context = await newDeviceContext(browser, VIEWPORTS.desktop, 'ru');
+  const base = [...wavesOnly({}), 'waves.firstDelaySec:900', ...FIXED_NO_TOWERS, 'bacteria.baseSpeed:85', 'economy.startCoins:1000', 'lives.start:5000'];
+  const callsOf = async (game) => (await game.state()).sound.calls ?? {};
+  const n = (c, k) => c[k] ?? 0;
+  // ---- А. Тень: выход босса и невидимость; пауза, скорость, ранг
+  let game = await openGame(context, baseUrl, `${p} Тень`, { query: ALL_TOWERS, speed: 4, cfg: [...base, 'towers.pill.range:3000', 'towers.pill.damage:0.01'].join(',') });
+  await game.placeTowersOf('pill', [[FREE.a[0], FREE.a[1]]]);
+  await game.page.evaluate(() => window.__pvb.spawnBoss('shadow'));
+  await pollUntil(game, (st) => (st.sound.calls?.shadowHide ?? 0) >= 1 || st.state !== 'playing', 60000, 50);
+  let c = await callsOf(game);
+  check(`${p} выход босса на поле — звук bossEnter (${n(c, 'bossEnter')}), Тень пропала из вида — shadowHide (${n(c, 'shadowHide')})`, n(c, 'bossEnter') >= 1 && n(c, 'shadowHide') >= 1, JSON.stringify(c));
+  await game.page.keyboard.press('Space');
+  await sleep(500);
+  await game.page.keyboard.press('Space');
+  await sleep(400);
+  await game.page.keyboard.press('f');
+  await sleep(400);
+  c = await callsOf(game);
+  check(`${p} Пробел дважды — звук паузы и продолжения (pause ${n(c, 'pause')}, ждали 2); F — звук скорости (speed ${n(c, 'speed')})`, n(c, 'pause') >= 2 && n(c, 'speed') >= 1, JSON.stringify(c));
+  await game.page.evaluate(([col, row]) => window.__pvb.setTowerXp(col, row, 1e6), [FREE.a[0], FREE.a[1]]);
+  await sleep(400);
+  c = await callsOf(game);
+  check(`${p} башня получила ранг ★ — звук rankUp (${n(c, 'rankUp')})`, n(c, 'rankUp') >= 1, JSON.stringify(c));
+  await game.page.close();
+  // ---- Б. Кариес: плёнка и гибель босса
+  game = await openGame(context, baseUrl, `${p} Кариес`, { query: ALL_TOWERS, speed: 4, cfg: [...base, 'bosses.caries.hp:60', 'towers.pill.range:3000', 'towers.pill.damage:0.25', 'towers.pill.cooldownMs:100'].join(',') });
+  await game.placeTowersOf('pill', [[FREE.a[0], FREE.a[1]]]);
+  await game.page.evaluate(() => window.__pvb.spawnBoss('caries'));
+  await pollUntil(game, (st) => (st.sound.calls?.bossDown ?? 0) >= 1 || st.state !== 'playing', 150000, 50);
+  c = await callsOf(game);
+  check(`${p} Кариес кладёт плёнку — звук film (${n(c, 'film')}); босс уничтожен — bossDown (${n(c, 'bossDown')})`, n(c, 'film') >= 1 && n(c, 'bossDown') >= 1, JSON.stringify(c));
+  await game.page.close();
+  // ---- В. Проигрыш: начисление ДНК и кнопка «Заново»
+  game = await openGame(context, baseUrl, `${p} проигрыш`, { query: ALL_TOWERS, speed: 4, cfg: [...base.filter((x) => !x.startsWith('bacteria.baseSpeed')), 'bacteria.baseSpeed:400', 'meta.dna.floor:5'].join(',') });
+  await game.page.evaluate(() => window.__pvb.spawnBoss('caries'));
+  let s = await pollUntil(game, (st) => st.state === 'lost', 120000, 50);
+  c = s.sound.calls ?? {};
+  check(`${p} проигрыш с ДНК — звук начисления dnaGain (${n(c, 'dnaGain')})`, s.state === 'lost' && n(c, 'dnaGain') >= 1, JSON.stringify({ state: s.state, calls: c, dna: s.endDnaLines }));
+  await sleep(CFG.restartLockMs + 300);
+  s = await game.state();
+  if (s.endButton) await game.input.tap(game.g(s.endButton.x, s.endButton.y));
+  await sleep(500);
+  c = await callsOf(game);
+  check(`${p} кнопка «Заново» на экране конца — звук кнопки uiTap (${n(c, 'uiTap')})`, Boolean(s.endButton) && n(c, 'uiTap') >= 1, JSON.stringify(c));
+  await game.page.close();
+  await context.close();
+}
+
 async function runSound(browser, baseUrl) {
   const p = '[звук: ограничитель и выключение]';
   const maxVoices = readConfigNumber('feedback', 'soundMaxVoices');
@@ -10263,6 +10320,8 @@ async function runTreeShop(browser, baseUrl) {
     await app.input.tap(app.g(md.screen.respec.x, md.screen.respec.y));
     const mr = await waitMeta(app.page, (x) => x.dna !== dnaBeforeReset, 2000);
     check(`${p} сброс: очки ${dnaBeforeReset} → ${mr.dna} (= ${dnaA} − узел Сиропа ${towerSpent}), малые узлы обнулены, узел Сиропа остался`, mr.dna === dnaA - towerSpent && mr.levels.damage === 0 && mr.levels.coins === 0 && mr.levels[syrupRoot] === 0 && mr.levels[towerNodeId('syrup')] === 1 && mr.screen.refund === 0, JSON.stringify({ dna: mr.dna, lv: [mr.levels.damage, mr.levels.coins, mr.levels[syrupRoot], mr.levels[towerNodeId('syrup')]] }));
+    // звуки древа (план звука 4 декабря 2026, п. 2): покупка узла — свой «щелчок», сброс — тон вниз
+    check(`${p} звуки древа: покупка узла — nodeBuy (${mr.screen.sound?.nodeBuy ?? 0}), сброс — treeReset (${mr.screen.sound?.treeReset ?? 0})`, (mr.screen.sound?.nodeBuy ?? 0) >= 1 && (mr.screen.sound?.treeReset ?? 0) >= 1, JSON.stringify(mr.screen.sound ?? null));
     await shot(app.page, `tree-net-reset-${deviceKey}-${lang}`);
     await app.page.close();
 
@@ -11448,6 +11507,7 @@ try {
   if (wants('menu-reset')) await safe('[сброс прогресса]', () => runMenuReset(browser, qaServer.url));
   if (wants('levels-lock')) await safe('[открытие уровней и конец уровня]', () => runLevelsLock(browser, qaServer.url));
   if (wants('sound')) await safe('[звук]', () => runSound(browser, qaServer.url));
+  if (wants('sound-events')) await safe('[звук: события]', () => runSoundEvents(browser, qaServer.url));
   if (wants('sdk')) await safe('[SDK площадки]', () => runSdk(browser, qaServer.url));
   if (wants('sdk-ads')) await safe('[реклама и прерванная попытка]', () => runSdkAds(browser, qaServer.url));
   if (wants('lose-line')) await safe('[строка проигрыша]', () => runLoseLine(browser, qaServer.url));

@@ -575,8 +575,8 @@ export class GameScene extends Phaser.Scene {
         const tower = this.towers.find((tw) => tw.col === col && tw.row === row);
         if (!tower) return false;
         tower.xp = xp;
-        tower.updateRank(rankCap(currentLevel()));
-        if (this.selectedTower === tower) this.refreshCard();
+        // тот же путь, что после гибели бактерии: новый ранг пересчитывает числа и играет звук ранга
+        this.updateRanks();
         return true;
       },
       upgradeTower: (col, row, picks) => {
@@ -913,6 +913,7 @@ export class GameScene extends Phaser.Scene {
     if (item.boss) {
       // босс — не новый вид: в Альманахе открывается его запись (строка о нём — перед волной)
       markSeen(`boss:${item.boss}`);
+      sfx.bossEnter();
       return;
     }
     if (!this.introduced.includes(kind)) this.introduced.push(kind);
@@ -1254,12 +1255,15 @@ export class GameScene extends Phaser.Scene {
       });
     }
     for (const b of this.bacteria) {
+      const wasHidden = b.hidden;
       b.stepHide(dt);
+      if (b.hidden && !wasHidden) sfx.shadowHide();
       const plan = b.hp > 0 ? b.filmPlan : null;
       if (!plan) continue;
       b.filmClock += dt;
       if (b.filmClock < plan.everySec) continue;
       b.filmClock -= plan.everySec;
+      if (b.bossId === 'caries') sfx.film();
       this.films.push(new FilmPatch(this, this.puddleLayer, b.x, b.y, pointAt(b.edge, b.s).angle, plan.radius, plan.sec, plan.wide));
       this.filmsMade++;
       if (this.films.length > FILM_MAX) this.films.shift()?.destroy();
@@ -1576,7 +1580,10 @@ export class GameScene extends Phaser.Scene {
   private updateRanks(): void {
     const cap = rankCap(currentLevel());
     for (const tower of this.towers) {
-      if (tower.updateRank(cap) && tower === this.selectedTower) this.refreshCard();
+      if (tower.updateRank(cap)) {
+        sfx.rankUp();
+        if (tower === this.selectedTower) this.refreshCard();
+      }
     }
   }
 
@@ -1596,7 +1603,10 @@ export class GameScene extends Phaser.Scene {
     this.removeBacterium(bacterium);
     this.splitIntoChildren(bacterium);
     this.leaveCloud(bacterium);
-    if (bacterium.boss) this.bossDefeated(bacterium);
+    if (bacterium.boss) {
+      sfx.bossDown();
+      this.bossDefeated(bacterium);
+    }
     // Ключ «Разрыв» Ампулы: убитая выстрелом бактерия взрывается с долей урона
     if (by && by.killBurst > 0) this.ampuleBurst(bacterium, by);
     // Ключ «Эпидемия» Антибиотика: яд погибшей переходит на ближайшую
@@ -2212,6 +2222,7 @@ export class GameScene extends Phaser.Scene {
     const speeds = CONFIG.ui.speeds;
     this.userSpeed = speeds[(Math.max(0, speeds.indexOf(this.userSpeed)) + 1) % speeds.length];
     this.panel.setSpeed(this.userSpeed);
+    sfx.speed();
     try {
       window.localStorage.setItem('pvb.speed', String(this.userSpeed));
     } catch {
@@ -2401,6 +2412,7 @@ export class GameScene extends Phaser.Scene {
     if (!platform && isPortraitPhone()) return;
     if (this.state === 'playing') {
       gameplay(false);
+      if (!platform) sfx.pause(true);
       this.state = 'paused';
       this.resumeAllowedAt = performance.now() + 250;
       this.ghost.setVisible(false);
@@ -2420,6 +2432,7 @@ export class GameScene extends Phaser.Scene {
       this.settingsWindow?.close(false);
       this.settingsWindow = null;
       gameplay(true);
+      if (!platform) sfx.pause(false);
       this.pausedByPlatform = false;
       this.state = 'playing';
       this.resumeFrame = this.game.loop.frame;
@@ -2628,6 +2641,8 @@ export class GameScene extends Phaser.Scene {
     if (this.dnaReplay) rows.push({ row: 3, text: t('dnaReplayNote', { k: Math.round(CONFIG.meta.dna.replayFactor * 100) }) });
     else if (this.needLine) rows.push({ row: 3, text: this.needLine });
     this.endDnaLines = rows.map((r) => r.text);
+    // начисление ДНК — «тики» после звука победы или проигрыша (план звука 4 декабря 2026, п. 2)
+    if (total > 0) sfx.dnaGain(won ? 650 : 700);
     this.showOverlay(won ? t('victory') : t('gameOver'), TEXT_COLORS.accent, t('killed', { n: this.kills }), rows);
     if (won) this.drawStars(this.stars);
     this.addEndButtons(won);
@@ -2746,6 +2761,7 @@ export class GameScene extends Phaser.Scene {
       .setInteractive({ useHandCursor: true })
       .on('pointerdown', (_pointer: Phaser.Input.Pointer, _lx: number, _ly: number, event: Phaser.Types.Input.EventData) => {
         event.stopPropagation();
+        sfx.uiTap();
         onTap();
       });
     this.overlay?.add([g, text, zone]);

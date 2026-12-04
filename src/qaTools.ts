@@ -258,7 +258,7 @@ export function qaSnapshot(s: GameSceneInternals): DebugSnapshot {
       frosts: s.effects.frosts,
       calmMarks: s.effects.calmMarks,
     },
-    sound: { state: sfx.state, played: sfx.played, muted: sfx.muted, volume: sfx.volume, gain: sfx.gain },
+    sound: { state: sfx.state, played: sfx.played, muted: sfx.muted, volume: sfx.volume, gain: sfx.gain, calls: { ...sfx.calls } },
     settingsOpen: s.settingsWindow !== null,
     calm: settings.calm,
   };
