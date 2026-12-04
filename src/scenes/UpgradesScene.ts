@@ -75,8 +75,13 @@ function effectText(id: UpgradeId, level: number): string {
   if (spec.branch === 'probiotic' && spec.effect === 'towerDamage') return t('upgDescIncome', { n: num(value) });
   if (spec.branch === 'probiotic' && spec.effect === 'range') return t('upgDescNeighbor', { n: num(value) });
   if (spec.branch === 'drip' && spec.effect === 'range') return t('upgDescDripRange', { n: num(value) });
+  // Вакцина: Сила — урон по меченым, Дальность — радиус метки; Сорбент: Сила — сколько стоят стянутые, Дальность — радиус тяги
+  if (spec.branch === 'vaccine' && spec.effect === 'towerDamage') return t('upgDescMark', { n: num(value) });
+  if (spec.branch === 'vaccine' && spec.effect === 'range') return t('upgDescMarkRange', { n: num(value) });
+  if (spec.branch === 'sorbent' && spec.effect === 'towerDamage') return t('upgDescPull', { n: num(value) });
+  if (spec.branch === 'sorbent' && spec.effect === 'range') return t('upgDescPullRange', { n: num(value) });
   if (spec.effect === 'range' && NON_SHOOTING.has(spec.branch)) return t('upgDescRangeReach', { n: num(value) });
-  if (spec.effect === 'cooldown' && (spec.branch === 'frost' || spec.branch === 'patch' || spec.branch === 'serum' || spec.branch === 'spray')) return t('upgDescCooldownActs', { n: num(value) });
+  if (spec.effect === 'cooldown' && (spec.branch === 'frost' || spec.branch === 'patch' || spec.branch === 'serum' || spec.branch === 'spray' || spec.branch === 'vaccine' || spec.branch === 'sorbent')) return t('upgDescCooldownActs', { n: num(value) });
   // Сила Сыворотки — удержание антителами, Сила Спрея — отброс (docs/stage-7-plan.md, п. 9.3)
   if (spec.effect === 'towerDamage' && spec.branch === 'serum') return t('upgDescHold', { n: num(value) });
   if (spec.effect === 'towerDamage' && spec.branch === 'spray') return t('upgDescKnock', { n: num(value) });
@@ -84,7 +89,7 @@ function effectText(id: UpgradeId, level: number): string {
 }
 
 /** Ветки башен, которые не стреляют. */
-const NON_SHOOTING: ReadonlySet<string> = new Set(['vitamin', 'frost', 'patch', 'serum', 'spray', 'probiotic']);
+const NON_SHOOTING: ReadonlySet<string> = new Set(['vitamin', 'frost', 'patch', 'serum', 'spray', 'probiotic', 'vaccine', 'sorbent']);
 
 /** Описание улучшения на уровне level, разобранное на подпись («урон всех башен») и значение («+80 %»): все описания записаны как «подпись: значение», делим по первому «: ». */
 function effectParts(id: UpgradeId, level: number): { label: string; value: string } {
