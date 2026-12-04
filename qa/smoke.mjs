@@ -254,6 +254,8 @@ const ROTATE_TEXT = (() => {
 let GRAPH = null;
 let GEO = null;
 let FREE = {};
+/** Имена свободных клеток FREE: a…e — попарно в радиусе слияния, дальше — рядом с a; шестнадцать — по клетке на каждую из 16 башен игры. */
+const FREE_KEYS = 'abcdefghijklmnop'.split('');
 let PATH = [];
 /** Окно старта камеры в координатах экрана игры: клетки дальше от краёв, чтобы сдвиги и приближения их не уводили за экран. */
 const CELL_WINDOW = { x0: 270, x1: 1010, y0: 120, y1: 470 };
@@ -291,7 +293,7 @@ function setupWorld(graph, state) {
     }
   }
   const free = visible.filter((c) => !c.path).sort((a, b) => b.cov - a.cov || a.col - b.col || a.row - b.row);
-  const keys = ['a', 'b', 'c', 'd', 'e', 'f', 'g', 'h', 'i', 'j']; // десять: сценарий продажи ставит по одной башне каждого вида таблицы (с пачки 3 — десять)
+  const keys = FREE_KEYS; // по одной клетке на каждый вид башни таблицы: сценарии продажи, опыта и рангов ставят все башни сразу (с этапа 7 — больше десяти)
   // a — клетка с наибольшим покрытием. Дальше клетки берутся так, чтобы a…e стояли ПАРАМИ в радиусе слияния (с запасом 10 %): сценарии слияния сливают любую пару из них.
   // f…j — тоже рядом с a, но без требования к парам.
   const close = MERGE_RADIUS * 0.9;
@@ -3214,7 +3216,7 @@ async function runRanks(browser, baseUrl) {
   const p = '[ранги опыта]';
   const R = readRanks();
   const context = await newDeviceContext(browser, VIEWPORTS.desktop, 'ru');
-  const cells = ['a', 'b', 'c', 'd', 'e', 'f', 'g', 'h', 'i', 'j'].map((k) => FREE[k]).filter(Boolean);
+  const cells = FREE_KEYS.map((k) => FREE[k]).filter(Boolean);
   // 1) числа по рангам: предел ранга уровня 1 поднят до ★8 через cfg, опыт ставится напрямую
   // башен больше, чем свободных клеток (12 и 10 с этапа 7, пачка 1): ставим частями по числу клеток, итог — один ряд на ранг
   const statsAt = async (cfg) => {
@@ -3315,7 +3317,7 @@ async function runXp(browser, baseUrl) {
   const higher = ['damage', 'range', 'blastRadius', 'puddleRadius', 'puddleSec', 'beamPulses', 'beamHalfWidthPx', 'dotPerSec', 'dotSec', 'freezeSec', 'trapSec', 'trapDps', 'coneDeg'];
   const lower = ['cooldownMs', 'slowFactor', 'auraMul'];
   const byLevel = []; // byLevel[L][id] = stats
-  const cells = ['a', 'b', 'c', 'd', 'e', 'f', 'g', 'h', 'i', 'j'].map((k) => FREE[k]).filter(Boolean);
+  const cells = FREE_KEYS.map((k) => FREE[k]).filter(Boolean);
   if (cells.length < TOWER_IDS.length) throw new Error(`на карте не нашлось ${TOWER_IDS.length} свободных клеток`);
   let levelsInGame = 0;
   for (let level = 1; level <= maxLv; level++) {
@@ -8463,7 +8465,7 @@ async function sellFlow(browser, baseUrl) {
   const p = '[продажа]';
   const context = await newDeviceContext(browser, VIEWPORTS.desktop, 'ru');
   let game = await openGame(context, baseUrl, p, { query: ALL_TOWERS, speed: 1, cfg: s4Cfg() });
-  const cells = ['a', 'b', 'c', 'd', 'e', 'f', 'g', 'h', 'i', 'j'].map((k) => FREE[k]).filter(Boolean);
+  const cells = FREE_KEYS.map((k) => FREE[k]).filter(Boolean);
   if (cells.length < Math.max(4, TOWER_IDS.length)) throw new Error(`на карте не нашлось ${Math.max(4, TOWER_IDS.length)} свободных клеток`);
   // ---- уровень 1: все башни таблицы по очереди, возврат round(цена × доля)
   const rows = [];
