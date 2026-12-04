@@ -26,7 +26,7 @@
 import { applyConfigOverrides } from './debug';
 
 /** Как башня бьёт (см. таблицу башен ниже). */
-export type Targeting = 'radius' | 'area' | 'puddle' | 'beam' | 'snipe' | 'poison' | 'cone' | 'aura' | 'freeze' | 'trap' | 'antibody' | 'knockback';
+export type Targeting = 'radius' | 'area' | 'puddle' | 'beam' | 'snipe' | 'poison' | 'cone' | 'aura' | 'freeze' | 'trap' | 'antibody' | 'knockback' | 'income' | 'drip';
 /** Все типы бактерий (ключи таблицы `types`; нужен для таблицы волн — она описана раньше, чем сам список типов). */
 export type KindId = 'coccus' | 'rod' | 'splitter' | 'armored' | 'spore' | 'swarm' | 'runner' | 'healer' | 'slick' | 'regen' | 'commander' | 'brood' | 'giant' | 'leaper' | 'phago' | 'stealth' | 'toxin' | 'mutant' | 'parasite' | 'film';
 /** Строка таблицы уровней (`levels.specs`): что отличает уровень от уровня 1. Все поля необязательные; подробности — в комментарии к таблице. */
@@ -69,6 +69,9 @@ export interface RankEffect {
   holdDamageMul?: number;
   stunSec?: number;
   knockMul?: number;
+  /** Пробиотик: монеты за волну × incomeMul, +incomeAdd монет за волну (★4). */
+  incomeMul?: number;
+  incomeAdd?: number;
 }
 
 /** Волна уровня нового формата: обычные бактерии (`mix`, выходят вперемешку), стена — пачка одного вида одним блоком (`wall`: вид и сколько), босс волны (`boss`). */
@@ -241,6 +244,13 @@ export interface MutationSpec {
   wetFactor?: number;
   flush?: boolean;
   knockFreezeSec?: number;
+  /** Пробиотик: монеты за волну × incomeMul («Ферменты»); symbiosisMul — башни в радиусе бьют сильнее во столько раз («Симбиоз»); growPerWave — монеты растут на эту долю за каждую пройденную волну
+   *  («Закваска»); lifeEvery — +1 жизнь каждые столько волн («Микрофлора», не выше начального запаса). Капельница: doubleDose — второй удар по той же точке через `drip.doubleDelayMs`. */
+  incomeMul?: number;
+  symbiosisMul?: number;
+  growPerWave?: number;
+  lifeEvery?: number;
+  doubleDose?: boolean;
 }
 /**
  * Что делает улучшение вне партии (колонка `effect` таблицы `meta.upgrades`, docs/upgrades.md):
@@ -253,6 +263,7 @@ export interface MutationSpec {
  *  auraBoost — прибавка к множителю паузы башен рядом у Витамина (−0,01 = пауза ещё на 1 процентный пункт короче);
  *  freezeTime — доля, на которую меняется время заморозки у Холода (0,06 = на 6 % дольше). У Пластыря эффект `towerDamage` меняет урон ловушки в секунду.
  *  tower — узел башни: башня открыта на всех уровнях (ветка `towers`, id узла — `tower` + id башни с заглавной буквы); key — ключевой узел ветки башни (меняет её поведение, `keyNodes`);
+ *  harvest — «Урожай» Пробиотика: монет за волну больше на perLevel (под кривой наград, как сам доход);
  *  link — перемычка «Связка» (этап 7, решение владельца 4 декабря 2026, сообщение 2, п. 1.5): сила башни своего сектора и башни следующего по кругу сектора (`meta.network.sectors`) +perLevel за уровень
  *  (сила — как у узла Силы этой башни: урон, у Холода время заморозки, у Витамина прибавка ауры, у Сыворотки удержание, у Спрея отброс);
  *  fever — умение «Лихорадка» (`abilities.fever`); autoWave — «Автостарт волны»: следующая волна выходит, как только на поле не осталось бактерий.
@@ -262,9 +273,9 @@ export type UpgradeEffect =
   | 'lives' | 'coins' | 'damage' | 'reward'
   | 'shield' | 'sellRefund' | 'waveCoins'
   | 'towerDamage' | 'price' | 'cooldown' | 'range' | 'blast' | 'puddleSec' | 'puddleRadius' | 'slowFactor' | 'beamWidth' | 'pulses' | 'auraBoost' | 'freezeTime'
-  | 'tower' | 'key' | 'link' | 'fever' | 'autoWave';
+  | 'tower' | 'key' | 'link' | 'harvest' | 'fever' | 'autoWave';
 /** Ветка улучшений: «body» (Организм), «defense» (Защита), «towers» (узлы башен), «skills» (умения и автоматизация) или id башни (`pill`, `syrup`, … `patch`). Ветка башни открыта, когда куплен узел башни (Таблетка открыта с начала). */
-export type UpgradeBranch = 'body' | 'defense' | 'towers' | 'skills' | 'pill' | 'syrup' | 'fizz' | 'syringe' | 'ampule' | 'antibiotic' | 'lamp' | 'vitamin' | 'frost' | 'patch' | 'serum' | 'spray';
+export type UpgradeBranch = 'body' | 'defense' | 'towers' | 'skills' | 'pill' | 'syrup' | 'fizz' | 'syringe' | 'ampule' | 'antibiotic' | 'lamp' | 'vitamin' | 'frost' | 'patch' | 'serum' | 'spray' | 'probiotic' | 'drip';
 /** Строка таблицы улучшений вне партии: ветка, действие, эффект одного уровня и цены уровней. */
 export interface UpgradeSpec {
   branch: UpgradeBranch;
@@ -1192,6 +1203,73 @@ export const CONFIG = {
       lightSec: 0,
       knockPx: 60,
     },
+    /** Пробиотик (этап 7, глава 7; docs/content-plan-2026-10-26.md, п. 3; решение владельца 4 декабря 2026, сообщение 2) — доход: не стреляет; в начале каждой волны приносит incomeBase монет
+     *  (уровень слияния L — × incomeLevelMul^(L − 1)); доход × кривая наград волны (`economy.rewardCurve`), как награда за бактерий (поправка 3.2 решения 28 октября 2026). range — радиус соседства
+     *  («Симбиоз», «Сообщество», опыт). Первое приближение (замер — когда настраиваются уровни главы 7, сообщение 2, п. 3.2). Узел башни — с уровня 13. */
+    probiotic: {
+      price: 160,
+      range: 160,
+      damage: 0,
+      cooldownMs: 0,
+      targeting: 'income' as Targeting,
+      blastRadius: 0,
+      blastFullTargets: 0,
+      projectileSpeed: 0,
+      side: 'both' as TowerSide,
+      slowFactor: 1,
+      slowSec: 0,
+      puddleRadius: 0,
+      puddleSec: 0,
+      puddleLeadPx: 0,
+      beamPulses: 0,
+      beamGapMs: 0,
+      beamLengthPx: 0,
+      beamHalfWidthPx: 0,
+      dotPerSec: 0,
+      dotSec: 0,
+      coneDeg: 0,
+      auraMul: 1,
+      auraStep: 0,
+      freezeSec: 0,
+      trapSec: 0,
+      trapDps: 0,
+      blastRestMul: 1,
+      lightSec: 0,
+      incomeBase: 8,
+      incomeLevelMul: 1.8,
+    },
+    /** Капельница (этап 7, глава 9) — капля в любую точку карты: раз в 4,5 с падает на самую плотную группу бактерий (центр — бактерия, у которой больше всего соседей в радиусе blastRadius);
+     *  через `drip.fallMs` бьёт всех в круге на damage (броня вычитается). Дальность — радиус капли (узел «Широкая капля»). Первое приближение. Узел башни — с уровня 17. */
+    drip: {
+      price: 220,
+      range: 4000,
+      damage: 14,
+      cooldownMs: 4500,
+      targeting: 'drip' as Targeting,
+      blastRadius: 70,
+      blastFullTargets: 0,
+      projectileSpeed: 0,
+      side: 'both' as TowerSide,
+      slowFactor: 1,
+      slowSec: 0,
+      puddleRadius: 0,
+      puddleSec: 0,
+      puddleLeadPx: 0,
+      beamPulses: 0,
+      beamGapMs: 0,
+      beamLengthPx: 0,
+      beamHalfWidthPx: 0,
+      dotPerSec: 0,
+      dotSec: 0,
+      coneDeg: 0,
+      auraMul: 1,
+      auraStep: 0,
+      freezeSec: 0,
+      trapSec: 0,
+      trapDps: 0,
+      blastRestMul: 1,
+      lightSec: 0,
+    },
   },
 
   // ------------------------------------------------------------
@@ -1258,6 +1336,9 @@ export const CONFIG = {
       // Спрей «Оглушение» (отброшенные стоят 0,4 с) и «Ударная волна» (отброс ×1,3)
       serum: [{ rangeMul: 1.06 }, { cooldownMul: 0.95 }, { trapSecMul: 1.1 }, { antibodyAdd: 1 }, { trapSecMul: 1.1 }, { cooldownMul: 0.95 }, { rangeMul: 1.06 }, { holdDamageMul: 1.2 }],
       spray: [{ rangeMul: 1.06 }, { cooldownMul: 0.95 }, { knockMul: 1.1 }, { stunSec: 0.4 }, { knockMul: 1.1 }, { cooldownMul: 0.95 }, { rangeMul: 1.06 }, { knockMul: 1.3 }],
+      // Пробиотик и Капельница (этап 7, пачка 2): Пробиотик ★4 «Закрома» (+1 монета за волну), ★8 «Изобилие» (доход ×1,15); Капельница ★4 «Широкий разлив» (радиус капли ×1,12), ★8 «Тяжёлая капля» (центр ×1,25)
+      probiotic: [{ rangeMul: 1.06 }, { incomeMul: 1.05 }, { incomeMul: 1.05 }, { incomeAdd: 1 }, { incomeMul: 1.05 }, { incomeMul: 1.05 }, { rangeMul: 1.06 }, { incomeMul: 1.15 }],
+      drip: [{ blastMul: 1.06 }, { cooldownMul: 0.95 }, { damageMul: 1.1 }, { blastMul: 1.12 }, { damageMul: 1.1 }, { cooldownMul: 0.95 }, { blastMul: 1.06 }, { centerMul: 1.25 }],
     } as Record<string, RankEffect[]>,
   },
   /** Рост времени заморозки Холода с уровнем башни: время × (damageMul уровня) ^ это число (0,25: уровень 2 — ×1,17, 3 — ×1,38, 4 — ×1,59; у Холода своего урона нет). Время приклеивания Пластыря с уровнем не растёт, его урон в секунду растёт как урон (damageMul). */
@@ -1276,7 +1357,7 @@ export const CONFIG = {
    *  к той же башне без мутаций; auraExcluded — на эти башни аура Витамина не действует; spiralInCap — 1: прибавка «Спирали» входит в потолок dpsMul (при превышении масштабируются урон и прибавка), 0 — не входит,
    *  как прежде (ключ для замера варианта А, решение владельца 25 октября 2026; по умолчанию 0, игра не меняется); beamInCap — 1: второй луч Шприца (вторая линия ударов) входит в потолок dpsMul
    *  как лишние цели (решение владельца 28 октября 2026, сообщение 2, п. 5.2: сначала лестница уровня 1 с ключом через `--cfg`, итог — владельцу), 0 — не входит, как прежде. Нижние границы замедления в луже и паузы от ауры — `meta.minSlowFactor`, `meta.minAuraMul`. */
-  mutationCaps: { coneDeg: 75, freezeShareOfCooldown: 0.5, refreezeSec: 3, extraTargetsMax: 2, pulsesMax: 5, dpsMul: 2.5, spiralInCap: 0, beamInCap: 0, auraExcluded: ['lamp', 'vitamin', 'syrup', 'frost', 'patch', 'serum', 'spray'] as string[] },
+  mutationCaps: { coneDeg: 75, freezeShareOfCooldown: 0.5, refreezeSec: 3, extraTargetsMax: 2, pulsesMax: 5, dpsMul: 2.5, spiralInCap: 0, beamInCap: 0, auraExcluded: ['lamp', 'vitamin', 'syrup', 'frost', 'patch', 'serum', 'spray', 'probiotic'] as string[] },
   /** Мутации по башням: для каждой башни — список порогов (по порядку mutationLevels), в каждом два варианта на выбор. */
   mutations: {
     pill: [
@@ -1331,6 +1412,16 @@ export const CONFIG = {
     spray: [
       [{ id: 'sprayWide', coneMul: 1.5 }, { id: 'sprayWet', wetSec: 2, wetFactor: 0.7 }],
       [{ id: 'sprayFlush', flush: true }, { id: 'sprayIce', knockFreezeSec: 0.5 }],
+    ],
+    // Пробиотик: «Ферменты» / «Симбиоз» (II), «Закваска» / «Микрофлора» (IV; «Флора» переименована — решение владельца 4 декабря 2026, сообщение 2, п. 1.6)
+    probiotic: [
+      [{ id: 'probioticEnzymes', incomeMul: 1.3 }, { id: 'probioticSymbiosis', symbiosisMul: 1.1 }],
+      [{ id: 'probioticLeaven', growPerWave: 0.02 }, { id: 'probioticFlora', lifeEvery: 10 }],
+    ],
+    // Капельница: «Крупная капля» / «Частая» (II), «Жгучая капля» (было «Кислота», переименовано там же) / «Двойная доза» (IV)
+    drip: [
+      [{ id: 'dripBig', blastMul: 1.4 }, { id: 'dripFast', cooldownMul: 0.8 }],
+      [{ id: 'dripSting', acidSec: 3, acidMul: 1.3 }, { id: 'dripDouble', doubleDose: true }],
     ],
   } as Record<string, MutationSpec[][]>,
 
@@ -1537,7 +1628,13 @@ export const CONFIG = {
     serum: { pathMul: 2 },
     /** Спрей «Напор»: мелких (`antibody.smallKinds`) отбрасывает в smallMul раз дальше. */
     spray: { smallMul: 2 },
+    /** Пробиотик «Сообщество»: +perNeighbor монет за волну за каждого соседа-Пробиотика (в радиусе соседства). */
+    probiotic: { perNeighbor: 1 },
+    /** Капельница «Дозатор»: drops капель за выпуск (вторая — на следующую по плотности группу). */
+    drip: { drops: 2 },
   },
+  /** Капельница: fallMs — сколько летит капля до удара; doubleDelayMs — «Двойная доза»: второй удар по той же точке через столько мс. */
+  drip: { fallMs: 600, doubleDelayMs: 1000 },
   /** Антитела Сыворотки: smallKinds — кого поглощают (остальных держат); bossHoldMul — удержание босса и мини-босса × это число; radiusPx — радиус антитела (встреча — касание тел);
    *  lysisShare, lysisRadiusPx — «Лизис»: поглощённая лопается, соседи в радиусе теряют долю её полной прочности. */
   antibody: { smallKinds: ['swarm', 'spore', 'coccus'] as string[], bossHoldMul: 0.5, radiusPx: 12, lysisShare: 0.5, lysisRadiusPx: 70 },
@@ -1776,6 +1873,8 @@ export const CONFIG = {
       /** Узлы башен этапа 7 (решение владельца 4 декабря 2026, сообщение 2, п. 1; docs/stage-7-plan.md, п. 9): купить можно с первого уровня главы башни (`fromLevel`). */
       towerSerum: { branch: 'towers', effect: 'tower', perLevel: 1, prices: [600], requires: ['towerPatch', 1], fromLevel: 5 },
       towerSpray: { branch: 'towers', effect: 'tower', perLevel: 1, prices: [800], requires: ['towerSerum', 1], fromLevel: 9 },
+      towerProbiotic: { branch: 'towers', effect: 'tower', perLevel: 1, prices: [950], requires: ['towerSpray', 1], fromLevel: 13 },
+      towerDrip: { branch: 'towers', effect: 'tower', perLevel: 1, prices: [1100], requires: ['towerProbiotic', 1], fromLevel: 17 },
       /** «Лихорадка» (умение, 150 ДНК, после Шипучки): все башни стреляют вдвое чаще 8 с, перезарядка 60 с (`abilities.fever`). */
       fever: { branch: 'skills', effect: 'fever', perLevel: 1, prices: [150], requires: ['towerFizz', 1] },
       /** «Автостарт волны» (40 ДНК, после Шипучки): следующая волна выходит сразу, как только на поле не осталось бактерий, не дожидаясь конца паузы. */
@@ -1842,6 +1941,17 @@ export const CONFIG = {
       sprayRange: { branch: 'spray', effect: 'range', perLevel: 0.03, prices: [63, 88, 126, 176], requires: ['sprayPower', 2] },
       sprayCheap: { branch: 'spray', effect: 'price', perLevel: -0.03, prices: [76, 101, 139, 189], requires: ['sprayRate', 2] },
       sprayKey: { branch: 'spray', effect: 'key', perLevel: 1, prices: [378], requires: ['sprayPower', 3] },
+      /** Пробиотик и Капельница (п. 9.3): цены — Пластыря × 1,0 и × 1,1, продолжение не дороже 430. Сила Пробиотика — монеты +5 % за узел; вместо Скорострельности — «Урожай» (+1 монета за волну за узел, решение владельца 4 декабря 2026, сообщение 2, п. 1.4). */
+      probioticPower: { branch: 'probiotic', effect: 'towerDamage', perLevel: 0.05, prices: [70, 98, 126, 168, 224, 280, 350, 430], requires: ['towerProbiotic', 1] },
+      probioticHarvest: { branch: 'probiotic', effect: 'harvest', perLevel: 1, prices: [84, 112, 154, 210, 280, 350, 430], requires: ['probioticPower', 2] },
+      probioticRange: { branch: 'probiotic', effect: 'range', perLevel: 0.03, prices: [70, 98, 140, 196], requires: ['probioticPower', 2] },
+      probioticCheap: { branch: 'probiotic', effect: 'price', perLevel: -0.03, prices: [84, 112, 154, 210], requires: ['probioticHarvest', 2] },
+      probioticKey: { branch: 'probiotic', effect: 'key', perLevel: 1, prices: [420], requires: ['probioticPower', 3] },
+      dripPower: { branch: 'drip', effect: 'towerDamage', perLevel: 0.08, prices: [77, 108, 139, 185, 246, 308, 385, 430], requires: ['towerDrip', 1] },
+      dripRate: { branch: 'drip', effect: 'cooldown', perLevel: -0.04, prices: [92, 123, 169, 231, 308, 385, 430], requires: ['dripPower', 2] },
+      dripRange: { branch: 'drip', effect: 'range', perLevel: 0.03, prices: [77, 108, 154, 216], requires: ['dripPower', 2] },
+      dripCheap: { branch: 'drip', effect: 'price', perLevel: -0.03, prices: [92, 123, 169, 231], requires: ['dripRate', 2] },
+      dripKey: { branch: 'drip', effect: 'key', perLevel: 1, prices: [462], requires: ['dripPower', 3] },
       /** Перемычки «Связка» (docs/stage-7-plan.md, п. 9.3; решение владельца 4 декабря 2026, сообщение 2, п. 1.5): у каждой башни три уровня в кольцах 4, 5, 6; сила башен своего и следующего сектора +2 % за уровень.
        *  Первый уровень — рядом с узлом своего сектора в ближайшем кольце не дальше 4-го (связь короткая); дальше — по орбите к соседним секторам. */
       pillLink: { branch: 'pill', effect: 'link', perLevel: 0.02, prices: [120, 150, 180], requires: ['pillPower', 6] },
@@ -1856,6 +1966,8 @@ export const CONFIG = {
       patchLink: { branch: 'patch', effect: 'link', perLevel: 0.02, prices: [120, 150, 180], requires: ['patchPower', 5] },
       serumLink: { branch: 'serum', effect: 'link', perLevel: 0.02, prices: [120, 150, 180], requires: ['serumRate', 5] },
       sprayLink: { branch: 'spray', effect: 'link', perLevel: 0.02, prices: [120, 150, 180], requires: ['sprayRate', 5] },
+      probioticLink: { branch: 'probiotic', effect: 'link', perLevel: 0.02, prices: [120, 150, 180], requires: ['probioticPower', 5] },
+      dripLink: { branch: 'drip', effect: 'link', perLevel: 0.02, prices: [120, 150, 180], requires: ['dripPower', 1] },
     } as Record<string, UpgradeSpec>,
     /**
      * Сеть древа (вид «Атом», устройство как пассивное древо PoE — решения владельца 26 октября 2026, сообщения 2–4; макет `?qa&treemock=net` принят, сообщение 4, п. 10):
@@ -1869,7 +1981,7 @@ export const CONFIG = {
        *  заменено решением владельца 4 декабря 2026 (сообщение 1, п. 3): временные числа 26 ноября 2026, пересчёт после полного древа (сообщение 1 от 4 декабря 2026, п. 4) — график по правилу роста, `docs/rings-schedule-2026-11-25.md`. */
       ringOpenAfter: [0, 2, 3, 5, 8, 10] as number[],
       /** Порядок секторов по кругу (сверху по часовой): «Организм», «Защита» (с умениями), ветки башен. */
-      sectors: ['body', 'defense', 'pill', 'syrup', 'fizz', 'syringe', 'ampule', 'lamp', 'antibiotic', 'vitamin', 'frost', 'patch', 'serum', 'spray'] as string[],
+      sectors: ['body', 'defense', 'pill', 'syrup', 'fizz', 'syringe', 'ampule', 'lamp', 'antibiotic', 'vitamin', 'frost', 'patch', 'serum', 'spray', 'probiotic', 'drip'] as string[],
       /** Кольцо каждого уровня узла: `id: [кольцо уровня 1, уровня 2, …]` (план, п. 3: сектор башни начинается в кольце входа — первые четыре башни 1, Ампула и Лампа 2, Антибиотик и Витамин 3, Холод и Пластырь 4). */
       rings: {
       damage: [1, 1, 1, 1, 1, 2, 2, 3, 4, 5],
@@ -1941,6 +2053,17 @@ export const CONFIG = {
       sprayRange: [3, 3, 3, 3],
       sprayCheap: [4, 4, 4, 4],
       sprayKey: [4],
+      // Пробиотик — вход 4, Капельница — вход 5
+      probioticPower: [4, 4, 4, 4, 4, 6, 6, 6],
+      probioticHarvest: [4, 4, 4, 5, 5, 6, 6],
+      probioticRange: [4, 4, 4, 4],
+      probioticCheap: [5, 5, 5, 5],
+      probioticKey: [5],
+      dripPower: [5, 5, 5, 5, 5, 6, 6, 6],
+      dripRate: [5, 5, 5, 6, 6, 6, 6],
+      dripRange: [5, 5, 5, 5],
+      dripCheap: [6, 6, 6, 6],
+      dripKey: [6],
       pillLink: [4, 5, 6],
       syrupLink: [4, 5, 6],
       fizzLink: [4, 5, 6],
@@ -1953,6 +2076,8 @@ export const CONFIG = {
       patchLink: [4, 5, 6],
       serumLink: [4, 5, 6],
       sprayLink: [4, 5, 6],
+      probioticLink: [4, 5, 6],
+      dripLink: [4, 5, 6],
       } as Record<string, number[]>,
     },
     /** Положение узлов на экране «Улучшения»: [колонка, ряд] в клетках дерева; линия идёт от узла к тому, что указан в `requires`. Только вид, на баланс не влияет. */

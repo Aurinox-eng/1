@@ -45,6 +45,9 @@ export interface TowerRow {
   antibodyPathPx?: number;
   /** Спрей ('knockback'): отброс назад по дорожке, пикселей; конус — `coneDeg`. */
   knockPx?: number;
+  /** Пробиотик ('income'): монет за волну на I уровне и рост с уровнем слияния (×). */
+  incomeBase?: number;
+  incomeLevelMul?: number;
 }
 
 /** Потолок мутаций и улучшений (документ дизайна, п. 4.2), в который упёрлись числа башни: урон в секунду от мутаций (`mutationCaps.dpsMul`), лишние цели, удары очереди луча, угол конуса,
@@ -109,6 +112,14 @@ export interface TowerStats extends TowerRow {
   flush: boolean;
   knockFreezeSec: number;
   stunSec: number;
+  /** Пробиотик: монет за волну до кривой наград (уровень, Сила, «Урожай», мутации, ранги), «Симбиоз», «Закваска», «Микрофлора», «Сообщество» (+монет за соседа). Капельница: «Двойная доза», капель за выпуск («Дозатор»). */
+  income: number;
+  symbiosisMul: number;
+  growPerWave: number;
+  lifeEvery: number;
+  community: number;
+  doubleDose: boolean;
+  drops: number;
   /** Потолки, в которые упёрлись числа (для карточки выбора мутации: «достигнутый потолок»). */
   caps: MutationCap[];
 }
@@ -235,6 +246,13 @@ export function computeStats(id: TowerKey, level: number, picks: readonly string
     flush: false,
     knockFreezeSec: 0,
     stunSec: 0,
+    income: 0,
+    symbiosisMul: 1,
+    growPerWave: 0,
+    lifeEvery: 0,
+    community: 0,
+    doubleDose: false,
+    drops: 1,
     caps: [],
   };
   const caps = CONFIG.mutationCaps;
@@ -260,6 +278,7 @@ export function computeStats(id: TowerKey, level: number, picks: readonly string
   if (base.targeting === 'antibody') s.trapSec = base.trapSec * Math.pow(lv.damageMul, CONFIG.freezeLevelPower);
   s.knockPx *= Math.pow(lv.damageMul, CONFIG.freezeLevelPower);
   let antibodyMul = 1;
+  let incomeMul = 1;
   // Мутации складываются при слиянии (решение владельца 8 октября 2026, docs/expert-plan.md, раздел 4): в списке `picks` бывают повторы;
   // k-й экземпляр одной и той же мутации даёт долю `mutationStack.copyShares[k]` своего эффекта (100 % / 50 % / 25 % / 0). Особые мутации (бронебойность, второй луч и т. п.) работают один раз.
   const shares = CONFIG.mutationStack.copyShares;
@@ -329,6 +348,11 @@ export function computeStats(id: TowerKey, level: number, picks: readonly string
     }
     if (spec.flush) s.flush = true;
     if (spec.knockFreezeSec) s.knockFreezeSec += spec.knockFreezeSec * share;
+    if (spec.incomeMul) incomeMul *= scaled(spec.incomeMul);
+    if (spec.symbiosisMul) s.symbiosisMul *= scaled(spec.symbiosisMul);
+    if (spec.growPerWave) s.growPerWave += spec.growPerWave * share;
+    if (spec.lifeEvery && share > 0) s.lifeEvery = s.lifeEvery > 0 ? Math.min(s.lifeEvery, spec.lifeEvery) : spec.lifeEvery;
+    if (spec.doubleDose) s.doubleDose = true;
   }
   s.antibodies = Math.round(s.antibodies * antibodyMul);
   if (coneMul !== 1) {
@@ -365,6 +389,9 @@ export function computeStats(id: TowerKey, level: number, picks: readonly string
   s.damage *= 1 + bonus('towerDamage') + link;
   if (base.targeting === 'antibody') s.trapSec *= 1 + bonus('towerDamage') + link;
   s.knockPx *= 1 + bonus('towerDamage') + link;
+  // Пробиотик: доход уровня × мутации × Сила ветки и «Связка» (+5 % за узел Силы) + «Урожай»; Капельница: Дальность ветки — радиус капли
+  if (base.targeting === 'income') s.income = (base.incomeBase ?? 0) * Math.pow(base.incomeLevelMul ?? 1, Math.min(Math.max(1, level), MAX_TOWER_LEVEL) - 1) * incomeMul * (1 + bonus('towerDamage') + link) + bonus('harvest');
+  if (base.targeting === 'drip') s.blastRadius *= 1 + bonus('range');
   s.cooldownMs *= 1 + bonus('cooldown');
   s.range *= 1 + bonus('range');
   s.blastRadius *= 1 + bonus('blast');
@@ -412,6 +439,8 @@ export function computeStats(id: TowerKey, level: number, picks: readonly string
       s.extraTargets = Math.min(caps.extraTargetsMax, s.extraTargets + k.patch.extraTargets);
     } else if (id === 'serum') s.antibodyPathPx *= k.serum.pathMul;
     else if (id === 'spray') s.smallKnockMul = k.spray.smallMul;
+    else if (id === 'probiotic') s.community = k.probiotic.perNeighbor;
+    else if (id === 'drip') s.drops = k.drip.drops;
   }
   applyRank(s, id, rank);
   // путь антител растёт вместе с радиусом Сыворотки (уровень, мутации, Дальность ветки, ранги): «Дальний путь» — путь +3 % за узел
@@ -465,6 +494,8 @@ function applyRank(s: TowerStats, id: TowerKey, rank: number): void {
     if (e.holdDamageMul) s.holdDamageMul = e.holdDamageMul;
     if (e.stunSec) s.stunSec = e.stunSec;
     if (e.knockMul) s.knockPx *= e.knockMul;
+    if (e.incomeMul) s.income *= e.incomeMul;
+    if (e.incomeAdd) s.income += e.incomeAdd;
   }
   // потолок урона в секунду от рангов: прибавка урона урезается, пауза — нет
   const cap = CONFIG.ranks.dpsCap;
