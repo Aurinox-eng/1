@@ -1,4 +1,4 @@
-import { damageMul, keyOwned, upgradeBonus } from './meta';
+import { damageMul, keyOwned, linkBonus, upgradeBonus } from './meta';
 import { CONFIG, type MutationSpec, type Targeting, type TowerSide, type UpgradeBranch, type UpgradeEffect } from './config';
 
 export type TowerKey = keyof typeof CONFIG.towers;
@@ -39,6 +39,12 @@ export interface TowerRow {
   lightSec: number;
   /** Множитель паузы уровня не ниже этого числа (только у Холода; нет — без нижней границы). */
   minCooldownMul?: number;
+  /** Сыворотка ('antibody'): антител за выпуск, их скорость (px/с) и путь (px); удержание крупных — `trapSec`. */
+  antibodyCount?: number;
+  antibodySpeed?: number;
+  antibodyPathPx?: number;
+  /** Спрей ('knockback'): отброс назад по дорожке, пикселей; конус — `coneDeg`. */
+  knockPx?: number;
 }
 
 /** Потолок мутаций и улучшений (документ дизайна, п. 4.2), в который упёрлись числа башни: урон в секунду от мутаций (`mutationCaps.dpsMul`), лишние цели, удары очереди луча, угол конуса,
@@ -88,6 +94,21 @@ export interface TowerStats extends TowerRow {
   bossMul: number;
   auraXpMul: number;
   noHealFrozen: boolean;
+  /** Сыворотка: антител за выпуск, скорость и путь антител (px), удержанные получают × holdDamageMul урона (★8), «Лизис», «Антитоксин». */
+  antibodies: number;
+  antibodySpeed: number;
+  antibodyPathPx: number;
+  holdDamageMul: number;
+  lysis: boolean;
+  antitoxin: boolean;
+  /** Спрей: отброс (px), мелких × smallKnockMul («Напор»), «Мокрая» (секунд и множитель скорости), «Смыв», «Ледяная» (секунд заморозки), «Оглушение» (секунд на месте). */
+  knockPx: number;
+  smallKnockMul: number;
+  wetSec: number;
+  wetFactor: number;
+  flush: boolean;
+  knockFreezeSec: number;
+  stunSec: number;
   /** Потолки, в которые упёрлись числа (для карточки выбора мутации: «достигнутый потолок»). */
   caps: MutationCap[];
 }
@@ -201,6 +222,19 @@ export function computeStats(id: TowerKey, level: number, picks: readonly string
     bossMul: 1,
     auraXpMul: 1,
     noHealFrozen: false,
+    antibodies: base.antibodyCount ?? 0,
+    antibodySpeed: base.antibodySpeed ?? 0,
+    antibodyPathPx: base.antibodyPathPx ?? 0,
+    holdDamageMul: 1,
+    lysis: false,
+    antitoxin: false,
+    knockPx: base.knockPx ?? 0,
+    smallKnockMul: 1,
+    wetSec: 0,
+    wetFactor: 1,
+    flush: false,
+    knockFreezeSec: 0,
+    stunSec: 0,
     caps: [],
   };
   const caps = CONFIG.mutationCaps;
@@ -222,6 +256,10 @@ export function computeStats(id: TowerKey, level: number, picks: readonly string
   s.puddleSec = base.puddleSec * lv.puddleSecMul;
   s.slowFactor = base.slowFactor < 1 ? Math.pow(base.slowFactor, lv.slowPower) : 1;
   s.beamPulses = base.beamPulses > 0 ? base.beamPulses + lv.pulsesAdd : 0;
+  // Сыворотка и Спрей: удержание и отброс растут с уровнем, как заморозка Холода (damageMul уровня в степени freezeLevelPower)
+  if (base.targeting === 'antibody') s.trapSec = base.trapSec * Math.pow(lv.damageMul, CONFIG.freezeLevelPower);
+  s.knockPx *= Math.pow(lv.damageMul, CONFIG.freezeLevelPower);
+  let antibodyMul = 1;
   // Мутации складываются при слиянии (решение владельца 8 октября 2026, docs/expert-plan.md, раздел 4): в списке `picks` бывают повторы;
   // k-й экземпляр одной и той же мутации даёт долю `mutationStack.copyShares[k]` своего эффекта (100 % / 50 % / 25 % / 0). Особые мутации (бронебойность, второй луч и т. п.) работают один раз.
   const shares = CONFIG.mutationStack.copyShares;
@@ -281,7 +319,18 @@ export function computeStats(id: TowerKey, level: number, picks: readonly string
       s.trapDps *= scaled(spec.trapDpsMul);
       mutTrap *= scaled(spec.trapDpsMul);
     }
+    if (spec.antibodyMul) antibodyMul *= scaled(spec.antibodyMul);
+    if (spec.holdAdd) s.trapSec += spec.holdAdd * share;
+    if (spec.lysis) s.lysis = true;
+    if (spec.antitoxin) s.antitoxin = true;
+    if (spec.wetSec && share > 0) {
+      s.wetSec += spec.wetSec * share;
+      s.wetFactor = Math.min(s.wetFactor, spec.wetFactor ?? 1);
+    }
+    if (spec.flush) s.flush = true;
+    if (spec.knockFreezeSec) s.knockFreezeSec += spec.knockFreezeSec * share;
   }
+  s.antibodies = Math.round(s.antibodies * antibodyMul);
   if (coneMul !== 1) {
     if (s.coneDeg * coneMul >= caps.coneDeg) hit.add('cone');
     s.coneDeg = Math.min(caps.coneDeg, s.coneDeg * coneMul);
@@ -311,7 +360,11 @@ export function computeStats(id: TowerKey, level: number, picks: readonly string
   if (mutTrapDps > caps.dpsMul) s.trapDps *= caps.dpsMul / mutTrapDps;
   // Улучшения вне партии ветки этой башни (docs/upgrades.md, раздел 12): пауза, радиусы, лужа, замедление, луч
   const bonus = (effect: UpgradeEffect): number => upgradeBonus(effect, id as UpgradeBranch);
-  s.damage *= 1 + bonus('towerDamage');
+  // «Связка» (перемычки древа): сила башни +2 % за уровень своей перемычки и перемычки предыдущего сектора — там же, где действует Сила ветки
+  const link = linkBonus(id);
+  s.damage *= 1 + bonus('towerDamage') + link;
+  if (base.targeting === 'antibody') s.trapSec *= 1 + bonus('towerDamage') + link;
+  s.knockPx *= 1 + bonus('towerDamage') + link;
   s.cooldownMs *= 1 + bonus('cooldown');
   s.range *= 1 + bonus('range');
   s.blastRadius *= 1 + bonus('blast');
@@ -326,17 +379,17 @@ export function computeStats(id: TowerKey, level: number, picks: readonly string
   }
   // Аура Витамина: множитель паузы уровня (1-й уровень — auraMul, дальше на auraStep меньше) и улучшения ветки; прибавку (1 − множитель) усиливают мутации
   if (base.auraMul < 1) {
-    const raw = base.auraMul - base.auraStep * (Math.min(Math.max(1, level), MAX_TOWER_LEVEL) - 1) + bonus('auraBoost');
+    const raw = 1 - (1 - (base.auraMul - base.auraStep * (Math.min(Math.max(1, level), MAX_TOWER_LEVEL) - 1) + bonus('auraBoost'))) * (1 + link);
     if (1 - (1 - raw) * auraBonus < CONFIG.meta.minAuraMul - 1e-9) hit.add('aura');
     s.auraMul = Math.min(1, Math.max(CONFIG.meta.minAuraMul, 1 - (1 - raw) * auraBonus));
   }
   // Улучшение вне партии «Сильное вещество»: урон всех башен (docs/upgrades.md)
   s.damage *= damageMul();
-  s.dotPerSec *= (1 + bonus('towerDamage')) * damageMul();
-  s.trapDps *= (1 + bonus('towerDamage')) * damageMul();
+  s.dotPerSec *= (1 + bonus('towerDamage') + link) * damageMul();
+  s.trapDps *= (1 + bonus('towerDamage') + link) * damageMul();
   // яд лужи Сиропа — тоже «урон всех башен» (находка аудита MASTER-0028, решение владельца 28 октября 2026, сообщение 2, п. 5)
   s.poisonPerSec *= damageMul();
-  s.freezeSec *= 1 + bonus('freezeTime');
+  s.freezeSec *= 1 + bonus('freezeTime') + link;
   // Заморозка Холода — не дольше доли паузы уровня без мутаций (иначе бактерия в радиусе не оттаивала бы); от паузы без мутаций — слияние не укорачивает заморозку
   // (находка аудита MASTER-0009, решение владельца 28 октября 2026, сообщение 2, п. 5)
   const freezeCap = ((base.cooldownMs * Math.max(lv.cooldownMul, base.minCooldownMul ?? 0) * (1 + bonus('cooldown'))) / 1000) * caps.freezeShareOfCooldown;
@@ -357,9 +410,12 @@ export function computeStats(id: TowerKey, level: number, picks: readonly string
     else if (id === 'patch') {
       if (s.extraTargets + k.patch.extraTargets > caps.extraTargetsMax) hit.add('targets');
       s.extraTargets = Math.min(caps.extraTargetsMax, s.extraTargets + k.patch.extraTargets);
-    }
+    } else if (id === 'serum') s.antibodyPathPx *= k.serum.pathMul;
+    else if (id === 'spray') s.smallKnockMul = k.spray.smallMul;
   }
   applyRank(s, id, rank);
+  // путь антител растёт вместе с радиусом Сыворотки (уровень, мутации, Дальность ветки, ранги): «Дальний путь» — путь +3 % за узел
+  if (base.targeting === 'antibody' && base.range > 0) s.antibodyPathPx *= s.range / base.range;
   s.caps = [...hit];
   return s;
 }
@@ -405,6 +461,10 @@ function applyRank(s: TowerStats, id: TowerKey, rank: number): void {
     if (e.bossMul) s.bossMul = e.bossMul;
     if (e.auraXpMul) s.auraXpMul = e.auraXpMul;
     if (e.noHealFrozen) s.noHealFrozen = true;
+    if (e.antibodyAdd) s.antibodies += e.antibodyAdd;
+    if (e.holdDamageMul) s.holdDamageMul = e.holdDamageMul;
+    if (e.stunSec) s.stunSec = e.stunSec;
+    if (e.knockMul) s.knockPx *= e.knockMul;
   }
   // потолок урона в секунду от рангов: прибавка урона урезается, пауза — нет
   const cap = CONFIG.ranks.dpsCap;

@@ -127,8 +127,19 @@ export function isRingOpen(ring: number, beaten = 0): boolean {
  */
 export function dnaCap(beaten = 0): number {
   let sum = 0;
-  for (const node of NET.nodes.values()) if (!nodeBought(node.key) && isRingOpen(node.ring, beaten)) sum += node.price;
+  // узел башни, который на этом уровне ещё нельзя купить (`fromLevel`), в предел не входит (решение владельца 4 декабря 2026, сообщение 2, п. 4)
+  for (const node of NET.nodes.values()) if (!nodeBought(node.key) && isRingOpen(node.ring, beaten) && towerGateOpen(node.upgrade, beaten)) sum += node.price;
   return sum;
+}
+
+/**
+ * Можно ли уже купить узел (правило главы, решение владельца 4 декабря 2026, сообщение 2, п. 1.2): у узла башни с `fromLevel` — когда этот уровень открыт (готов к игре и предыдущий пройден;
+ * `beaten` — победа, которая засчитывается в этом же начислении); у остальных узлов — всегда.
+ */
+export function towerGateOpen(upgrade: string, beaten = 0): boolean {
+  const from = CONFIG.meta.upgrades[upgrade]?.fromLevel;
+  if (!from || from <= 1) return true;
+  return isLevelOpen(from) || (beaten === from - 1 && isLevelReady(from));
 }
 
 /** Счёт ДНК на пределе (на экранах — серым, без текста). */
@@ -150,7 +161,7 @@ export function nodeBought(key: string): boolean {
 /** Можно ли взять узел по сети (очки не учитываются): не куплен, кольцо открыто, сосед купленного (или ядра). */
 export function nodeAvailable(key: string): boolean {
   const node = NET.nodes.get(key);
-  if (!node || nodeBought(key) || !isRingOpen(node.ring)) return false;
+  if (!node || nodeBought(key) || !isRingOpen(node.ring) || !towerGateOpen(node.upgrade)) return false;
   for (const q of NET.adj.get(key) ?? []) if (nodeBought(q)) return true;
   return false;
 }
@@ -505,6 +516,23 @@ export function markSeen(key: string): void {
 export function isBranchOpen(branch: UpgradeBranch): boolean {
   if (branch === 'body' || branch === 'defense' || branch === 'towers' || branch === 'skills') return true;
   return towerOwned(branch);
+}
+
+/**
+ * «Связка» (перемычки древа, `effect: 'link'`): прибавка к силе башни `tower` — уровни её перемычки и перемычки башни предыдущего по кругу сектора (`meta.network.sectors`):
+ * перемычка соединяет свой сектор со следующим и усиливает башни обоих (решение владельца 4 декабря 2026, сообщение 2, п. 1.5).
+ */
+export function linkBonus(tower: string): number {
+  const sectors = CONFIG.meta.network.sectors;
+  const i = sectors.indexOf(tower);
+  if (i < 0) return 0;
+  const prev = sectors[(i - 1 + sectors.length) % sectors.length];
+  let sum = 0;
+  for (const id of [`${tower}Link`, `${prev}Link`]) {
+    const spec = CONFIG.meta.upgrades[id];
+    if (spec?.effect === 'link') sum += (state.levels[id] ?? 0) * spec.perLevel;
+  }
+  return sum;
 }
 
 /** Сумма эффектов купленных улучшений вида `effect` (уровень × эффект уровня); `branch` ограничивает ветку (для башен — id башни). 0, если таких улучшений нет или не куплено. */
