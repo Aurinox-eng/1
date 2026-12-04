@@ -1280,7 +1280,8 @@ function makePlayer({ world, rng, buttons, forced = null, mapId = null }) {
       if (view.towers.filter((tw) => tw.id === 'vitamin').length < allowed && vitaminSpot(view)) return 'vitamin';
     }
     // Холод и Пластырь: урона нет, считаем по стреляющим башням (штуками); клетка есть почти всегда (охват дорожки > 0), иначе башня уходит в extraGaveUp при попытке покупки
-    const fightingCount = view.towers.filter(isFighting).length;
+    // «одна башня» (--solo) с нестреляющей башней: Таблетки сливаются, поэтому счёт — по «обычным» башням (2^(уровень − 1)), а не по штукам, иначе до новой башни дело не доходит
+    const fightingCount = SOLO ? view.towers.filter(isFighting).reduce((sum, tw) => sum + 2 ** ((tw.level ?? 1) - 1), 0) : view.towers.filter(isFighting).length;
     const controlAllowed = (min, per) => (fightingCount >= min ? 1 + Math.floor((fightingCount - min) / per) : 0);
     if (available('frost') && !extraGaveUp.has('frost') && view.towers.filter((tw) => tw.id === 'frost').length < controlAllowed(FROST_MIN_FIGHTING, FROST_FIGHTING_PER)) return 'frost';
     if (available('patch') && !extraGaveUp.has('patch') && view.towers.filter((tw) => tw.id === 'patch').length < controlAllowed(PATCH_MIN_FIGHTING, PATCH_FIGHTING_PER)) return 'patch';
