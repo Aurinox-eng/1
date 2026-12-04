@@ -867,7 +867,7 @@ async function profileLoadAndCamera(c) {
   );
   const five = [FREE.a, FREE.b, FREE.c, FREE.d, FREE.e];
   const widest = Math.max(...five.flatMap((x, i) => five.slice(i + 1).map((y) => cellDist(x, y))));
-  check(`${p} клетки для проверок подобраны (свободные ${Object.keys(FREE).length}, дорожные ${PATH.length}); первые пять — парами в радиусе слияния ${s0.mergeRadiusPx} px (наибольшее расстояние ${f1(widest)})`, Object.keys(FREE).length === 10 && PATH.length === 3 && Object.values(FREE).every(([c, r]) => !GEO.isPathCell(c, r)) && PATH.every(([c, r]) => GEO.isPathCell(c, r)) && s0.mergeRadiusPx === MERGE_RADIUS && widest <= MERGE_RADIUS, `FREE ${Object.values(FREE).map((q) => `(${q})`).join(' ')}; PATH ${PATH.map((q) => `(${q})`).join(' ')}`);
+  check(`${p} клетки для проверок подобраны (свободные ${Object.keys(FREE).length}, дорожные ${PATH.length}); первые пять — парами в радиусе слияния ${s0.mergeRadiusPx} px (наибольшее расстояние ${f1(widest)})`, Object.keys(FREE).length === FREE_KEYS.length && PATH.length === 3 && Object.values(FREE).every(([c, r]) => !GEO.isPathCell(c, r)) && PATH.every(([c, r]) => GEO.isPathCell(c, r)) && s0.mergeRadiusPx === MERGE_RADIUS && widest <= MERGE_RADIUS, `FREE ${Object.values(FREE).map((q) => `(${q})`).join(' ')}; PATH ${PATH.map((q) => `(${q})`).join(' ')}`);
 
   await sleep(400);
   const startPng = await shot(page, `${name}-01-start`);
@@ -1423,7 +1423,10 @@ function runNames() {
   const texts = (key) => [...src.matchAll(new RegExp(`\\b${key}:\\s*(?:'([^']*)'|"([^"]*)")`, 'g'))].map((m) => m[1] ?? m[2]);
   const names = [];
   for (const list of Object.values(readMutationIds())) for (const ids of list) for (const id of ids) names.push(['мутация', `mut${cap(id)}`]);
-  for (const id of Object.keys(readMetaTable().upgrades)) names.push(['узел', `upg${cap(id)}`]);
+  // перемычки «Связка» / «Link» — одно имя на все сектора (план этапа 7, п. 9.3, принят 4 декабря 2026): в проверку идёт одна
+  const ups = readMetaTable().upgrades;
+  const firstLink = Object.keys(ups).find((id) => ups[id].effect === 'link');
+  for (const id of Object.keys(ups)) if (ups[id].effect !== 'link' || id === firstLink) names.push(['узел', `upg${cap(id)}`]);
   for (const k of readKinds()) names.push(['вид', `bacName${cap(k)}`]);
   const b0 = cfg.indexOf('\n  bosses: {');
   for (const m of cfg.slice(b0, cfg.indexOf('\n  },', b0)).matchAll(/^\s{4}(\w+):\s*\{\s*base:/gm)) names.push(['босс', `boss${cap(m[1])}`]);
@@ -1440,7 +1443,8 @@ function runNames() {
     }
     // в план глав имена записаны по-русски: они — только в проверке RU
     // вид или босс плана, уже введённый в игру под тем же именем, — тот же объект, не повтор (вид и босс в игре одни; мутации, узлы и условия бывают у разных башен и уровней — их сравниваем всегда)
-    const SAME = { 'вид (план)': ['вид'], 'мини-босс (план)': ['босс'], 'босс главы (план)': ['босс'] };
+    // с этапа 7 башни плана введены в игру: их мутации, узел башни и ключевой узел — те же объекты
+    const SAME = { 'вид (план)': ['вид'], 'мини-босс (план)': ['босс'], 'босс главы (план)': ['босс'], 'мутация (план)': ['мутация'], 'башня (план)': ['узел'], 'ключевой узел (план)': ['узел'] };
     if (lang === 'RU') for (const [kind, name] of readPlanNames()) {
       const n = name.trim().toLowerCase();
       const have = seen.get(n) ?? [];
@@ -6998,7 +7002,8 @@ async function towersSerum(browser, baseUrl) {
     baseSpeed: 28,
     only: true,
     cfg: ['types.coccus.hp:99999', 'types.rod.hp:99999'],
-    stop: (st) => (st.antibodyAbsorbs >= 1 && st.antibodyHolds >= 1) || st.elapsed > 90,
+    // после первого удержания — ещё секунда игры: удержанная палочка должна попасть хотя бы в два кадра подряд
+    stop: (st, log) => (st.antibodyAbsorbs >= 1 && log.some((x) => x.antibodyHolds >= 1 && st.elapsed - x.elapsed >= 1)) || st.elapsed > 90,
   });
   const tw = run.tower;
   const holdSec = tw.stats.trapSec;
@@ -7844,7 +7849,8 @@ function expectedStats(id, level, picks) {
     auraMul: 1,
     // заморозка Холода растёт с уровнем медленно (время × damageMul уровня ^ freezeLevelPower); ловушка Пластыря: время от уровня не зависит, HP в секунду растут как урон; мутации freezeMul, trapSecMul, trapDpsMul
     freezeSec: (base.freezeSec ?? 0) * lv.damageMul ** FREEZE_LEVEL_POWER,
-    trapSec: base.trapSec ?? 0,
+    // удержание антителами Сыворотки растёт с уровнем, как заморозка (src/towerStats.ts, этап 7); ловушка Пластыря — нет
+    trapSec: (base.trapSec ?? 0) * (id === 'serum' || id === 'sorbent' ? lv.damageMul ** FREEZE_LEVEL_POWER : 1),
     trapDps: (base.trapDps ?? 0) * lv.damageMul,
   };
   let auraBonus = 1;
@@ -7889,6 +7895,7 @@ function expectedStats(id, level, picks) {
     if (spec.auraBonusMul) auraBonus *= scaled(spec.auraBonusMul);
     if (spec.freezeMul) s.freezeSec *= scaled(spec.freezeMul);
     if (spec.trapSecMul) s.trapSec *= scaled(spec.trapSecMul);
+    if (spec.holdAdd) s.trapSec += spec.holdAdd * share; // «Цепкие» Сыворотки
     if (spec.trapDpsMul) {
       s.trapDps *= scaled(spec.trapDpsMul);
       mutTrap *= scaled(spec.trapDpsMul);
@@ -9124,10 +9131,13 @@ async function runStrip(browser, baseUrl) {
     s = await game.state();
     const moved = s.ui.towerList.scroll;
     check(`${q} смахивание влево на 200 px сдвигает список на ≈ 200 (сдвиг ${f1(moved)}), карточки уехали влево, башня не выбрана (selected = ${s.selected})`, Math.abs(moved - Math.min(200, list0.maxScroll)) <= 3 && Math.abs(first0 - s.ui.towerButtons[0].x - moved) <= 1 && s.selected === null, `сдвиг ${f1(moved)}, первая карточка x ${f1(first0)} → ${f1(s.ui.towerButtons[0].x)}, selected ${s.selected}`);
-    await game.input.drag(game.g(700, y), game.g(100, y), { steps: 8, stepMs: 12 });
-    await settle();
+    // с этапа 7 башен больше: смахиваем дважды, чтобы список точно упёрся в правый край
+    for (let k = 0; k < 2; k++) {
+      await game.input.drag(game.g(700, y), game.g(100, y), { steps: 8, stepMs: 12 });
+      await settle();
+    }
     s = await game.state();
-    check(`${q} дальше правого края список не едет: сдвиг ${f1(s.ui.towerList.scroll)} = наибольший ${f1(list0.maxScroll)}, последняя карточка в окне списка`, Math.abs(s.ui.towerList.scroll - list0.maxScroll) <= 1 && s.ui.towerButtons.find((b) => b.id === 'patch').visible, JSON.stringify(s.ui.towerList));
+    check(`${q} дальше правого края список не едет: сдвиг ${f1(s.ui.towerList.scroll)} = наибольший ${f1(list0.maxScroll)}, последняя карточка в окне списка`, Math.abs(s.ui.towerList.scroll - list0.maxScroll) <= 1 && s.ui.towerButtons.find((b) => b.id === TOWER_ORDER.at(-1)).visible, JSON.stringify(s.ui.towerList));
     const patch = s.ui.towerButtons.find((b) => b.id === 'patch');
     await game.input.tap(game.g(patch.x, patch.y));
     await settle();
@@ -10496,7 +10506,8 @@ async function runTreeEffects(browser, baseUrl) {
   const UP = readMetaTable().upgrades;
   const context = await newDeviceContext(browser, VIEWPORTS.desktop, 'ru');
   const idle = 'waves.firstDelaySec:9999,economy.startCoins:5000';
-  const branchIds = (branch) => Object.keys(UP).filter((id) => UP[id].branch === branch);
+  // без перемычек «Связка» (effect 'link'): они по замыслу усиливают и башню соседнего сектора (этап 7, п. 9.3 плана)
+  const branchIds = (branch) => Object.keys(UP).filter((id) => UP[id].branch === branch && UP[id].effect !== 'link');
   const maxMeta = (ids) => ids.map((id) => `${id}:${UP[id].prices.length}`).join(',');
   const effectOf = (branch, effect) => Object.values(UP).filter((u) => u.branch === branch && u.effect === effect).reduce((sum, u) => sum + u.perLevel * u.prices.length, 0);
   const near = (a, b) => Math.abs(a - b) <= 1e-6 * Math.max(1, Math.abs(b));
@@ -10792,6 +10803,8 @@ const BOSS_NOTES = { giantColony: ['almBossAreaNote', ['fizz', 'syringe']] };
  * открытая бактерия — «Название: особенность. части о купленных башнях» (у кокка — только название) и « | строка свойства», если её башня куплена; босс — «Имя: особенности»;
  * закрытая запись — только «Ещё не встречалось». `open(id)` — открыта ли запись, `owned(tower)` — куплена ли башня.
  */
+/** Башни, на которые аура Витамина не действует (`mutationCaps.auraExcluded` в config.ts, порядок — как в строке Альманаха). */
+const AURA_EXCLUDED = /auraExcluded:\s*\[([^\]]*)\]/.exec(fs.readFileSync(path.join(ROOT, 'src', 'config.ts'), 'utf8'))[1].split(',').map((x) => x.trim().replace(/'/g, '')).filter(Boolean);
 function almanacRows(tab, li, open = () => true, owned = () => true) {
   const ids = tab === 'towers' ? TOWER_ORDER : tab === 'bacteria' ? KINDS : BOSS_IDS;
   const closed = readI18n('almBacClosed')[li];
@@ -10803,7 +10816,7 @@ function almanacRows(tab, li, open = () => true, owned = () => true) {
     }
     if (tab === 'towers' && id === 'vitamin') {
       // башни-исключения ауры — только купленные (решение владельца 28 октября 2026, сообщение 2, п. 5.3)
-      const names = ['lamp', 'syrup', 'frost', 'patch'].filter((tw) => owned(tw)).map((tw) => readI18n(`almExcept${capId(tw)}`)[li]);
+      const names = AURA_EXCLUDED.filter((tw) => tw !== 'vitamin' && owned(tw)).map((tw) => readI18n(`almExcept${capId(tw)}`)[li]);
       const list = names.length <= 1 ? names.join('') : `${names.slice(0, -1).join(', ')} ${readI18n('listAnd')[li]} ${names.at(-1)}`;
       return `${readI18n('towerVitamin')[li]}: ${names.length ? readI18n('almTowerVitaminExcept')[li].replace('{list}', list) : readI18n('almTowerVitamin')[li]}`;
     }
