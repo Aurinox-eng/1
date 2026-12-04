@@ -7,11 +7,12 @@ import { ringImage } from './art';
 import { BOSS_TINT, drawBossDecor } from './objects/bossDecor';
 import { rankMarkKey, RANK_BOX } from './objects/highTowerArt';
 import { createTowerArtSample, type TowerId } from './objects/Tower';
+import { antibodyImage } from './objects/Antibody';
 import { COLORS, MAP_COLORS } from './theme';
 import { CH2_COLORS, ch2BodyImage, conditionIconImage, filmPatchImage, FILM_RADIUS, plaqueObstacleImage, shadowHaloImage, toothImage } from './objects/chapter2Art';
 
 const KINDS = Object.keys(CONFIG.types) as BacteriumKind[];
-const TOWERS: TowerId[] = ['pill', 'syrup', 'fizz', 'syringe', 'ampule', 'antibiotic', 'lamp', 'vitamin', 'frost', 'patch'];
+const TOWERS: TowerId[] = ['pill', 'syrup', 'fizz', 'syringe', 'ampule', 'antibiotic', 'lamp', 'vitamin', 'frost', 'patch', 'serum', 'spray'];
 
 /**
  * Лист образцов пилота этапа 8 (только режим проверки, `?qa&artsheet`; в игровую сборку не попадает, как qaTools.ts): новый и прежний рисунок рядом.
@@ -54,6 +55,11 @@ export class ArtSheetScene extends Phaser.Scene {
     if (['l3', 'l4', 'l5', 'l6'].includes(ART_SHEET_PAGE)) {
       // l6 — Шипучка и Пластырь после поправок (сообщение 4 от 28 октября 2026, п. 2)
       this.ownBarrelPage(ART_SHEET_PAGE === 'l3' ? ['fizz', 'ampule', 'antibiotic'] : ART_SHEET_PAGE === 'l4' ? ['lamp', 'vitamin'] : ART_SHEET_PAGE === 'l5' ? ['frost', 'patch'] : ['fizz', 'patch']);
+      return;
+    }
+    if (ART_SHEET_PAGE === 's7') {
+      // этап 7, пачка 1: Сыворотка и Спрей, уровни I–VIII (решение владельца 4 декабря 2026, сообщение 2, п. 3.1: лист — в отчёте)
+      this.newTowersPage(['serum', 'spray']);
       return;
     }
     if (ART_SHEET_PAGE === 'c2') {
@@ -329,6 +335,30 @@ export class ArtSheetScene extends Phaser.Scene {
         createTowerArtSample(this, this.add.container(x0 + (lv - 4) * dx + (ids.length === 3 ? 0 : 0), y + (ids.length === 3 ? 84 : 118)).setScale(0.45), id, lv, false, false, true);
       }
     });
+  }
+
+  /** Новые башни этапа 7: уровни I–VIII в ряд (крупно и в размере игры), под Сывороткой — антитело. */
+  private newTowersPage(ids: TowerId[]): void {
+    const W = CONFIG.screen.width;
+    const label = (x: number, y: number, text: string, size = 14, align = 0.5): void => {
+      this.add.text(x, y, text, { fontFamily: 'Arial', fontSize: `${size}px`, color: '#cfe0ff' }).setOrigin(align, 0.5);
+    };
+    label(W / 2, 14, 'Этап 7, пачка 1: уровни I–VIII', 16);
+    const x0 = 200;
+    const dx = 142;
+    ['I', 'II', 'III', 'IV', 'V', 'VI', 'VII', 'VIII'].forEach((r, i) => label(x0 + i * dx, 40, r, 15));
+    ids.forEach((id, row) => {
+      const y = 150 + row * 300;
+      label(16, y, t(`tower${id.charAt(0).toUpperCase()}${id.slice(1)}` as TextKey), 16, 0);
+      for (let lv = 1; lv <= 8; lv++) {
+        createTowerArtSample(this, this.add.container(x0 + (lv - 1) * dx, y).setScale(1.05), id, lv, false, false, true);
+        createTowerArtSample(this, this.add.container(x0 + (lv - 1) * dx, y + 112).setScale(0.45), id, lv, false, false, true);
+      }
+    });
+    // антитело Сыворотки (в размере игры и крупно)
+    antibodyImage(this).setPosition(60, 262);
+    const big = antibodyImage(this).setPosition(110, 262);
+    big.setScale(big.scaleX * 2.2);
   }
 
   /** Страница башен: пять видов, уровни 1–4 в ряд. */
