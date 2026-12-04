@@ -1,7 +1,7 @@
 import Phaser from 'phaser';
 import { conditionSpeedMul } from '../conditions';
 import { CONFIG, type BossId, type BossSpec, type Ward } from '../config';
-import { EDGES_FROM } from '../level';
+import { EDGES_FROM, EDGES_TO } from '../level';
 import { pointAt, type Edge } from '../pathing';
 import { NO_BREATH, NO_FACE } from '../debug';
 import { COLORS, TOWER_MARK } from '../theme';
@@ -165,6 +165,10 @@ export class Bacterium {
   /** Ловушка Пластыря: сколько секунд бактерия ещё приклеена (0 — свободна) и сколько HP в секунду теряет. Пока приклеена, не идёт. */
   trapLeft = 0;
   trapDps = 0;
+  /** Удержание антителом Сыворотки или оглушение Спрея: сколько секунд ещё стоит на месте и во сколько раз сильнее удары по ней, пока стоит («Иммунный ответ», 1 — нет). */
+  holdLeft = 0;
+  private holdMul = 1;
+  private holdRing: Phaser.GameObjects.Image | null = null;
   /** Паразит: башня, к которой присосался (null — пока ни к какой или башня исчезла); выставляет сцена. */
   latchedTo: Tower | null = null;
   /** Босс (строка таблицы `bosses`) и его id; у обычной бактерии — null. */
@@ -473,9 +477,38 @@ export class Bacterium {
     return died;
   }
 
-  /** Стоит ли бактерия на месте (заморожена или приклеена): у неё не идут рывки, прыжки и рождение. */
+  /** Стоит ли бактерия на месте (заморожена, приклеена, удержана антителом или оглушена Спреем): у неё не идут рывки, прыжки и рождение. */
   get held(): boolean {
-    return this.freezeLeft > 0 || this.trapLeft > 0;
+    return this.freezeLeft > 0 || this.trapLeft > 0 || this.holdLeft > 0;
+  }
+
+  /** Удержание: бактерия стоит на месте `seconds` секунд (антитело Сыворотки, оглушение Спрея); `damageMul` — во сколько раз сильнее удары по ней, пока стоит. */
+  hold(seconds: number, damageMul = 1): void {
+    if (seconds <= 0 || this.hp <= 0) return;
+    this.holdLeft = Math.max(this.holdLeft, seconds);
+    this.holdMul = Math.max(this.holdMul, damageMul);
+    if (!this.holdRing) {
+      this.holdRing = ringImage(this.scene, 0, 0, this.radius + 7, 3, COLORS.serum, 0.95);
+      this.container.add(this.holdRing);
+    }
+    this.holdRing.setVisible(true);
+  }
+
+  /** Отброс назад по дорожке на `distance` пикселей (Спрей): через начала рёбер и слияния — на случайное входящее ребро; у входа карты — не дальше начала. */
+  pushBack(distance: number): void {
+    if (distance <= 0 || this.hp <= 0) return;
+    this.s -= distance;
+    this.travel = Math.max(0, this.travel - distance);
+    while (this.s < 0) {
+      const prev = EDGES_TO[this.edge.from];
+      if (!prev || prev.length === 0) {
+        this.s = 0;
+        break;
+      }
+      this.edge = prev[Math.floor(Math.random() * prev.length)];
+      this.s += this.edge.length;
+    }
+    this.place();
   }
 
   /** Мутант запомнил, что по нему ударила башня вида `towerId`: рядом с полоской прочности загорается цветная метка этого вида. */
@@ -609,7 +642,15 @@ export class Bacterium {
     }
     if (this.freezeLeft <= 0 && this.sinceThaw < Infinity) this.sinceThaw += dt;
     // Заморожена или приклеена: стоит на месте, часы рывков и прыжков не идут
-    const held = this.freezeLeft > 0 || this.trapLeft > 0;
+    const held = this.freezeLeft > 0 || this.trapLeft > 0 || this.holdLeft > 0;
+    if (this.holdLeft > 0) {
+      this.holdLeft -= dt;
+      if (this.holdLeft <= 0) {
+        this.holdLeft = 0;
+        this.holdMul = 1;
+        this.holdRing?.setVisible(false);
+      }
+    }
     if (this.freezeLeft > 0) {
       this.freezeLeft -= dt;
       if (this.freezeLeft <= 0) {
@@ -786,7 +827,7 @@ export class Bacterium {
         return false;
       }
     }
-    const raw = damage * (this.acidLeft > 0 ? this.acidBy : 1) * this.spotMul * (this.freezeLeft > 0 ? this.brittleMul : 1);
+    const raw = damage * (this.acidLeft > 0 ? this.acidBy : 1) * this.spotMul * (this.freezeLeft > 0 ? this.brittleMul : 1) * (this.holdLeft > 0 ? this.holdMul : 1);
     const dealt = armor > 0 && !pierce ? Math.max(raw * CONFIG.combat.armorMinShare, raw - armor) : raw;
     this.lastDealt = Math.min(dealt, this.hp);
     this.hp = Math.max(0, this.hp - dealt);

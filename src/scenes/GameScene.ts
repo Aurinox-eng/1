@@ -22,6 +22,7 @@ import { Plaque } from '../objects/Plaque';
 import { activeCondition, canSell, conditionRewardMul, levelCondition, setActiveCondition } from '../conditions';
 import { conditionIconImage, toothImage } from '../objects/chapter2Art';
 import { Trap } from '../objects/Trap';
+import { Antibody } from '../objects/Antibody';
 import { Puddle } from '../objects/Puddle';
 import { beamReach, createTowerArt, defaultAim, drawAimLine, Tower, type TowerId } from '../objects/Tower';
 import { artStats } from '../art';
@@ -42,7 +43,7 @@ const { width: W, height: H } = CONFIG.screen;
 const ZOOM_MIN = Math.min(VIEW.w / WORLD.w, VIEW.h / WORLD.h);
 /** Цвет числа урона по способу стрельбы башни: Таблетка — белый, Шипучка — розовый, Шприц — бирюзовый, лужа (ядовитая мутация Сиропа) — оранжевый, Ампула — светло-голубой;
  *  яд Антибиотика чисел не показывает (цвет нужен для полноты таблицы); Лампа — жёлтый, Витамин не бьёт (цвет для полноты); Холод и Пластырь прямым ударом не бьют (цвета для полноты). */
-const DAMAGE_COLORS: Record<TowerStats['targeting'], number> = { radius: 0xffffff, area: COLORS.fizz, beam: COLORS.needle, puddle: COLORS.puddle, snipe: 0x9fe4ff, poison: COLORS.poison, cone: COLORS.lamp, aura: 0xffffff, freeze: COLORS.frost, trap: COLORS.patch };
+const DAMAGE_COLORS: Record<TowerStats['targeting'], number> = { radius: 0xffffff, area: COLORS.fizz, beam: COLORS.needle, puddle: COLORS.puddle, snipe: 0x9fe4ff, poison: COLORS.poison, cone: COLORS.lamp, aura: 0xffffff, antibody: COLORS.serum, knockback: COLORS.spray, freeze: COLORS.frost, trap: COLORS.patch };
 /** Урон одного выстрела в карточке: до 1 — с двумя знаками после запятой (тик Лампы), дальше — с одним. */
 const hitNum = (x: number): string => num(x < 1 ? Math.round(x * 100) / 100 : Math.round(x * 10) / 10);
 /** Цвет числа урона, когда удар ослаблен памятью мутанта (башня того же вида, что и прошлая). */
@@ -133,6 +134,13 @@ export class GameScene extends Phaser.Scene {
   private freezes = 0;
   private trapsMade = 0;
   private latches = 0;
+  /** Сыворотка и Спрей (этап 7): антитела на поле; сколько выпущено, сколько мелких поглощено, сколько крупных удержано; сколько раз Спрей отбросил бактерий и сколько бактерий отлетело. */
+  private antibodies: Antibody[] = [];
+  private antibodiesMade = 0;
+  private antibodyAbsorbs = 0;
+  private antibodyHolds = 0;
+  private knocks = 0;
+  private knocked = 0;
   private spawned = 0;
   /** Накопленный урон по жизням от «дробных» бактерий (рой): целые жизни списываются, остаток ждёт следующих. */
   private lifePool = 0;
@@ -344,6 +352,11 @@ export class GameScene extends Phaser.Scene {
     this.freezes = 0;
     this.trapsMade = 0;
     this.latches = 0;
+    this.antibodiesMade = 0;
+    this.antibodyAbsorbs = 0;
+    this.antibodyHolds = 0;
+    this.knocks = 0;
+    this.knocked = 0;
     this.cardLatch = 1;
     this.cardAura = 1;
     this.spawned = 0;
@@ -394,6 +407,7 @@ export class GameScene extends Phaser.Scene {
     this.plaqueStrikes = 0;
     this.plaquesBroken = 0;
     this.traps = [];
+    this.antibodies = [];
     this.bursts = [];
     this.chains = [];
     this.occupied = new Set();
@@ -642,6 +656,7 @@ export class GameScene extends Phaser.Scene {
     this.applyLamps();
     for (const tower of this.towers) tower.update(dt, this.bacteria, (target, x, y) => this.fire(tower, target, x, y));
     this.hitPlaques(dt);
+    this.updateAntibodies(dt);
     this.updateProjectiles(dt);
     this.updateGroundShots(dt);
     this.updateBursts(dt);
@@ -976,6 +991,30 @@ export class GameScene extends Phaser.Scene {
       this.traps.push(new Trap(this, this.puddleLayer, target.x, target.y, pointAt(target.edge, target.s).angle, target));
       this.trapsMade++;
       this.effects.flash(target.x, target.y, target.radius * 0.8, COLORS.patch);
+    } else if (st.targeting === 'antibody') {
+      // Сыворотка: антитела выходят на дорожку чуть впереди первой бактерии (ближе к организму) и идут назад, навстречу
+      const ahead = Math.min(CONFIG.antibody.radiusPx * 3, target.edge.length - target.s);
+      for (let k = 0; k < st.antibodies; k++) {
+        const s0 = Math.min(target.edge.length, target.s + ahead + k * CONFIG.antibody.radiusPx * 2.2);
+        this.antibodies.push(new Antibody(this, this.projectileLayer, target.edge, s0, st.antibodySpeed, st.antibodyPathPx, st.antitoxin, st.trapSec, st.holdDamageMul, st.lysis));
+        this.antibodiesMade++;
+      }
+      this.effects.flash(target.x, target.y, target.radius * 0.8, COLORS.serum);
+    } else if (st.targeting === 'knockback') {
+      // Спрей: все в конусе в сторону первой бактерии отлетают назад по дорожке (боссы — на долю, мелкие с «Напором» — дальше); «Мокрая», «Ледяная», «Оглушение»
+      const hits = tower.coneHits(this.bacteria).filter((b) => !b.hidden);
+      if (hits.length === 0) return false;
+      const small = CONFIG.antibody.smallKinds;
+      for (const b of hits) {
+        const mul = b.boss ? CONFIG.spray.bossKnockMul : small.includes(b.kind) ? st.smallKnockMul : 1;
+        b.pushBack(st.knockPx * mul);
+        if (st.wetSec > 0 && CONFIG.types[b.kind].slowImmune === 0) b.slow(st.wetFactor, st.wetSec);
+        if (st.knockFreezeSec > 0) b.freeze(st.knockFreezeSec);
+        if (st.stunSec > 0) b.hold(st.stunSec);
+      }
+      this.knocks++;
+      this.knocked += hits.length;
+      this.effects.jet(tower.x, tower.y, tower.lookAngle, st.range, st.coneDeg);
     } else if (st.targeting === 'puddle') {
       const puddle = { radius: st.puddleRadius, seconds: st.puddleSec, slowFactor: st.slowFactor, slowSec: st.slowSec, poison: st.poisonPerSec };
       let launched = 0;
@@ -1181,6 +1220,43 @@ export class GameScene extends Phaser.Scene {
       if (trap.update()) return true;
       trap.destroy();
       return false;
+    });
+  }
+
+  /**
+   * Антитела Сыворотки: идут назад по дорожке; первая встреченная бактерия (касание тел) — мелкая (`antibody.smallKinds`, не босс) поглощается (гибнет с наградой; с «Лизисом» лопается и ранит соседей),
+   * крупная удерживается на месте (боссы — на долю `antibody.bossHoldMul`). После встречи антитело исчезает; в облаке токсина гибнет (кроме «Антитоксина»).
+   */
+  private updateAntibodies(dt: number): void {
+    if (this.antibodies.length === 0) return;
+    const reach = CONFIG.antibody.radiusPx;
+    const small = CONFIG.antibody.smallKinds;
+    this.antibodies = this.antibodies.filter((ab) => {
+      let alive = ab.update(dt) && (ab.antitoxin || !this.clouds.some((cloud) => cloud.covers(ab.x, ab.y)));
+      if (alive) {
+        const hit = this.bacteria.find((b) => b.hp > 0 && !b.hidden && b.holdLeft <= 0 && Math.hypot(b.x - ab.x, b.y - ab.y) <= reach + b.radius);
+        if (hit) {
+          alive = false;
+          if (!hit.boss && small.includes(hit.kind)) {
+            this.antibodyAbsorbs++;
+            const { x, y, maxHp } = hit;
+            this.effects.flash(x, y, hit.radius, COLORS.serum);
+            this.killBacterium(hit);
+            if (ab.lysis) {
+              const share = CONFIG.antibody.lysisShare * maxHp;
+              for (const b of [...this.bacteria]) {
+                if (b.hp > 0 && Math.hypot(b.x - x, b.y - y) <= CONFIG.antibody.lysisRadiusPx + b.radius && b.drain(share)) this.killBacterium(b);
+              }
+            }
+          } else {
+            this.antibodyHolds++;
+            hit.hold(ab.holdSec * (hit.boss ? CONFIG.antibody.bossHoldMul : 1), ab.holdDamageMul);
+            this.effects.flash(hit.x, hit.y, hit.radius * 0.8, COLORS.serum);
+          }
+        }
+      }
+      if (!alive) ab.destroy();
+      return alive;
     });
   }
 
@@ -2067,6 +2143,8 @@ export class GameScene extends Phaser.Scene {
     }
     if (st.targeting === 'freeze') return [t('statFreeze', { n: n(st.freezeSec) }), pause, t('statRange', { n: Math.round(st.range) })];
     if (st.targeting === 'trap') return [t('statTrap', { s: n(st.trapSec), n: n(st.trapDps * st.trapSec) }), pause, t('statRange', { n: Math.round(st.range) })];
+    if (st.targeting === 'antibody') return [t('statAntibody', { n: st.antibodies, s: n(st.trapSec) }), pause, t('statRange', { n: Math.round(st.range) })];
+    if (st.targeting === 'knockback') return [t('statKnock', { n: Math.round(st.knockPx) }), t('statCone', { a: Math.round(st.coneDeg), r: Math.round(st.range) }), pause];
     if (st.targeting === 'poison') return [t('statPoison', { n: n(st.dotPerSec * st.dotSec), s: n(st.dotSec) }), pause, t('statRange', { n: Math.round(st.range) })];
     return [hit, pause, t('statRange', { n: Math.round(st.range) })];
   }

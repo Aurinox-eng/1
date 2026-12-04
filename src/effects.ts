@@ -124,6 +124,7 @@ export class Effects {
   beams = 0;
   splats = 0;
   frosts = 0;
+  jets = 0;
   damageNumbers = 0;
   /** Сколько раз в режиме «Без вспышек и тряски» вместо вспышки и тряски показана красная обводка (этап 8, п. 3). */
   calmMarks = 0;
@@ -466,6 +467,18 @@ export class Effects {
       const dist = radius * (0.2 + Math.random() * 0.7);
       const s0 = (3 + Math.random() * 3) / DOT_R / ART_DENSITY;
       this.spawnFx('fx-dot', Phaser.BlendModes.ADD, 0xffffff, x + Math.cos(angle) * dist * 0.5, y + Math.sin(angle) * dist * 0.5, x + Math.cos(angle) * dist, y + Math.sin(angle) * dist, s0, s0 * 0.3, 1, 520, cubicOut);
+    }
+  }
+
+  /** Струя Спрея: брызги разлетаются от башни веером в конусе coneDeg° по направлению angle до радиуса range. */
+  jet(x: number, y: number, angle: number, range: number, coneDeg: number): void {
+    this.jets++;
+    const half = (coneDeg * Math.PI) / 360;
+    for (let i = 0; i < 12; i++) {
+      const a = angle + (Math.random() * 2 - 1) * half;
+      const dist = range * (0.45 + Math.random() * 0.55);
+      const s0 = (3 + Math.random() * 3) / DOT_R / ART_DENSITY;
+      this.spawnFx('fx-dot', Phaser.BlendModes.ADD, i % 3 === 0 ? 0xffffff : COLORS.spray, x + Math.cos(a) * 30, y + Math.sin(a) * 30, x + Math.cos(a) * dist, y + Math.sin(a) * dist, s0, s0 * 1.6, 0.9, 380, cubicOut);
     }
   }
 
