@@ -128,7 +128,7 @@ export function isRingOpen(ring: number, beaten = 0): boolean {
 export function dnaCap(beaten = 0): number {
   let sum = 0;
   // узел башни, который на этом уровне ещё нельзя купить (`fromLevel`), в предел не входит (решение владельца 4 декабря 2026, сообщение 2, п. 4)
-  for (const node of NET.nodes.values()) if (!nodeBought(node.key) && isRingOpen(node.ring, beaten) && towerGateOpen(node.upgrade, beaten)) sum += node.price;
+  for (const node of NET.nodes.values()) if (!nodeBought(node.key) && isRingOpen(node.ring, beaten) && towerGateOpen(node.upgrade, beaten, true)) sum += node.price;
   return sum;
 }
 
@@ -136,12 +136,12 @@ export function dnaCap(beaten = 0): number {
  * Можно ли уже купить узел (правило главы, решение владельца 4 декабря 2026, сообщение 2, п. 1.2): у узла башни с `fromLevel` и узлов её сектора — когда этот уровень открыт (готов к игре и предыдущий пройден;
  * `beaten` — победа, которая засчитывается в этом же начислении); у остальных узлов — всегда.
  */
-export function towerGateOpen(upgrade: string, beaten = 0): boolean {
-  // узлы сектора башни (Сила, Скорострельность, «Связка» …) закрыты вместе с её узлом: до него их всё равно не купить
+export function towerGateOpen(upgrade: string, beaten = 0, sector = false): boolean {
+  // sector: узлы сектора башни (Сила, Скорострельность, «Связка» …) закрыты вместе с её узлом — для предела ДНК (на экране они и так закрыты: нужен узел башни)
   const spec = CONFIG.meta.upgrades[upgrade];
   const branch = spec?.branch ?? '';
   const towerNode = `tower${branch.charAt(0).toUpperCase()}${branch.slice(1)}`;
-  const from = spec?.fromLevel ?? CONFIG.meta.upgrades[towerNode]?.fromLevel;
+  const from = spec?.fromLevel ?? (sector ? CONFIG.meta.upgrades[towerNode]?.fromLevel : undefined);
   if (!from || from <= 1) return true;
   return isLevelOpen(from) || (beaten === from - 1 && isLevelReady(from));
 }
