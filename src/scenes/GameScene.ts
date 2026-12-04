@@ -43,7 +43,7 @@ const { width: W, height: H } = CONFIG.screen;
 const ZOOM_MIN = Math.min(VIEW.w / WORLD.w, VIEW.h / WORLD.h);
 /** Цвет числа урона по способу стрельбы башни: Таблетка — белый, Шипучка — розовый, Шприц — бирюзовый, лужа (ядовитая мутация Сиропа) — оранжевый, Ампула — светло-голубой;
  *  яд Антибиотика чисел не показывает (цвет нужен для полноты таблицы); Лампа — жёлтый, Витамин не бьёт (цвет для полноты); Холод и Пластырь прямым ударом не бьют (цвета для полноты). */
-const DAMAGE_COLORS: Record<TowerStats['targeting'], number> = { radius: 0xffffff, area: COLORS.fizz, beam: COLORS.needle, puddle: COLORS.puddle, snipe: 0x9fe4ff, poison: COLORS.poison, cone: COLORS.lamp, aura: 0xffffff, antibody: COLORS.serum, knockback: COLORS.spray, income: COLORS.probiotic, drip: COLORS.drip, freeze: COLORS.frost, trap: COLORS.patch };
+const DAMAGE_COLORS: Record<TowerStats['targeting'], number> = { radius: 0xffffff, area: COLORS.fizz, beam: COLORS.needle, puddle: COLORS.puddle, snipe: 0x9fe4ff, poison: COLORS.poison, cone: COLORS.lamp, aura: 0xffffff, antibody: COLORS.serum, knockback: COLORS.spray, income: COLORS.probiotic, drip: COLORS.drip, mark: COLORS.vaccine, pull: COLORS.sorbent, freeze: COLORS.frost, trap: COLORS.patch };
 /** Урон одного выстрела в карточке: до 1 — с двумя знаками после запятой (тик Лампы), дальше — с одним. */
 const hitNum = (x: number): string => num(x < 1 ? Math.round(x * 100) / 100 : Math.round(x * 10) / 10);
 /** Цвет числа урона, когда удар ослаблен памятью мутанта (башня того же вида, что и прошлая). */
@@ -150,6 +150,15 @@ export class GameScene extends Phaser.Scene {
   private drips: { x: number; y: number; st: TowerStats; left: number }[] = [];
   private dripsMade = 0;
   private dripHits = 0;
+  /** Вакцина и Сорбент (этап 7, пачка 3): сколько раз метили и сколько бактерий помечено; убитые по видам за попытку, пока стоит Вакцина («сильнее против вида»), и порог
+   *  (наименьший у стоящих Вакцин); сколько раз Сорбент стягивал, сколько бактерий стянуто, сколько облаков и плёнок убрано. */
+  private markPulses = 0;
+  private marked = 0;
+  private vaccineKills: Record<string, number> = {};
+  private pullsMade = 0;
+  private pulled = 0;
+  private cloudsCleared = 0;
+  private filmsCleared = 0;
   private spawned = 0;
   /** Накопленный урон по жизням от «дробных» бактерий (рой): целые жизни списываются, остаток ждёт следующих. */
   private lifePool = 0;
@@ -372,6 +381,13 @@ export class GameScene extends Phaser.Scene {
     this.incomePool = 0;
     this.dripsMade = 0;
     this.dripHits = 0;
+    this.markPulses = 0;
+    this.marked = 0;
+    this.vaccineKills = {};
+    this.pullsMade = 0;
+    this.pulled = 0;
+    this.cloudsCleared = 0;
+    this.filmsCleared = 0;
     this.cardLatch = 1;
     this.cardAura = 1;
     this.spawned = 0;
@@ -1033,6 +1049,43 @@ export class GameScene extends Phaser.Scene {
       this.knocks++;
       this.knocked += hits.length;
       this.effects.jet(tower.x, tower.y, tower.lookAngle, st.range, st.coneDeg);
+    } else if (st.targeting === 'mark') {
+      // Вакцина: метит всех в радиусе; меченые получают от всех башен сильнее (Bacterium.mark)
+      const hits = tower.inRange(this.bacteria).filter((b) => !b.hidden);
+      if (hits.length === 0) return false;
+      for (const b of hits) b.mark(st.markSec, st.markMul);
+      this.markPulses++;
+      this.marked += hits.length;
+      this.effects.markPulse(tower.x, tower.y, st.range);
+    } else if (st.targeting === 'pull') {
+      // Сорбент: все в радиусе (кроме боссов и мини-боссов) встают в точку дорожки бактерии, ближайшей к организму, и стоят trapSec секунд; облака токсина в радиусе исчезают
+      const hits = tower.inRange(this.bacteria).filter((b) => !b.hidden && !b.boss);
+      if (hits.length === 0) return false;
+      const lead = hits.reduce((a, b) => (b.remaining < a.remaining ? b : a));
+      for (const b of hits) {
+        if (b !== lead) b.moveTo(lead);
+        b.hold(st.trapSec, st.pullDamageMul);
+        if (st.spongeSec > 0 && CONFIG.types[b.kind].slowImmune === 0) b.slow(st.spongeFactor, st.trapSec + st.spongeSec);
+        if (st.absorbSec > 0) b.mark(st.trapSec + st.absorbSec, st.absorbMul);
+      }
+      const inside = (x: number, y: number): boolean => Math.hypot(x - tower.x, y - tower.y) <= st.range;
+      this.clouds = this.clouds.filter((cloud) => {
+        if (!inside(cloud.x, cloud.y)) return true;
+        cloud.destroy();
+        this.cloudsCleared++;
+        return false;
+      });
+      if (st.cleanse) {
+        this.films = this.films.filter((film) => {
+          if (!inside(film.x, film.y)) return true;
+          film.destroy();
+          this.filmsCleared++;
+          return false;
+        });
+      }
+      this.pullsMade++;
+      this.pulled += hits.length;
+      this.effects.pull(tower.x, tower.y, lead.x, lead.y, st.range);
     } else if (st.targeting === 'drip') {
       // Капельница: капля падает на самую плотную группу бактерий в любой точке карты; с «Дозатором» — вторая, на другую группу вне круга первой
       const spots = this.dripSpots(st.blastRadius, st.drops);
@@ -1311,6 +1364,36 @@ export class GameScene extends Phaser.Scene {
       spots.push({ x: best.x, y: best.y });
     }
     return spots;
+  }
+
+  /** Стоящие Вакцины (работающие): наименьший порог «сильнее против вида» и есть ли «Перекрёстная»; нет Вакцин — null. */
+  private vaccineRule(): { kills: number; cross: boolean } | null {
+    let kills = Infinity;
+    let cross = false;
+    for (const tower of this.towers) {
+      if (tower.stats.targeting !== 'mark' || !tower.isWorking) continue;
+      kills = Math.min(kills, tower.stats.memoryKills);
+      cross = cross || tower.stats.crossKinds;
+    }
+    return Number.isFinite(kills) ? { kills, cross } : null;
+  }
+
+  /** Убитая бактерия засчитывается Вакцине (пока она стоит): своему виду, а с «Перекрёстной» — и соседним видам по таблице `types`. */
+  private countVaccineKill(kind: string): void {
+    const rule = this.vaccineRule();
+    if (!rule) return;
+    const kinds = Object.keys(CONFIG.types);
+    const i = kinds.indexOf(kind);
+    const add = rule.cross ? [kinds[i - 1], kind, kinds[i + 1]] : [kind];
+    for (const k of add) if (k) this.vaccineKills[k] = (this.vaccineKills[k] ?? 0) + 1;
+  }
+
+  /** Бьют ли башни этот вид сильнее («сильнее против вида» Вакцины): на поле есть Вакцина и убитых вида набралось до порога. */
+  private vaccineMemory(kind: string): boolean {
+    const n = this.vaccineKills[kind];
+    if (!n) return false;
+    const rule = this.vaccineRule();
+    return rule !== null && n >= rule.kills;
   }
 
   /** Капли Капельниц в полёте: по истечении времени падения — удар по кругу (как взрыв Шипучки, без цепи и осколков). */
@@ -1600,6 +1683,8 @@ export class GameScene extends Phaser.Scene {
     if (bacterium.ward === 'memory') bacterium.remember(st.towerId);
     // умения ранга Ампулы: по мини-боссам и боссу удар сильнее (жёсткое свойство уровня проверено выше — неуязвимую фазу умение не пробивает)
     if (st.bossMul !== 1 && bacterium.bossId) damage *= st.bossMul;
+    // Вакцина «сильнее против вида»: набрано убитых этого вида за попытку — все башни бьют его сильнее
+    if (this.vaccineMemory(bacterium.kind)) damage *= CONFIG.vaccine.memoryMul;
     // плёнка на дорожке (глава 2): снаряд Таблетки, Ампулы и Антибиотика по бактерии на плёнке слабее; взрыв, луч и конус — полностью
     if (this.films.length > 0 && CONFIG.film.towers.includes(st.towerId) && this.onFilm(bacterium)) damage *= CONFIG.film.damageMul;
     // Мутант помнит вид башни, ударившей последней: удар башни того же вида слабее; удар другого вида штрафа не получает и запоминается
@@ -1765,6 +1850,7 @@ export class GameScene extends Phaser.Scene {
   private killBacterium(bacterium: Bacterium, by?: TowerStats): void {
     this.awardXp(bacterium);
     this.kills++;
+    this.countVaccineKill(bacterium.kind);
     // «Дефляция»: уровень нового формата — доля дохода волны (уже в награде бактерии); прежний — номинал × economy.rewardMul × множитель волны из economy.rewardCurve; дробная часть копится до целой монеты
     const curve = this.params.plan ? 1 : CONFIG.economy.rewardMul * this.rewardFactor();
     this.rewardPool += bacterium.reward * curve * rewardMul() * conditionRewardMul();
@@ -2253,6 +2339,8 @@ export class GameScene extends Phaser.Scene {
     if (st.targeting === 'knockback') return [t('statKnock', { n: Math.round(st.knockPx) }), t('statCone', { a: Math.round(st.coneDeg), r: Math.round(st.range) }), pause];
     if (st.targeting === 'income') return [t('statIncome', { n: n(st.income) }), t('statRange', { n: Math.round(st.range) })];
     if (st.targeting === 'drip') return [hit, t('statBlast', { r: Math.round(st.blastRadius) }), pause];
+    if (st.targeting === 'mark') return [t('statMark', { n: num(Math.round(st.markMul * 100) / 100), s: n(st.markSec) }), pause, t('statRange', { n: Math.round(st.range) })];
+    if (st.targeting === 'pull') return [t('statPull', { s: n(st.trapSec) }), pause, t('statRange', { n: Math.round(st.range) })];
     if (st.targeting === 'poison') return [t('statPoison', { n: n(st.dotPerSec * st.dotSec), s: n(st.dotSec) }), pause, t('statRange', { n: Math.round(st.range) })];
     return [hit, pause, t('statRange', { n: Math.round(st.range) })];
   }

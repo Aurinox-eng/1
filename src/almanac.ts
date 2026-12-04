@@ -28,6 +28,8 @@ export const ALMANAC_TOWERS: Record<TowerId, TowerEntry> = {
   spray: { strong: ['runner', 'leaper', 'swarm'], weak: [] },
   probiotic: { strong: [], weak: [] },
   drip: { strong: ['swarm', 'brood', 'splitter'], weak: ['runner'] },
+  vaccine: { strong: ['giant', 'armored', 'regen'], weak: [] },
+  sorbent: { strong: ['runner', 'leaper', 'toxin'], weak: [] },
 };
 
 /** Какие башни бьют бактерию лучше всего (значки в строке бактерии). */

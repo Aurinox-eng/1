@@ -169,6 +169,10 @@ export class Bacterium {
   holdLeft = 0;
   private holdMul = 1;
   private holdRing: Phaser.GameObjects.Image | null = null;
+  /** Метка Вакцины и «Поглощение» Сорбента: сколько секунд ещё держится и во сколько раз сильнее по бактерии удары всех башен. */
+  markLeft = 0;
+  private markMul = 1;
+  private markRing: Phaser.GameObjects.Image | null = null;
   /** Паразит: башня, к которой присосался (null — пока ни к какой или башня исчезла); выставляет сцена. */
   latchedTo: Tower | null = null;
   /** Босс (строка таблицы `bosses`) и его id; у обычной бактерии — null. */
@@ -494,6 +498,27 @@ export class Bacterium {
     this.holdRing.setVisible(true);
   }
 
+  /** Метка: `seconds` секунд удары всех башен по бактерии сильнее в `mul` раз (Вакцина, «Поглощение» Сорбента); метки не складываются — берётся сильнейшая и дольшая. */
+  mark(seconds: number, mul: number): void {
+    if (seconds <= 0 || mul <= 1 || this.hp <= 0) return;
+    this.markMul = this.markLeft > 0 ? Math.max(this.markMul, mul) : mul;
+    this.markLeft = Math.max(this.markLeft, seconds);
+    if (!this.markRing) {
+      this.markRing = ringImage(this.scene, 0, 0, this.radius + 4, 2.5, COLORS.vaccine, 0.9);
+      this.container.add(this.markRing);
+    }
+    this.markRing.setVisible(true);
+  }
+
+  /** Стянута Сорбентом: встаёт в ту же точку дорожки, что и бактерия `to` (ребро, место на нём и пройденный путь). */
+  moveTo(to: Bacterium): void {
+    if (this.hp <= 0 || to === this) return;
+    this.edge = to.edge;
+    this.s = to.s;
+    this.travel = to.travel;
+    this.place();
+  }
+
   /** Отброс назад по дорожке на `distance` пикселей (Спрей): через начала рёбер и слияния — на случайное входящее ребро; у входа карты — не дальше начала. */
   pushBack(distance: number): void {
     if (distance <= 0 || this.hp <= 0) return;
@@ -643,6 +668,14 @@ export class Bacterium {
     if (this.freezeLeft <= 0 && this.sinceThaw < Infinity) this.sinceThaw += dt;
     // Заморожена или приклеена: стоит на месте, часы рывков и прыжков не идут
     const held = this.freezeLeft > 0 || this.trapLeft > 0 || this.holdLeft > 0;
+    if (this.markLeft > 0) {
+      this.markLeft -= dt;
+      if (this.markLeft <= 0) {
+        this.markLeft = 0;
+        this.markMul = 1;
+        this.markRing?.setVisible(false);
+      }
+    }
     if (this.holdLeft > 0) {
       this.holdLeft -= dt;
       if (this.holdLeft <= 0) {
@@ -827,7 +860,7 @@ export class Bacterium {
         return false;
       }
     }
-    const raw = damage * (this.acidLeft > 0 ? this.acidBy : 1) * this.spotMul * (this.freezeLeft > 0 ? this.brittleMul : 1) * (this.holdLeft > 0 ? this.holdMul : 1);
+    const raw = damage * (this.acidLeft > 0 ? this.acidBy : 1) * this.spotMul * (this.freezeLeft > 0 ? this.brittleMul : 1) * (this.holdLeft > 0 ? this.holdMul : 1) * (this.markLeft > 0 ? this.markMul : 1);
     const dealt = armor > 0 && !pierce ? Math.max(raw * CONFIG.combat.armorMinShare, raw - armor) : raw;
     this.lastDealt = Math.min(dealt, this.hp);
     this.hp = Math.max(0, this.hp - dealt);
