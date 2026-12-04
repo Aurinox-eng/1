@@ -2456,10 +2456,18 @@ async function runSoundEvents(browser, baseUrl) {
   await pollUntil(game, (st) => (st.sound.calls?.shadowHide ?? 0) >= 1 || st.state !== 'playing', 60000, 50);
   let c = await callsOf(game);
   check(`${p} выход босса на поле — звук bossEnter (${n(c, 'bossEnter')}), Тень пропала из вида — shadowHide (${n(c, 'shadowHide')})`, n(c, 'bossEnter') >= 1 && n(c, 'shadowHide') >= 1, JSON.stringify(c));
+  // музыка главы уровня играет (план звука, п. 2, вариант Б): ноты планируются, приглушения нет
+  const m1 = (await game.state()).sound.music;
+  await sleep(1500);
+  const m2 = (await game.state()).sound.music;
+  check(`${p} музыка главы 1 играет: тема ${m2.theme}, нот за 1,5 с — ${m2.scheduled - m1.scheduled}, приглушена: ${m2.ducked}`, m2.theme === '1' && m2.scheduled > m1.scheduled && !m2.ducked, JSON.stringify(m2));
   await game.page.keyboard.press('Space');
   await sleep(500);
+  const mp = (await game.state()).sound.music;
   await game.page.keyboard.press('Space');
   await sleep(400);
+  const mr = (await game.state()).sound.music;
+  check(`${p} на паузе музыка тише (приглушена: ${mp.ducked}), после продолжения — обычная (${mr.ducked})`, mp.ducked === true && mr.ducked === false, JSON.stringify({ mp, mr }));
   await game.page.keyboard.press('f');
   await sleep(400);
   c = await callsOf(game);
@@ -2491,6 +2499,16 @@ async function runSoundEvents(browser, baseUrl) {
   check(`${p} кнопка «Заново» на экране конца — звук кнопки uiTap (${n(c, 'uiTap')})`, Boolean(s.endButton) && n(c, 'uiTap') >= 1, JSON.stringify(c));
   await game.page.close();
   await context.close();
+  // ---- Г. Ползунок «Музыка» 0 %: нот нет, звуки остаются
+  const quiet = await newDeviceContext(browser, VIEWPORTS.desktop, 'ru');
+  await quiet.addInitScript(() => window.localStorage.setItem('pvb.settings', JSON.stringify({ volume: 70, music: 0, calm: false })));
+  game = await openGame(quiet, baseUrl, `${p} музыка 0 %`, { query: ALL_TOWERS, speed: 4, cfg: base.join(',') });
+  await game.placeTowersOf('pill', [[FREE.a[0], FREE.a[1]]]);
+  await sleep(2000);
+  s = await game.state();
+  check(`${p} музыка 0 %: нот не запланировано (${s.sound.music.scheduled}), музыка выключена (${s.sound.music.muted}), звук работает (${s.sound.state})`, s.sound.music.scheduled === 0 && s.sound.music.muted === true && s.sound.state === 'running', JSON.stringify(s.sound));
+  await game.page.close();
+  await quiet.close();
 }
 
 async function runSound(browser, baseUrl) {
@@ -2574,6 +2592,13 @@ async function runSettings(browser, baseUrl) {
   await sleep(300);
   w = await info(app.page);
   check(`${p} переключатель «Без вспышек и тряски» включается (${w.calm}), записано в хранилище`, w.calm === true && (await stored(app.page))?.calm === true, JSON.stringify(await stored(app.page)));
+  // ползунок «Музыка» (план звука 4 декабря 2026, вариант Б): по умолчанию settings.musicDefault, «−» убавляет шаг, отдельно от «Звуков»
+  const musicDef = readConfigNumber('settings', 'musicDefault');
+  check(`${p} музыка по умолчанию ${w.music} % (в config.ts ${musicDef}); у ползунка «Музыка» есть «−», «+» и полоса`, w.music === musicDef && Boolean(w.rects.musicMinus && w.rects.musicPlus && w.rects.musicTrack), JSON.stringify(w));
+  await app.tapRect(w.rects.musicMinus);
+  await sleep(300);
+  const wm = await info(app.page);
+  check(`${p} «−» у музыки: ${musicDef} → ${wm.music} %, громкость звуков не изменилась (${w.volume} → ${wm.volume}), записано в хранилище`, wm.music === musicDef - step && wm.volume === w.volume && (await stored(app.page))?.music === musicDef - step, JSON.stringify(await stored(app.page)));
   await app.page.close();
   // ---- (Б) 0 % — тишина в бою (стресс-сценарий)
   let game = await openGame(context, baseUrl, `${p} тишина`, { query: '&stress', speed: 1 });

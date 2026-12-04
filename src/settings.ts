@@ -9,8 +9,10 @@
 import { CONFIG } from './config';
 
 export interface Settings {
-  /** Громкость, процентов: 0–100, кратно `settings.volumeStep`; 0 — звука нет. */
+  /** Громкость звуков (ползунок «Звуки»), процентов: 0–100, кратно `settings.volumeStep`; 0 — звуков нет. */
   volume: number;
+  /** Громкость музыки (ползунок «Музыка»), процентов: 0–100, кратно `settings.volumeStep`; 0 — музыки нет. */
+  music: number;
   /** Режим «Без вспышек и тряски». */
   calm: boolean;
 }
@@ -19,19 +21,21 @@ const KEY = 'pvb.settings';
 const OLD_SOUND_KEY = 'pvb.sound';
 
 /** Громкость в допустимом виде: 0–100 и кратно шагу ползунка. */
-export function clampVolume(value: number): number {
+export function clampVolume(value: number, fallback = CONFIG.settings.volumeDefault): number {
   const step = CONFIG.settings.volumeStep;
-  if (!Number.isFinite(value)) return CONFIG.settings.volumeDefault;
+  if (!Number.isFinite(value)) return fallback;
   return Math.max(0, Math.min(100, Math.round(value / step) * step));
 }
 
 function load(): Settings {
-  const out: Settings = { volume: clampVolume(CONFIG.settings.volumeDefault), calm: false };
+  const out: Settings = { volume: clampVolume(CONFIG.settings.volumeDefault), music: clampVolume(CONFIG.settings.musicDefault), calm: false };
   try {
     const text = window.localStorage.getItem(KEY);
     if (text) {
-      const raw = JSON.parse(text) as { volume?: unknown; calm?: unknown };
+      const raw = JSON.parse(text) as { volume?: unknown; music?: unknown; calm?: unknown };
+      // прежняя запись (одна «Громкость») — это громкость звуков; музыки в ней нет — по умолчанию
       if (typeof raw.volume === 'number') out.volume = clampVolume(raw.volume);
+      if (typeof raw.music === 'number') out.music = clampVolume(raw.music, CONFIG.settings.musicDefault);
       if (typeof raw.calm === 'boolean') out.calm = raw.calm;
     } else if (window.localStorage.getItem(OLD_SOUND_KEY) === '0') {
       // прежняя кнопка «Звук: выкл»
@@ -68,6 +72,14 @@ export function setVolume(value: number): void {
   const next = clampVolume(value);
   if (next === settings.volume) return;
   (settings as Settings).volume = next;
+  save();
+}
+
+/** Громкость музыки, процентов (округляется до шага ползунка). */
+export function setMusic(value: number): void {
+  const next = clampVolume(value, CONFIG.settings.musicDefault);
+  if (next === settings.music) return;
+  (settings as Settings).music = next;
   save();
 }
 

@@ -2,7 +2,7 @@ import Phaser from 'phaser';
 import { CONFIG } from '../config';
 import { QA_MODE } from '../debug';
 import { t } from '../i18n';
-import { clampVolume, setCalm, setVolume, settings } from '../settings';
+import { clampVolume, setCalm, setMusic, setVolume, settings } from '../settings';
 import { sfx } from '../sound';
 import { COLORS, FONT, TEXT_COLORS } from '../theme';
 
@@ -18,15 +18,27 @@ interface Rect {
 /** Что видно в окне «Настройки» — для проверок (`window.__pvbSettings.get()`, только `?qa`). */
 export interface SettingsInfo {
   open: boolean;
-  /** Громкость, процентов, и режим «Без вспышек и тряски» (как в сохранении). */
+  /** Громкость звуков и музыки, процентов, и режим «Без вспышек и тряски» (как в сохранении). */
   volume: number;
+  music: number;
   calm: boolean;
+  /** Громкость шины музыки сейчас (null — звук ещё не запущен). */
+  musicGain: number | null;
   /** Громкость общего усилителя звука сейчас (null — звук ещё не запущен), сколько звуков сыграно, выключен ли звук. */
   gain: number | null;
   played: number;
   muted: boolean;
   /** Кнопки окна (центр и размер на экране игры 1280×720); пусто, когда окно закрыто. track — полоса ползунка: x0/x1 — где 0 % и 100 %. */
-  rects: { close?: Rect; minus?: Rect; plus?: Rect; track?: Rect & { x0: number; x1: number }; calm?: Rect };
+  rects: {
+    close?: Rect;
+    minus?: Rect;
+    plus?: Rect;
+    track?: Rect & { x0: number; x1: number };
+    musicMinus?: Rect;
+    musicPlus?: Rect;
+    musicTrack?: Rect & { x0: number; x1: number };
+    calm?: Rect;
+  };
   /** Надписи окна. */
   texts: string[];
 }
@@ -38,10 +50,11 @@ declare global {
 }
 
 // Раскладка окна, пикселей экрана игры 1280×720 (на телефоне 844×390 всё в 0,54 раза меньше: кнопки не меньше 80 px игры ≈ 44 точки)
-const PLATE = { x: W / 2, y: H / 2, w: 780, h: 580 };
+const PLATE = { x: W / 2, y: H / 2, w: 780, h: 680 };
 const LEFT = PLATE.x - PLATE.w / 2 + 60;
 const RIGHT = PLATE.x + PLATE.w / 2 - 60;
-const ROW = { title: PLATE.y - 228, volume: PLATE.y - 130, slider: PLATE.y - 50, calm: PLATE.y + 50, keys: PLATE.y + 130, close: PLATE.y + 220 };
+// два ползунка — «Звуки» и «Музыка» (план звука 4 декабря 2026, вариант Б)
+const ROW = { title: PLATE.y - 285, volume: PLATE.y - 215, slider: PLATE.y - 150, music: PLATE.y - 80, musicSlider: PLATE.y - 15, calm: PLATE.y + 70, keys: PLATE.y + 150, close: PLATE.y + 260 };
 /** Кнопки «−» и «+» у ползунка: видимый радиус и зона касания. */
 const STEP_R = 34;
 const HIT = 84;
@@ -55,7 +68,7 @@ let current: SettingsWindow | null = null;
 if (QA_MODE) {
   window.__pvbSettings = {
     get: () =>
-      current?.info() ?? { open: false, volume: settings.volume, calm: settings.calm, gain: sfx.gain, played: sfx.played, muted: sfx.muted, rects: {}, texts: [] },
+      current?.info() ?? { open: false, volume: settings.volume, music: settings.music, calm: settings.calm, gain: sfx.gain, musicGain: sfx.musicGain, played: sfx.played, muted: sfx.muted, rects: {}, texts: [] },
   };
 }
 
@@ -69,6 +82,10 @@ export class SettingsWindow {
   private readonly sliderGfx: Phaser.GameObjects.Graphics;
   private readonly switchGfx: Phaser.GameObjects.Graphics;
   private readonly valueText: Phaser.GameObjects.Text;
+  private readonly musicGfx: Phaser.GameObjects.Graphics;
+  private readonly musicText: Phaser.GameObjects.Text;
+  /** Какой ползунок тянет указатель. */
+  private dragKind: 'volume' | 'music' = 'volume';
   private readonly texts: Phaser.GameObjects.Text[] = [];
   private readonly rects: SettingsInfo['rects'] = {};
   /** Указатель, который тянет ползунок (null — никто). */
@@ -110,10 +127,32 @@ export class SettingsWindow {
       .on('pointerdown', (pointer: Phaser.Input.Pointer, _x: number, _y: number, e: Phaser.Types.Input.EventData) => {
         stop(e);
         this.dragId = pointer.id;
+        this.dragKind = 'volume';
         this.changeVolume(this.volumeAt(pointer.x));
       });
     items.push(trackZone);
     this.rects.track = { x: (TRACK.x0 + TRACK.x1) / 2, y: ROW.slider, w: trackW + TRACK.knob * 2, h: HIT, x0: TRACK.x0, x1: TRACK.x1 };
+
+    // Музыка: такой же ползунок
+    items.push(this.label(LEFT, ROW.music, t('settingsMusic'), 34, TEXT_COLORS.main, 0));
+    this.musicText = this.label(RIGHT, ROW.music, '', 34, TEXT_COLORS.accent, 1);
+    items.push(this.musicText);
+    this.musicGfx = scene.add.graphics();
+    items.push(this.musicGfx);
+    items.push(...this.roundButton(LEFT + HIT / 2, ROW.musicSlider, '−', 'musicMinus', () => this.changeMusic(settings.music - step)));
+    items.push(...this.roundButton(RIGHT - HIT / 2, ROW.musicSlider, '+', 'musicPlus', () => this.changeMusic(settings.music + step)));
+    items.push(
+      scene.add
+        .zone((TRACK.x0 + TRACK.x1) / 2, ROW.musicSlider, trackW + TRACK.knob * 2, HIT)
+        .setInteractive({ useHandCursor: true })
+        .on('pointerdown', (pointer: Phaser.Input.Pointer, _x: number, _y: number, e: Phaser.Types.Input.EventData) => {
+          stop(e);
+          this.dragId = pointer.id;
+          this.dragKind = 'music';
+          this.changeMusic(this.volumeAt(pointer.x));
+        }),
+    );
+    this.rects.musicTrack = { x: (TRACK.x0 + TRACK.x1) / 2, y: ROW.musicSlider, w: trackW + TRACK.knob * 2, h: HIT, x0: TRACK.x0, x1: TRACK.x1 };
     scene.input.on('pointermove', this.onMove, this);
     scene.input.on('pointerup', this.onUp, this);
     scene.input.on('pointerupoutside', this.onUp, this);
@@ -183,8 +222,10 @@ export class SettingsWindow {
     return {
       open: !this.closed,
       volume: settings.volume,
+      music: settings.music,
       calm: settings.calm,
       gain: sfx.gain,
+      musicGain: sfx.musicGain,
       played: sfx.played,
       muted: sfx.muted,
       rects: this.closed ? {} : { ...this.rects },
@@ -200,6 +241,9 @@ export class SettingsWindow {
     if (r.minus) out.volumeMinus = r.minus;
     if (r.plus) out.volumePlus = r.plus;
     if (r.track) out.volumeTrack = { x: r.track.x, y: r.track.y, w: r.track.w, h: r.track.h };
+    if (r.musicMinus) out.musicMinus = r.musicMinus;
+    if (r.musicPlus) out.musicPlus = r.musicPlus;
+    if (r.musicTrack) out.musicTrack = { x: r.musicTrack.x, y: r.musicTrack.y, w: r.musicTrack.w, h: r.musicTrack.h };
     if (r.calm) out.calmToggle = r.calm;
     return out;
   }
@@ -218,9 +262,16 @@ export class SettingsWindow {
     }
   }
 
+  private changeMusic(value: number): void {
+    const before = settings.music;
+    setMusic(value);
+    if (settings.music !== before) this.redraw();
+  }
+
   private onMove(pointer: Phaser.Input.Pointer): void {
     if (this.dragId === null || pointer.id !== this.dragId || !pointer.isDown) return;
-    this.changeVolume(this.volumeAt(pointer.x));
+    if (this.dragKind === 'music') this.changeMusic(this.volumeAt(pointer.x));
+    else this.changeVolume(this.volumeAt(pointer.x));
   }
 
   private onUp(pointer: Phaser.Input.Pointer): void {
@@ -229,19 +280,10 @@ export class SettingsWindow {
 
   /** Ползунок, значение и переключатель по текущим настройкам. */
   private redraw(): void {
-    const v = settings.volume;
-    this.valueText.setText(t('settingsVolumeValue', { n: v }));
-    const g = this.sliderGfx.clear();
-    const { x0, x1, h, knob } = TRACK;
-    const kx = x0 + ((x1 - x0) * v) / 100;
-    g.fillStyle(0x0a1530, 1).fillRoundedRect(x0, ROW.slider - h / 2, x1 - x0, h, h / 2);
-    g.lineStyle(2, 0x3a5f9c, 1).strokeRoundedRect(x0, ROW.slider - h / 2, x1 - x0, h, h / 2);
-    if (v > 0) g.fillStyle(COLORS.pillBlue, 1).fillRoundedRect(x0, ROW.slider - h / 2, Math.max(h, kx - x0), h, h / 2);
-    // отметки шагов 0, 10, …, 100 %
-    const steps = 100 / CONFIG.settings.volumeStep;
-    for (let i = 0; i <= steps; i++) g.fillStyle(0x4a5c82, 1).fillCircle(x0 + ((x1 - x0) * i) / steps, ROW.slider + h / 2 + 10, 3);
-    g.fillStyle(0xffffff, 1).fillCircle(kx, ROW.slider, knob);
-    g.lineStyle(4, COLORS.gold, 1).strokeCircle(kx, ROW.slider, knob);
+    this.valueText.setText(t('settingsVolumeValue', { n: settings.volume }));
+    this.musicText.setText(t('settingsVolumeValue', { n: settings.music }));
+    this.drawSlider(this.sliderGfx, ROW.slider, settings.volume);
+    this.drawSlider(this.musicGfx, ROW.musicSlider, settings.music);
     const s = this.switchGfx.clear();
     const on = settings.calm;
     const sx = RIGHT - SWITCH.w;
@@ -252,8 +294,22 @@ export class SettingsWindow {
     s.fillStyle(on ? 0xffffff : 0x9fb3d9, 1).fillCircle(on ? sx + SWITCH.w - SWITCH.h / 2 : sx + SWITCH.h / 2, ROW.calm, r);
   }
 
+  /** Ползунок: полоса, заливка до значения, отметки шагов 0, 10, …, 100 %, ручка. */
+  private drawSlider(gfx: Phaser.GameObjects.Graphics, y: number, v: number): void {
+    const g = gfx.clear();
+    const { x0, x1, h, knob } = TRACK;
+    const kx = x0 + ((x1 - x0) * v) / 100;
+    g.fillStyle(0x0a1530, 1).fillRoundedRect(x0, y - h / 2, x1 - x0, h, h / 2);
+    g.lineStyle(2, 0x3a5f9c, 1).strokeRoundedRect(x0, y - h / 2, x1 - x0, h, h / 2);
+    if (v > 0) g.fillStyle(COLORS.pillBlue, 1).fillRoundedRect(x0, y - h / 2, Math.max(h, kx - x0), h, h / 2);
+    const steps = 100 / CONFIG.settings.volumeStep;
+    for (let i = 0; i <= steps; i++) g.fillStyle(0x4a5c82, 1).fillCircle(x0 + ((x1 - x0) * i) / steps, y + h / 2 + 10, 3);
+    g.fillStyle(0xffffff, 1).fillCircle(kx, y, knob);
+    g.lineStyle(4, COLORS.gold, 1).strokeCircle(kx, y, knob);
+  }
+
   /** Круглая кнопка «−» или «+»: видимый круг радиуса STEP_R, зона касания HIT × HIT. */
-  private roundButton(x: number, y: number, sign: string, key: 'minus' | 'plus', onTap: () => void): Phaser.GameObjects.GameObject[] {
+  private roundButton(x: number, y: number, sign: string, key: 'minus' | 'plus' | 'musicMinus' | 'musicPlus', onTap: () => void): Phaser.GameObjects.GameObject[] {
     const g = this.scene.add.graphics();
     g.fillStyle(0x1d3760, 1).fillCircle(x, y, STEP_R);
     g.lineStyle(4, 0x4a76b8, 1).strokeCircle(x, y, STEP_R);

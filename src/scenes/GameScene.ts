@@ -30,6 +30,7 @@ import { adsAvailable, gameplay, showFullscreenAd, showRewardedAd } from '../sdk
 import { grantAdCoins, takeAdCoins } from '../adReward';
 import { beginUnfinished, endUnfinished, keepUnfinishedAlive, takeSettled, writeUnfinished, type SettledPart } from '../unfinished';
 import { sfx } from '../sound';
+import { chapterOfLevel, music } from '../music';
 import { wardBlocks } from '../ward';
 import { computeStats, MAX_TOWER_LEVEL, mergeCap, rankCap, mutationById, mutationOptions, mutationStacks, towerPrice, type TowerStats } from '../towerStats';
 import { COLORS, FONT, TEXT_COLORS, fitText, fs } from '../theme';
@@ -314,6 +315,10 @@ export class GameScene extends Phaser.Scene {
     // Разметка игрового процесса для площадки (GameplayAPI): партия идёт, пока сцена играет; уход со сцены её останавливает
     gameplay(true);
     this.events.once(Phaser.Scenes.Events.SHUTDOWN, () => gameplay(false));
+    // музыка главы уровня (план звука 4 декабря 2026, п. 2); на паузе и на экране конца — тише
+    music.play(chapterOfLevel(currentLevel()));
+    music.setBoss(false);
+    music.duck(false);
     this.elapsed = 0;
     this.qaFrames = 0;
     this.qaBaseSec = 0;
@@ -758,6 +763,7 @@ export class GameScene extends Phaser.Scene {
     this.phase = 'spawning';
     this.bossNext = false;
     sfx.wave();
+    music.setBoss(false);
   }
 
   /**
@@ -833,6 +839,7 @@ export class GameScene extends Phaser.Scene {
     this.phase = 'spawning';
     this.bossNext = false;
     sfx.wave();
+    music.setBoss(Boolean(wave.boss));
   }
 
   /**
@@ -2413,6 +2420,7 @@ export class GameScene extends Phaser.Scene {
     if (this.state === 'playing') {
       gameplay(false);
       if (!platform) sfx.pause(true);
+      music.duck(true);
       this.state = 'paused';
       this.resumeAllowedAt = performance.now() + 250;
       this.ghost.setVisible(false);
@@ -2433,6 +2441,7 @@ export class GameScene extends Phaser.Scene {
       this.settingsWindow = null;
       gameplay(true);
       if (!platform) sfx.pause(false);
+      music.duck(false);
       this.pausedByPlatform = false;
       this.state = 'playing';
       this.resumeFrame = this.game.loop.frame;
@@ -2643,6 +2652,8 @@ export class GameScene extends Phaser.Scene {
     this.endDnaLines = rows.map((r) => r.text);
     // начисление ДНК — «тики» после звука победы или проигрыша (план звука 4 декабря 2026, п. 2)
     if (total > 0) sfx.dnaGain(won ? 650 : 700);
+    music.duck(true);
+    music.setBoss(false);
     this.showOverlay(won ? t('victory') : t('gameOver'), TEXT_COLORS.accent, t('killed', { n: this.kills }), rows);
     if (won) this.drawStars(this.stars);
     this.addEndButtons(won);

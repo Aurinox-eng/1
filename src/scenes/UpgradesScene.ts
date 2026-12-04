@@ -7,6 +7,7 @@ import { CORE, isKeyNode, layoutNet, NET, NET_LAYOUT, nodeKey, ringInner, type P
 import { num, t, type TextKey } from '../i18n';
 import { maxLevel, UPGRADE_IDS, type UpgradeId } from '../save';
 import { sfx } from '../sound';
+import { music } from '../music';
 import { currentLevel, favoriteBranch } from '../progress';
 import { setScreenInfo } from '../screens';
 import { COLORS, FONT, MIN_FONT, TEXT_COLORS, fs } from '../theme';
@@ -157,6 +158,9 @@ export class UpgradesScene extends Phaser.Scene {
   }
 
   create(): void {
+    // музыка меню (план звука 4 декабря 2026, п. 2); в «Улучшениях» — тише
+    music.play('menu');
+    music.duck(true);
     this.toast = null;
     this.stars = [];
     this.labels = [];

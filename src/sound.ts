@@ -25,6 +25,10 @@ class Sfx {
   private master: AudioNode | null = null;
   /** Общая громкость перед компрессором: при выключении звука плавно 0 — и уже запланированные тоны замолкают (находка аудита MASTER-0097). */
   private out: GainNode | null = null;
+  /** Шина музыки (`src/music.ts`): своя громкость — ползунок «Музыка», мимо громкости звуков, в тот же компрессор. */
+  private musicOut: GainNode | null = null;
+  /** Приглушение музыки (пауза, «Улучшения», конец попытки): множитель к ползунку. */
+  private musicDuck = 1;
   /** Тоны, запрошенные до разрешения звука (первое касание на iPhone): играются сразу после него, если не старше 300 мс (находка аудита MASTER-0099). */
   private pending: { at: number; opts: ToneOptions }[] = [];
   /** Сколько звуков сыграно (для проверок). */
@@ -68,6 +72,33 @@ class Sfx {
   /** Новая громкость ползунка: общий усилитель плавно (`settings.volumeRampSec`) идёт к ней — без щелчков; уже запланированные тоны тоже тише или громче (0 % — замолкают). */
   private applyVolume(): void {
     if (this.out && this.ctx) this.out.gain.setTargetAtTime(this.volume, this.ctx.currentTime, CONFIG.settings.volumeRampSec);
+    if (this.musicOut && this.ctx) this.musicOut.gain.setTargetAtTime(this.musicLevel(), this.ctx.currentTime, CONFIG.music.fadeSec);
+  }
+
+  /** Громкость шины музыки: таблица × ползунок «Музыка» × приглушение. */
+  private musicLevel(): number {
+    return CONFIG.music.volume * (settings.music / 100) * this.musicDuck;
+  }
+
+  /** Музыка выключена игроком (ползунок «Музыка» 0 %) или звук не разрешён таблицей. */
+  get musicMuted(): boolean {
+    return settings.music <= 0 || CONFIG.feedback.soundVolume <= 0 || CONFIG.music.volume <= 0;
+  }
+
+  /** Громкость шины музыки сейчас (null — звук ещё не запущен): для проверок. */
+  get musicGain(): number | null {
+    return this.musicOut ? this.musicOut.gain.value : null;
+  }
+
+  /** Приглушение музыки (1 — обычно). */
+  setMusicGain(duck: number): void {
+    this.musicDuck = duck;
+    this.applyVolume();
+  }
+
+  /** Звуковой контекст и шина музыки — для секвенсора музыки (null — звук ещё не разрешён). */
+  musicAudio(): { ctx: AudioContext; bus: AudioNode } | null {
+    return this.ctx && this.musicOut && !this.suspended ? { ctx: this.ctx, bus: this.musicOut } : null;
   }
 
   /**
@@ -113,6 +144,9 @@ class Sfx {
         this.out.gain.value = this.volume;
         this.out.connect(compressor);
         this.master = this.out;
+        this.musicOut = this.ctx.createGain();
+        this.musicOut.gain.value = this.musicLevel();
+        this.musicOut.connect(compressor);
       }
       const flush = (): void => {
         const now = performance.now();
