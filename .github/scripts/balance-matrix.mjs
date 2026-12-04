@@ -29,8 +29,8 @@ const fail = (message) => {
   process.exit(1);
 };
 const TOWERS = ['pill', 'syrup', 'fizz', 'syringe'];
-const SOLO_TOWERS = ['pill', 'fizz', 'syringe', 'ampule', 'antibiotic', 'lamp', 'vitamin', 'frost', 'patch', 'serum', 'spray'];
-const ALL_TOWERS = ['pill', 'syrup', 'fizz', 'syringe', 'ampule', 'antibiotic', 'lamp', 'vitamin', 'frost', 'patch', 'serum', 'spray'];
+const SOLO_TOWERS = ['pill', 'fizz', 'syringe', 'ampule', 'antibiotic', 'lamp', 'vitamin', 'frost', 'patch', 'serum', 'spray', 'probiotic', 'drip'];
+const ALL_TOWERS = ['pill', 'syrup', 'fizz', 'syringe', 'ampule', 'antibiotic', 'lamp', 'vitamin', 'frost', 'patch', 'serum', 'spray', 'probiotic', 'drip'];
 const strategyTitle = (p) => (p === 'expert' ? 'эксперт' : `эксперт · ${p}`);
 
 const rawProfiles = (env.PROFILES ?? '').split(',').map((s) => s.trim()).filter(Boolean);

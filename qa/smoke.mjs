@@ -3281,6 +3281,8 @@ async function runRanks(browser, baseUrl) {
         holdDamageMul: last('holdDamageMul', 1),
         stunSec: last('stunSec', 0),
         knockPx: base.knockPx * mul('knockMul'),
+        // Пробиотик (этап 7, пачка 2): доход — множители и прибавки рангов по порядку (★4 «Закрома» +1 монета, ★8 «Изобилие» ×1,15)
+        income: steps.slice(0, r).reduce((v, e) => (v * (e.incomeMul ?? 1)) + (e.incomeAdd ?? 0), base.income),
       };
       for (const [k, v] of Object.entries(want)) {
         const got = tw.stats[k];
@@ -3314,7 +3316,7 @@ async function runXp(browser, baseUrl) {
   const share = Number(/xp:\s*\{\s*vitaminShare:\s*([\d.]+)/.exec(fs.readFileSync(path.join(ROOT, 'src', 'config.ts'), 'utf8'))[1]);
   const maxLv = readStage4Tables().levels.length;
   // ---- 1) перебор чисел башен по уровням
-  const higher = ['damage', 'range', 'blastRadius', 'puddleRadius', 'puddleSec', 'beamPulses', 'beamHalfWidthPx', 'dotPerSec', 'dotSec', 'freezeSec', 'trapSec', 'trapDps', 'coneDeg'];
+  const higher = ['income', 'damage', 'range', 'blastRadius', 'puddleRadius', 'puddleSec', 'beamPulses', 'beamHalfWidthPx', 'dotPerSec', 'dotSec', 'freezeSec', 'trapSec', 'trapDps', 'coneDeg'];
   const lower = ['cooldownMs', 'slowFactor', 'auraMul'];
   const byLevel = []; // byLevel[L][id] = stats
   const cells = FREE_KEYS.map((k) => FREE[k]).filter(Boolean);
@@ -4246,6 +4248,9 @@ function towerTable() {
     // этап 7, пачка 1: Сыворотка ('antibody': удержание крупных — trapSec) и Спрей ('knockback': конус coneDeg, отброс knockPx)
     serum: { ...row('serum'), antibodyCount: readConfigNumber('serum', 'antibodyCount'), antibodyPathPx: readConfigNumber('serum', 'antibodyPathPx') },
     spray: { ...row('spray'), knockPx: readConfigNumber('spray', 'knockPx') },
+    // этап 7, пачка 2: Пробиотик ('income': монеты в начале волны — incomeBase) и Капельница ('drip': капля радиуса blastRadius в любой точке карты)
+    probiotic: { ...row('probiotic'), incomeBase: readConfigNumber('probiotic', 'incomeBase') },
+    drip: row('drip'),
   };
 }
 const medianOf = (a) => (a.length ? [...a].sort((x, y) => x - y)[Math.floor(a.length / 2)] : NaN);
@@ -6002,15 +6007,15 @@ async function typesPhago(browser, baseUrl) {
 // Всё считается по игровому времени (elapsed) и состоянию игры (clouds, cloudsMade, towers[].suppressed / auraMul, stats.coneDeg / auraMul), а не по реальным секундам: сервер медленный.
 
 /** Размеры таблиц config.ts после пачки 3 (docs/stage-7-plan.md): с каждой новой пачкой числа здесь обновляются (проверка заодно ловит случай, когда читалка таблиц молча пропустила строки). */
-const STAGE7 = { towers: ['pill', 'syrup', 'fizz', 'syringe', 'ampule', 'antibiotic', 'lamp', 'vitamin', 'frost', 'patch', 'serum', 'spray'], kinds: 20, nodes: 91, intro: { stealth: 5, toxin: 7, parasite: 8, mutant: 9 } };
+const STAGE7 = { towers: ['pill', 'syrup', 'fizz', 'syringe', 'ampule', 'antibiotic', 'lamp', 'vitamin', 'frost', 'patch', 'serum', 'spray', 'probiotic', 'drip'], kinds: 20, nodes: 105, intro: { stealth: 5, toxin: 7, parasite: 8, mutant: 9 } };
 function tablesSizes() {
   const p = '[таблицы config.ts: размеры]';
   const towers = Object.keys(readTowerTable());
   const kinds = readKinds();
   const nodes = Object.keys(readMetaTable().upgrades);
-  check(`${p} башен ${towers.length}: ${towers.join(', ')} (ждали ${STAGE7.towers.join(', ')}; Лампа и Витамин — пачка 2, Холод и Пластырь — пачка 3, Сыворотка и Спрей — достройка, пачка 1)`, towers.join() === STAGE7.towers.join(), towers.join(', '));
+  check(`${p} башен ${towers.length}: ${towers.join(', ')} (ждали ${STAGE7.towers.join(', ')}; Лампа и Витамин — пачка 2, Холод и Пластырь — пачка 3, Сыворотка и Спрей — достройка, пачка 1, Пробиотик и Капельница — пачка 2)`, towers.join() === STAGE7.towers.join(), towers.join(', '));
   check(`${p} типов бактерий ${kinds.length} (ждали ${STAGE7.kinds}, с «stealth», «toxin», «mutant», «parasite» и «film» — Плёнка главы 2)`, kinds.length === STAGE7.kinds && ['stealth', 'toxin', 'mutant', 'parasite', 'film'].every((k) => kinds.includes(k)), kinds.join(', '));
-  check(`${p} узлов древа ${nodes.length} (ждали ${STAGE7.nodes}: 7 «Организм» и «Защита» + 11 узлов башен + «Лихорадка» и «Автостарт волны» + по 5 у одиннадцати веток башен и 4 у Витамина + 12 перемычек «Связка» — этап 7, пачка 1)`, nodes.length === STAGE7.nodes, nodes.join(', '));
+  check(`${p} узлов древа ${nodes.length} (ждали ${STAGE7.nodes}: 7 «Организм» и «Защита» + 13 узлов башен + «Лихорадка» и «Автостарт волны» + по 5 у тринадцати веток башен и 4 у Витамина + 14 перемычек «Связка» — этап 7, пачки 1–2)`, nodes.length === STAGE7.nodes, nodes.join(', '));
   check(`${p} у каждой башни, кроме Таблетки, есть узел древа (${STAGE7.towers.slice(1).map(towerNodeId).join(', ')})`, STAGE7.towers.slice(1).every((id) => nodes.includes(towerNodeId(id))) && !nodes.includes(towerNodeId('pill')));
   const t = readTowerTable();
   check(`${p} Витамин в таблице не стреляет (damage ${t.vitamin?.damage}, cooldownMs ${t.vitamin?.cooldownMs}, способ «${t.vitamin?.targeting}»), Лампа — конус (coneDeg ${t.lamp?.coneDeg}, способ «${t.lamp?.targeting}»)`, t.vitamin?.damage === 0 && t.vitamin?.cooldownMs === 0 && t.vitamin?.targeting === 'aura' && t.lamp?.targeting === 'cone' && t.lamp?.coneDeg > 0);
@@ -7037,6 +7042,50 @@ async function towersSpray(browser, baseUrl) {
     }
   }
   check(`${p} струя отбрасывает бактерий назад по дорожке: в кадрах залпов отброшено ${pushed} (≥ 1), урона нет (нарушений ${bad.length})`, pushed >= 1 && bad.length === 0, bad.slice(0, 3).join('; ') || `отброшено ${pushed}`);
+}
+
+async function towersProbiotic(browser, baseUrl) {
+  const p = '[башни: Пробиотик]';
+  const context = await newDeviceContext(browser, VIEWPORTS.desktop, 'ru');
+  // три волны: Пробиотик ставится до первой и приносит монеты в начале каждой; сам не стреляет
+  const run = await entranceRun(context, baseUrl, `${p} три волны`, {
+    id: 'probiotic',
+    counts: { coccus: 2 },
+    interval: 0.6,
+    baseSpeed: 60,
+    cfg: ['waves.total:3', 'waves.list.1.coccus:2', 'waves.list.2.coccus:2', 'types.coccus.hp:99999'],
+    stop: (st) => st.incomePayouts >= 2 || st.elapsed > 90,
+  });
+  const tw = run.tower;
+  const end = run.end;
+  check(`${p} Пробиотик поставлен (башен ${run.placedCount}, ${tw?.id}), монет за волну на I уровне ${f1(tw?.stats.income)} (${TW.probiotic.incomeBase}); выплат ${end.incomePayouts} (≥ 2), принесено монет ${end.incomePaid} (≥ 1)`,
+    run.placedCount === 1 && tw?.id === 'probiotic' && Math.abs(tw.stats.income - TW.probiotic.incomeBase) < 1e-6 && end.incomePayouts >= 2 && end.incomePaid >= 1, `выплат ${end.incomePayouts}, монет ${end.incomePaid}`);
+  check(`${p} Пробиотик не стреляет: выстрелов ${end.shots} (0)`, end.shots === 0, `выстрелов ${end.shots}`);
+}
+
+async function towersDrip(browser, baseUrl) {
+  const p = '[башни: Капельница]';
+  const context = await newDeviceContext(browser, VIEWPORTS.desktop, 'ru');
+  const run = await entranceRun(context, baseUrl, `${p} кокки`, {
+    id: 'drip',
+    counts: { coccus: 10 },
+    interval: 0.3,
+    baseSpeed: 28,
+    only: true,
+    cfg: ['types.coccus.hp:99999'],
+    stop: (st) => st.dripHits >= 2 || st.elapsed > 90,
+  });
+  const tw = run.tower;
+  const end = run.end;
+  check(`${p} Капельница поставлена (башен ${run.placedCount}, ${tw?.id}), радиус капли ${f1(tw?.stats.blastRadius)} (${TW.drip.blastRadius}); капель ${end.dripsMade} (≥ 1), ударов ${end.dripHits} (≥ 1)`,
+    run.placedCount === 1 && tw?.id === 'drip' && Math.abs(tw.stats.blastRadius - TW.drip.blastRadius) < 1e-6 && end.dripsMade >= 1 && end.dripHits >= 1, `капель ${end.dripsMade}, ударов ${end.dripHits}`);
+  const frames = distinctFrames(run.log);
+  let hurt = 0;
+  for (const { A, B } of counterEvents(frames, 'dripHits').slice(0, 2)) {
+    const before = byIdMap(A);
+    for (const b of B.bacteria) if (before.has(b.id) && b.hp < before.get(b.id).hp - 1e-6) hurt++;
+  }
+  check(`${p} капля ранит группу: в кадрах ударов ранено ${hurt} бактерий (≥ 2)`, hurt >= 2, `ранено ${hurt}`);
 }
 
 async function towersPatch(browser, baseUrl) {
@@ -8847,6 +8896,8 @@ async function runTowers(browser, baseUrl) {
   await part('patch', '[башни: Пластырь]', () => towersPatch(browser, baseUrl));
   await part('serum', '[башни: Сыворотка]', () => towersSerum(browser, baseUrl));
   await part('spray', '[башни: Спрей]', () => towersSpray(browser, baseUrl));
+  await part('probiotic', '[башни: Пробиотик]', () => towersProbiotic(browser, baseUrl));
+  await part('drip', '[башни: Капельница]', () => towersDrip(browser, baseUrl));
   await part('mutant', '[бактерии: мутант]', () => typesMutant(browser, baseUrl));
   await part('parasite', '[бактерии: паразит]', () => typesParasite(browser, baseUrl));
   await part('film', '[бактерии: плёнка]', () => typesFilm(browser, baseUrl));

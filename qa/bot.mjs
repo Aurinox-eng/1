@@ -143,6 +143,9 @@ const DEFAULT_MUT = {
   // этап 7, пачка 1 (силу не замеряем — решение владельца 4 декабря 2026, сообщение 2, п. 3.2): Сыворотка «Рой антител» и «Лизис», Спрей «Мокрая» и «Ледяная»
   serum: ['serumSwarm', 'serumLysis'],
   spray: ['sprayWet', 'sprayIce'],
+  // пачка 2: Пробиотик «Ферменты» и «Закваска» (больше монет), Капельница «Крупная капля» и «Двойная доза»
+  probiotic: ['probioticEnzymes', 'probioticLeaven'],
+  drip: ['dripBig', 'dripDouble'],
 };
 // Новые башни (этап 7): сколько «обычных» Таблеток приходится на одну Ампулу (3–4: первая при 3 Таблетках, дальше при 7, 10, 14…), на один Антибиотик, и что нужно Антибиотику до первой покупки
 const AMPULE_PILLS_PER = 3.5;
@@ -172,13 +175,20 @@ const SERUM_MIN_FIGHTING = 3;
 const SERUM_FIGHTING_PER = 4;
 const SPRAY_MIN_FIGHTING = 4;
 const SPRAY_FIGHTING_PER = 5;
+// Пробиотик и Капельница (этап 7, пачка 2): Пробиотик — не раньше PROBIOTIC_MIN_FIGHTING стреляющих башен, дальше по одному на каждые PROBIOTIC_FIGHTING_PER (монеты окупаются за несколько волн);
+// Капельница бьёт сама (в любой точке карты) — то же с DRIP_MIN_FIGHTING и DRIP_FIGHTING_PER. Обе встают в самую «бесполезную» свободную клетку (меньше всего дорожки рядом): охват им не нужен
+const PROBIOTIC_MIN_FIGHTING = 2;
+const PROBIOTIC_FIGHTING_PER = 6;
+const DRIP_MIN_FIGHTING = 4;
+const DRIP_FIGHTING_PER = 4;
+const ANYWHERE_TOWERS = ['probiotic', 'drip'];
 const PATCH_NEAR_ORGANISM = 0.5; // Пластырь: оценка клетки × (1 − это × расстояние до организма / наибольшее) — клетки ближе к организму ценятся до 2 раз выше
 const CONTROL_TOWERS = ['frost', 'patch', 'serum', 'spray']; // башни управления: клетку выбирает controlSpot, а не охват «по умолчанию»
 const CONE_MARGIN_DEG = 6; // Лампа: запас к половине угла конуса при подсчёте охвата (бактерия шире своей середины; конус поворачивается на цель)
 const STALL_SEC = 30; // игровое время не идёт столько реальных секунд подряд — партия зависла
 
-const NAMES = { pill: 'Таблетка', syrup: 'Сироп', fizz: 'Шипучка', syringe: 'Шприц', ampule: 'Ампула', antibiotic: 'Антибиотик', lamp: 'Лампа', vitamin: 'Витамин', frost: 'Холод', patch: 'Пластырь', serum: 'Сыворотка', spray: 'Спрей' };
-const SHORT = { pill: 'Таб', syrup: 'Сир', fizz: 'Шип', syringe: 'Шпр', ampule: 'Амп', antibiotic: 'Ант', lamp: 'Лмп', vitamin: 'Вит', frost: 'Хол', patch: 'Пла', serum: 'Сыв', spray: 'Спр' };
+const NAMES = { pill: 'Таблетка', syrup: 'Сироп', fizz: 'Шипучка', syringe: 'Шприц', ampule: 'Ампула', antibiotic: 'Антибиотик', lamp: 'Лампа', vitamin: 'Витамин', frost: 'Холод', patch: 'Пластырь', serum: 'Сыворотка', spray: 'Спрей', probiotic: 'Пробиотик', drip: 'Капельница' };
+const SHORT = { pill: 'Таб', syrup: 'Сир', fizz: 'Шип', syringe: 'Шпр', ampule: 'Амп', antibiotic: 'Ант', lamp: 'Лмп', vitamin: 'Вит', frost: 'Хол', patch: 'Пла', serum: 'Сыв', spray: 'Спр', probiotic: 'Про', drip: 'Кап' };
 /** Профиль один — эксперт; название строки итогов — эксперт и его стратегия. */
 const PROFILE = 'expert';
 const PROFILE_TITLE = 'эксперт';
@@ -505,7 +515,7 @@ function stealthIntroWave(level) {
   const found = /\bstealth:\s*(\d+)/.exec(rows[level - 1] ?? '');
   return found ? Number(found[1]) : null;
 }
-const SOLO_SUPPORT = ['vitamin', 'frost', 'patch', 'serum', 'spray']; // не бьют сами: идут поверх Таблеток
+const SOLO_SUPPORT = ['vitamin', 'frost', 'patch', 'serum', 'spray', 'probiotic']; // не бьют сами: идут поверх Таблеток
 /** --solo=syrup (план уровня 2, правило 4.3): «Сироп один» — только Сиропы, без Таблеток и других башен; бьёт яд лужи — мутация «Едкая» (Сироп IV, второй порог); по умолчанию мутации Сиропа — «Липкая» и «Едкая». */
 const SOLO_SYRUP = args.solo === 'syrup';
 const SOLO = args.solo === undefined ? null : String(args.solo);
@@ -1268,6 +1278,8 @@ function makePlayer({ world, rng, buttons, forced = null, mapId = null }) {
     if (available('patch') && !extraGaveUp.has('patch') && view.towers.filter((tw) => tw.id === 'patch').length < controlAllowed(PATCH_MIN_FIGHTING, PATCH_FIGHTING_PER)) return 'patch';
     if (available('serum') && !extraGaveUp.has('serum') && view.towers.filter((tw) => tw.id === 'serum').length < controlAllowed(SERUM_MIN_FIGHTING, SERUM_FIGHTING_PER)) return 'serum';
     if (available('spray') && !extraGaveUp.has('spray') && view.towers.filter((tw) => tw.id === 'spray').length < controlAllowed(SPRAY_MIN_FIGHTING, SPRAY_FIGHTING_PER)) return 'spray';
+    if (available('probiotic') && !extraGaveUp.has('probiotic') && view.towers.filter((tw) => tw.id === 'probiotic').length < controlAllowed(PROBIOTIC_MIN_FIGHTING, PROBIOTIC_FIGHTING_PER)) return 'probiotic';
+    if (available('drip') && !extraGaveUp.has('drip') && view.towers.filter((tw) => tw.id === 'drip').length < controlAllowed(DRIP_MIN_FIGHTING, DRIP_FIGHTING_PER)) return 'drip';
     return null;
   };
 
@@ -1415,6 +1427,15 @@ function makePlayer({ world, rng, buttons, forced = null, mapId = null }) {
       if (chosen.type === 'vitamin') {
         const spot = vitaminSpot(view); // Витамин — в центре группы башен: охвата дорожки у него нет, оценка клеток и слияние по радиусу не нужны
         return spot ? { type: 'vitamin', cell: spot.cell, cycleIdx: chosen.idx } : null;
+      }
+      if (ANYWHERE_TOWERS.includes(chosen.type)) {
+        // Пробиотик и Капельница: охват дорожки не нужен — свободная клетка, где Таблетка видела бы меньше всего дорожки
+        const cell = [...view.free].sort((a, b) => world.cover('pill', a) - world.cover('pill', b) || a.idx - b.idx)[0];
+        if (!cell) {
+          if (chosen.idx === -2) extraGaveUp.add(chosen.type);
+          return null;
+        }
+        return { type: chosen.type, cell, cycleIdx: chosen.idx };
       }
       if (CONTROL_TOWERS.includes(chosen.type)) {
         const cell = controlSpot(view, chosen.type); // Холод и Пластырь — по охвату дорожки; слияние по радиусу не ищем (башен мало)
@@ -1844,6 +1865,7 @@ async function playGame(browser, baseUrl, run, metaLevels = null, salt = '', lev
     const seenIds = new Set();
     let ws = { hp: 0, startT: 0, clearT: null, maxOnMap: 0, buildsAt: 0 };
     const paperDps = (st) => st.towers.reduce((sum, tw) => {
+      if (!(tw.stats.damage > 0) || !(tw.stats.cooldownMs > 0)) return sum; // Витамин, Пробиотик и другие без урона или без паузы
       const hits = tw.stats.beamPulses > 0 ? tw.stats.beamPulses : 1;
       return sum + (tw.stats.damage * hits) / ((tw.stats.cooldownMs / 1000) * (tw.auraMul ?? 1) * (tw.latchMul ?? 1));
     }, 0);
