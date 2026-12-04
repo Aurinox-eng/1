@@ -133,11 +133,15 @@ export function dnaCap(beaten = 0): number {
 }
 
 /**
- * Можно ли уже купить узел (правило главы, решение владельца 4 декабря 2026, сообщение 2, п. 1.2): у узла башни с `fromLevel` — когда этот уровень открыт (готов к игре и предыдущий пройден;
+ * Можно ли уже купить узел (правило главы, решение владельца 4 декабря 2026, сообщение 2, п. 1.2): у узла башни с `fromLevel` и узлов её сектора — когда этот уровень открыт (готов к игре и предыдущий пройден;
  * `beaten` — победа, которая засчитывается в этом же начислении); у остальных узлов — всегда.
  */
 export function towerGateOpen(upgrade: string, beaten = 0): boolean {
-  const from = CONFIG.meta.upgrades[upgrade]?.fromLevel;
+  // узлы сектора башни (Сила, Скорострельность, «Связка» …) закрыты вместе с её узлом: до него их всё равно не купить
+  const spec = CONFIG.meta.upgrades[upgrade];
+  const branch = spec?.branch ?? '';
+  const towerNode = `tower${branch.charAt(0).toUpperCase()}${branch.slice(1)}`;
+  const from = spec?.fromLevel ?? CONFIG.meta.upgrades[towerNode]?.fromLevel;
   if (!from || from <= 1) return true;
   return isLevelOpen(from) || (beaten === from - 1 && isLevelReady(from));
 }

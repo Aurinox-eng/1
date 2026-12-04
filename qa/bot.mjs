@@ -783,10 +783,10 @@ function buyReview(levels, dna, towers, saveFor = null) {
   // только когда в открытых кольцах не осталось узлов, которые образец берёт (ветки своих башен, общие узлы); пока они есть — покупаются узлы, рост между попытками не прерывается
   if (saveFor?.length) {
     const owned = [...REVIEW_TOWERS, ...reviewNewTowers().filter((id) => head.levels[towerNodeId(id)] > 0)];
-    const probe = buyBest({ upgrades: META.upgrades, levels: head.levels, dna: 1e12, towers: owned, saveFor: null, shares: fieldShares(towers), openRing: openRingNow() });
+    const probe = buyBest({ upgrades: META.upgrades, levels: head.levels, dna: 1e12, towers: owned, saveFor: null, shares: fieldShares(towers), openRing: openRingNow(), playLevel: PLAY_LEVEL });
     if (probe.bought.some((id) => !id.startsWith('tower'))) saveFor = null;
   }
-  const rest = buyBest({ upgrades: META.upgrades, levels: head.levels, dna: head.dna, towers: [...REVIEW_TOWERS, ...reviewNewTowers()], saveFor: saveFor?.length ? saveFor : null, shares: fieldShares(towers), openRing: openRingNow() });
+  const rest = buyBest({ upgrades: META.upgrades, levels: head.levels, dna: head.dna, towers: [...REVIEW_TOWERS, ...reviewNewTowers()], saveFor: saveFor?.length ? saveFor : null, shares: fieldShares(towers), openRing: openRingNow(), playLevel: PLAY_LEVEL });
   return { levels: rest.levels, dna: rest.dna, bought: [...head.bought, ...rest.bought] };
 }
 function buyUpgrades(levels, dna, reached = 0, towers = null, saveFor = null) {
@@ -803,7 +803,7 @@ function buyUpgrades(levels, dna, reached = 0, towers = null, saveFor = null) {
     head = buyPrefix(levels, dna, [...chain, ['damage', 1], ['coins', 3]]);
     if (!head.done) return { levels: head.levels, dna: head.dna, bought: head.bought };
   }
-  const rest = buyBest({ upgrades: META.upgrades, levels: head ? head.levels : levels, dna: head ? head.dna : dna, towers: late ? [...circle, 'pill', 'fizz'] : circle, saveFor: CORE_SAVE ? CORE : null, shares: fieldShares(towers), openRing: openRingNow() });
+  const rest = buyBest({ upgrades: META.upgrades, levels: head ? head.levels : levels, dna: head ? head.dna : dna, towers: late ? [...circle, 'pill', 'fizz'] : circle, saveFor: CORE_SAVE ? CORE : null, shares: fieldShares(towers), openRing: openRingNow(), playLevel: PLAY_LEVEL });
   return head ? { levels: rest.levels, dna: rest.dna, bought: [...head.bought, ...rest.bought] } : rest;
 }
 /** Башни, узлы и ветки которых покупает стратегия (null — все): --solo/--pair/--focus — только свои башни (Таблетка — если стратегия её строит), --core — башни своего круга (ядро, Сироп, Шипучка;
@@ -2420,7 +2420,7 @@ async function ladderLane(profile, run) {
         Object.assign(rg, { ladderLevel: prev, ladderGame: 0, replay: r, metaLevels: { ...lane.levels }, dnaBefore: lane.dna });
         games.push(rg);
         if (rg.result === 'error') break;
-        const capRep = dnaCapOf(META, lane.levels, openRingsAt(META, level));
+        const capRep = dnaCapOf(META, lane.levels, openRingsAt(META, level), level);
         const gainedRep = Math.max(0, Math.min(dnaForGame(rg, true, lane.progress, prev), capRep - lane.dna));
         lane.dna += gainedRep;
         lastRepTowers = rg.towers;
@@ -2488,7 +2488,7 @@ async function ladderLane(profile, run) {
       const newStars = Math.max(0, stars - lane.stars[level - 1]);
       if (stars > lane.stars[level - 1]) lane.stars[level - 1] = stars;
       // предел счёта ДНК (вариант Г): после победы на уровне `level` открыты кольца для уровня `level + 1`
-      const capNow = dnaCapOf(META, lane.levels, openRingsAt(META, game.result === 'won' ? level + 1 : level));
+      const capNow = dnaCapOf(META, lane.levels, openRingsAt(META, game.result === 'won' ? level + 1 : level), game.result === 'won' ? level + 1 : level);
       const gained = Math.max(0, Math.min(dnaForGame(game, false, lane.progress, level) + newStars * STARS_RULE.dna, capNow - lane.dna));
       lane.dna += gained;
       // лучшая волна уровня — число пройденных волн (как `progress.best` в игре): победа — все волны, проигрыш — без текущей
@@ -2595,7 +2595,7 @@ try {
           }
           entry.waves.push(game.result === 'won' ? game.waveTotal : game.wave);
           // предел счёта ДНК (вариант Г): кольца — как в игре на уровне LEVEL (после победы — следующего)
-          const gained = Math.max(0, Math.min(dnaForGame(game, false, progress, LEVEL), dnaCapOf(META, levels, openRingsAt(META, game.result === 'won' ? LEVEL + 1 : LEVEL)) - dna));
+          const gained = Math.max(0, Math.min(dnaForGame(game, false, progress, LEVEL), dnaCapOf(META, levels, openRingsAt(META, game.result === 'won' ? LEVEL + 1 : LEVEL), game.result === 'won' ? LEVEL + 1 : LEVEL) - dna));
           dna += gained;
           const buy = buyUpgrades(levels, dna, Math.max(0, ...entry.waves.map((w) => w - 1)), game.towers);
           levels = buy.levels;

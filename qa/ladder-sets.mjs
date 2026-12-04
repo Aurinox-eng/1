@@ -30,7 +30,7 @@ export function referenceSet(level, attempt, model = {}, solo = null) {
   const empty = Object.fromEntries(Object.keys(upgrades).map((id) => [id, 0]));
   // кольца сети древа: открыты те, что открываются победами на уровнях до этого
   const openRing = openRingsAt(meta0, level);
-  const bought = solo ? buyGreedy({ upgrades, order: buyOrderSolo(upgrades, solo), levels: empty, dna, openRing }) : buyBest({ upgrades, levels: empty, dna, openRing });
+  const bought = solo ? buyGreedy({ upgrades, order: buyOrderSolo(upgrades, solo), levels: empty, dna, openRing, playLevel: level }) : buyBest({ upgrades, levels: empty, dna, openRing, playLevel: level });
   const meta = Object.entries(bought.levels)
     .filter(([, n]) => n > 0)
     .map(([id, n]) => `${id}:${n}`)
