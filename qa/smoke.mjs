@@ -10515,6 +10515,14 @@ async function runTreeShop(browser, baseUrl) {
     let r = await buyNode(app, 'lives', { expectBuy: false });
     check(`${p} тап по кнопке у закрытого кольца ничего не покупает: очки ${dnaA}, уровень 0`, r.after.dna === dnaA && r.after.levels.lives === 0, `очки ${r.after.dna}`);
 
+    // ---- сектор башни до её уровня (fromLevel): узел сектора серый, без условия и подписи кнопки (решение владельца 5 декабря 2026, сообщение 2, п. 3)
+    const gatedTower = Object.keys(UP).find((uid) => UP[uid].effect === 'tower' && (UP[uid].fromLevel ?? 1) > 1);
+    const gatedNode = gatedTower ? ids.find((uid) => UP[uid].branch === UP[gatedTower].branch && UP[uid].requires?.id === gatedTower) : undefined;
+    if (gatedNode) {
+      m = await selectNode(app, gatedNode);
+      check(`${p} «${gatedNode}» — сектор башни «${gatedTower}» до уровня ${UP[gatedTower].fromLevel}: выбран, закрыт, купить нельзя; в карточке нет условия и подписи кнопки`, m.screen.selected === gatedNode && !nodeOf(m, gatedNode).canBuy && m.screen.detail.texts[3] === '' && m.screen.detail.texts[4] === '', JSON.stringify(m.screen.detail.texts));
+    }
+
     // ---- родитель → потомок: «Питательная среда» открывается, когда куплено «Сильное вещество» 1
     r = await buyNode(app, 'coins', { expectBuy: false });
     check(`${p} «Питательная среда» закрыта, пока не куплено «Сильное вещество» 1: покупки нет, в карточке условие`, r.after.levels.coins === 0 && r.after.dna === dnaA && r.after.screen.detail.texts[3] === i18nText('upgRequires', li, { name: upgName('damage', li), n: 1 }), JSON.stringify(r.after.screen.detail.texts));

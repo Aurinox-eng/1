@@ -601,8 +601,9 @@ export class UpgradesScene extends Phaser.Scene {
     const towerNode = towerNodeId(spec.branch);
     // узел, который купит кнопка (выбранный, если не куплен, иначе следующий): его кольцо закрыто — ни условия, ни подписи кнопки
     const target = buyKey ? NET.nodes.get(buyKey) : node && !nodeBought(this.selectedKey) ? node : undefined;
-    const ringClosed = !maxed && target !== undefined && (!isRingOpen(target.ring) || !towerGateOpen(target.upgrade));
-    if (!isBranchOpen(spec.branch) && requirementOf(id)?.id !== towerNode) lines.push(t('upgLockedTower', { name: t(nameKey(towerNode)) }));
+    // узлы сектора башни до её уровня (`fromLevel`) закрыты так же, как её узел: серые, без текста (решение владельца 5 декабря 2026, сообщение 2, п. 3)
+    const ringClosed = !maxed && target !== undefined && (!isRingOpen(target.ring) || !towerGateOpen(target.upgrade, 0, true));
+    if (!ringClosed && !isBranchOpen(spec.branch) && requirementOf(id)?.id !== towerNode) lines.push(t('upgLockedTower', { name: t(nameKey(towerNode)) }));
     const req = requirementOf(id);
     if (!ringClosed && req && !requirementMet(id)) lines.push(t('upgRequires', { name: t(nameKey(req.id)), n: req.level }));
     this.detailNeed.setText(lines.join('\n'));

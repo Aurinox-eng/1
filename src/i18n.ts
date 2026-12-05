@@ -1207,7 +1207,7 @@ const en: Record<TextKey, string> = {
   skillFrost8: 'Ice crust',
   skillPatch4: 'Strong glue',
   skillPatch8: 'Wide grip',
-  skillSerum4: 'Reserve',
+  skillSerum4: 'Replenishment',
   skillSerum8: 'Immune response',
   skillSpray4: 'Stun',
   skillSpray8: 'Strong stream',
