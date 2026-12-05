@@ -858,7 +858,7 @@ export const CONFIG = {
         },
       },
       // Уровень 6 (глава 3 «Ухо») — новый формат: карта «Ухо» с двумя входами (`MAPS.ear6`), состав — docs/chapter3-build-2026-12-05.md: основа — волны уровня 4, Регенератор с 4-й волны,
-      // Плевун с 6-й; мини-боссы Живучий, Мортира, Вожак палочек, Матка роя, финальный — Отит усиленный (лечится и под ядом, вдвое медленнее); условие «Запас» (`conditions.byLevel`).
+      // Плевун с 6-й, Поглотитель с 15-й (выходит с уровня 6 — docs/stage-7-plan.md, раздел 2); мини-боссы Живучий, Мортира, Вожак палочек, Матка роя, финальный — Отит усиленный (лечится и под ядом, вдвое медленнее); условие «Запас» (`conditions.byLevel`).
       // Прочность (`hpScale`) и прочность боссов (`bossTune`) — по лестницам уровня 6 (цель уровней 2–30, N = 3, контроль N = 5; решение владельца 5 декабря 2026, сообщение 2, п. 5).
       {
         plan: {
@@ -897,42 +897,42 @@ export const CONFIG = {
         { mix: { coccus: 4, rod: 4, swarm: 12, runner: 3, spore: 2, splitter: 2, healer: 1, stealth: 1, film: 1, regen: 1, spitter: 1 } }, // 12
         { mix: { coccus: 4, rod: 4, swarm: 12, runner: 3, spore: 2, splitter: 2, healer: 1, stealth: 1, film: 1, regen: 1, spitter: 1 }, wall: ['splitter', 3] }, // 13
         { mix: { coccus: 5, rod: 5, swarm: 12, runner: 4, spore: 2, splitter: 2, healer: 1, stealth: 2, film: 1, regen: 1, spitter: 1 } }, // 14
-        { mix: { coccus: 4, rod: 4, swarm: 12, runner: 3, spore: 2, splitter: 2, healer: 1, armored: 1, stealth: 1, film: 1, regen: 1, spitter: 1 } }, // 15
-        { mix: { coccus: 4, rod: 4, swarm: 12, runner: 3, spore: 2, splitter: 2, healer: 1, armored: 1, stealth: 1, film: 1, regen: 1, spitter: 1 }, wall: ['spitter', 8] }, // 16
-        { mix: { coccus: 5, rod: 5, swarm: 12, runner: 4, spore: 3, splitter: 3, healer: 1, armored: 1, stealth: 2, film: 1, regen: 1, spitter: 1 } }, // 17
-        { mix: { coccus: 5, rod: 5, swarm: 12, runner: 4, spore: 2, splitter: 2, healer: 1, armored: 1, leaper: 2, stealth: 2, film: 1, regen: 1, spitter: 1 } }, // 18
-        { mix: { coccus: 5, rod: 5, swarm: 12, runner: 4, spore: 2, splitter: 2, healer: 1, armored: 1, leaper: 2, stealth: 2, film: 1, regen: 1, spitter: 1 }, wall: ['armored', 2] }, // 19
-        { mix: { coccus: 9, rod: 10, swarm: 12, runner: 7, spore: 5, splitter: 5, healer: 2, armored: 2, leaper: 4, stealth: 3, film: 3, regen: 2, spitter: 2 }, boss: 'mortar', bossTune: { hp: 380 } }, // 20 Мортира 380 HP
-        { mix: { coccus: 5, rod: 6, swarm: 12, runner: 4, spore: 3, splitter: 3, healer: 1, armored: 1, leaper: 2, stealth: 2, film: 2, regen: 1, spitter: 1 } }, // 21
-        { mix: { coccus: 6, rod: 6, swarm: 12, runner: 4, spore: 3, splitter: 3, healer: 1, armored: 1, leaper: 2, stealth: 2, film: 2, regen: 1, spitter: 1 } }, // 22
-        { mix: { coccus: 6, rod: 6, swarm: 12, runner: 4, spore: 3, splitter: 3, healer: 1, armored: 1, leaper: 2, stealth: 2, film: 2, regen: 1, spitter: 1 }, wall: ['regen', 10] }, // 23
-        { mix: { coccus: 6, rod: 6, swarm: 12, runner: 5, spore: 3, splitter: 3, healer: 2, armored: 1, leaper: 2, stealth: 2, film: 2, regen: 1, spitter: 1 } }, // 24
-        { mix: { coccus: 6, rod: 6, swarm: 12, runner: 5, spore: 3, splitter: 3, healer: 2, armored: 1, leaper: 3, stealth: 2, film: 2, regen: 2, spitter: 1 } }, // 25
-        { mix: { coccus: 6, rod: 6, swarm: 12, runner: 5, spore: 3, splitter: 3, healer: 2, armored: 1, leaper: 3, stealth: 2, film: 2, regen: 2, spitter: 1 }, wall: ['leaper', 10] }, // 26
-        { mix: { coccus: 6, rod: 7, swarm: 12, runner: 5, spore: 3, splitter: 3, healer: 2, armored: 1, leaper: 3, stealth: 3, film: 2, regen: 2, spitter: 1 } }, // 27
-        { mix: { coccus: 6, rod: 6, swarm: 12, runner: 5, spore: 3, splitter: 3, healer: 2, armored: 1, leaper: 2, slick: 2, stealth: 2, film: 2, regen: 1, spitter: 1 } }, // 28
-        { mix: { coccus: 6, rod: 6, swarm: 12, runner: 5, spore: 3, splitter: 3, healer: 2, armored: 1, leaper: 3, slick: 2, stealth: 2, film: 2, regen: 2, spitter: 1 }, wall: ['spitter', 12] }, // 29
-        { mix: { coccus: 9, rod: 10, swarm: 12, runner: 7, spore: 5, splitter: 5, healer: 2, armored: 2, leaper: 4, slick: 3, stealth: 4, film: 3, regen: 2, spitter: 2 }, boss: 'rodLeader', bossTune: { hp: 2100 } }, // 30 Вожак палочек 2100 HP
-        { mix: { coccus: 7, rod: 7, swarm: 12, runner: 6, spore: 4, splitter: 4, healer: 2, armored: 1, leaper: 3, slick: 2, stealth: 3, film: 2, regen: 2, spitter: 1 } }, // 31
-        { mix: { coccus: 7, rod: 8, swarm: 12, runner: 6, spore: 4, splitter: 4, healer: 2, armored: 2, leaper: 3, slick: 2, stealth: 3, film: 2, regen: 2, spitter: 1 } }, // 32
-        { mix: { coccus: 7, rod: 8, swarm: 12, runner: 6, spore: 4, splitter: 4, healer: 2, armored: 2, leaper: 3, slick: 2, stealth: 3, film: 2, regen: 2, spitter: 2 }, wall: ['slick', 4] }, // 33
-        { mix: { coccus: 8, rod: 9, swarm: 12, runner: 6, spore: 4, splitter: 4, healer: 2, armored: 2, leaper: 3, slick: 3, stealth: 3, film: 2, regen: 2, spitter: 2 } }, // 34
-        { mix: { coccus: 8, rod: 9, swarm: 12, runner: 7, spore: 5, splitter: 5, healer: 2, armored: 2, leaper: 4, slick: 3, stealth: 3, film: 3, regen: 2, spitter: 2 } }, // 35
-        { mix: { coccus: 9, rod: 9, swarm: 12, runner: 7, spore: 5, splitter: 5, healer: 2, armored: 2, leaper: 4, slick: 3, stealth: 3, film: 3, regen: 2, spitter: 2 }, wall: ['regen', 14] }, // 36
-        { mix: { coccus: 9, rod: 10, swarm: 12, runner: 8, spore: 5, splitter: 5, healer: 3, armored: 2, leaper: 4, slick: 3, stealth: 4, film: 3, regen: 2, spitter: 2 } }, // 37
-        { mix: { coccus: 9, rod: 10, swarm: 12, runner: 8, spore: 5, splitter: 5, healer: 3, armored: 2, leaper: 4, slick: 3, stealth: 4, film: 3, regen: 3, spitter: 2 } }, // 38
-        { mix: { coccus: 9, rod: 10, swarm: 12, runner: 8, spore: 5, splitter: 5, healer: 3, armored: 2, leaper: 4, slick: 3, stealth: 4, film: 3, regen: 3, spitter: 2 }, wall: ['rod', 11] }, // 39
-        { mix: { coccus: 12, rod: 12, swarm: 24, runner: 9, spore: 6, splitter: 6, healer: 3, armored: 2, leaper: 5, slick: 4, stealth: 4, film: 3, regen: 3, spitter: 2 }, boss: 'swarmQueen', bossTune: { hp: 6300 } }, // 40 Матка роя 6300 HP
-        { mix: { coccus: 12, rod: 12, swarm: 24, runner: 9, spore: 6, splitter: 6, healer: 3, armored: 2, leaper: 5, slick: 4, stealth: 4, film: 3, regen: 3, spitter: 2 } }, // 41
-        { mix: { coccus: 12, rod: 12, swarm: 24, runner: 9, spore: 6, splitter: 6, healer: 3, armored: 2, leaper: 5, slick: 4, stealth: 4, film: 3, regen: 3, spitter: 2 } }, // 42
-        { mix: { coccus: 12, rod: 12, swarm: 24, runner: 9, spore: 6, splitter: 6, healer: 3, armored: 2, leaper: 5, slick: 4, stealth: 4, film: 4, regen: 3, spitter: 2 }, wall: ['spitter', 16] }, // 43
-        { mix: { coccus: 12, rod: 13, swarm: 24, runner: 10, spore: 7, splitter: 7, healer: 3, armored: 3, leaper: 5, slick: 4, stealth: 5, film: 4, regen: 3, spitter: 2 } }, // 44
-        { mix: { coccus: 12, rod: 13, swarm: 24, runner: 10, spore: 7, splitter: 7, healer: 3, armored: 3, leaper: 5, slick: 4, stealth: 5, film: 4, regen: 3, spitter: 3 } }, // 45
-        { mix: { coccus: 12, rod: 14, swarm: 24, runner: 10, spore: 7, splitter: 7, healer: 3, armored: 3, leaper: 5, slick: 4, stealth: 5, film: 4, regen: 3, spitter: 3 }, wall: ['runner', 29] }, // 46
-        { mix: { coccus: 13, rod: 14, swarm: 24, runner: 11, spore: 7, splitter: 7, healer: 4, armored: 3, leaper: 6, slick: 4, stealth: 5, film: 4, regen: 4, spitter: 3 } }, // 47
-        { mix: { coccus: 13, rod: 15, swarm: 24, runner: 11, spore: 7, splitter: 7, healer: 4, armored: 3, leaper: 6, slick: 4, stealth: 5, film: 4, regen: 4, spitter: 3 }, wall: ['regen', 24] }, // 48
-        { mix: { coccus: 14, rod: 16, swarm: 24, runner: 12, spore: 8, splitter: 8, healer: 4, armored: 3, leaper: 6, slick: 5, stealth: 6, film: 4, regen: 4, spitter: 3 } }, // 49
-        { mix: { coccus: 37, rod: 40, swarm: 60, runner: 30, spore: 20, splitter: 20, healer: 10, armored: 8, leaper: 16, slick: 12, stealth: 14, film: 11, regen: 10, spitter: 8 }, boss: 'otitis', bossTune: { hp: 8400, poisonHealMul: 0.5 } }, // 50 Отит усиленный 8400 HP: лечится и под ядом, вдвое медленнее
+        { mix: { coccus: 3, rod: 4, swarm: 12, runner: 3, spore: 2, splitter: 2, healer: 1, armored: 1, stealth: 1, film: 1, regen: 1, spitter: 1, phago: 1 } }, // 15
+        { mix: { coccus: 3, rod: 4, swarm: 12, runner: 3, spore: 2, splitter: 2, healer: 1, armored: 1, stealth: 1, film: 1, regen: 1, spitter: 1, phago: 1 }, wall: ['spitter', 8] }, // 16
+        { mix: { coccus: 4, rod: 5, swarm: 12, runner: 4, spore: 3, splitter: 3, healer: 1, armored: 1, stealth: 2, film: 1, regen: 1, spitter: 1, phago: 1 } }, // 17
+        { mix: { coccus: 4, rod: 5, swarm: 12, runner: 4, spore: 2, splitter: 2, healer: 1, armored: 1, leaper: 2, stealth: 2, film: 1, regen: 1, spitter: 1, phago: 1 } }, // 18
+        { mix: { coccus: 4, rod: 5, swarm: 12, runner: 4, spore: 2, splitter: 2, healer: 1, armored: 1, leaper: 2, stealth: 2, film: 1, regen: 1, spitter: 1, phago: 1 }, wall: ['armored', 2] }, // 19
+        { mix: { coccus: 8, rod: 10, swarm: 12, runner: 7, spore: 5, splitter: 5, healer: 2, armored: 2, leaper: 4, stealth: 3, film: 3, regen: 2, spitter: 2, phago: 1 }, boss: 'mortar', bossTune: { hp: 380 } }, // 20 Мортира 380 HP
+        { mix: { coccus: 4, rod: 6, swarm: 12, runner: 4, spore: 3, splitter: 3, healer: 1, armored: 1, leaper: 2, stealth: 2, film: 2, regen: 1, spitter: 1, phago: 1 } }, // 21
+        { mix: { coccus: 5, rod: 6, swarm: 12, runner: 4, spore: 3, splitter: 3, healer: 1, armored: 1, leaper: 2, stealth: 2, film: 2, regen: 1, spitter: 1, phago: 1 } }, // 22
+        { mix: { coccus: 5, rod: 6, swarm: 12, runner: 4, spore: 3, splitter: 3, healer: 1, armored: 1, leaper: 2, stealth: 2, film: 2, regen: 1, spitter: 1, phago: 1 }, wall: ['regen', 10] }, // 23
+        { mix: { coccus: 5, rod: 6, swarm: 12, runner: 5, spore: 3, splitter: 3, healer: 2, armored: 1, leaper: 2, stealth: 2, film: 2, regen: 1, spitter: 1, phago: 1 } }, // 24
+        { mix: { coccus: 5, rod: 6, swarm: 12, runner: 5, spore: 3, splitter: 3, healer: 2, armored: 1, leaper: 3, stealth: 2, film: 2, regen: 2, spitter: 1, phago: 1 } }, // 25
+        { mix: { coccus: 5, rod: 6, swarm: 12, runner: 5, spore: 3, splitter: 3, healer: 2, armored: 1, leaper: 3, stealth: 2, film: 2, regen: 2, spitter: 1, phago: 1 }, wall: ['leaper', 10] }, // 26
+        { mix: { coccus: 5, rod: 7, swarm: 12, runner: 5, spore: 3, splitter: 3, healer: 2, armored: 1, leaper: 3, stealth: 3, film: 2, regen: 2, spitter: 1, phago: 1 } }, // 27
+        { mix: { coccus: 5, rod: 6, swarm: 12, runner: 5, spore: 3, splitter: 3, healer: 2, armored: 1, leaper: 2, slick: 2, stealth: 2, film: 2, regen: 1, spitter: 1, phago: 1 } }, // 28
+        { mix: { coccus: 5, rod: 6, swarm: 12, runner: 5, spore: 3, splitter: 3, healer: 2, armored: 1, leaper: 3, slick: 2, stealth: 2, film: 2, regen: 2, spitter: 1, phago: 1 }, wall: ['spitter', 12] }, // 29
+        { mix: { coccus: 8, rod: 10, swarm: 12, runner: 7, spore: 5, splitter: 5, healer: 2, armored: 2, leaper: 4, slick: 3, stealth: 4, film: 3, regen: 2, spitter: 2, phago: 1 }, boss: 'rodLeader', bossTune: { hp: 2100 } }, // 30 Вожак палочек 2100 HP
+        { mix: { coccus: 6, rod: 7, swarm: 12, runner: 6, spore: 4, splitter: 4, healer: 2, armored: 1, leaper: 3, slick: 2, stealth: 3, film: 2, regen: 2, spitter: 1, phago: 1 } }, // 31
+        { mix: { coccus: 6, rod: 8, swarm: 12, runner: 6, spore: 4, splitter: 4, healer: 2, armored: 2, leaper: 3, slick: 2, stealth: 3, film: 2, regen: 2, spitter: 1, phago: 1 } }, // 32
+        { mix: { coccus: 6, rod: 8, swarm: 12, runner: 6, spore: 4, splitter: 4, healer: 2, armored: 2, leaper: 3, slick: 2, stealth: 3, film: 2, regen: 2, spitter: 2, phago: 1 }, wall: ['slick', 4] }, // 33
+        { mix: { coccus: 7, rod: 9, swarm: 12, runner: 6, spore: 4, splitter: 4, healer: 2, armored: 2, leaper: 3, slick: 3, stealth: 3, film: 2, regen: 2, spitter: 2, phago: 1 } }, // 34
+        { mix: { coccus: 7, rod: 9, swarm: 12, runner: 7, spore: 5, splitter: 5, healer: 2, armored: 2, leaper: 4, slick: 3, stealth: 3, film: 3, regen: 2, spitter: 2, phago: 1 } }, // 35
+        { mix: { coccus: 8, rod: 9, swarm: 12, runner: 7, spore: 5, splitter: 5, healer: 2, armored: 2, leaper: 4, slick: 3, stealth: 3, film: 3, regen: 2, spitter: 2, phago: 1 }, wall: ['regen', 14] }, // 36
+        { mix: { coccus: 8, rod: 10, swarm: 12, runner: 8, spore: 5, splitter: 5, healer: 3, armored: 2, leaper: 4, slick: 3, stealth: 4, film: 3, regen: 2, spitter: 2, phago: 1 } }, // 37
+        { mix: { coccus: 8, rod: 10, swarm: 12, runner: 8, spore: 5, splitter: 5, healer: 3, armored: 2, leaper: 4, slick: 3, stealth: 4, film: 3, regen: 3, spitter: 2, phago: 1 } }, // 38
+        { mix: { coccus: 8, rod: 10, swarm: 12, runner: 8, spore: 5, splitter: 5, healer: 3, armored: 2, leaper: 4, slick: 3, stealth: 4, film: 3, regen: 3, spitter: 2, phago: 1 }, wall: ['rod', 11] }, // 39
+        { mix: { coccus: 11, rod: 12, swarm: 24, runner: 9, spore: 6, splitter: 6, healer: 3, armored: 2, leaper: 5, slick: 4, stealth: 4, film: 3, regen: 3, spitter: 2, phago: 1 }, boss: 'swarmQueen', bossTune: { hp: 6300 } }, // 40 Матка роя 6300 HP
+        { mix: { coccus: 11, rod: 12, swarm: 24, runner: 9, spore: 6, splitter: 6, healer: 3, armored: 2, leaper: 5, slick: 4, stealth: 4, film: 3, regen: 3, spitter: 2, phago: 1 } }, // 41
+        { mix: { coccus: 11, rod: 12, swarm: 24, runner: 9, spore: 6, splitter: 6, healer: 3, armored: 2, leaper: 5, slick: 4, stealth: 4, film: 3, regen: 3, spitter: 2, phago: 1 } }, // 42
+        { mix: { coccus: 11, rod: 12, swarm: 24, runner: 9, spore: 6, splitter: 6, healer: 3, armored: 2, leaper: 5, slick: 4, stealth: 4, film: 4, regen: 3, spitter: 2, phago: 1 }, wall: ['spitter', 16] }, // 43
+        { mix: { coccus: 11, rod: 13, swarm: 24, runner: 10, spore: 7, splitter: 7, healer: 3, armored: 3, leaper: 5, slick: 4, stealth: 5, film: 4, regen: 3, spitter: 2, phago: 1 } }, // 44
+        { mix: { coccus: 11, rod: 13, swarm: 24, runner: 10, spore: 7, splitter: 7, healer: 3, armored: 3, leaper: 5, slick: 4, stealth: 5, film: 4, regen: 3, spitter: 3, phago: 1 } }, // 45
+        { mix: { coccus: 11, rod: 14, swarm: 24, runner: 10, spore: 7, splitter: 7, healer: 3, armored: 3, leaper: 5, slick: 4, stealth: 5, film: 4, regen: 3, spitter: 3, phago: 1 }, wall: ['runner', 29] }, // 46
+        { mix: { coccus: 12, rod: 14, swarm: 24, runner: 11, spore: 7, splitter: 7, healer: 4, armored: 3, leaper: 6, slick: 4, stealth: 5, film: 4, regen: 4, spitter: 3, phago: 1 } }, // 47
+        { mix: { coccus: 12, rod: 15, swarm: 24, runner: 11, spore: 7, splitter: 7, healer: 4, armored: 3, leaper: 6, slick: 4, stealth: 5, film: 4, regen: 4, spitter: 3, phago: 1 }, wall: ['regen', 24] }, // 48
+        { mix: { coccus: 13, rod: 16, swarm: 24, runner: 12, spore: 8, splitter: 8, healer: 4, armored: 3, leaper: 6, slick: 5, stealth: 6, film: 4, regen: 4, spitter: 3, phago: 1 } }, // 49
+        { mix: { coccus: 34, rod: 40, swarm: 60, runner: 30, spore: 20, splitter: 20, healer: 10, armored: 8, leaper: 16, slick: 12, stealth: 14, film: 11, regen: 10, spitter: 8, phago: 3 }, boss: 'otitis', bossTune: { hp: 8400, poisonHealMul: 0.5 } }, // 50 Отит усиленный 8400 HP: лечится и под ядом, вдвое медленнее
           ] as PlanWave[],
         },
       },
