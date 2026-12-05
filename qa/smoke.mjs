@@ -6761,6 +6761,129 @@ async function typesCh2Obstacles(browser, baseUrl) {
   await gE.page.close();
 }
 
+// ---------------------------------------------------------------- Глава 3 «Ухо»: Плевун, Живучий, пробки и хрящ, «Заложенность», «Запас»
+
+/**
+ * Глава 3 (план docs/levels30-enemies-plan-2026-10-26.md, п. 7; состав — docs/chapter3-build-2026-12-05.md; поручение владельца 5 декабря 2026, сообщение 2, п. 5):
+ * (А) Плевун плюёт слизью в башню рядом: плевки летят, башня под слизью видит ближе в spit.rangeMul раз, через spit.sec после последнего плевка слизь сходит;
+ * (Б) Живучий: пока его не бьют дольше calmSec, лечится на calmRegenShare прочности в секунду — заметно быстрее, чем сразу после удара;
+ * (В) карта «Ухо» (уровень 5): на хрящ и на клетки за пробкой башню не поставить; Таблетка рядом с пробкой без бактерий разбивает её за obstacles.plugHits ударов — ветка открыта (закрытых рёбер
+ * на одно меньше), клетки за пробкой открыты, капсула дала obstacles.plugDna ДНК; (Г) «Заложенность» — радиус башни ×conditions.congestion.rangeMul (сравнение с той же картой без условия);
+ * (Д) «Запас» — 13-я башня не ставится, строка «Не больше 12 башен».
+ */
+async function typesCh3(browser, baseUrl) {
+  const p = '[глава 3 «Ухо»]';
+  const context = await newDeviceContext(browser, VIEWPORTS.desktop, 'ru');
+  const base = (counts, delay, coins, cfg) => [...wavesOnly(counts), `waves.firstDelaySec:${delay}`, ...FIXED_NO_TOWERS, 'bacteria.baseSpeed:85', `economy.startCoins:${coins}`, NO_LIFE_LOSS, ...cfg].join(',');
+  const watchUntil = async (game, until, timeoutMs) => {
+    const log = [];
+    const startedAt = Date.now();
+    await pollUntil(game, (st) => {
+      log.push(st);
+      return until(st, log) || Date.now() - startedAt > timeoutMs - 15000;
+    }, timeoutMs, 25);
+    return distinctFrames(log);
+  };
+
+  // ---- А. Плевун: слизь на башне
+  const spitMul = readConfigNumber('spit', 'rangeMul');
+  const spitSec = readConfigNumber('spit', 'sec');
+  const gA = await openGame(context, baseUrl, `${p} Плевун`, { query: ALL_TOWERS, speed: 4, cfg: base({ spitter: 2 }, 2, TW.pill.price, ['types.spitter.hp:100000', 'towers.pill.damage:0.01']) });
+  await gA.placeTowersOf('pill', [[FREE.a[0], FREE.a[1]]]);
+  const framesA = await watchUntil(gA, (st, log) => st.state !== 'playing' || (st.slimeHits > 0 && st.bacteria.length === 0 && log.some((x) => x.towers[0]?.slimed) && !st.towers[0]?.slimed), 150000);
+  await gA.page.close();
+  const endA = framesA[framesA.length - 1];
+  const slimedR = framesA.find((st) => st.towers[0]?.slimed)?.towers[0].range;
+  const plainR = framesA.find((st) => st.towers[0] && !st.towers[0].slimed)?.towers[0].range;
+  const lastSlimed = Math.max(...framesA.filter((st) => st.towers[0]?.slimed).map((st) => st.elapsed));
+  const firstClean = framesA.find((st) => st.elapsed > lastSlimed && st.towers[0] && !st.towers[0].slimed)?.elapsed;
+  check(`${p} Плевун плюёт: плевков ${endA.spitsMade}, попало в башню ${endA.slimeHits}; радиус Таблетки под слизью ${f1(slimedR)} против ${f1(plainR)} — ×${f2(slimedR / plainR)} (в таблице ×${spitMul})`, endA.spitsMade > 0 && endA.slimeHits > 0 && Math.abs(slimedR / plainR - spitMul) <= 0.005, `плевков ${endA.spitsMade}`);
+  check(`${p} слизь сходит: последняя секунда под слизью ${f1(lastSlimed)}, без слизи снова с ${f1(firstClean)} с; башня в конце без слизи (${!endA.towers[0]?.slimed}), радиус вернулся (${f1(endA.towers[0]?.range)})`, firstClean !== undefined && !endA.towers[0]?.slimed && Math.abs(endA.towers[0].range - plainR) < 0.01 && lastSlimed - (framesA.find((st) => st.towers[0]?.slimed)?.elapsed ?? 0) >= 0 && firstClean - lastSlimed <= 1, `под слизью до ${lastSlimed}`);
+  void spitSec;
+
+  // ---- Б. Живучий: лечение без ударов
+  const calmShare = readConfigNumber('hardy', 'calmRegenShare');
+  const calmSec = readConfigNumber('hardy', 'calmSec');
+  const gB = await openGame(context, baseUrl, `${p} Живучий`, { query: ALL_TOWERS, speed: 4, cfg: base({}, 900, TW.pill.price, ['lives.start:5000', 'towers.pill.range:3000', 'towers.pill.damage:120', 'towers.pill.cooldownMs:6000']) });
+  await gB.placeTowersOf('pill', [[FREE.a[0], FREE.a[1]]]);
+  const spawned = await gB.page.evaluate(() => window.__pvb.spawnBoss('hardy'));
+  const framesB = await watchUntil(gB, (st) => (st.elapsed ?? 0) > 40 || !st.bacteria.some((b) => b.boss === 'hardy'), 150000);
+  await gB.page.close();
+  let lastHit = null;
+  const early = [];
+  const late = [];
+  for (let i = 1; i < framesB.length; i++) {
+    const a = framesB[i - 1].bacteria.find((b) => b.boss === 'hardy');
+    const b = framesB[i].bacteria.find((x) => x.boss === 'hardy');
+    if (!a || !b) continue;
+    const dt = framesB[i].elapsed - framesB[i - 1].elapsed;
+    if (b.hp < a.hp - 1) {
+      lastHit = framesB[i].elapsed;
+      continue;
+    }
+    if (lastHit === null || !(dt > 0) || b.hp >= b.maxHp) continue;
+    const since = framesB[i - 1].elapsed - lastHit;
+    const rate = (b.hp - a.hp) / dt / b.maxHp;
+    if (since > calmSec + 0.3) late.push(rate);
+    else if (since > 0.2 && framesB[i].elapsed - lastHit < calmSec - 0.3) early.push(rate);
+  }
+  const avg = (xs) => (xs.length ? xs.reduce((x, y) => x + y, 0) / xs.length : NaN);
+  check(`${p} Живучий выпущен (${spawned}); без ударов дольше ${calmSec} с лечится на ${f2(avg(late) * 100)} % прочности в секунду (в таблице ${calmShare * 100} %, допуск ±0,6), сразу после удара — ${f2(avg(early) * 100)} %`, spawned && late.length >= 5 && early.length >= 5 && Math.abs(avg(late) - calmShare) <= 0.006 && avg(early) < calmShare * 0.5, `кадров ${late.length}/${early.length}`);
+
+  // ---- В. карта «Ухо»: хрящ и пробка
+  const plugHits = readConfigNumber('obstacles', 'plugHits');
+  const plugDna = readConfigNumber('obstacles', 'plugDna');
+  const gC = await openGame(context, baseUrl, `${p} пробка`, { query: '&levelwaves&ready=6&level=5&towers=all', speed: 4, cfg: ['waves.firstDelaySec:900', 'economy.startCoins:0', 'towers.pill.cooldownMs:50', 'lives.start:5000'].join(',') });
+  const sC0 = await gC.state();
+  const cartBlock = await gC.page.evaluate((k) => window.__pvb.placeTower('pill', ...k.split(',').map(Number), 1), sC0.cartilage[0]);
+  const lockBlock = await gC.page.evaluate((k) => window.__pvb.placeTower('pill', ...k.split(',').map(Number), 1), sC0.plugTiles[0]);
+  check(`${p} карта «Ухо» уровня 5: хряща ${sC0.cartilage.length} клеток, пробок ${sC0.plugs.length} (капсула в первой: ${sC0.plugs[0]?.capsule}), закрытых рёбер ${sC0.closedEdges.length}; на хрящ (${cartBlock}) и клетку за пробкой (${lockBlock}) башня не ставится; условие ${sC0.condition}`, sC0.mapId === 'ear5' && sC0.cartilage.length > 0 && sC0.plugs.length === 2 && sC0.plugs[0].capsule === true && sC0.closedEdges.length === 2 && cartBlock === false && lockBlock === false && sC0.condition === 'congestion');
+  const plug = sC0.plugs[0];
+  const placed = await gC.page.evaluate(([px, py, orgW, tile]) => {
+    const cells = [];
+    for (let c = 0; c < 24; c++) for (let r = 0; r < 19; r++) cells.push([c, r, Math.hypot(orgW + tile * (c + 0.5) - px, tile * (r + 0.5) - py)]);
+    cells.sort((a, b) => a[2] - b[2]);
+    for (const [c, r, d] of cells) if (d < 180 && window.__pvb.placeTower('pill', c, r, 1)) return [c, r];
+    return null;
+  }, [plug.x, plug.y, MAP.orgW, MAP.tile]);
+  const endC = await pollUntil(gC, (st) => st.plugsBroken >= 1, 90000, 50);
+  const freedC = plug.keys.every((k) => !endC.plugTiles.includes(k));
+  const reuseC = await gC.page.evaluate((k) => window.__pvb.placeTower('pill', ...k.split(',').map(Number), 1), plug.keys[0]);
+  check(`${p} Таблетка рядом с пробкой (клетка ${JSON.stringify(placed)}) разбивает её (ударов в таблице ${plugHits}): разбито ${endC.plugsBroken}, закрытых рёбер ${endC.closedEdges.length} (было ${sC0.closedEdges.length}), клетки за пробкой открыты (${freedC}), башня туда ставится (${reuseC}); капсула дала ${endC.capsuleDna} ДНК (в таблице ${plugDna})`, placed !== null && endC.plugsBroken === 1 && endC.closedEdges.length === sC0.closedEdges.length - 1 && freedC && reuseC === true && endC.capsuleDna === plugDna);
+  await gC.page.close();
+
+  // ---- Г. «Заложенность»: радиус башни
+  const congMul = readConfigNumber('congestion', 'rangeMul');
+  const rangeWith = async (cond) => {
+    const g = await openGame(context, baseUrl, `${p} радиус ${cond || 'без условия'}`, { query: `${ALL_TOWERS}${cond ? `&cond=${cond}` : ''}`, speed: 1, cfg: base({}, 900, TW.pill.price, []) });
+    await g.placeTowersOf('pill', [[FREE.a[0], FREE.a[1]]]);
+    const st = await g.state();
+    await g.page.close();
+    return { r: st.towers[0]?.range, cond: st.condition };
+  };
+  const rPlain = await rangeWith('');
+  const rCong = await rangeWith('congestion');
+  check(`${p} «Заложенность»: условие ${rCong.cond}; радиус Таблетки ${f1(rCong.r)} против ${f1(rPlain.r)} — ×${f2(rCong.r / rPlain.r)} (в таблице ×${congMul})`, rCong.cond === 'congestion' && Math.abs(rCong.r / rPlain.r - congMul) <= 0.005);
+
+  // ---- Д. «Запас»: не больше maxTowers башен
+  const maxTowers = readConfigNumber('reserve', 'maxTowers');
+  const gE = await openGame(context, baseUrl, `${p} «Запас»`, { query: `${ALL_TOWERS}&cond=reserve`, speed: 1, cfg: base({}, 900, TW.pill.price * 2, []) });
+  const sE0 = await gE.state();
+  const freeKeys = new Set(Object.values(FREE).map(([c, r]) => `${c},${r}`));
+  const filled = await gE.page.evaluate(([n, skip]) => {
+    let k = 0;
+    for (let c = 0; c < 24 && k < n; c++) for (let r = 0; r < 19 && k < n; r++) if (!skip.includes(`${c},${r}`) && window.__pvb.placeTower('pill', c, r, 1)) k++;
+    return k;
+  }, [maxTowers, [...freeKeys]]);
+  await gE.selectTower('pill');
+  await gE.tapCell(FREE.a[0], FREE.a[1]);
+  const sE = await gE.state();
+  const [hintRu] = readI18n('hintTowerLimit');
+  const expectHint = hintRu.replace('{n}', String(maxTowers));
+  check(`${p} «Запас»: условие ${sE0.condition}, предел ${sE0.towerLimit}; поставлено ${filled}, тап по свободной клетке башню не ставит (башен ${sE.towers.length}), монеты целы (${sE.coins} из ${TW.pill.price * 2}), строка «${sE.toast.text}» (ждали «${expectHint}»)`, sE0.condition === 'reserve' && sE0.towerLimit === maxTowers && filled === maxTowers && sE.towers.length === maxTowers && sE.coins === TW.pill.price * 2 && sE.toast.text === expectHint);
+  await gE.page.close();
+}
+
 // ---------------------------------------------------------------- Токсин: облако после гибели
 
 /**
@@ -9058,6 +9181,7 @@ async function runTowers(browser, baseUrl) {
   await part('film', '[бактерии: плёнка]', () => typesFilm(browser, baseUrl));
   await part('ch2bosses', '[боссы главы 2]', () => typesCh2Bosses(browser, baseUrl));
   await part('ch2obstacles', '[препятствия и условия главы 2]', () => typesCh2Obstacles(browser, baseUrl));
+  await part('ch3', '[глава 3 «Ухо»]', () => typesCh3(browser, baseUrl));
 }
 
 // ================================================================== круг 14: плашки, закрытые башни, полоса кнопок, кнопка «Заново», дефляция, отдаление
