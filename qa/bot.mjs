@@ -2008,7 +2008,9 @@ async function playGame(browser, baseUrl, run, metaLevels = null, salt = '', lev
           continue;
         }
         s = await getState(page);
-        for (let attempt = 0; attempt < 3; attempt++) {
+        // Условие «Запас» (уровень 6, глава 3): башен не больше `towerLimit` — у предела новых не покупаем, место освобождают слияния
+        const atLimit = Number.isFinite(s.towerLimit) && s.towers.length >= s.towerLimit;
+        for (let attempt = 0; attempt < (atLimit ? 0 : 3); attempt++) {
           const occupied = new Set(s.towers.map((tw) => `${tw.col},${tw.row}`));
           const view = {
             s,
