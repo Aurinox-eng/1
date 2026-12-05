@@ -10480,7 +10480,11 @@ async function runTreeShop(browser, baseUrl) {
         if (!d.fits) problems.push(`${id}: тексты не помещаются (${d.texts.join(' | ')})`);
         if (d.texts[0] !== upgName(id, li)) problems.push(`${id}: название «${d.texts[0]}», ждали «${upgName(id, li)}»`);
         if (!textsOk(d.texts)) problems.push(`${id}: сырой ключ, пустой текст или не тот язык (${d.texts.join(' | ')})`);
-        if (!n.open && d.texts[3] === '') problems.push(`${id}: закрыт, а условия в карточке нет`);
+        // сектор башни до её уровня (fromLevel; на этом экране уровни выше 1-го не пройдены) — без условия, как закрытое кольцо (решение владельца 5 декабря 2026, сообщение 2, п. 3)
+        const gateNode = Object.keys(UP).find((uid) => UP[uid].effect === 'tower' && UP[uid].branch === UP[id].branch);
+        const sectorGated = Boolean(gateNode) && (UP[gateNode].fromLevel ?? 1) > 1;
+        if (sectorGated && !n.open && d.texts[3] !== '') problems.push(`${id}: сектор башни до её уровня, а условие написано («${d.texts[3]}»)`);
+        if (!sectorGated && !n.open && d.texts[3] === '') problems.push(`${id}: закрыт, а условия в карточке нет`);
         if (n.open && d.texts[3] !== '') problems.push(`${id}: открыт, а условие написано («${d.texts[3]}»)`);
         if (!insideScreen(d.buy)) problems.push(`${id}: кнопка покупки вне экрана`);
       }
