@@ -345,8 +345,8 @@ export const CONFIG = {
   levels: {
     /** Сколько уровней в игре (план: 10; меню уровней — этап 5). Номер текущего уровня берётся из адреса `?level=N` (по умолчанию 1). */
     count: 10,
-    /** Сколько первых уровней готовы к игре (переработаны и приняты владельцем): остальные закрыты строкой «Скоро» (решение владельца 23 октября 2026); повтор пройденного уровня 1 остаётся. Уровень 2 открыт с временными числами (решение владельца 23 ноября 2026, сообщение 1, п. 3.2); для проверок уровень 3 открывается подменой `&ready=3`. Единицы: число уровней. */
-    ready: 2,
+    /** Сколько первых уровней готовы к игре (переработаны и приняты владельцем): остальные закрыты строкой «Скоро» (решение владельца 23 октября 2026); повтор пройденного уровня 1 остаётся. Уровень 2 открыт с временными числами (решение владельца 23 ноября 2026, сообщение 1, п. 3.2), уровни 3 и 4 — с 4 декабря 2026 (сообщение 1, п. 3.1); для проверок уровень 5 открывается подменой `&ready=5`. Единицы: число уровней. */
+    ready: 4,
     /** Множитель прочности бактерий для каждого уровня 2–10 поверх `waves.hpScale` (как `waves.level1HpFactor` у уровня 1; форма роста по волнам не меняется): 1 — без изменения.
      *  Ключ — номер уровня. Нужен для подбора силы уровней под прокачку игрока (docs/balance-history.md, «Уровни 2–4»); замеры подменяют его через `?qa&cfg=levels.hpFactor.2:3.6`.
      *  Действует только на уровнях из генератора (`intro` + `hpBudget`); у уровней с готовым планом волн (`plan`) прочность задаёт `plan.hpScale` (`src/progress.ts`; находка аудита MASTER-0026). */
@@ -484,6 +484,7 @@ export const CONFIG = {
       // Временные числа 23 ноября 2026: бактерии слабее, чем на уровне 1, причина – отдельный верхний канал (решение владельца 23 ноября 2026, сообщение 1, пп. 3.2–3.3).
       // Подбор — лестницы образца с правкой бота К2 (`docs/balance-history.md`, 23 ноября 2026): Р1 — бегуны с 15-й волны (на 6–14-й их нет, стена бегунов 9-й волны — 0, на 15–21-й по 2);
       // Р2 — стена 16-й волны 6 спор, Споровик выпускает 3 споры; Р4 — стена бронированных 19-й волны 1, состав 20-й волны легче; прочность пяти боссов × hpScale / 4,8 (`bossTune` их волн).
+      // временные числа 26 ноября 2026, пересчёт после полного древа (сообщение 1 от 4 декабря 2026, п. 4): hpScale 0,6 вместо 0,55, боссы × 0,6/0,55 — лестницы бота Б1′ с графиком колец [0, 2, 3, 5, 8, 10] (docs/levels-2-4-b1late-2026-11-26.md; решение владельца 4 декабря 2026, сообщение 1, п. 3).
       {
         plan: {
           startCoins: 200,
@@ -498,8 +499,8 @@ export const CONFIG = {
           incomeBase: 25,
           incomePerWave: 7,
           incomeMiniBoss: 60,
-          /** Множитель прочности всех видов к форме уровня 1. Прежде 4,8 (вариант C плана); временно 0,55 — подбор лестницами 23 ноября 2026 (решение владельца 23 ноября 2026, сообщение 1, п. 3.2). Единицы: множитель. */
-          hpScale: 0.55,
+          /** Множитель прочности всех видов к форме уровня 1. Прежде 4,8 (вариант C плана), 0,55 (23 ноября 2026); временно 0,6 — подбор лестницами 26 ноября 2026 (решение владельца 4 декабря 2026, сообщение 1, п. 3.1). Единицы: множитель. */
+          hpScale: 0.6,
           hpFlatUntil: 8,
           hpExp: 1.75,
           hpLateFrom: 30,
@@ -518,7 +519,7 @@ export const CONFIG = {
         { mix: { coccus: 7, rod: 3, swarm: 12 } }, // 7
         { mix: { coccus: 7, rod: 4, swarm: 12, spore: 2 } }, // 8
         { mix: { coccus: 7, rod: 4, swarm: 12, spore: 2 }, wall: ['runner', 0] }, // 9 стена бегунов — 0 (Р1; вид остаётся в строке: по нему бот образца ставит Сироп до бегунов, как в лестницах подбора)
-        { mix: { coccus: 11, rod: 6, swarm: 12, spore: 3 }, boss: 'sporeling', bossTune: { hp: 56, burstCount: 3 } }, // 10 Споровик 56 HP, 3 споры
+        { mix: { coccus: 11, rod: 6, swarm: 12, spore: 3 }, boss: 'sporeling', bossTune: { hp: 61, burstCount: 3 } }, // 10 Споровик 61 HP, 3 споры
         { mix: { coccus: 8, rod: 4, swarm: 12, spore: 2, splitter: 2 } }, // 11
         { mix: { coccus: 8, rod: 4, swarm: 12, spore: 2, splitter: 2, healer: 1 } }, // 12
         { mix: { coccus: 8, rod: 4, swarm: 12, spore: 2, splitter: 2, healer: 1 }, wall: ['splitter', 3] }, // 13
@@ -528,7 +529,7 @@ export const CONFIG = {
         { mix: { coccus: 10, rod: 5, swarm: 12, runner: 2, spore: 3, splitter: 3, healer: 1, armored: 1 } }, // 17
         { mix: { coccus: 10, rod: 5, swarm: 12, runner: 2, spore: 2, splitter: 2, healer: 1, armored: 1, leaper: 2 } }, // 18
         { mix: { coccus: 10, rod: 5, swarm: 12, runner: 2, spore: 2, splitter: 2, healer: 1, armored: 1, leaper: 2 }, wall: ['armored', 1] }, // 19
-        { mix: { coccus: 10, rod: 5, swarm: 12, runner: 2, spore: 2, splitter: 2, healer: 1, armored: 1, leaper: 2 }, boss: 'shaman', bossTune: { hp: 103 } }, // 20 Знахарь 103 HP
+        { mix: { coccus: 10, rod: 5, swarm: 12, runner: 2, spore: 2, splitter: 2, healer: 1, armored: 1, leaper: 2 }, boss: 'shaman', bossTune: { hp: 112 } }, // 20 Знахарь 112 HP
         { mix: { coccus: 11, rod: 6, swarm: 12, runner: 2, spore: 3, splitter: 3, healer: 1, armored: 1, leaper: 2 } }, // 21
         { mix: { coccus: 12, rod: 6, swarm: 12, runner: 4, spore: 3, splitter: 3, healer: 1, armored: 1, leaper: 2 } }, // 22
         { mix: { coccus: 12, rod: 6, swarm: 12, runner: 4, spore: 3, splitter: 3, healer: 1, armored: 1, leaper: 2 }, wall: ['healer', 7] }, // 23
@@ -538,7 +539,7 @@ export const CONFIG = {
         { mix: { coccus: 14, rod: 7, swarm: 12, runner: 5, spore: 3, splitter: 3, healer: 2, armored: 1, leaper: 3 } }, // 27
         { mix: { coccus: 12, rod: 6, swarm: 12, runner: 5, spore: 3, splitter: 3, healer: 2, armored: 1, leaper: 2, slick: 2 } }, // 28
         { mix: { coccus: 13, rod: 6, swarm: 12, runner: 5, spore: 3, splitter: 3, healer: 2, armored: 1, leaper: 3, slick: 2 }, wall: ['splitter', 8] }, // 29
-        { mix: { coccus: 20, rod: 10, swarm: 12, runner: 7, spore: 5, splitter: 5, healer: 2, armored: 2, leaper: 4, slick: 3 }, boss: 'hopper', bossTune: { hp: 609 } }, // 30 Скакун 609 HP
+        { mix: { coccus: 20, rod: 10, swarm: 12, runner: 7, spore: 5, splitter: 5, healer: 2, armored: 2, leaper: 4, slick: 3 }, boss: 'hopper', bossTune: { hp: 664 } }, // 30 Скакун 664 HP
         { mix: { coccus: 15, rod: 7, swarm: 12, runner: 6, spore: 4, splitter: 4, healer: 2, armored: 1, leaper: 3, slick: 2 } }, // 31
         { mix: { coccus: 15, rod: 8, swarm: 12, runner: 6, spore: 4, splitter: 4, healer: 2, armored: 2, leaper: 3, slick: 2 } }, // 32
         { mix: { coccus: 16, rod: 8, swarm: 12, runner: 6, spore: 4, splitter: 4, healer: 2, armored: 2, leaper: 3, slick: 2 }, wall: ['slick', 5] }, // 33
@@ -548,7 +549,7 @@ export const CONFIG = {
         { mix: { coccus: 20, rod: 10, swarm: 12, runner: 8, spore: 5, splitter: 5, healer: 3, armored: 2, leaper: 4, slick: 3 } }, // 37
         { mix: { coccus: 21, rod: 10, swarm: 12, runner: 8, spore: 5, splitter: 5, healer: 3, armored: 2, leaper: 4, slick: 3 } }, // 38
         { mix: { coccus: 21, rod: 10, swarm: 12, runner: 8, spore: 5, splitter: 5, healer: 3, armored: 2, leaper: 4, slick: 3 }, wall: ['rod', 11] }, // 39
-        { mix: { coccus: 24, rod: 12, swarm: 24, runner: 9, spore: 6, splitter: 6, healer: 3, armored: 2, leaper: 5, slick: 4 }, boss: 'sporeMother', bossTune: { hp: 2518 } }, // 40 Мать спор 2518 HP
+        { mix: { coccus: 24, rod: 12, swarm: 24, runner: 9, spore: 6, splitter: 6, healer: 3, armored: 2, leaper: 5, slick: 4 }, boss: 'sporeMother', bossTune: { hp: 2747 } }, // 40 Мать спор 2747 HP
         { mix: { coccus: 24, rod: 12, swarm: 24, runner: 9, spore: 6, splitter: 6, healer: 3, armored: 2, leaper: 5, slick: 4 } }, // 41
         { mix: { coccus: 24, rod: 12, swarm: 24, runner: 9, spore: 6, splitter: 6, healer: 3, armored: 2, leaper: 5, slick: 4 } }, // 42
         { mix: { coccus: 25, rod: 12, swarm: 24, runner: 9, spore: 6, splitter: 6, healer: 3, armored: 2, leaper: 5, slick: 4 }, wall: ['healer', 16] }, // 43
@@ -558,13 +559,14 @@ export const CONFIG = {
         { mix: { coccus: 29, rod: 14, swarm: 24, runner: 11, spore: 7, splitter: 7, healer: 4, armored: 3, leaper: 6, slick: 4 } }, // 47
         { mix: { coccus: 29, rod: 15, swarm: 24, runner: 11, spore: 7, splitter: 7, healer: 4, armored: 3, leaper: 6, slick: 4 }, wall: ['leaper', 26] }, // 48
         { mix: { coccus: 31, rod: 16, swarm: 24, runner: 12, spore: 8, splitter: 8, healer: 4, armored: 3, leaper: 6, slick: 5 } }, // 49
-        { mix: { coccus: 80, rod: 40, swarm: 60, runner: 30, spore: 20, splitter: 20, healer: 10, armored: 8, leaper: 16, slick: 12 }, boss: 'silencer', bossTune: { hp: 2203 } }, // 50 Глушитель 2203 HP
+        { mix: { coccus: 80, rod: 40, swarm: 60, runner: 30, spore: 20, splitter: 20, healer: 10, armored: 8, leaper: 16, slick: 12 }, boss: 'silencer', bossTune: { hp: 2403 } }, // 50 Глушитель 2403 HP
           ] as PlanWave[],
         },
       },
       // Уровень 3 (глава 2 «Рот и зубы») — новый формат: карта «Рот» (`MAPS.mouth3`), состав волн — docs/level34-plan-2026-11-03.md (принят владельцем 4 ноября 2026, сообщение 1, п. 2).
       // Скрытная с 8-й волны, Плёнка с 12-й; мини-боссы видов уровня 2 (Споровик, Знахарь, Скакун, Мать спор), финальный — Кариес; условие «Сладкое» (`conditions.byLevel`).
-      // Прочность (`hpScale`) и прочность мини-боссов и финального босса (`bossTune`) — НАЧАЛЬНЫЕ: подбираются лестницами по цели уровней 2–30, таблица — владельцу; уровень в игре закрыт (`levels.ready`).
+      // временные числа 26 ноября 2026, пересчёт после полного древа (сообщение 1 от 4 декабря 2026, п. 4): hpScale 1,8 (было 6,0), прочность пяти боссов × 1,8/6,0 через `bossTune` их волн (Споровик 147, Знахарь 270, Скакун 1 594, Мать спор 6 594, Кариес 6 000);
+      // лестницы бота Б1′ с графиком колец [0, 2, 3, 5, 8, 10] (docs/levels-2-4-b1late-2026-11-26.md; решение владельца 4 декабря 2026, сообщение 1, п. 3).
       {
         plan: {
           startCoins: 200,
@@ -579,8 +581,8 @@ export const CONFIG = {
           incomeBase: 25,
           incomePerWave: 7,
           incomeMiniBoss: 60,
-          /** Множитель прочности всех видов к форме уровня 1 (начальное значение; у уровня 2 — 4,8). */
-          hpScale: 6.0,
+          /** Множитель прочности всех видов к форме уровня 1 (временно 1,8; начальное значение было 6,0). Единицы: множитель. */
+          hpScale: 1.8,
           hpFlatUntil: 8,
           hpExp: 1.75,
           hpLateFrom: 30,
@@ -597,7 +599,7 @@ export const CONFIG = {
         { mix: { coccus: 7, rod: 3, swarm: 12, runner: 3 } }, // 7
         { mix: { coccus: 6, rod: 4, swarm: 12, runner: 3, spore: 2, stealth: 1 } }, // 8
         { mix: { coccus: 6, rod: 4, swarm: 12, runner: 3, spore: 2, stealth: 1 }, wall: ['stealth', 4] }, // 9
-        { mix: { coccus: 9, rod: 6, swarm: 12, runner: 4, spore: 3, stealth: 2 }, boss: 'sporeling' }, // 10 Споровик
+        { mix: { coccus: 9, rod: 6, swarm: 12, runner: 4, spore: 3, stealth: 2 }, boss: 'sporeling', bossTune: { hp: 147 } }, // 10 Споровик 147 HP
         { mix: { coccus: 7, rod: 4, swarm: 12, runner: 3, spore: 2, splitter: 2, stealth: 1 } }, // 11
         { mix: { coccus: 6, rod: 4, swarm: 12, runner: 3, spore: 2, splitter: 2, healer: 1, stealth: 1, film: 1 } }, // 12
         { mix: { coccus: 6, rod: 4, swarm: 12, runner: 3, spore: 2, splitter: 2, healer: 1, stealth: 1, film: 1 }, wall: ['splitter', 3] }, // 13
@@ -607,7 +609,7 @@ export const CONFIG = {
         { mix: { coccus: 7, rod: 5, swarm: 12, runner: 4, spore: 3, splitter: 3, healer: 1, armored: 1, stealth: 2, film: 1 } }, // 17
         { mix: { coccus: 7, rod: 5, swarm: 12, runner: 4, spore: 2, splitter: 2, healer: 1, armored: 1, leaper: 2, stealth: 2, film: 1 } }, // 18
         { mix: { coccus: 7, rod: 5, swarm: 12, runner: 4, spore: 2, splitter: 2, healer: 1, armored: 1, leaper: 2, stealth: 2, film: 1 }, wall: ['armored', 2] }, // 19
-        { mix: { coccus: 13, rod: 10, swarm: 12, runner: 7, spore: 5, splitter: 5, healer: 2, armored: 2, leaper: 4, stealth: 3, film: 3 }, boss: 'shaman' }, // 20 Знахарь
+        { mix: { coccus: 13, rod: 10, swarm: 12, runner: 7, spore: 5, splitter: 5, healer: 2, armored: 2, leaper: 4, stealth: 3, film: 3 }, boss: 'shaman', bossTune: { hp: 270 } }, // 20 Знахарь 270 HP
         { mix: { coccus: 7, rod: 6, swarm: 12, runner: 4, spore: 3, splitter: 3, healer: 1, armored: 1, leaper: 2, stealth: 2, film: 2 } }, // 21
         { mix: { coccus: 8, rod: 6, swarm: 12, runner: 4, spore: 3, splitter: 3, healer: 1, armored: 1, leaper: 2, stealth: 2, film: 2 } }, // 22
         { mix: { coccus: 8, rod: 6, swarm: 12, runner: 4, spore: 3, splitter: 3, healer: 1, armored: 1, leaper: 2, stealth: 2, film: 2 }, wall: ['film', 6] }, // 23
@@ -617,7 +619,7 @@ export const CONFIG = {
         { mix: { coccus: 9, rod: 7, swarm: 12, runner: 5, spore: 3, splitter: 3, healer: 2, armored: 1, leaper: 3, stealth: 3, film: 2 } }, // 27
         { mix: { coccus: 8, rod: 6, swarm: 12, runner: 5, spore: 3, splitter: 3, healer: 2, armored: 1, leaper: 2, slick: 2, stealth: 2, film: 2 } }, // 28
         { mix: { coccus: 9, rod: 6, swarm: 12, runner: 5, spore: 3, splitter: 3, healer: 2, armored: 1, leaper: 3, slick: 2, stealth: 2, film: 2 }, wall: ['splitter', 8] }, // 29
-        { mix: { coccus: 13, rod: 10, swarm: 12, runner: 7, spore: 5, splitter: 5, healer: 2, armored: 2, leaper: 4, slick: 3, stealth: 4, film: 3 }, boss: 'hopper' }, // 30 Скакун
+        { mix: { coccus: 13, rod: 10, swarm: 12, runner: 7, spore: 5, splitter: 5, healer: 2, armored: 2, leaper: 4, slick: 3, stealth: 4, film: 3 }, boss: 'hopper', bossTune: { hp: 1594 } }, // 30 Скакун 1594 HP
         { mix: { coccus: 10, rod: 7, swarm: 12, runner: 6, spore: 4, splitter: 4, healer: 2, armored: 1, leaper: 3, slick: 2, stealth: 3, film: 2 } }, // 31
         { mix: { coccus: 10, rod: 8, swarm: 12, runner: 6, spore: 4, splitter: 4, healer: 2, armored: 2, leaper: 3, slick: 2, stealth: 3, film: 2 } }, // 32
         { mix: { coccus: 11, rod: 8, swarm: 12, runner: 6, spore: 4, splitter: 4, healer: 2, armored: 2, leaper: 3, slick: 2, stealth: 3, film: 2 }, wall: ['film', 9] }, // 33
@@ -627,7 +629,7 @@ export const CONFIG = {
         { mix: { coccus: 13, rod: 10, swarm: 12, runner: 8, spore: 5, splitter: 5, healer: 3, armored: 2, leaper: 4, slick: 3, stealth: 4, film: 3 } }, // 37
         { mix: { coccus: 14, rod: 10, swarm: 12, runner: 8, spore: 5, splitter: 5, healer: 3, armored: 2, leaper: 4, slick: 3, stealth: 4, film: 3 } }, // 38
         { mix: { coccus: 14, rod: 10, swarm: 12, runner: 8, spore: 5, splitter: 5, healer: 3, armored: 2, leaper: 4, slick: 3, stealth: 4, film: 3 }, wall: ['rod', 11] }, // 39
-        { mix: { coccus: 17, rod: 12, swarm: 24, runner: 9, spore: 6, splitter: 6, healer: 3, armored: 2, leaper: 5, slick: 4, stealth: 4, film: 3 }, boss: 'sporeMother' }, // 40 Мать спор
+        { mix: { coccus: 17, rod: 12, swarm: 24, runner: 9, spore: 6, splitter: 6, healer: 3, armored: 2, leaper: 5, slick: 4, stealth: 4, film: 3 }, boss: 'sporeMother', bossTune: { hp: 6594 } }, // 40 Мать спор 6594 HP
         { mix: { coccus: 17, rod: 12, swarm: 24, runner: 9, spore: 6, splitter: 6, healer: 3, armored: 2, leaper: 5, slick: 4, stealth: 4, film: 3 } }, // 41
         { mix: { coccus: 17, rod: 12, swarm: 24, runner: 9, spore: 6, splitter: 6, healer: 3, armored: 2, leaper: 5, slick: 4, stealth: 4, film: 3 } }, // 42
         { mix: { coccus: 17, rod: 12, swarm: 24, runner: 9, spore: 6, splitter: 6, healer: 3, armored: 2, leaper: 5, slick: 4, stealth: 4, film: 4 }, wall: ['stealth', 16] }, // 43
@@ -637,13 +639,14 @@ export const CONFIG = {
         { mix: { coccus: 20, rod: 14, swarm: 24, runner: 11, spore: 7, splitter: 7, healer: 4, armored: 3, leaper: 6, slick: 4, stealth: 5, film: 4 } }, // 47
         { mix: { coccus: 20, rod: 15, swarm: 24, runner: 11, spore: 7, splitter: 7, healer: 4, armored: 3, leaper: 6, slick: 4, stealth: 5, film: 4 }, wall: ['leaper', 26] }, // 48
         { mix: { coccus: 21, rod: 16, swarm: 24, runner: 12, spore: 8, splitter: 8, healer: 4, armored: 3, leaper: 6, slick: 5, stealth: 6, film: 4 } }, // 49
-        { mix: { coccus: 55, rod: 40, swarm: 60, runner: 30, spore: 20, splitter: 20, healer: 10, armored: 8, leaper: 16, slick: 12, stealth: 14, film: 11 }, boss: 'caries' }, // 50 Кариес
+        { mix: { coccus: 55, rod: 40, swarm: 60, runner: 30, spore: 20, splitter: 20, healer: 10, armored: 8, leaper: 16, slick: 12, stealth: 14, film: 11 }, boss: 'caries', bossTune: { hp: 6000 } }, // 50 Кариес 6000 HP
           ] as PlanWave[],
         },
       },
       // Уровень 4 (глава 2 «Рот и зубы») — новый формат: карта «Рот» (`MAPS.mouth4`), состав волн — docs/level34-plan-2026-11-03.md (принят владельцем 4 ноября 2026, сообщение 1, п. 2).
       // Скрытная с 4-й, Плёнка с 6-й; мини-боссы Тень, Зубной камень, Броненосец, Матка роя; финальный — Кариес усиленный (плёнка вдвое дольше, п. 8.4 плана); условие «Без продажи».
-      // Прочность (`hpScale`) и прочность мини-боссов и финального босса (`bossTune`) — НАЧАЛЬНЫЕ: подбираются лестницами по цели уровней 2–30, таблица — владельцу; уровень в игре закрыт (`levels.ready`).
+      // временные числа 26 ноября 2026, пересчёт после полного древа (сообщение 1 от 4 декабря 2026, п. 4): hpScale 2,1 (было 7,2), стена скользких 33-й волны 4 (было 5), боссы × 2,1/7,2 (Тень 175 — `bosses.shadow.hp`, Зубной камень 263, Броненосец 1 458, Матка роя 4 375 — `bossTune`,
+      // Кариес 5 833 — `bosses.caries.hp`); лестницы бота Б1′ с графиком колец [0, 2, 3, 5, 8, 10] (docs/levels-2-4-b1late-2026-11-26.md; решение владельца 4 декабря 2026, сообщение 1, п. 3).
       {
         plan: {
           startCoins: 200,
@@ -658,8 +661,8 @@ export const CONFIG = {
           incomeBase: 25,
           incomePerWave: 7,
           incomeMiniBoss: 60,
-          /** Множитель прочности всех видов к форме уровня 1 (начальное значение; у уровня 2 — 4,8). */
-          hpScale: 7.2,
+          /** Множитель прочности всех видов к форме уровня 1 (временно 2,1; начальное значение было 7,2). Единицы: множитель. */
+          hpScale: 2.1,
           hpFlatUntil: 8,
           hpExp: 1.75,
           hpLateFrom: 30,
@@ -686,7 +689,7 @@ export const CONFIG = {
         { mix: { coccus: 7, rod: 5, swarm: 12, runner: 4, spore: 3, splitter: 3, healer: 1, armored: 1, stealth: 2, film: 1 } }, // 17
         { mix: { coccus: 7, rod: 5, swarm: 12, runner: 4, spore: 2, splitter: 2, healer: 1, armored: 1, leaper: 2, stealth: 2, film: 1 } }, // 18
         { mix: { coccus: 7, rod: 5, swarm: 12, runner: 4, spore: 2, splitter: 2, healer: 1, armored: 1, leaper: 2, stealth: 2, film: 1 }, wall: ['armored', 2] }, // 19
-        { mix: { coccus: 13, rod: 10, swarm: 12, runner: 7, spore: 5, splitter: 5, healer: 2, armored: 2, leaper: 4, stealth: 3, film: 3 }, boss: 'tartar', bossTune: { hp: 900 } }, // 20 Зубной камень
+        { mix: { coccus: 13, rod: 10, swarm: 12, runner: 7, spore: 5, splitter: 5, healer: 2, armored: 2, leaper: 4, stealth: 3, film: 3 }, boss: 'tartar', bossTune: { hp: 263 } }, // 20 Зубной камень
         { mix: { coccus: 7, rod: 6, swarm: 12, runner: 4, spore: 3, splitter: 3, healer: 1, armored: 1, leaper: 2, stealth: 2, film: 2 } }, // 21
         { mix: { coccus: 8, rod: 6, swarm: 12, runner: 4, spore: 3, splitter: 3, healer: 1, armored: 1, leaper: 2, stealth: 2, film: 2 } }, // 22
         { mix: { coccus: 8, rod: 6, swarm: 12, runner: 4, spore: 3, splitter: 3, healer: 1, armored: 1, leaper: 2, stealth: 2, film: 2 }, wall: ['stealth', 10] }, // 23
@@ -696,17 +699,17 @@ export const CONFIG = {
         { mix: { coccus: 9, rod: 7, swarm: 12, runner: 5, spore: 3, splitter: 3, healer: 2, armored: 1, leaper: 3, stealth: 3, film: 2 } }, // 27
         { mix: { coccus: 8, rod: 6, swarm: 12, runner: 5, spore: 3, splitter: 3, healer: 2, armored: 1, leaper: 2, slick: 2, stealth: 2, film: 2 } }, // 28
         { mix: { coccus: 9, rod: 6, swarm: 12, runner: 5, spore: 3, splitter: 3, healer: 2, armored: 1, leaper: 3, slick: 2, stealth: 2, film: 2 }, wall: ['film', 12] }, // 29
-        { mix: { coccus: 13, rod: 10, swarm: 12, runner: 7, spore: 5, splitter: 5, healer: 2, armored: 2, leaper: 4, slick: 3, stealth: 4, film: 3 }, boss: 'armadillo', bossTune: { hp: 5000 } }, // 30 Броненосец
+        { mix: { coccus: 13, rod: 10, swarm: 12, runner: 7, spore: 5, splitter: 5, healer: 2, armored: 2, leaper: 4, slick: 3, stealth: 4, film: 3 }, boss: 'armadillo', bossTune: { hp: 1458 } }, // 30 Броненосец
         { mix: { coccus: 10, rod: 7, swarm: 12, runner: 6, spore: 4, splitter: 4, healer: 2, armored: 1, leaper: 3, slick: 2, stealth: 3, film: 2 } }, // 31
         { mix: { coccus: 10, rod: 8, swarm: 12, runner: 6, spore: 4, splitter: 4, healer: 2, armored: 2, leaper: 3, slick: 2, stealth: 3, film: 2 } }, // 32
-        { mix: { coccus: 11, rod: 8, swarm: 12, runner: 6, spore: 4, splitter: 4, healer: 2, armored: 2, leaper: 3, slick: 2, stealth: 3, film: 2 }, wall: ['slick', 5] }, // 33
+        { mix: { coccus: 11, rod: 8, swarm: 12, runner: 6, spore: 4, splitter: 4, healer: 2, armored: 2, leaper: 3, slick: 2, stealth: 3, film: 2 }, wall: ['slick', 4] }, // 33 (было 5; временные числа 26 ноября 2026)
         { mix: { coccus: 12, rod: 9, swarm: 12, runner: 6, spore: 4, splitter: 4, healer: 2, armored: 2, leaper: 3, slick: 3, stealth: 3, film: 2 } }, // 34
         { mix: { coccus: 12, rod: 9, swarm: 12, runner: 7, spore: 5, splitter: 5, healer: 2, armored: 2, leaper: 4, slick: 3, stealth: 3, film: 3 } }, // 35
         { mix: { coccus: 13, rod: 9, swarm: 12, runner: 7, spore: 5, splitter: 5, healer: 2, armored: 2, leaper: 4, slick: 3, stealth: 3, film: 3 }, wall: ['stealth', 14] }, // 36
         { mix: { coccus: 13, rod: 10, swarm: 12, runner: 8, spore: 5, splitter: 5, healer: 3, armored: 2, leaper: 4, slick: 3, stealth: 4, film: 3 } }, // 37
         { mix: { coccus: 14, rod: 10, swarm: 12, runner: 8, spore: 5, splitter: 5, healer: 3, armored: 2, leaper: 4, slick: 3, stealth: 4, film: 3 } }, // 38
         { mix: { coccus: 14, rod: 10, swarm: 12, runner: 8, spore: 5, splitter: 5, healer: 3, armored: 2, leaper: 4, slick: 3, stealth: 4, film: 3 }, wall: ['rod', 11] }, // 39
-        { mix: { coccus: 17, rod: 12, swarm: 24, runner: 9, spore: 6, splitter: 6, healer: 3, armored: 2, leaper: 5, slick: 4, stealth: 4, film: 3 }, boss: 'swarmQueen', bossTune: { hp: 15000 } }, // 40 Матка роя
+        { mix: { coccus: 17, rod: 12, swarm: 24, runner: 9, spore: 6, splitter: 6, healer: 3, armored: 2, leaper: 5, slick: 4, stealth: 4, film: 3 }, boss: 'swarmQueen', bossTune: { hp: 4375 } }, // 40 Матка роя
         { mix: { coccus: 17, rod: 12, swarm: 24, runner: 9, spore: 6, splitter: 6, healer: 3, armored: 2, leaper: 5, slick: 4, stealth: 4, film: 3 } }, // 41
         { mix: { coccus: 17, rod: 12, swarm: 24, runner: 9, spore: 6, splitter: 6, healer: 3, armored: 2, leaper: 5, slick: 4, stealth: 4, film: 3 } }, // 42
         { mix: { coccus: 17, rod: 12, swarm: 24, runner: 9, spore: 6, splitter: 6, healer: 3, armored: 2, leaper: 5, slick: 4, stealth: 4, film: 4 }, wall: ['film', 16] }, // 43
@@ -1352,12 +1355,13 @@ export const CONFIG = {
     // Прочность — начальная, для замера: калибровка — с волнами уровней 3–4 после «да» владельца по карте и волнам.
     /** Зубной камень (мини-босс Плёнки; было «Налёт» — отменено 2 ноября 2026): медленный (×0,5); плёнка шире (радиус 90 px) и держится 8 с, раз в 1,5 с. */
     tartar: { base: 'film', hp: 600, speedFactor: 0.5, armor: 0, lifeDamage: 5, color: 0xe8dc8a, filmEverySec: 1.5, filmSec: 8, filmRadius: 90, filmWide: true },
-    /** Тень (мини-босс Скрытной): скрытна, как вид (башни видят её на 60 % радиуса); раз в 8 с на 2 с невидима совсем — башни её не выбирают целью. */
-    shadow: { base: 'stealth', hp: 600, speedFactor: 0.8, armor: 0, lifeDamage: 5, color: 0xc9b6ff, hideEverySec: 8, hideSec: 2 },
+    /** Тень (мини-босс Скрытной): скрытна, как вид (башни видят её на 60 % радиуса); раз в 8 с на 2 с невидима совсем — башни её не выбирают целью. Прочность 175 HP (было 600; уровень 4, временные числа 26 ноября 2026, пересчёт после полного древа (сообщение 1 от 4 декабря 2026, п. 4)). */
+    shadow: { base: 'stealth', hp: 175, speedFactor: 0.8, armor: 0, lifeDamage: 5, color: 0xc9b6ff, hideEverySec: 8, hideSec: 2 },
     /** Кариес (финальный босс главы 2): три фазы — 100–66 % кладёт плёнку по всему пути (раз в 1 с, радиус 90 px, 6 с); 66–33 % невидим дальше 0,6 радиуса башни;
-     *  33–0 % раз в 4 с выпускает 3 скрытных. Дошёл — поражение. */
+     *  33–0 % раз в 4 с выпускает 3 скрытных. Дошёл — поражение. Прочность 5 833 HP (было 20 000) — уровень 4; на уровне 3 — 6 000 через `bossTune` 50-й волны
+     *  (временные числа 26 ноября 2026, пересчёт после полного древа (сообщение 1 от 4 декабря 2026, п. 4)). */
     caries: {
-      base: 'film', hp: 20000, speedFactor: 0.4, armor: 0, lifeDamage: -1, color: 0xe0a04a, filmEverySec: 1, filmSec: 6, filmRadius: 90,
+      base: 'film', hp: 5833, speedFactor: 0.4, armor: 0, lifeDamage: -1, color: 0xe0a04a, filmEverySec: 1, filmSec: 6, filmRadius: 90,
       phases: [{ below: 0.66, filmEverySec: 0, stealth: 0.6 }, { below: 0.33, filmEverySec: 0, stealth: 0, spawnKind: 'stealth', spawnEverySec: 4, spawnCount: 3 }],
     },
   } as Record<BossId, BossSpec>,
@@ -1771,8 +1775,9 @@ export const CONFIG = {
      * Сброс сети между попытками бесплатный: возвращаются все ДНК малых и ключевых узлов (узлы башен остаются).
      */
     network: {
-      /** Кольцо k (1–6) открывается победой на уровне `ringOpenAfter[k − 1]` (0 — открыто сразу); план `docs/levels30-enemies-plan-2026-10-26.md`, п. 3. */
-      ringOpenAfter: [0, 2, 6, 11, 17, 23] as number[],
+      /** Кольцо k (1–6) открывается победой на уровне `ringOpenAfter[k − 1]` (0 — открыто сразу). Было [0, 2, 6, 11, 17, 23] (решение 26 октября 2026, план `docs/levels30-enemies-plan-2026-10-26.md`, п. 3);
+       *  заменено решением владельца 4 декабря 2026 (сообщение 1, п. 3): временные числа 26 ноября 2026, пересчёт после полного древа (сообщение 1 от 4 декабря 2026, п. 4) — график по правилу роста, `docs/rings-schedule-2026-11-25.md`. */
+      ringOpenAfter: [0, 2, 3, 5, 8, 10] as number[],
       /** Порядок секторов по кругу (сверху по часовой): «Организм», «Защита» (с умениями), ветки башен. */
       sectors: ['body', 'defense', 'pill', 'syrup', 'fizz', 'syringe', 'ampule', 'lamp', 'antibiotic', 'vitamin', 'frost', 'patch'] as string[],
       /** Кольцо каждого уровня узла: `id: [кольцо уровня 1, уровня 2, …]` (план, п. 3: сектор башни начинается в кольце входа — первые четыре башни 1, Ампула и Лампа 2, Антибиотик и Витамин 3, Холод и Пластырь 4). */
