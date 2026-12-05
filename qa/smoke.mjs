@@ -4254,7 +4254,7 @@ function towerTable() {
     spray: { ...row('spray'), knockPx: readConfigNumber('spray', 'knockPx') },
     // этап 7, пачка 2: Пробиотик ('income': монеты в начале волны — incomeBase) и Капельница ('drip': капля радиуса blastRadius в любой точке карты)
     probiotic: { ...row('probiotic'), incomeBase: readConfigNumber('probiotic', 'incomeBase') },
-    drip: row('drip'),
+    drip: { ...row('drip'), blastRadius: readConfigNumber('drip', 'blastRadius') },
   };
 }
 const medianOf = (a) => (a.length ? [...a].sort((x, y) => x - y)[Math.floor(a.length / 2)] : NaN);
