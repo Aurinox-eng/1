@@ -10480,7 +10480,11 @@ async function runTreeShop(browser, baseUrl) {
         if (!d.fits) problems.push(`${id}: тексты не помещаются (${d.texts.join(' | ')})`);
         if (d.texts[0] !== upgName(id, li)) problems.push(`${id}: название «${d.texts[0]}», ждали «${upgName(id, li)}»`);
         if (!textsOk(d.texts)) problems.push(`${id}: сырой ключ, пустой текст или не тот язык (${d.texts.join(' | ')})`);
-        if (!n.open && d.texts[3] === '') problems.push(`${id}: закрыт, а условия в карточке нет`);
+        // сектор башни до её уровня (fromLevel; на этом экране уровни выше 1-го не пройдены) — без условия, как закрытое кольцо (решение владельца 5 декабря 2026, сообщение 2, п. 3)
+        const gateNode = UP[id].effect === 'tower' ? id : towerNodeId(UP[id].branch);
+        const sectorGated = Boolean(UP[gateNode]) && (UP[gateNode].fromLevel ?? 1) > 1;
+        if (sectorGated && !n.open && d.texts[3] !== '') problems.push(`${id}: сектор башни до её уровня, а условие написано («${d.texts[3]}»)`);
+        if (!sectorGated && !n.open && d.texts[3] === '') problems.push(`${id}: закрыт, а условия в карточке нет`);
         if (n.open && d.texts[3] !== '') problems.push(`${id}: открыт, а условие написано («${d.texts[3]}»)`);
         if (!insideScreen(d.buy)) problems.push(`${id}: кнопка покупки вне экрана`);
       }
@@ -10514,6 +10518,14 @@ async function runTreeShop(browser, baseUrl) {
     check(`${p} «Иммунный запас» в закрытом кольце 2: выбран, закрыт, купить нельзя; в карточке нет условия и подписи кнопки (кольцо серое, без текста)`, m.screen.selected === 'lives' && !nodeOf(m, 'lives').open && !nodeOf(m, 'lives').canBuy && m.screen.detail.texts[3] === '' && m.screen.detail.texts[4] === '', JSON.stringify(m.screen.detail.texts));
     let r = await buyNode(app, 'lives', { expectBuy: false });
     check(`${p} тап по кнопке у закрытого кольца ничего не покупает: очки ${dnaA}, уровень 0`, r.after.dna === dnaA && r.after.levels.lives === 0, `очки ${r.after.dna}`);
+
+    // ---- сектор башни до её уровня (fromLevel): узел сектора серый, без условия и подписи кнопки (решение владельца 5 декабря 2026, сообщение 2, п. 3)
+    const gatedTower = Object.keys(UP).find((uid) => UP[uid].effect === 'tower' && (UP[uid].fromLevel ?? 1) > 1);
+    const gatedNode = gatedTower ? ids.find((uid) => UP[uid].requires?.id === gatedTower && UP[uid].effect !== 'tower') : undefined;
+    if (gatedNode) {
+      m = await selectNode(app, gatedNode);
+      check(`${p} «${gatedNode}» — сектор башни «${gatedTower}» до уровня ${UP[gatedTower].fromLevel}: выбран, закрыт, купить нельзя; в карточке нет условия и подписи кнопки`, m.screen.selected === gatedNode && !nodeOf(m, gatedNode).canBuy && m.screen.detail.texts[3] === '' && m.screen.detail.texts[4] === '', JSON.stringify(m.screen.detail.texts));
+    }
 
     // ---- родитель → потомок: «Питательная среда» открывается, когда куплено «Сильное вещество» 1
     r = await buyNode(app, 'coins', { expectBuy: false });
