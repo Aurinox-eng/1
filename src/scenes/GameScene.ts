@@ -44,7 +44,7 @@ const { width: W, height: H } = CONFIG.screen;
 const ZOOM_MIN = Math.min(VIEW.w / WORLD.w, VIEW.h / WORLD.h);
 /** Цвет числа урона по способу стрельбы башни: Таблетка — белый, Шипучка — розовый, Шприц — бирюзовый, лужа (ядовитая мутация Сиропа) — оранжевый, Ампула — светло-голубой;
  *  яд Антибиотика чисел не показывает (цвет нужен для полноты таблицы); Лампа — жёлтый, Витамин не бьёт (цвет для полноты); Холод и Пластырь прямым ударом не бьют (цвета для полноты). */
-const DAMAGE_COLORS: Record<TowerStats['targeting'], number> = { radius: 0xffffff, area: COLORS.fizz, beam: COLORS.needle, puddle: COLORS.puddle, snipe: 0x9fe4ff, poison: COLORS.poison, cone: COLORS.lamp, aura: 0xffffff, antibody: COLORS.serum, knockback: COLORS.spray, freeze: COLORS.frost, trap: COLORS.patch };
+const DAMAGE_COLORS: Record<TowerStats['targeting'], number> = { radius: 0xffffff, area: COLORS.fizz, beam: COLORS.needle, puddle: COLORS.puddle, snipe: 0x9fe4ff, poison: COLORS.poison, cone: COLORS.lamp, aura: 0xffffff, antibody: COLORS.serum, knockback: COLORS.spray, income: COLORS.probiotic, drip: COLORS.drip, freeze: COLORS.frost, trap: COLORS.patch };
 /** Урон одного выстрела в карточке: до 1 — с двумя знаками после запятой (тик Лампы), дальше — с одним. */
 const hitNum = (x: number): string => num(x < 1 ? Math.round(x * 100) / 100 : Math.round(x * 10) / 10);
 /** Цвет числа урона, когда удар ослаблен памятью мутанта (башня того же вида, что и прошлая). */
@@ -142,6 +142,15 @@ export class GameScene extends Phaser.Scene {
   private antibodyHolds = 0;
   private knocks = 0;
   private knocked = 0;
+  /** Пробиотик и Капельница (этап 7, пачка 2): сколько монет принесли Пробиотики и сколько раз (выплат по башням), сколько жизней вернула «Микрофлора»;
+   *  капли Капельниц в полёте (до удара осталось `left` секунд), сколько выпущено и сколько ударов было. */
+  private incomePaid = 0;
+  private incomePayouts = 0;
+  private incomeLives = 0;
+  private incomePool = 0;
+  private drips: { x: number; y: number; st: TowerStats; left: number }[] = [];
+  private dripsMade = 0;
+  private dripHits = 0;
   private spawned = 0;
   /** Накопленный урон по жизням от «дробных» бактерий (рой): целые жизни списываются, остаток ждёт следующих. */
   private lifePool = 0;
@@ -362,6 +371,12 @@ export class GameScene extends Phaser.Scene {
     this.antibodyHolds = 0;
     this.knocks = 0;
     this.knocked = 0;
+    this.incomePaid = 0;
+    this.incomePayouts = 0;
+    this.incomeLives = 0;
+    this.incomePool = 0;
+    this.dripsMade = 0;
+    this.dripHits = 0;
     this.cardLatch = 1;
     this.cardAura = 1;
     this.spawned = 0;
@@ -413,6 +428,7 @@ export class GameScene extends Phaser.Scene {
     this.plaquesBroken = 0;
     this.traps = [];
     this.antibodies = [];
+    this.drips = [];
     this.bursts = [];
     this.chains = [];
     this.occupied = new Set();
@@ -662,6 +678,7 @@ export class GameScene extends Phaser.Scene {
     for (const tower of this.towers) tower.update(dt, this.bacteria, (target, x, y) => this.fire(tower, target, x, y));
     this.hitPlaques(dt);
     this.updateAntibodies(dt);
+    this.updateDrips(dt);
     this.updateProjectiles(dt);
     this.updateGroundShots(dt);
     this.updateBursts(dt);
@@ -724,6 +741,7 @@ export class GameScene extends Phaser.Scene {
 
   private startWave(): void {
     const w = CONFIG.waves;
+    this.payProbiotics();
     // Улучшение «Подкрепление»: монеты в начале каждой волны (число бактерий на сумму не влияет)
     const reinforcement = waveCoinsBonus();
     if (reinforcement > 0) {
@@ -1023,6 +1041,17 @@ export class GameScene extends Phaser.Scene {
       this.knocks++;
       this.knocked += hits.length;
       this.effects.jet(tower.x, tower.y, tower.lookAngle, st.range, st.coneDeg);
+    } else if (st.targeting === 'drip') {
+      // Капельница: капля падает на самую плотную группу бактерий в любой точке карты; с «Дозатором» — вторая, на другую группу вне круга первой
+      const spots = this.dripSpots(st.blastRadius, st.drops);
+      if (spots.length === 0) return false;
+      const fall = CONFIG.drip.fallMs / 1000;
+      for (const spot of spots) {
+        this.drips.push({ x: spot.x, y: spot.y, st, left: fall });
+        if (st.doubleDose) this.drips.push({ x: spot.x, y: spot.y, st, left: fall + CONFIG.drip.doubleDelayMs / 1000 });
+        this.dripsMade++;
+        this.effects.flash(spot.x, spot.y, st.blastRadius * 0.4, COLORS.drip);
+      }
     } else if (st.targeting === 'puddle') {
       const puddle = { radius: st.puddleRadius, seconds: st.puddleSec, slowFactor: st.slowFactor, slowSec: st.slowSec, poison: st.poisonPerSec };
       let launched = 0;
@@ -1144,6 +1173,7 @@ export class GameScene extends Phaser.Scene {
 
   private applyAuras(): void {
     const vitamins = this.towers.filter((tower) => tower.isAura && tower.isWorking);
+    const symbionts = this.towers.filter((tower) => tower.isIncome && tower.isWorking && tower.stats.symbiosisMul > 1);
     const excluded = CONFIG.mutationCaps.auraExcluded;
     // «Лихорадка»: пока действует, паузы всех башен короче
     const fever = this.feverLeft > 0 ? CONFIG.abilities.fever.cooldownMul : 1;
@@ -1151,6 +1181,10 @@ export class GameScene extends Phaser.Scene {
       let mul = 1;
       let immune = false;
       let dmg = 1;
+      // «Симбиоз» Пробиотика: башни в его радиусе бьют сильнее (между Пробиотиками и с аурой Витамина не складывается — наибольшее)
+      for (const p of symbionts) {
+        if (p !== tower && Math.hypot(p.x - tower.x, p.y - tower.y) <= p.stats.range) dmg = Math.max(dmg, p.stats.symbiosisMul);
+      }
       for (const vitamin of vitamins) {
         if (vitamin === tower || Math.hypot(vitamin.x - tower.x, vitamin.y - tower.y) > vitamin.stats.range) continue;
         if (vitamin.stats.immunity) immune = true;
@@ -1229,6 +1263,78 @@ export class GameScene extends Phaser.Scene {
       trap.destroy();
       return false;
     });
+  }
+
+  /**
+   * Пробиотики в начале волны: каждый работающий приносит монеты — доход башни (+ «Сообщество» за каждого соседа-Пробиотика в радиусе) × (1 + «Закваска» × прошлые выплаты)
+   * × кривая наград волны (`economy.rewardCurve`, поправка 3.2 решения 28 октября 2026) × множители наград древа и условия уровня; дробная часть копится.
+   * «Микрофлора»: каждые `lifeEvery` выплат — +1 жизнь (не выше начального запаса).
+   */
+  private payProbiotics(): void {
+    const probiotics = this.towers.filter((tower) => tower.isIncome && tower.isWorking);
+    if (probiotics.length === 0) return;
+    const factor = this.rewardFactor() * rewardMul() * conditionRewardMul();
+    let total = 0;
+    for (const p of probiotics) {
+      const st = p.stats;
+      const neighbours = st.community > 0 ? probiotics.filter((o) => o !== p && Math.hypot(o.x - p.x, o.y - p.y) <= st.range).length : 0;
+      const amount = (st.income + st.community * neighbours) * (1 + st.growPerWave * p.payouts) * factor;
+      p.payouts++;
+      this.incomePayouts++;
+      this.incomePool += amount;
+      const gain = Math.floor(this.incomePool + 1e-9);
+      this.incomePool -= gain;
+      total += gain;
+      if (gain > 0) this.effects.popup(p.x, p.y - 20, t('coinsPopup', { n: gain }));
+      if (st.lifeEvery > 0 && p.payouts % st.lifeEvery === 0 && this.lives < this.maxLives()) {
+        this.lives++;
+        this.incomeLives++;
+        this.panel.setLives(this.lives, this.maxLives());
+      }
+    }
+    if (total <= 0) return;
+    this.coins += total;
+    this.incomePaid += total;
+    this.panel.setCoins(this.coins);
+    sfx.shoot('probiotic');
+  }
+
+  /** Куда падают капли Капельницы: центр — бактерия, у которой больше всего соседей в круге `radius` (при равенстве — ближе к организму); следующая капля — вне кругов прежних. */
+  private dripSpots(radius: number, drops: number): { x: number; y: number }[] {
+    const alive = this.bacteria.filter((b) => b.hp > 0 && !b.hidden);
+    const spots: { x: number; y: number }[] = [];
+    for (let d = 0; d < drops; d++) {
+      let best: Bacterium | null = null;
+      let bestCount = -1;
+      for (const b of alive) {
+        if (spots.some((p) => Math.hypot(p.x - b.x, p.y - b.y) < radius)) continue;
+        let count = 0;
+        for (const o of alive) if (Math.hypot(o.x - b.x, o.y - b.y) - o.radius <= radius) count++;
+        if (count > bestCount || (count === bestCount && best && b.x < best.x)) {
+          best = b;
+          bestCount = count;
+        }
+      }
+      if (!best) break;
+      spots.push({ x: best.x, y: best.y });
+    }
+    return spots;
+  }
+
+  /** Капли Капельниц в полёте: по истечении времени падения — удар по кругу (как взрыв Шипучки, без цепи и осколков). */
+  private updateDrips(dt: number): void {
+    if (this.drips.length === 0) return;
+    const landed: { x: number; y: number; st: TowerStats }[] = [];
+    this.drips = this.drips.filter((drop) => {
+      drop.left -= dt;
+      if (drop.left > 0) return true;
+      landed.push(drop);
+      return false;
+    });
+    for (const drop of landed) {
+      this.dripHits++;
+      this.explode(drop.x, drop.y, drop.st, 1, 1, false);
+    }
   }
 
   /**
@@ -2162,6 +2268,8 @@ export class GameScene extends Phaser.Scene {
     if (st.targeting === 'trap') return [t('statTrap', { s: n(st.trapSec), n: n(st.trapDps * st.trapSec) }), pause, t('statRange', { n: Math.round(st.range) })];
     if (st.targeting === 'antibody') return [t('statAntibody', { n: st.antibodies, s: n(st.trapSec) }), pause, t('statRange', { n: Math.round(st.range) })];
     if (st.targeting === 'knockback') return [t('statKnock', { n: Math.round(st.knockPx) }), t('statCone', { a: Math.round(st.coneDeg), r: Math.round(st.range) }), pause];
+    if (st.targeting === 'income') return [t('statIncome', { n: n(st.income) }), t('statRange', { n: Math.round(st.range) })];
+    if (st.targeting === 'drip') return [hit, t('statBlast', { r: Math.round(st.blastRadius) }), pause];
     if (st.targeting === 'poison') return [t('statPoison', { n: n(st.dotPerSec * st.dotSec), s: n(st.dotSec) }), pause, t('statRange', { n: Math.round(st.range) })];
     return [hit, pause, t('statRange', { n: Math.round(st.range) })];
   }
@@ -2265,7 +2373,8 @@ export class GameScene extends Phaser.Scene {
       drawAimLine(this.ghostAim, beamReach(center.x, center.y, angle, cfg.beamLengthPx), 0.8);
       this.ghostAim.setRotation(angle);
       this.ghostBarrel.setRotation(angle);
-    } else {
+    } else if (cfg.targeting !== 'drip') {
+      // Капельница бьёт в любой точке карты — круга нет
       this.ghostRange.fillStyle(COLORS.ghost, 0.1).fillCircle(0, 0, cfg.range);
       this.ghostRange.lineStyle(2.5, COLORS.ghostEdge, 1).strokeCircle(0, 0, cfg.range);
     }

@@ -172,6 +172,13 @@ export interface DebugSnapshot {
   antibodyHolds: number;
   knocks: number;
   knocked: number;
+  /** Пробиотик: монет принесено, выплат, жизней от «Микрофлоры»; Капельница: капель выпущено, ударов, в полёте (этап 7, пачка 2). */
+  incomePaid: number;
+  incomePayouts: number;
+  incomeLives: number;
+  dripsMade: number;
+  dripHits: number;
+  dripsLive: number;
   /** Сколько выстрелов сделано башнями. */
   shots: number;
   /** Скорость игры, выбранная игроком кнопкой (1, 2, 3). */

@@ -72,6 +72,10 @@ function effectText(id: UpgradeId, level: number): string {
       value = total;
   }
   // нестреляющие башни: «действует дальше» (Витамин, Холод, Пластырь) и «срабатывает чаще» (Холод, Пластырь) — находки аудита MASTER-0104, 0105, решение владельца 28 октября 2026, сообщение 2, п. 5
+  // Пробиотик: Сила — монеты за волну, Дальность — радиус соседства; Капельница: Дальность — радиус капли (docs/stage-7-plan.md, п. 9.3)
+  if (spec.branch === 'probiotic' && spec.effect === 'towerDamage') return t('upgDescIncome', { n: num(value) });
+  if (spec.branch === 'probiotic' && spec.effect === 'range') return t('upgDescNeighbor', { n: num(value) });
+  if (spec.branch === 'drip' && spec.effect === 'range') return t('upgDescDripRange', { n: num(value) });
   if (spec.effect === 'range' && NON_SHOOTING.has(spec.branch)) return t('upgDescRangeReach', { n: num(value) });
   if (spec.effect === 'cooldown' && (spec.branch === 'frost' || spec.branch === 'patch' || spec.branch === 'serum' || spec.branch === 'spray')) return t('upgDescCooldownActs', { n: num(value) });
   // Сила Сыворотки — удержание антителами, Сила Спрея — отброс (docs/stage-7-plan.md, п. 9.3)
@@ -81,7 +85,7 @@ function effectText(id: UpgradeId, level: number): string {
 }
 
 /** Ветки башен, которые не стреляют. */
-const NON_SHOOTING: ReadonlySet<string> = new Set(['vitamin', 'frost', 'patch', 'serum', 'spray']);
+const NON_SHOOTING: ReadonlySet<string> = new Set(['vitamin', 'frost', 'patch', 'serum', 'spray', 'probiotic']);
 
 /** Описание улучшения на уровне level, разобранное на подпись («урон всех башен») и значение («+80 %»): все описания записаны как «подпись: значение», делим по первому «: ». */
 function effectParts(id: UpgradeId, level: number): { label: string; value: string } {

@@ -59,7 +59,12 @@ export class ArtSheetScene extends Phaser.Scene {
     }
     if (ART_SHEET_PAGE === 's7') {
       // этап 7, пачка 1: Сыворотка и Спрей, уровни I–VIII (решение владельца 4 декабря 2026, сообщение 2, п. 3.1: лист — в отчёте)
-      this.newTowersPage(['serum', 'spray']);
+      this.newTowersPage(['serum', 'spray'], 1);
+      return;
+    }
+    if (ART_SHEET_PAGE === 's7b') {
+      // этап 7, пачка 2: Пробиотик и Капельница, уровни I–VIII
+      this.newTowersPage(['probiotic', 'drip'], 2);
       return;
     }
     if (ART_SHEET_PAGE === 'c2') {
@@ -338,12 +343,12 @@ export class ArtSheetScene extends Phaser.Scene {
   }
 
   /** Новые башни этапа 7: уровни I–VIII в ряд (крупно и в размере игры), под Сывороткой — антитело. */
-  private newTowersPage(ids: TowerId[]): void {
+  private newTowersPage(ids: TowerId[], batch: number): void {
     const W = CONFIG.screen.width;
     const label = (x: number, y: number, text: string, size = 14, align = 0.5): void => {
       this.add.text(x, y, text, { fontFamily: 'Arial', fontSize: `${size}px`, color: '#cfe0ff' }).setOrigin(align, 0.5);
     };
-    label(W / 2, 14, 'Этап 7, пачка 1: уровни I–VIII', 16);
+    label(W / 2, 14, `Этап 7, пачка ${batch}: уровни I–VIII`, 16);
     const x0 = 200;
     const dx = 142;
     ['I', 'II', 'III', 'IV', 'V', 'VI', 'VII', 'VIII'].forEach((r, i) => label(x0 + i * dx, 40, r, 15));
@@ -355,6 +360,7 @@ export class ArtSheetScene extends Phaser.Scene {
         createTowerArtSample(this, this.add.container(x0 + (lv - 1) * dx, y + 112).setScale(0.45), id, lv, false, false, true);
       }
     });
+    if (batch !== 1) return;
     // антитело Сыворотки (в размере игры и крупно)
     antibodyImage(this).setPosition(60, 262);
     const big = antibodyImage(this).setPosition(110, 262);
