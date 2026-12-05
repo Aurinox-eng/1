@@ -9,6 +9,7 @@ import { rankMarkKey, RANK_BOX } from './objects/highTowerArt';
 import { createTowerArtSample, type TowerId } from './objects/Tower';
 import { antibodyImage } from './objects/Antibody';
 import { COLORS, MAP_COLORS } from './theme';
+import { cartilageImage, ch3BodyImage, lockedCellImage, plugImage, slimeMarkImage, spitBlobImage, SPITTER_RADIUS, type Ch3Body } from './objects/chapter3Art';
 import { CH2_COLORS, ch2BodyImage, conditionIconImage, filmPatchImage, FILM_RADIUS, plaqueObstacleImage, shadowHaloImage, toothImage } from './objects/chapter2Art';
 
 const KINDS = Object.keys(CONFIG.types) as BacteriumKind[];
@@ -78,6 +79,14 @@ export class ArtSheetScene extends Phaser.Scene {
     }
     if (ART_SHEET_PAGE === 'c2s') {
       this.chapter2Scene();
+      return;
+    }
+    if (ART_SHEET_PAGE === 'c3') {
+      this.chapter3Page();
+      return;
+    }
+    if (ART_SHEET_PAGE === 'c3s') {
+      this.chapter3Scene();
       return;
     }
     if (ART_SHEET_PAGE === 't1' || ART_SHEET_PAGE === 't2') {
@@ -553,5 +562,149 @@ export class ArtSheetScene extends Phaser.Scene {
     caries.add(ringImage(this, 0, 0, FILM_RADIUS * CONFIG.bossRules.scale + 10, 6, CH2_COLORS.cariesRing, 0.95));
     caries.setScale(0.8);
     conditionIconImage(this, 'sweet', 22).setPosition(W - 40, 36);
+  }
+  /** Босс главы 3 для листа: тело ×`bossRules.scale` и кольцо цвета босса — как в бою (Bacterium: кольцо `boss.color`). */
+  private ch3Boss(x: number, y: number, which: Exclude<Ch3Body, 'spitter'>, fit: number): Phaser.GameObjects.Container {
+    const spec = CONFIG.bosses[which];
+    const r = CONFIG.types[spec.base].radius * CONFIG.bossRules.scale;
+    const holder = this.add.container(x, y);
+    holder.add(ch3BodyImage(this, which, r));
+    holder.add(ringImage(this, 0, 0, r + 10, 6, spec.color, 0.95));
+    holder.setScale(fit);
+    return holder;
+  }
+
+  /**
+   * Лист главы 3 «Ухо» (`?qa&artsheet=c3`; план `docs/levels30-enemies-plan-2026-10-26.md`, п. 7; состав — `docs/chapter3-build-2026-12-05.md`):
+   * вид «Плевун» (полная прочность и 1 HP), плевок и башня под слизью; мини-боссы «Живучий» и «Мортира», босс «Отит»; хрящ, пробка (целая, треть и две трети разбиты; с капсулой ДНК и без)
+   * и закрытые пробкой клетки; значки условий уровней 5 и 6. Без глаз и черт лица.
+   */
+  private chapter3Page(): void {
+    this.facesHeader('ГЛАВА 3 «УХО»: лист образцов');
+    const W = CONFIG.screen.width;
+    const cellW = W / 5;
+    const rowY = 175;
+    for (let i = 0; i < 5; i++) this.add.rectangle(i * cellW + cellW / 2, rowY, cellW - 8, 250, 0x1d3a6a, 0.45);
+    // 1. Плевун
+    this.ch2Label(cellW / 2, rowY - 108, 'Плевун (новый вид)');
+    ch3BodyImage(this, 'spitter', SPITTER_RADIUS).setPosition(cellW / 2 - 54, rowY);
+    ch3BodyImage(this, 'spitter', SPITTER_RADIUS, SPITTER_RADIUS * 0.08).setPosition(cellW / 2 + 54, rowY);
+    this.ch2Label(cellW / 2 - 54, rowY + 62, 'полная', 12, '#9fb4d8');
+    this.ch2Label(cellW / 2 + 54, rowY + 62, '1 HP', 12, '#9fb4d8');
+    // 2. плевок и башня под слизью
+    const c2 = cellW * 1.5;
+    this.ch2Label(c2, rowY - 108, 'Плевок и башня под слизью');
+    spitBlobImage(this, 9).setPosition(c2 - 70, rowY - 30);
+    spitBlobImage(this, 9).setPosition(c2 - 40, rowY - 10);
+    const tw = this.add.container(c2 + 40, rowY + 10);
+    createTowerArtSample(this, tw, 'pill', 3, false, false);
+    tw.add(slimeMarkImage(this, 30));
+    this.ch2Label(c2, rowY + 96, 'видит ближе на 30 %, 4 с', 12, '#9fb4d8');
+    // 3–5. мини-боссы и босс
+    const fit = (which: Exclude<Ch3Body, 'spitter'>): number => Math.min(1, 92 / (CONFIG.types[CONFIG.bosses[which].base].radius * CONFIG.bossRules.scale * 1.3 + 10));
+    this.ch3Boss(cellW * 2.5, rowY + 10, 'hardy', fit('hardy'));
+    this.ch2Label(cellW * 2.5, rowY - 108, 'Живучий (мини-босс Регенерирующей)');
+    this.ch3Boss(cellW * 3.5, rowY + 10, 'mortar', fit('mortar'));
+    this.ch2Label(cellW * 3.5, rowY - 108, 'Мортира (мини-босс Плевуна)');
+    this.ch3Boss(cellW * 4.5, rowY + 10, 'otitis', fit('otitis'));
+    this.ch2Label(cellW * 4.5, rowY - 108, 'Отит (босс главы 3)');
+
+    // препятствия: хрящ, пробка (3 стадии, с капсулой и без), закрытые пробкой клетки
+    const tile = CONFIG.map.tile;
+    const size = tile - 6;
+    const obY = 418;
+    this.add.rectangle(W / 2, obY + 8, W - 8, 170, 0x14264a, 1).setStrokeStyle(1, 0x33578f, 0.6);
+    this.ch2Label(110, obY - 64, 'Хрящ (непроходимый)');
+    cartilageImage(this, size).setPosition(70, obY);
+    cartilageImage(this, size).setPosition(70 + tile, obY);
+    const stages = ['Пробка с капсулой: целая', 'треть разбита', 'две трети разбиты'] as const;
+    stages.forEach((name, i) => {
+      const x = 330 + i * 190;
+      this.laneStrip(x, obY, 150);
+      plugImage(this, CONFIG.map.pathWidth * 1.55, i as 0 | 1 | 2, true).setPosition(x, obY);
+      this.ch2Label(x, obY - 64, name);
+    });
+    this.laneStrip(950, obY, 150);
+    plugImage(this, CONFIG.map.pathWidth * 1.55, 0, false).setPosition(950, obY);
+    this.ch2Label(950, obY - 64, 'Пробка без капсулы');
+    this.ch2Label(1140, obY - 64, 'Клетки за пробкой');
+    lockedCellImage(this, size).setPosition(1100, obY);
+    lockedCellImage(this, size).setPosition(1100 + tile, obY);
+    this.ch2Label(W / 2, obY + 76, 'на хряще строить нельзя; пробка закрывает короткую ветку прохода, башни разбивают её за 100 ударов — ветка и клетки за ней открываются, капсула даёт ДНК', 12, '#9fb4d8');
+
+    // значки условий уровней 5 и 6
+    const cy = 620;
+    this.add.rectangle(W / 2, cy, W - 8, 150, 0x1d3a6a, 0.45);
+    this.ch2Label(170, cy - 56, 'в бою (значок без текста)');
+    conditionIconImage(this, 'congestion', 22).setPosition(120, cy + 4);
+    conditionIconImage(this, 'reserve', 22).setPosition(220, cy + 4);
+    this.ch2Label(760, cy - 56, 'экран выбора уровня (значок и строка)');
+    const rows: [number, 'congestion' | 'reserve', string][] = [
+      [cy - 14, 'congestion', `Уровень 5 · ${t('condCongestion', { range: Math.round((1 - CONFIG.conditions.congestion.rangeMul) * 100), reward: Math.round((CONFIG.conditions.congestion.rewardMul - 1) * 100) })}`],
+      [cy + 38, 'reserve', `Уровень 6 · ${t('condReserve', { n: CONFIG.conditions.reserve.maxTowers })}`],
+    ];
+    for (const [y, id, text] of rows) {
+      conditionIconImage(this, id, 20).setPosition(470, y);
+      this.add.text(500, y, text, { fontFamily: 'Arial', fontSize: '18px', color: '#e8f0ff' }).setOrigin(0, 0.5);
+    }
+  }
+
+  /**
+   * Плотная поздняя сцена главы 3 (`?qa&artsheet=c3s`): две дорожки, хрящ и пробка, башни V–VIII (две под слизью), плевки в полёте, толпа видов вместе с Плевуном,
+   * мини-боссы Живучий и Мортира и босс Отит — читаются ли новые рисунки в толпе.
+   */
+  private chapter3Scene(): void {
+    const W = CONFIG.screen.width;
+    const H = CONFIG.screen.height;
+    this.add.rectangle(W / 2, H / 2, W, H, Phaser.Display.Color.HexStringToColor(MAP_COLORS.background).color);
+    const tile = CONFIG.map.tile * 0.8;
+    const size = tile - 5;
+    const laneRows = [3, 7];
+    const laneY = laneRows.map((r) => (r + 0.5) * tile);
+    const at = (c: number, r: number): [number, number] => [(c + 0.5) * tile, (r + 0.5) * tile];
+    const g = this.add.graphics();
+    for (let c = 0; c < Math.ceil(W / tile); c++) {
+      for (let r = 0; r < Math.ceil(H / tile); r++) {
+        if (laneRows.includes(r)) continue;
+        const [x, y] = at(c, r);
+        g.fillStyle(0x24457a, 1).fillRoundedRect(x - size / 2, y - size / 2, size, size, 10);
+        g.lineStyle(1.5, 0x33578f, 1).strokeRoundedRect(x - size / 2, y - size / 2, size, size, 10);
+      }
+    }
+    for (const ly of laneY) {
+      this.add.rectangle(W / 2, ly, W, CONFIG.map.pathWidth * 0.8 + 10, Phaser.Display.Color.HexStringToColor(MAP_COLORS.laneOuter).color);
+      this.add.rectangle(W / 2, ly, W, CONFIG.map.pathWidth * 0.8, Phaser.Display.Color.HexStringToColor(MAP_COLORS.lane).color);
+    }
+    const k = 0.8;
+    for (const [c, r] of [[3, 2], [10, 5], [16, 9]]) cartilageImage(this, CONFIG.map.tile - 6).setPosition(...at(c, r)).setScale(k);
+    plugImage(this, CONFIG.map.pathWidth * 1.55, 1, true).setPosition(at(15, 3)[0], laneY[0]).setScale(k);
+    for (const [c, r] of [[14, 2], [15, 2], [16, 2]]) lockedCellImage(this, CONFIG.map.tile - 6).setPosition(...at(c, r)).setScale(k);
+    const towers: [number, number, TowerId, number, boolean][] = [
+      [1, 2, 'pill', 6, false], [12, 2, 'lamp', 5, true], [5, 4, 'syringe', 5, false], [14, 4, 'fizz', 7, false], [2, 6, 'ampule', 4, true], [6, 6, 'pill', 8, false], [11, 8, 'syrup', 5, false], [18, 8, 'pill', 6, false],
+    ];
+    for (const [c, r, id, lv, slimed] of towers) {
+      const holder = this.add.container(...at(c, r));
+      createTowerArtSample(this, holder, id, lv, false, false);
+      if (slimed) holder.add(slimeMarkImage(this, 30));
+      holder.setScale(0.8);
+    }
+    spitBlobImage(this, 9).setPosition(...at(12, 3)).setScale(k);
+    spitBlobImage(this, 9).setPosition(at(2, 6)[0] + 40, laneY[1] - 30).setScale(k);
+    let seed = 5;
+    const rnd = (): number => ((seed = (seed * 16807) % 2147483647) / 2147483647);
+    const crowd: BacteriumKind[] = ['coccus', 'regen', 'rod', 'swarm', 'swarm', 'armored', 'film', 'stealth', 'regen', 'coccus', 'swarm', 'splitter', 'healer', 'stealth', 'coccus', 'regen', 'rod'];
+    crowd.forEach((kind, i) => {
+      const lane = laneY[i % 2];
+      const x = 60 + (i / crowd.length) * (W - 120) + (rnd() - 0.5) * 30;
+      const y = lane + (rnd() - 0.5) * 34;
+      const s = bacteriumSample(this, kind, CONFIG.types[kind].hp, CONFIG.types[kind].hp, false, false, 'signs').setPosition(x, y).setScale(0.8);
+      if (kind === 'rod') s.setRotation(Math.PI / 2);
+      if (kind === 'stealth') s.setAlpha(0.62);
+    });
+    for (const [x, y] of [[260, laneY[0] - 8], [420, laneY[1] + 12], [780, laneY[0]], [690, laneY[1] + 6], [180, laneY[1]]]) ch3BodyImage(this, 'spitter', SPITTER_RADIUS).setPosition(x, y).setScale(0.8);
+    this.ch3Boss(520, laneY[1], 'hardy', 0.8);
+    this.ch3Boss(980, laneY[0], 'mortar', 0.8);
+    this.ch3Boss(1120, laneY[1], 'otitis', 0.8);
+    conditionIconImage(this, 'congestion', 22).setPosition(W - 40, 36);
   }
 }
