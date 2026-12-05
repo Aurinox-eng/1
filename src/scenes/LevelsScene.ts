@@ -7,6 +7,7 @@ import { isLevelOpen, isLevelReady, levelBest, levelStars } from '../meta';
 import { META_KEY } from '../save';
 import { addButton, drawLock, drawStar, setScreenInfo, textStyle, type LevelCardInfo, type Rect } from '../screens';
 import { sfx } from '../sound';
+import { music } from '../music';
 import { COLORS, MIN_FONT, TEXT_COLORS, fs } from '../theme';
 
 const { width: W } = CONFIG.screen;
@@ -26,6 +27,9 @@ export class LevelsScene extends Phaser.Scene {
   }
 
   create(): void {
+    // музыка меню (план звука 4 декабря 2026, п. 2)
+    music.play('menu');
+    music.duck(false);
     this.cards = [];
     this.cameras.main.setBackgroundColor(COLORS.background);
     const title = this.add.text(W / 2, 54, t('levelsTitle'), textStyle(50, TEXT_COLORS.accent)).setOrigin(0.5);
@@ -105,7 +109,7 @@ export class LevelsScene extends Phaser.Scene {
       .setInteractive({ useHandCursor: true })
       .on('pointerdown', () => {
         if (isLevelOpen(level)) {
-          sfx.place();
+          sfx.uiTap();
           this.scene.start('Game', { level });
         } else {
           sfx.denied();

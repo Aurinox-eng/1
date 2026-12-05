@@ -16,6 +16,7 @@ import { Tower, type TowerId } from './objects/Tower';
 import { pointAt, tileCenter } from './pathing';
 import { currentLevel } from './progress';
 import { sfx } from './sound';
+import { music } from './music';
 import { adsAvailable, gameHeld } from './sdk';
 import { pendingAdCoins } from './adReward';
 import { unfinishedInfo } from './unfinished';
@@ -258,7 +259,7 @@ export function qaSnapshot(s: GameSceneInternals): DebugSnapshot {
       frosts: s.effects.frosts,
       calmMarks: s.effects.calmMarks,
     },
-    sound: { state: sfx.state, played: sfx.played, muted: sfx.muted, volume: sfx.volume, gain: sfx.gain },
+    sound: { state: sfx.state, played: sfx.played, muted: sfx.muted, volume: sfx.volume, gain: sfx.gain, calls: { ...sfx.calls }, music: { theme: music.current, ducked: music.isDucked, scheduled: music.scheduled, gain: sfx.musicGain, muted: sfx.musicMuted } },
     settingsOpen: s.settingsWindow !== null,
     calm: settings.calm,
   };

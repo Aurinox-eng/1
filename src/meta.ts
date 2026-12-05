@@ -536,6 +536,8 @@ type Rect = { x: number; y: number; w: number; h: number };
 /** Что видно на экране «Улучшения» (дерево; для проверок): все узлы с центрами и размерами на экране игры (с учётом прокрутки), выбранный узел и его карточка, кнопка «Играть». */
 export interface MetaScreenInfo {
   visible: boolean;
+  /** Сколько раз вызван каждый звук пачки 1 плана звука (`sfx.calls`): покупка узла, сброс сети. */
+  sound: Record<string, number>;
   balance: string;
   /** Выбранный узел (id), сдвиг сети (одно число из сдвига по x и y) и окно сети. */
   selected: string;
@@ -584,4 +586,4 @@ export function exposeMetaDebug(screen: () => MetaScreenInfo): void {
   if (QA_MODE) window.__pvbMeta = { getMeta: () => ({ log: [...state.log], logMax: MAX_LOG_LEN, dna: state.dna, levels: metaLevels(), progress: { stars: [...state.progress.stars], best: [...state.progress.best] }, seen: [...state.seen], bossWins: [...state.bossWins], flawless: [...state.flawless], screen: screen(), nodes: [...state.nodes], dnaCap: dnaCap(), atCap: dnaAtCap(), available: [...NET.nodes.keys()].filter(nodeAvailable), rings: [1, 2, 3, 4, 5, 6].filter(isRingOpen), orbit: NET.orbit.map(([a, b]) => [a, b] as [string, string]) }), dnaFor: dnaParts, starsFor: starsForLoss };
 }
 
-export const HIDDEN_SCREEN: MetaScreenInfo = { visible: false, balance: '', selected: '', scroll: 0, view: { x: 0, y: 0, w: 0, h: 0 }, nodes: [], detail: null, play: null };
+export const HIDDEN_SCREEN: MetaScreenInfo = { visible: false, sound: {}, balance: '', selected: '', scroll: 0, view: { x: 0, y: 0, w: 0, h: 0 }, nodes: [], detail: null, play: null };

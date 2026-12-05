@@ -88,7 +88,7 @@ export function addButton(scene: Phaser.Scene, spec: ButtonSpec): Rect {
     .zone(x, y, w, h)
     .setInteractive({ useHandCursor: true })
     .on('pointerdown', () => {
-      if (!spec.silent) sfx.place();
+      if (!spec.silent) sfx.uiTap();
       spec.onTap();
     });
   return { x, y, w, h };
