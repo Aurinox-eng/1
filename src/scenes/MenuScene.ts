@@ -7,6 +7,7 @@ import { setCurrentLevel } from '../progress';
 import { addButton, setScreenInfo, textStyle, type Rect } from '../screens';
 import { COLORS, MIN_FONT, TEXT_COLORS, fs } from '../theme';
 import { SettingsWindow } from '../ui/SettingsWindow';
+import { music } from '../music';
 
 const { width: W, height: H } = CONFIG.screen;
 
@@ -17,6 +18,9 @@ export class MenuScene extends Phaser.Scene {
   }
 
   create(): void {
+    // музыка меню (план звука 4 декабря 2026, п. 2)
+    music.play('menu');
+    music.duck(false);
     this.cameras.main.setBackgroundColor(COLORS.background);
     const title = this.add.text(W / 2, 150, t('gameTitle'), textStyle(72, TEXT_COLORS.accent)).setOrigin(0.5);
     // на пределе счёта ДНК — серый, без текста (сообщение 2 от 28 октября 2026, п. 3)

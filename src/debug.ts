@@ -380,7 +380,7 @@ export interface DebugSnapshot {
   /** Сколько раз сработали вспышка, частицы, «+монеты», кольцо постановки, красная вспышка потери жизни, кольцо глушения башни, взрыв шипучки, удар луча шприца и всплеск лужи. */
   effects: { flashes: number; bursts: number; popups: number; damageNumbers: number; placements: number; lifeLosses: number; lifeFlashes: number; zaps: number; blasts: number; beams: number; splats: number; frosts: number; calmMarks: number };
   /** Звук: состояние аудио («running» — играет) и сколько звуков сыграно с загрузки страницы. */
-  sound: { state: string; played: number; muted: boolean; volume: number; gain: number | null };
+  sound: { state: string; played: number; muted: boolean; volume: number; gain: number | null; calls: Record<string, number>; music: { theme: string | null; ducked: boolean; scheduled: number; gain: number | null; muted: boolean } };
   /** Окно «Настройки» на паузе открыто; режим «Без вспышек и тряски» (этап 8). */
   settingsOpen: boolean;
   calm: boolean;
