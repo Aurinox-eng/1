@@ -154,6 +154,13 @@ export const COLORS = {
   patch: 0xf2c48a,
   patchEdge: 0xa8703a,
   patchPad: 0xfff6e6,
+  /** Сыворотка (флакон с антителами) и Спрей (баллон со струёй) — этап 7, пачка 1. */
+  serum: 0xc9a7ff,
+  serumEdge: 0x6a4fb0,
+  serumLight: 0xf0e6ff,
+  spray: 0x9fe05a,
+  sprayEdge: 0x4c7a1c,
+  sprayLight: 0xe8ffd0,
   /** Лёд на замороженной бактерии, нить паразита к башне, радужные пятна мутанта. */
   ice: 0xcff3ff,
   iceEdge: 0xffffff,
@@ -219,6 +226,10 @@ export const TOWER_ART = {
   patchStrip: 0xe0a868,
   patchHole: 0xb07a40,
   patchRed: 0xe0453a,
+  serumGlass: 0xe9f1ff,
+  serumCap: 0x8a7fb8,
+  sprayBody: 0x4e9a8a,
+  sprayMist: 0xd8fff0,
 } as const;
 
 /** Цвет метки «запомненный вид башни» у мутанта (по id башни). */
@@ -233,6 +244,8 @@ export const TOWER_MARK: Record<string, number> = {
   vitamin: 0xff7a1a,
   frost: 0x9fe6ff,
   patch: 0xf2c48a,
+  serum: 0xc9a7ff,
+  spray: 0x9fe05a,
 };
 
 /** Цвета карты в формате CSS (карта рисуется один раз в текстуры обычным canvas). */

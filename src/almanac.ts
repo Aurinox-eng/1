@@ -23,6 +23,9 @@ export const ALMANAC_TOWERS: Record<TowerId, TowerEntry> = {
   vitamin: { strong: [], weak: [] },
   frost: { strong: ['swarm', 'runner', 'brood'], weak: ['slick', 'giant'] },
   patch: { strong: ['giant', 'armored', 'brood'], weak: ['leaper', 'slick', 'swarm'] },
+  // Сыворотка: мелких (рой, споры, кокки) поглощает, крупных держит; Спрей отбрасывает назад — против быстрых
+  serum: { strong: ['swarm', 'spore', 'coccus'], weak: [] },
+  spray: { strong: ['runner', 'leaper', 'swarm'], weak: [] },
 };
 
 /** Какие башни бьют бактерию лучше всего (значки в строке бактерии). */

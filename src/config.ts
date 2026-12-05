@@ -26,7 +26,7 @@
 import { applyConfigOverrides } from './debug';
 
 /** Как башня бьёт (см. таблицу башен ниже). */
-export type Targeting = 'radius' | 'area' | 'puddle' | 'beam' | 'snipe' | 'poison' | 'cone' | 'aura' | 'freeze' | 'trap';
+export type Targeting = 'radius' | 'area' | 'puddle' | 'beam' | 'snipe' | 'poison' | 'cone' | 'aura' | 'freeze' | 'trap' | 'antibody' | 'knockback';
 /** Все типы бактерий (ключи таблицы `types`; нужен для таблицы волн — она описана раньше, чем сам список типов). */
 export type KindId = 'coccus' | 'rod' | 'splitter' | 'armored' | 'spore' | 'swarm' | 'runner' | 'healer' | 'slick' | 'regen' | 'commander' | 'brood' | 'giant' | 'leaper' | 'phago' | 'stealth' | 'toxin' | 'mutant' | 'parasite' | 'film';
 /** Строка таблицы уровней (`levels.specs`): что отличает уровень от уровня 1. Все поля необязательные; подробности — в комментарии к таблице. */
@@ -64,6 +64,11 @@ export interface RankEffect {
   bossMul?: number;
   auraXpMul?: number;
   noHealFrozen?: number;
+  /** Сыворотка: антител за выпуск больше на столько (★4); удержанные антителами получают от всех башен во столько раз больше урона (★8). Спрей: отброшенные стоят столько секунд (★4); отброс × (★8). */
+  antibodyAdd?: number;
+  holdDamageMul?: number;
+  stunSec?: number;
+  knockMul?: number;
 }
 
 /** Волна уровня нового формата: обычные бактерии (`mix`, выходят вперемешку), стена — пачка одного вида одним блоком (`wall`: вид и сколько), босс волны (`boss`). */
@@ -226,6 +231,16 @@ export interface MutationSpec {
   thawSlowSec?: number;
   thawSlowFactor?: number;
   auraDamageMul?: number;
+  /** Сыворотка: антител за выпуск × antibodyMul; удержание крупных дольше на holdAdd секунд; lysis — поглощённая лопается и ранит соседей (`antibody.lysis*`); antitoxin — антитела не гибнут в облаке токсина. */
+  antibodyMul?: number;
+  holdAdd?: number;
+  lysis?: boolean;
+  antitoxin?: boolean;
+  /** Спрей: отброшенные ещё wetSec секунд идут в wetFactor раз медленнее; flush — отброс сбрасывает щит Щитоносца (вид появится в своей главе); knockFreezeSec — отброшенные замерзают на столько секунд (как от Холода: кто не замерзает — нет). */
+  wetSec?: number;
+  wetFactor?: number;
+  flush?: boolean;
+  knockFreezeSec?: number;
 }
 /**
  * Что делает улучшение вне партии (колонка `effect` таблицы `meta.upgrades`, docs/upgrades.md):
@@ -238,6 +253,8 @@ export interface MutationSpec {
  *  auraBoost — прибавка к множителю паузы башен рядом у Витамина (−0,01 = пауза ещё на 1 процентный пункт короче);
  *  freezeTime — доля, на которую меняется время заморозки у Холода (0,06 = на 6 % дольше). У Пластыря эффект `towerDamage` меняет урон ловушки в секунду.
  *  tower — узел башни: башня открыта на всех уровнях (ветка `towers`, id узла — `tower` + id башни с заглавной буквы); key — ключевой узел ветки башни (меняет её поведение, `keyNodes`);
+ *  link — перемычка «Связка» (этап 7, решение владельца 4 декабря 2026, сообщение 2, п. 1.5): сила башни своего сектора и башни следующего по кругу сектора (`meta.network.sectors`) +perLevel за уровень
+ *  (сила — как у узла Силы этой башни: урон, у Холода время заморозки, у Витамина прибавка ауры, у Сыворотки удержание, у Спрея отброс);
  *  fever — умение «Лихорадка» (`abilities.fever`); autoWave — «Автостарт волны»: следующая волна выходит, как только на поле не осталось бактерий.
  *  Эффекты башен действуют на башню, чьё имя совпадает с веткой улучшения.
  */
@@ -245,9 +262,9 @@ export type UpgradeEffect =
   | 'lives' | 'coins' | 'damage' | 'reward'
   | 'shield' | 'sellRefund' | 'waveCoins'
   | 'towerDamage' | 'price' | 'cooldown' | 'range' | 'blast' | 'puddleSec' | 'puddleRadius' | 'slowFactor' | 'beamWidth' | 'pulses' | 'auraBoost' | 'freezeTime'
-  | 'tower' | 'key' | 'fever' | 'autoWave';
+  | 'tower' | 'key' | 'link' | 'fever' | 'autoWave';
 /** Ветка улучшений: «body» (Организм), «defense» (Защита), «towers» (узлы башен), «skills» (умения и автоматизация) или id башни (`pill`, `syrup`, … `patch`). Ветка башни открыта, когда куплен узел башни (Таблетка открыта с начала). */
-export type UpgradeBranch = 'body' | 'defense' | 'towers' | 'skills' | 'pill' | 'syrup' | 'fizz' | 'syringe' | 'ampule' | 'antibiotic' | 'lamp' | 'vitamin' | 'frost' | 'patch';
+export type UpgradeBranch = 'body' | 'defense' | 'towers' | 'skills' | 'pill' | 'syrup' | 'fizz' | 'syringe' | 'ampule' | 'antibiotic' | 'lamp' | 'vitamin' | 'frost' | 'patch' | 'serum' | 'spray';
 /** Строка таблицы улучшений вне партии: ветка, действие, эффект одного уровня и цены уровней. */
 export interface UpgradeSpec {
   branch: UpgradeBranch;
@@ -256,6 +273,8 @@ export interface UpgradeSpec {
   prices: number[];
   /** Условие открытия узла дерева: [id другого узла, нужный уровень]; нет — узел открыт с начала (корень). */
   requires?: [string, number];
+  /** Только узел башни: купить можно с этого уровня игры (уровень открыт), раньше узел серый, как закрытое кольцо (решение владельца 4 декабря 2026, сообщение 2, п. 1.2: узел новой башни — с первого уровня её главы). */
+  fromLevel?: number;
 }
 /** Куда смотрит башня: любых в радиусе, только «вперёд» (ещё не дошли до башни) или только «назад» (уже прошли). */
 export type TowerSide = 'both' | 'forward' | 'back';
@@ -1103,6 +1122,76 @@ export const CONFIG = {
       blastRestMul: 1,
       lightSec: 0,
     },
+    /** Сыворотка (этап 7, глава 3; docs/content-plan-2026-10-26.md, п. 3; решение владельца 4 декабря 2026, сообщение 2) — антитела: раз в 6 с, когда в радиусе есть бактерия, выпускает antibodyCount антител
+     *  на дорожку перед первой (ближайшей к организму) бактерией. Антитела идут по дорожке навстречу бактериям (к входу) со скоростью antibodySpeed px/с, не дальше antibodyPathPx px. Первая встреченная
+     *  мелкая (`antibody.smallKinds`, не босс) поглощается — гибнет с наградой; крупную антитело держит на месте trapSec секунд (боссов — × `antibody.bossHoldMul`); после встречи антитело исчезает.
+     *  Урона нет. Первое приближение (план, п. 3: «числа — начальные»; замер силы — когда настраиваются уровни главы 3, сообщение 2, п. 3.2). Узел башни — с уровня 5. */
+    serum: {
+      price: 170,
+      range: 190,
+      damage: 0,
+      cooldownMs: 6000,
+      targeting: 'antibody' as Targeting,
+      coneDeg: 0,
+      trapSec: 1.5,
+      projectileSpeed: 0,
+      side: 'both' as TowerSide,
+      blastRadius: 0,
+      slowFactor: 1,
+      slowSec: 0,
+      puddleRadius: 0,
+      puddleSec: 0,
+      puddleLeadPx: 0,
+      beamPulses: 0,
+      beamGapMs: 0,
+      beamLengthPx: 0,
+      beamHalfWidthPx: 0,
+      dotPerSec: 0,
+      dotSec: 0,
+      auraMul: 1,
+      auraStep: 0,
+      freezeSec: 0,
+      trapDps: 0,
+      blastFullTargets: 0,
+      blastRestMul: 1,
+      lightSec: 0,
+      antibodyCount: 2,
+      antibodySpeed: 110,
+      antibodyPathPx: 320,
+    },
+    /** Спрей (этап 7, глава 5) — отброс: раз в 5 с, когда в радиусе есть бактерия, бьёт струёй по конусу coneDeg° в сторону первой бактерии: все в конусе отлетают назад по дорожке на knockPx
+     *  пикселей (боссы — × `spray.bossKnockMul`). Урона нет. Первое приближение (план, п. 3). Узел башни — с уровня 9. */
+    spray: {
+      price: 190,
+      range: 170,
+      damage: 0,
+      cooldownMs: 5000,
+      targeting: 'knockback' as Targeting,
+      coneDeg: 60,
+      trapSec: 0,
+      projectileSpeed: 0,
+      side: 'both' as TowerSide,
+      blastRadius: 0,
+      slowFactor: 1,
+      slowSec: 0,
+      puddleRadius: 0,
+      puddleSec: 0,
+      puddleLeadPx: 0,
+      beamPulses: 0,
+      beamGapMs: 0,
+      beamLengthPx: 0,
+      beamHalfWidthPx: 0,
+      dotPerSec: 0,
+      dotSec: 0,
+      auraMul: 1,
+      auraStep: 0,
+      freezeSec: 0,
+      trapDps: 0,
+      blastFullTargets: 0,
+      blastRestMul: 1,
+      lightSec: 0,
+      knockPx: 60,
+    },
   },
 
   // ------------------------------------------------------------
@@ -1165,6 +1254,10 @@ export const CONFIG = {
       vitamin: [{ rangeMul: 1.06 }, { rangeMul: 1.06 }, { xpShareAdd: 0.05 }, { rangeMul: 1.12 }, { xpShareAdd: 0.05 }, { rangeMul: 1.06 }, { rangeMul: 1.06 }, { auraXpMul: 1.05 }],
       frost: [{ rangeMul: 1.06 }, { rangeMul: 1.06 }, { rangeMul: 1.08 }, { rangeMul: 1.12 }, { rangeMul: 1.08 }, { rangeMul: 1.06 }, { rangeMul: 1.06 }, { noHealFrozen: 1 }],
       patch: [{ rangeMul: 1.06 }, { cooldownMul: 0.95 }, { trapDpsMul: 1.1 }, { trapSecMul: 1.2 }, { trapDpsMul: 1.1 }, { cooldownMul: 0.95 }, { rangeMul: 1.06 }, { rangeMul: 1.15 }],
+      // Сыворотка и Спрей (этап 7, пачка 1): ★3/★5 — удержание (trapSecMul) и отброс (knockMul); ★4 и ★8 — умения: Сыворотка «Подкрепление» (+1 антитело) и «Иммунный ответ» (удержанные получают ×1,2 урона),
+      // Спрей «Оглушение» (отброшенные стоят 0,4 с) и «Ударная волна» (отброс ×1,3)
+      serum: [{ rangeMul: 1.06 }, { cooldownMul: 0.95 }, { trapSecMul: 1.1 }, { antibodyAdd: 1 }, { trapSecMul: 1.1 }, { cooldownMul: 0.95 }, { rangeMul: 1.06 }, { holdDamageMul: 1.2 }],
+      spray: [{ rangeMul: 1.06 }, { cooldownMul: 0.95 }, { knockMul: 1.1 }, { stunSec: 0.4 }, { knockMul: 1.1 }, { cooldownMul: 0.95 }, { rangeMul: 1.06 }, { knockMul: 1.3 }],
     } as Record<string, RankEffect[]>,
   },
   /** Рост времени заморозки Холода с уровнем башни: время × (damageMul уровня) ^ это число (0,25: уровень 2 — ×1,17, 3 — ×1,38, 4 — ×1,59; у Холода своего урона нет). Время приклеивания Пластыря с уровнем не растёт, его урон в секунду растёт как урон (damageMul). */
@@ -1183,7 +1276,7 @@ export const CONFIG = {
    *  к той же башне без мутаций; auraExcluded — на эти башни аура Витамина не действует; spiralInCap — 1: прибавка «Спирали» входит в потолок dpsMul (при превышении масштабируются урон и прибавка), 0 — не входит,
    *  как прежде (ключ для замера варианта А, решение владельца 25 октября 2026; по умолчанию 0, игра не меняется); beamInCap — 1: второй луч Шприца (вторая линия ударов) входит в потолок dpsMul
    *  как лишние цели (решение владельца 28 октября 2026, сообщение 2, п. 5.2: сначала лестница уровня 1 с ключом через `--cfg`, итог — владельцу), 0 — не входит, как прежде. Нижние границы замедления в луже и паузы от ауры — `meta.minSlowFactor`, `meta.minAuraMul`. */
-  mutationCaps: { coneDeg: 75, freezeShareOfCooldown: 0.5, refreezeSec: 3, extraTargetsMax: 2, pulsesMax: 5, dpsMul: 2.5, spiralInCap: 0, beamInCap: 0, auraExcluded: ['lamp', 'vitamin', 'syrup', 'frost', 'patch'] as string[] },
+  mutationCaps: { coneDeg: 75, freezeShareOfCooldown: 0.5, refreezeSec: 3, extraTargetsMax: 2, pulsesMax: 5, dpsMul: 2.5, spiralInCap: 0, beamInCap: 0, auraExcluded: ['lamp', 'vitamin', 'syrup', 'frost', 'patch', 'serum', 'spray'] as string[] },
   /** Мутации по башням: для каждой башни — список порогов (по порядку mutationLevels), в каждом два варианта на выбор. */
   mutations: {
     pill: [
@@ -1228,6 +1321,16 @@ export const CONFIG = {
     patch: [
       [{ id: 'patchSticky', trapSecMul: 1.5 }, { id: 'patchQuick', cooldownMul: 0.65 }],
       [{ id: 'patchCaustic', trapDpsMul: 2 }, { id: 'patchTwin', extraTargets: 1 }],
+    ],
+    // Сыворотка: «Рой антител» / «Цепкие» (II), «Лизис» / «Антитоксин» (IV) — план docs/content-plan-2026-10-26.md, п. 3
+    serum: [
+      [{ id: 'serumSwarm', antibodyMul: 2 }, { id: 'serumGrip', holdAdd: 1 }],
+      [{ id: 'serumLysis', lysis: true }, { id: 'serumAntitoxin', antitoxin: true }],
+    ],
+    // Спрей: «Широкая струя» / «Мокрая» (II), «Смыв» / «Ледяная» (IV)
+    spray: [
+      [{ id: 'sprayWide', coneMul: 1.5 }, { id: 'sprayWet', wetSec: 2, wetFactor: 0.7 }],
+      [{ id: 'sprayFlush', flush: true }, { id: 'sprayIce', knockFreezeSec: 0.5 }],
     ],
   } as Record<string, MutationSpec[][]>,
 
@@ -1430,7 +1533,16 @@ export const CONFIG = {
     frost: { damageMul: 1.3 },
     /** Пластырь «Капкан»: ловушка держит ещё extraTargets цель. */
     patch: { extraTargets: 1 },
+    /** Сыворотка «Память»: путь антител × pathMul (живут вдвое дольше). */
+    serum: { pathMul: 2 },
+    /** Спрей «Напор»: мелких (`antibody.smallKinds`) отбрасывает в smallMul раз дальше. */
+    spray: { smallMul: 2 },
   },
+  /** Антитела Сыворотки: smallKinds — кого поглощают (остальных держат); bossHoldMul — удержание босса и мини-босса × это число; radiusPx — радиус антитела (встреча — касание тел);
+   *  lysisShare, lysisRadiusPx — «Лизис»: поглощённая лопается, соседи в радиусе теряют долю её полной прочности. */
+  antibody: { smallKinds: ['swarm', 'spore', 'coccus'] as string[], bossHoldMul: 0.5, radiusPx: 12, lysisShare: 0.5, lysisRadiusPx: 70 },
+  /** Спрей: bossKnockMul — босса и мини-босса отбрасывает на эту долю. */
+  spray: { bossKnockMul: 0.5 },
   bacteria: {
     /** Базовая скорость бактерий, пикселей в секунду (у каждого типа умножается на speedFactor).
      *  Кокк: 140 × 0.8 ≈ 112 px/с. Путь от входа до организма — около 2000–2500 px, то есть 18–22 секунды.
@@ -1711,6 +1823,9 @@ export const CONFIG = {
       towerVitamin: { branch: 'towers', effect: 'tower', perLevel: 1, prices: [700], requires: ['towerAntibiotic', 1] },
       towerFrost: { branch: 'towers', effect: 'tower', perLevel: 1, prices: [800], requires: ['towerVitamin', 1] },
       towerPatch: { branch: 'towers', effect: 'tower', perLevel: 1, prices: [900], requires: ['towerFrost', 1] },
+      /** Узлы башен этапа 7 (решение владельца 4 декабря 2026, сообщение 2, п. 1; docs/stage-7-plan.md, п. 9): купить можно с первого уровня главы башни (`fromLevel`). */
+      towerSerum: { branch: 'towers', effect: 'tower', perLevel: 1, prices: [600], requires: ['towerPatch', 1], fromLevel: 5 },
+      towerSpray: { branch: 'towers', effect: 'tower', perLevel: 1, prices: [800], requires: ['towerSerum', 1], fromLevel: 9 },
       /** «Лихорадка» (умение, 150 ДНК, после Шипучки): все башни стреляют вдвое чаще 8 с, перезарядка 60 с (`abilities.fever`). */
       fever: { branch: 'skills', effect: 'fever', perLevel: 1, prices: [150], requires: ['towerFizz', 1] },
       /** «Автостарт волны» (40 ДНК, после Шипучки): следующая волна выходит сразу, как только на поле не осталось бактерий, не дожидаясь конца паузы. */
@@ -1766,6 +1881,31 @@ export const CONFIG = {
       patchRange: { branch: 'patch', effect: 'range', perLevel: 0.03, prices: [70, 98, 140, 196], requires: ['patchPower', 2] },
       patchCheap: { branch: 'patch', effect: 'price', perLevel: -0.03, prices: [84, 112, 154, 210], requires: ['patchRate', 2] },
       patchKey: { branch: 'patch', effect: 'key', perLevel: 1, prices: [420], requires: ['patchPower', 3] },
+      /** Сыворотка и Спрей (docs/stage-7-plan.md, п. 9.3): цены — цены Пластыря × 0,8 и × 0,9, продолжение не дороже 430; Сила — удержание крупных и отброс +8 % за узел. */
+      serumPower: { branch: 'serum', effect: 'towerDamage', perLevel: 0.08, prices: [56, 78, 101, 134, 179, 224, 280, 344], requires: ['towerSerum', 1] },
+      serumRate: { branch: 'serum', effect: 'cooldown', perLevel: -0.04, prices: [67, 90, 123, 168, 224, 280, 344], requires: ['serumPower', 2] },
+      serumRange: { branch: 'serum', effect: 'range', perLevel: 0.03, prices: [56, 78, 112, 157], requires: ['serumPower', 2] },
+      serumCheap: { branch: 'serum', effect: 'price', perLevel: -0.03, prices: [67, 90, 123, 168], requires: ['serumRate', 2] },
+      serumKey: { branch: 'serum', effect: 'key', perLevel: 1, prices: [336], requires: ['serumPower', 3] },
+      sprayPower: { branch: 'spray', effect: 'towerDamage', perLevel: 0.08, prices: [63, 88, 113, 151, 202, 252, 315, 387], requires: ['towerSpray', 1] },
+      sprayRate: { branch: 'spray', effect: 'cooldown', perLevel: -0.04, prices: [76, 101, 139, 189, 252, 315, 387], requires: ['sprayPower', 2] },
+      sprayRange: { branch: 'spray', effect: 'range', perLevel: 0.03, prices: [63, 88, 126, 176], requires: ['sprayPower', 2] },
+      sprayCheap: { branch: 'spray', effect: 'price', perLevel: -0.03, prices: [76, 101, 139, 189], requires: ['sprayRate', 2] },
+      sprayKey: { branch: 'spray', effect: 'key', perLevel: 1, prices: [378], requires: ['sprayPower', 3] },
+      /** Перемычки «Связка» (docs/stage-7-plan.md, п. 9.3; решение владельца 4 декабря 2026, сообщение 2, п. 1.5): у каждой башни три уровня в кольцах 4, 5, 6; сила башен своего и следующего сектора +2 % за уровень.
+       *  Первый уровень — рядом с узлом своего сектора в ближайшем кольце не дальше 4-го (связь короткая); дальше — по орбите к соседним секторам. */
+      pillLink: { branch: 'pill', effect: 'link', perLevel: 0.02, prices: [120, 150, 180], requires: ['pillPower', 6] },
+      syrupLink: { branch: 'syrup', effect: 'link', perLevel: 0.02, prices: [120, 150, 180], requires: ['syrupPower', 6] },
+      fizzLink: { branch: 'fizz', effect: 'link', perLevel: 0.02, prices: [120, 150, 180], requires: ['fizzPower', 6] },
+      syringeLink: { branch: 'syringe', effect: 'link', perLevel: 0.02, prices: [120, 150, 180], requires: ['syringePower', 6] },
+      ampuleLink: { branch: 'ampule', effect: 'link', perLevel: 0.02, prices: [120, 150, 180], requires: ['ampuleRate', 5] },
+      lampLink: { branch: 'lamp', effect: 'link', perLevel: 0.02, prices: [120, 150, 180], requires: ['lampRate', 5] },
+      antibioticLink: { branch: 'antibiotic', effect: 'link', perLevel: 0.02, prices: [120, 150, 180], requires: ['antibioticRate', 5] },
+      vitaminLink: { branch: 'vitamin', effect: 'link', perLevel: 0.02, prices: [120, 150, 180], requires: ['vitaminCheap', 4] },
+      frostLink: { branch: 'frost', effect: 'link', perLevel: 0.02, prices: [120, 150, 180], requires: ['frostPower', 5] },
+      patchLink: { branch: 'patch', effect: 'link', perLevel: 0.02, prices: [120, 150, 180], requires: ['patchPower', 5] },
+      serumLink: { branch: 'serum', effect: 'link', perLevel: 0.02, prices: [120, 150, 180], requires: ['serumRate', 5] },
+      sprayLink: { branch: 'spray', effect: 'link', perLevel: 0.02, prices: [120, 150, 180], requires: ['sprayRate', 5] },
     } as Record<string, UpgradeSpec>,
     /**
      * Сеть древа (вид «Атом», устройство как пассивное древо PoE — решения владельца 26 октября 2026, сообщения 2–4; макет `?qa&treemock=net` принят, сообщение 4, п. 10):
@@ -1779,7 +1919,7 @@ export const CONFIG = {
        *  заменено решением владельца 4 декабря 2026 (сообщение 1, п. 3): временные числа 26 ноября 2026, пересчёт после полного древа (сообщение 1 от 4 декабря 2026, п. 4) — график по правилу роста, `docs/rings-schedule-2026-11-25.md`. */
       ringOpenAfter: [0, 2, 3, 5, 8, 10] as number[],
       /** Порядок секторов по кругу (сверху по часовой): «Организм», «Защита» (с умениями), ветки башен. */
-      sectors: ['body', 'defense', 'pill', 'syrup', 'fizz', 'syringe', 'ampule', 'lamp', 'antibiotic', 'vitamin', 'frost', 'patch'] as string[],
+      sectors: ['body', 'defense', 'pill', 'syrup', 'fizz', 'syringe', 'ampule', 'lamp', 'antibiotic', 'vitamin', 'frost', 'patch', 'serum', 'spray'] as string[],
       /** Кольцо каждого уровня узла: `id: [кольцо уровня 1, уровня 2, …]` (план, п. 3: сектор башни начинается в кольце входа — первые четыре башни 1, Ампула и Лампа 2, Антибиотик и Витамин 3, Холод и Пластырь 4). */
       rings: {
       damage: [1, 1, 1, 1, 1, 2, 2, 3, 4, 5],
@@ -1840,6 +1980,29 @@ export const CONFIG = {
       patchRange: [4, 4, 4, 4],
       patchCheap: [5, 5, 5, 5],
       patchKey: [5],
+      // Сыворотка — вход 2, Спрей — вход 3 (п. 9.3: Сила 1–5, Скорострельность 1–3, Дальность — e; Скорострельность 4–5, Оптовая закупка, ключ — e + 1; продолжение — e + 3)
+      serumPower: [2, 2, 2, 2, 2, 5, 5, 5],
+      serumRate: [2, 2, 2, 3, 3, 5, 5],
+      serumRange: [2, 2, 2, 2],
+      serumCheap: [3, 3, 3, 3],
+      serumKey: [3],
+      sprayPower: [3, 3, 3, 3, 3, 6, 6, 6],
+      sprayRate: [3, 3, 3, 4, 4, 6, 6],
+      sprayRange: [3, 3, 3, 3],
+      sprayCheap: [4, 4, 4, 4],
+      sprayKey: [4],
+      pillLink: [4, 5, 6],
+      syrupLink: [4, 5, 6],
+      fizzLink: [4, 5, 6],
+      syringeLink: [4, 5, 6],
+      ampuleLink: [4, 5, 6],
+      lampLink: [4, 5, 6],
+      antibioticLink: [4, 5, 6],
+      vitaminLink: [4, 5, 6],
+      frostLink: [4, 5, 6],
+      patchLink: [4, 5, 6],
+      serumLink: [4, 5, 6],
+      sprayLink: [4, 5, 6],
       } as Record<string, number[]>,
     },
     /** Положение узлов на экране «Улучшения»: [колонка, ряд] в клетках дерева; линия идёт от узла к тому, что указан в `requires`. Только вид, на баланс не влияет. */

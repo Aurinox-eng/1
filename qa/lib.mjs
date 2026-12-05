@@ -568,8 +568,8 @@ export function readMetaTable() {
   const upStart = body.indexOf('upgrades:');
   if (upStart < 0) throw new Error('В разделе «meta» config.ts нет «upgrades»');
   const upgrades = {};
-  for (const m of body.slice(upStart).matchAll(/(\w+):\s*\{\s*branch:\s*'(\w+)',\s*effect:\s*'(\w+)',\s*perLevel:\s*(-?[\d.]+),\s*prices:\s*\[([^\]]*)\](?:,\s*requires:\s*\['(\w+)',\s*(\d+)\])?\s*\}/g)) {
-    upgrades[m[1]] = { branch: m[2], effect: m[3], perLevel: Number(m[4]), prices: m[5].split(',').map((x) => Number(x.trim())).filter((x) => Number.isFinite(x)), requires: m[6] ? { id: m[6], level: Number(m[7]) } : null };
+  for (const m of body.slice(upStart).matchAll(/(\w+):\s*\{\s*branch:\s*'(\w+)',\s*effect:\s*'(\w+)',\s*perLevel:\s*(-?[\d.]+),\s*prices:\s*\[([^\]]*)\](?:,\s*requires:\s*\['(\w+)',\s*(\d+)\])?(?:,\s*fromLevel:\s*(\d+))?\s*\}/g)) {
+    upgrades[m[1]] = { branch: m[2], effect: m[3], perLevel: Number(m[4]), prices: m[5].split(',').map((x) => Number(x.trim())).filter((x) => Number.isFinite(x)), requires: m[6] ? { id: m[6], level: Number(m[7]) } : null, fromLevel: m[8] ? Number(m[8]) : 0 };
   }
   if (!Object.keys(upgrades).length) throw new Error('В разделе «meta» config.ts не нашлось улучшений');
   // сеть древа (meta.network): кольцо каждого уровня узла (`upgrades[id].rings`, у узлов башен — нет: вне колец) и победы, открывающие кольца
@@ -610,15 +610,27 @@ export function openRingsAt(meta, playLevel) {
  * Предел счёта ДНК — как `dnaCap` в src/meta.ts (решение владельца 28 октября 2026, сообщение 2, п. 3, вариант Г): цена всех не купленных уровней узлов, кольцо которых открыто
  * (`openRings` — число открытых колец), и узлов башен. `levels` — купленные уровни {id: число}.
  */
-export function dnaCapOf(meta, levels, openRings) {
+export function dnaCapOf(meta, levels, openRings, playLevel = 0) {
   let sum = 0;
   for (const [id, u] of Object.entries(meta.upgrades)) {
+    if (gateLevel(meta.upgrades, id) > playLevel) continue;
     for (let k = levels[id] ?? 0; k < u.prices.length; k++) {
       const ring = u.branch === 'towers' ? 0 : (u.rings?.[k] ?? 1);
       if (ring <= openRings) sum += u.prices[k];
     }
   }
   return sum;
+}
+
+/**
+ * С какого уровня игры узел можно купить (правило главы, решение владельца 4 декабря 2026, сообщение 2, п. 1.2; как `towerGateOpen` в src/meta.ts): у узла башни — его `fromLevel`,
+ * у узлов её сектора — `fromLevel` узла башни; 0 — всегда. До этого уровня узел не входит ни в предел ДНК, ни в покупки бота.
+ */
+export function gateLevel(upgrades, id) {
+  const u = upgrades[id];
+  if (!u) return 0;
+  if (u.fromLevel) return u.fromLevel;
+  return upgrades[`tower${u.branch.charAt(0).toUpperCase()}${u.branch.slice(1)}`]?.fromLevel ?? 0;
 }
 
 /** Кольцо следующего уровня узла (уровень `have + 1`); узлы башен — 0 (вне колец). */
@@ -629,12 +641,12 @@ export const nextRing = (u, have) => u.rings?.[have] ?? 0;
  * ветка открыта (`branchOpen`: ветка башни — после узла башни) и родитель куплен до нужного уровня. `upgrades` — таблица из `readMetaTable().upgrades`,
  * `levels` — текущие уровни улучшений ({id: число}). Возвращает новые уровни, остаток очков и список покупок.
  */
-export function buyGreedy({ upgrades, order, levels, dna, openRing = Infinity }) {
+export function buyGreedy({ upgrades, order, levels, dna, openRing = Infinity, playLevel = 0 }) {
   const next = { ...levels };
   const bought = [];
   let left = dna;
   for (;;) {
-    const id = order.find((x) => upgrades[x] && branchOpen(upgrades[x].branch, next) && nextRing(upgrades[x], next[x] ?? 0) <= openRing && upgrades[x].prices[next[x] ?? 0] !== undefined && upgrades[x].prices[next[x] ?? 0] <= left && (!upgrades[x].requires || (next[upgrades[x].requires.id] ?? 0) >= upgrades[x].requires.level));
+    const id = order.find((x) => upgrades[x] && gateLevel(upgrades, x) <= playLevel && branchOpen(upgrades[x].branch, next) && nextRing(upgrades[x], next[x] ?? 0) <= openRing && upgrades[x].prices[next[x] ?? 0] !== undefined && upgrades[x].prices[next[x] ?? 0] <= left && (!upgrades[x].requires || (next[upgrades[x].requires.id] ?? 0) >= upgrades[x].requires.level));
     if (!id) break;
     left -= upgrades[id].prices[next[id] ?? 0];
     next[id] = (next[id] ?? 0) + 1;
@@ -691,7 +703,7 @@ export function nodeChain(upgrades, id) {
  * («Лихорадка») их требует. `saveFor` (необязательно) — башни ядра, на которые игрок копит: пока они не открыты, ДНК идёт только на цепочку к ним (без покупок по пути).
  * Возвращает новые уровни, остаток очков и список покупок.
  */
-export function buyBest({ upgrades, levels, dna, towers = null, saveFor = null, shares = null, openRing = Infinity }) {
+export function buyBest({ upgrades, levels, dna, towers = null, saveFor = null, shares = null, openRing = Infinity, playLevel = 0 }) {
   // узлы башен на пути к своим башням (цепочка «требует»), если своя башня ещё не открыта
   const needed = new Set(towers ? towers.filter((id) => !(levels[towerNodeId(id)] > 0)).map(towerNodeId).flatMap((id) => nodeChain(upgrades, id)) : []);
   const foreign = (id) => {
@@ -718,7 +730,7 @@ export function buyBest({ upgrades, levels, dna, towers = null, saveFor = null, 
     const opts = Object.keys(upgrades).filter((id) => {
       const u = upgrades[id];
       const price = u.prices[next[id] ?? 0];
-      return price !== undefined && price <= left && !foreign(id) && branchOpen(u.branch, next) && nextRing(u, next[id] ?? 0) <= openRing && (!u.requires || (next[u.requires.id] ?? 0) >= u.requires.level) && (BIG_GAIN[id] !== undefined || nodeGain(upgrades, id, (next[id] ?? 0) + 1, shares) > 1);
+      return price !== undefined && price <= left && gateLevel(upgrades, id) <= playLevel && !foreign(id) && branchOpen(u.branch, next) && nextRing(u, next[id] ?? 0) <= openRing && (!u.requires || (next[u.requires.id] ?? 0) >= u.requires.level) && (BIG_GAIN[id] !== undefined || nodeGain(upgrades, id, (next[id] ?? 0) + 1, shares) > 1);
     });
     if (!opts.length) break;
     const big = opts.filter((id) => BIG_GAIN[id] !== undefined);

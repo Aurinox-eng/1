@@ -140,6 +140,9 @@ const DEFAULT_MUT = {
   vitamin: ['vitaminBoost', 'vitaminStrong'],
   frost: ['frostDeep', 'frostLong'],
   patch: ['patchQuick', 'patchCaustic'],
+  // этап 7, пачка 1 (силу не замеряем — решение владельца 4 декабря 2026, сообщение 2, п. 3.2): Сыворотка «Рой антител» и «Лизис», Спрей «Мокрая» и «Ледяная»
+  serum: ['serumSwarm', 'serumLysis'],
+  spray: ['sprayWet', 'sprayIce'],
 };
 // Новые башни (этап 7): сколько «обычных» Таблеток приходится на одну Ампулу (3–4: первая при 3 Таблетках, дальше при 7, 10, 14…), на один Антибиотик, и что нужно Антибиотику до первой покупки
 const AMPULE_PILLS_PER = 3.5;
@@ -164,13 +167,18 @@ const FROST_MIN_FIGHTING = 3;
 const FROST_FIGHTING_PER = 3;
 const PATCH_MIN_FIGHTING = 5;
 const PATCH_FIGHTING_PER = 5;
+// Сыворотка и Спрей (этап 7, пачка 1; урона нет, как у Холода): не раньше SERUM_MIN_FIGHTING / SPRAY_MIN_FIGHTING стреляющих башен, дальше по одной на каждые …_FIGHTING_PER
+const SERUM_MIN_FIGHTING = 3;
+const SERUM_FIGHTING_PER = 4;
+const SPRAY_MIN_FIGHTING = 4;
+const SPRAY_FIGHTING_PER = 5;
 const PATCH_NEAR_ORGANISM = 0.5; // Пластырь: оценка клетки × (1 − это × расстояние до организма / наибольшее) — клетки ближе к организму ценятся до 2 раз выше
-const CONTROL_TOWERS = ['frost', 'patch']; // башни управления: клетку выбирает controlSpot, а не охват «по умолчанию»
+const CONTROL_TOWERS = ['frost', 'patch', 'serum', 'spray']; // башни управления: клетку выбирает controlSpot, а не охват «по умолчанию»
 const CONE_MARGIN_DEG = 6; // Лампа: запас к половине угла конуса при подсчёте охвата (бактерия шире своей середины; конус поворачивается на цель)
 const STALL_SEC = 30; // игровое время не идёт столько реальных секунд подряд — партия зависла
 
-const NAMES = { pill: 'Таблетка', syrup: 'Сироп', fizz: 'Шипучка', syringe: 'Шприц', ampule: 'Ампула', antibiotic: 'Антибиотик', lamp: 'Лампа', vitamin: 'Витамин', frost: 'Холод', patch: 'Пластырь' };
-const SHORT = { pill: 'Таб', syrup: 'Сир', fizz: 'Шип', syringe: 'Шпр', ampule: 'Амп', antibiotic: 'Ант', lamp: 'Лмп', vitamin: 'Вит', frost: 'Хол', patch: 'Пла' };
+const NAMES = { pill: 'Таблетка', syrup: 'Сироп', fizz: 'Шипучка', syringe: 'Шприц', ampule: 'Ампула', antibiotic: 'Антибиотик', lamp: 'Лампа', vitamin: 'Витамин', frost: 'Холод', patch: 'Пластырь', serum: 'Сыворотка', spray: 'Спрей' };
+const SHORT = { pill: 'Таб', syrup: 'Сир', fizz: 'Шип', syringe: 'Шпр', ampule: 'Амп', antibiotic: 'Ант', lamp: 'Лмп', vitamin: 'Вит', frost: 'Хол', patch: 'Пла', serum: 'Сыв', spray: 'Спр' };
 /** Профиль один — эксперт; название строки итогов — эксперт и его стратегия. */
 const PROFILE = 'expert';
 const PROFILE_TITLE = 'эксперт';
@@ -497,7 +505,7 @@ function stealthIntroWave(level) {
   const found = /\bstealth:\s*(\d+)/.exec(rows[level - 1] ?? '');
   return found ? Number(found[1]) : null;
 }
-const SOLO_SUPPORT = ['vitamin', 'frost', 'patch']; // не бьют сами: идут поверх Таблеток
+const SOLO_SUPPORT = ['vitamin', 'frost', 'patch', 'serum', 'spray']; // не бьют сами: идут поверх Таблеток
 /** --solo=syrup (план уровня 2, правило 4.3): «Сироп один» — только Сиропы, без Таблеток и других башен; бьёт яд лужи — мутация «Едкая» (Сироп IV, второй порог); по умолчанию мутации Сиропа — «Липкая» и «Едкая». */
 const SOLO_SYRUP = args.solo === 'syrup';
 const SOLO = args.solo === undefined ? null : String(args.solo);
@@ -775,10 +783,10 @@ function buyReview(levels, dna, towers, saveFor = null) {
   // только когда в открытых кольцах не осталось узлов, которые образец берёт (ветки своих башен, общие узлы); пока они есть — покупаются узлы, рост между попытками не прерывается
   if (saveFor?.length) {
     const owned = [...REVIEW_TOWERS, ...reviewNewTowers().filter((id) => head.levels[towerNodeId(id)] > 0)];
-    const probe = buyBest({ upgrades: META.upgrades, levels: head.levels, dna: 1e12, towers: owned, saveFor: null, shares: fieldShares(towers), openRing: openRingNow() });
+    const probe = buyBest({ upgrades: META.upgrades, levels: head.levels, dna: 1e12, towers: owned, saveFor: null, shares: fieldShares(towers), openRing: openRingNow(), playLevel: PLAY_LEVEL });
     if (probe.bought.some((id) => !id.startsWith('tower'))) saveFor = null;
   }
-  const rest = buyBest({ upgrades: META.upgrades, levels: head.levels, dna: head.dna, towers: [...REVIEW_TOWERS, ...reviewNewTowers()], saveFor: saveFor?.length ? saveFor : null, shares: fieldShares(towers), openRing: openRingNow() });
+  const rest = buyBest({ upgrades: META.upgrades, levels: head.levels, dna: head.dna, towers: [...REVIEW_TOWERS, ...reviewNewTowers()], saveFor: saveFor?.length ? saveFor : null, shares: fieldShares(towers), openRing: openRingNow(), playLevel: PLAY_LEVEL });
   return { levels: rest.levels, dna: rest.dna, bought: [...head.bought, ...rest.bought] };
 }
 function buyUpgrades(levels, dna, reached = 0, towers = null, saveFor = null) {
@@ -795,7 +803,7 @@ function buyUpgrades(levels, dna, reached = 0, towers = null, saveFor = null) {
     head = buyPrefix(levels, dna, [...chain, ['damage', 1], ['coins', 3]]);
     if (!head.done) return { levels: head.levels, dna: head.dna, bought: head.bought };
   }
-  const rest = buyBest({ upgrades: META.upgrades, levels: head ? head.levels : levels, dna: head ? head.dna : dna, towers: late ? [...circle, 'pill', 'fizz'] : circle, saveFor: CORE_SAVE ? CORE : null, shares: fieldShares(towers), openRing: openRingNow() });
+  const rest = buyBest({ upgrades: META.upgrades, levels: head ? head.levels : levels, dna: head ? head.dna : dna, towers: late ? [...circle, 'pill', 'fizz'] : circle, saveFor: CORE_SAVE ? CORE : null, shares: fieldShares(towers), openRing: openRingNow(), playLevel: PLAY_LEVEL });
   return head ? { levels: rest.levels, dna: rest.dna, bought: [...head.bought, ...rest.bought] } : rest;
 }
 /** Башни, узлы и ветки которых покупает стратегия (null — все): --solo/--pair/--focus — только свои башни (Таблетка — если стратегия её строит), --core — башни своего круга (ядро, Сироп, Шипучка;
@@ -1254,10 +1262,13 @@ function makePlayer({ world, rng, buttons, forced = null, mapId = null }) {
       if (view.towers.filter((tw) => tw.id === 'vitamin').length < allowed && vitaminSpot(view)) return 'vitamin';
     }
     // Холод и Пластырь: урона нет, считаем по стреляющим башням (штуками); клетка есть почти всегда (охват дорожки > 0), иначе башня уходит в extraGaveUp при попытке покупки
-    const fightingCount = view.towers.filter(isFighting).length;
+    // «одна башня» (--solo) с нестреляющей башней: Таблетки сливаются, поэтому счёт — по «обычным» башням (2^(уровень − 1)), а не по штукам, иначе до новой башни дело не доходит
+    const fightingCount = SOLO ? view.towers.filter(isFighting).reduce((sum, tw) => sum + 2 ** ((tw.level ?? 1) - 1), 0) : view.towers.filter(isFighting).length;
     const controlAllowed = (min, per) => (fightingCount >= min ? 1 + Math.floor((fightingCount - min) / per) : 0);
     if (available('frost') && !extraGaveUp.has('frost') && view.towers.filter((tw) => tw.id === 'frost').length < controlAllowed(FROST_MIN_FIGHTING, FROST_FIGHTING_PER)) return 'frost';
     if (available('patch') && !extraGaveUp.has('patch') && view.towers.filter((tw) => tw.id === 'patch').length < controlAllowed(PATCH_MIN_FIGHTING, PATCH_FIGHTING_PER)) return 'patch';
+    if (available('serum') && !extraGaveUp.has('serum') && view.towers.filter((tw) => tw.id === 'serum').length < controlAllowed(SERUM_MIN_FIGHTING, SERUM_FIGHTING_PER)) return 'serum';
+    if (available('spray') && !extraGaveUp.has('spray') && view.towers.filter((tw) => tw.id === 'spray').length < controlAllowed(SPRAY_MIN_FIGHTING, SPRAY_FIGHTING_PER)) return 'spray';
     return null;
   };
 
@@ -2410,7 +2421,7 @@ async function ladderLane(profile, run) {
         Object.assign(rg, { ladderLevel: prev, ladderGame: 0, replay: r, metaLevels: { ...lane.levels }, dnaBefore: lane.dna });
         games.push(rg);
         if (rg.result === 'error') break;
-        const capRep = dnaCapOf(META, lane.levels, openRingsAt(META, level));
+        const capRep = dnaCapOf(META, lane.levels, openRingsAt(META, level), level);
         const gainedRep = Math.max(0, Math.min(dnaForGame(rg, true, lane.progress, prev), capRep - lane.dna));
         lane.dna += gainedRep;
         lastRepTowers = rg.towers;
@@ -2478,7 +2489,7 @@ async function ladderLane(profile, run) {
       const newStars = Math.max(0, stars - lane.stars[level - 1]);
       if (stars > lane.stars[level - 1]) lane.stars[level - 1] = stars;
       // предел счёта ДНК (вариант Г): после победы на уровне `level` открыты кольца для уровня `level + 1`
-      const capNow = dnaCapOf(META, lane.levels, openRingsAt(META, game.result === 'won' ? level + 1 : level));
+      const capNow = dnaCapOf(META, lane.levels, openRingsAt(META, game.result === 'won' ? level + 1 : level), game.result === 'won' ? level + 1 : level);
       const gained = Math.max(0, Math.min(dnaForGame(game, false, lane.progress, level) + newStars * STARS_RULE.dna, capNow - lane.dna));
       lane.dna += gained;
       // лучшая волна уровня — число пройденных волн (как `progress.best` в игре): победа — все волны, проигрыш — без текущей
@@ -2585,7 +2596,7 @@ try {
           }
           entry.waves.push(game.result === 'won' ? game.waveTotal : game.wave);
           // предел счёта ДНК (вариант Г): кольца — как в игре на уровне LEVEL (после победы — следующего)
-          const gained = Math.max(0, Math.min(dnaForGame(game, false, progress, LEVEL), dnaCapOf(META, levels, openRingsAt(META, game.result === 'won' ? LEVEL + 1 : LEVEL)) - dna));
+          const gained = Math.max(0, Math.min(dnaForGame(game, false, progress, LEVEL), dnaCapOf(META, levels, openRingsAt(META, game.result === 'won' ? LEVEL + 1 : LEVEL), game.result === 'won' ? LEVEL + 1 : LEVEL) - dna));
           dna += gained;
           const buy = buyUpgrades(levels, dna, Math.max(0, ...entry.waves.map((w) => w - 1)), game.towers);
           levels = buy.levels;

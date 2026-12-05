@@ -144,6 +144,8 @@ export const WORLD = {
 export let EDGES: Edge[] = [];
 /** Рёбра, выходящие из узла. */
 export let EDGES_FROM: Record<string, Edge[]> = {};
+/** Рёбра, входящие в узел (отброс Спрея и антитела Сыворотки идут по дорожке назад). */
+export let EDGES_TO: Record<string, Edge[]> = {};
 /** Рёбра-входы: те, что начинаются в узле, в который ничего не входит (кончики справа). */
 export let ENTRANCE_EDGES: Edge[] = [];
 
@@ -194,9 +196,11 @@ export function useLevelMap(level: number): void {
   LEVEL = MAPS[id];
   EDGES = LEVEL.edges.map(([from, to], i) => buildEdge(i, from, to, LEVEL.nodes[from], LEVEL.nodes[to]));
   EDGES_FROM = {};
+  EDGES_TO = {};
   const incoming = new Set<string>();
   for (const edge of EDGES) {
     (EDGES_FROM[edge.from] ??= []).push(edge);
+    (EDGES_TO[edge.to] ??= []).push(edge);
     incoming.add(edge.to);
   }
   ENTRANCE_EDGES = EDGES.filter((edge) => !incoming.has(edge.from));

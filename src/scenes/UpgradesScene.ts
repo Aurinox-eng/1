@@ -1,7 +1,7 @@
 import Phaser from 'phaser';
 import { CONFIG, type UpgradeEffect } from '../config';
 import { QA_MODE } from '../debug';
-import { exposeMetaDebug, buyNode, canBuy, dnaAtCap, isBranchOpen, isLevelBeaten, isLevelOpen, isNodeOpen, isRingOpen, metaDna, metaLevel, networkRefund, nextNodeOf, nextPrice, nodeAvailable, nodeBought, requirementMet, requirementOf, resetNetwork, towerNodeId, type MetaScreenInfo } from '../meta';
+import { exposeMetaDebug, buyNode, canBuy, dnaAtCap, isBranchOpen, isLevelBeaten, isLevelOpen, isNodeOpen, isRingOpen, towerGateOpen, metaDna, metaLevel, networkRefund, nextNodeOf, nextPrice, nodeAvailable, nodeBought, requirementMet, requirementOf, resetNetwork, towerNodeId, type MetaScreenInfo } from '../meta';
 import { createTowerArt, type TowerId } from '../objects/Tower';
 import { CORE, isKeyNode, layoutNet, NET, NET_LAYOUT, nodeKey, ringInner, type Placed } from '../treeNet';
 import { num, t, type TextKey } from '../i18n';
@@ -65,7 +65,7 @@ function effectText(id: UpgradeId, level: number): string {
       // «стреляет чаще: в k раза» (таблица п. 3.3, принята владельцем 26 октября 2026): пауза ×(1 + total) — стрельба чаще в 1 / (1 + total) раза, с двумя знаками
       value = Math.round(100 / (1 + total)) / 100;
       break;
-    case 'damage': case 'towerDamage': case 'reward': case 'price': case 'range': case 'puddleSec': case 'auraBoost': case 'freezeTime':
+    case 'damage': case 'towerDamage': case 'reward': case 'price': case 'range': case 'puddleSec': case 'auraBoost': case 'freezeTime': case 'link':
       value = Math.round(Math.abs(total) * 100);
       break;
     default:
@@ -73,12 +73,15 @@ function effectText(id: UpgradeId, level: number): string {
   }
   // нестреляющие башни: «действует дальше» (Витамин, Холод, Пластырь) и «срабатывает чаще» (Холод, Пластырь) — находки аудита MASTER-0104, 0105, решение владельца 28 октября 2026, сообщение 2, п. 5
   if (spec.effect === 'range' && NON_SHOOTING.has(spec.branch)) return t('upgDescRangeReach', { n: num(value) });
-  if (spec.effect === 'cooldown' && (spec.branch === 'frost' || spec.branch === 'patch')) return t('upgDescCooldownActs', { n: num(value) });
+  if (spec.effect === 'cooldown' && (spec.branch === 'frost' || spec.branch === 'patch' || spec.branch === 'serum' || spec.branch === 'spray')) return t('upgDescCooldownActs', { n: num(value) });
+  // Сила Сыворотки — удержание антителами, Сила Спрея — отброс (docs/stage-7-plan.md, п. 9.3)
+  if (spec.effect === 'towerDamage' && spec.branch === 'serum') return t('upgDescHold', { n: num(value) });
+  if (spec.effect === 'towerDamage' && spec.branch === 'spray') return t('upgDescKnock', { n: num(value) });
   return t(descKey(spec.effect), { n: num(value) });
 }
 
 /** Ветки башен, которые не стреляют. */
-const NON_SHOOTING: ReadonlySet<string> = new Set(['vitamin', 'frost', 'patch']);
+const NON_SHOOTING: ReadonlySet<string> = new Set(['vitamin', 'frost', 'patch', 'serum', 'spray']);
 
 /** Описание улучшения на уровне level, разобранное на подпись («урон всех башен») и значение («+80 %»): все описания записаны как «подпись: значение», делим по первому «: ». */
 function effectParts(id: UpgradeId, level: number): { label: string; value: string } {
@@ -515,8 +518,10 @@ export class UpgradesScene extends Phaser.Scene {
       const rim = selected ? 0xffffff : bought ? COLORS.goldEdge : avail ? COLORS.merge : isKeyNode(node.upgrade) ? (open ? 0xc9b37a : 0x6a6450) : open ? 0x5a8fd8 : 0x555b66;
       if (node.ring === 0) {
         const pts = [new Phaser.Math.Vector2(placed.x, placed.y - placed.r), new Phaser.Math.Vector2(placed.x + placed.r, placed.y), new Phaser.Math.Vector2(placed.x, placed.y + placed.r), new Phaser.Math.Vector2(placed.x - placed.r, placed.y)];
-        g.fillStyle(bought ? COLORS.gold : 0x1b2a4a, 1).fillPoints(pts, true);
-        g.lineStyle(selected ? 5 : 3, selected ? 0xffffff : bought ? COLORS.goldEdge : avail ? COLORS.merge : 0x5a8fd8, 1).strokePoints(pts, true);
+        // узел башни, который ещё нельзя купить (до первого уровня её главы, `fromLevel`), — серый, как закрытое кольцо
+        const gated = !bought && !towerGateOpen(node.upgrade);
+        g.fillStyle(bought ? COLORS.gold : gated ? 0x353a44 : 0x1b2a4a, 1).fillPoints(pts, true);
+        g.lineStyle(selected ? 5 : 3, selected ? 0xffffff : bought ? COLORS.goldEdge : avail ? COLORS.merge : gated ? 0x555b66 : 0x5a8fd8, 1).strokePoints(pts, true);
         continue;
       }
       g.fillStyle(fill, 1).fillCircle(placed.x, placed.y, placed.r);
@@ -587,7 +592,7 @@ export class UpgradesScene extends Phaser.Scene {
     const towerNode = towerNodeId(spec.branch);
     // узел, который купит кнопка (выбранный, если не куплен, иначе следующий): его кольцо закрыто — ни условия, ни подписи кнопки
     const target = buyKey ? NET.nodes.get(buyKey) : node && !nodeBought(this.selectedKey) ? node : undefined;
-    const ringClosed = !maxed && target !== undefined && !isRingOpen(target.ring);
+    const ringClosed = !maxed && target !== undefined && (!isRingOpen(target.ring) || !towerGateOpen(target.upgrade));
     if (!isBranchOpen(spec.branch) && requirementOf(id)?.id !== towerNode) lines.push(t('upgLockedTower', { name: t(nameKey(towerNode)) }));
     const req = requirementOf(id);
     if (!ringClosed && req && !requirementMet(id)) lines.push(t('upgRequires', { name: t(nameKey(req.id)), n: req.level }));
