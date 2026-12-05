@@ -1,0 +1,94 @@
+import Phaser from 'phaser';
+import { CONFIG } from '../config';
+import { cellKey, EDGES, PLUG_EDGES, PLUG_LOCKED } from '../level';
+import { pointAt, tileCenter } from '../pathing';
+import { lockedCellImage, plugImage } from './chapter3Art';
+
+/** Где на закрытой ветке стоит пробка: столько пикселей от начала ветки (не дальше доли PLUG_AT_SHARE её длины) — сразу за развилкой, видно, что ветка закрыта. */
+const PLUG_AT_PX = 150;
+const PLUG_AT_SHARE = 0.3;
+/** Поперечник пробки — во столько раз шире дорожки. */
+const PLUG_SIZE_MUL = 1.55;
+
+/**
+ * Пробка на карте (глава 3 «Ухо», план docs/content-plan-2026-10-26.md, раздел 4): закрывает короткую ветку дорожки — пока цела, бактерии по ветке не ходят, а клетки,
+ * которые достают только эту ветку, закрыты для постройки (тёмные со штриховкой). Башни, у которых в зоне нет бактерий, бьют её, как налёт; после `obstacles.plugHits` ударов
+ * пробка разбита — ветка открыта (сцена вызывает `openPlug`), клетки — под постройку; в одной пробке карты — редкая капсула ДНК (`obstacles.plugDna`).
+ */
+export class Plug {
+  hits = 0;
+  /** Клетки, которые откроются под постройку (ключи «колонка,ряд»). */
+  readonly keys: string[];
+  readonly x: number;
+  readonly y: number;
+  /** Радиус пробки, пикселей (для «достаёт ли башня»). */
+  readonly radius: number;
+  private image: Phaser.GameObjects.Image;
+  private stage: 0 | 1 | 2 = 0;
+  private readonly locks: Phaser.GameObjects.Image[];
+
+  constructor(
+    private readonly scene: Phaser.Scene,
+    private readonly layer: Phaser.GameObjects.Container,
+    /** Номер пробки в `LEVEL.plugs`. */
+    readonly index: number,
+    /** Капсула ДНК внутри. */
+    readonly capsule: boolean,
+  ) {
+    const edge = EDGES[PLUG_EDGES[index]];
+    const at = pointAt(edge, Math.min(PLUG_AT_PX, edge.length * PLUG_AT_SHARE));
+    this.x = at.x;
+    this.y = at.y;
+    this.radius = (CONFIG.map.pathWidth * PLUG_SIZE_MUL) / 2;
+    const cells = PLUG_LOCKED[index] ?? [];
+    this.keys = cells.map(([c, r]) => cellKey(c, r));
+    const { tile } = CONFIG.map;
+    this.locks = cells.map(([c, r]) => {
+      const p = tileCenter(c, r);
+      const img = lockedCellImage(scene, tile - 6).setPosition(p.x, p.y);
+      layer.add(img);
+      return img;
+    });
+    this.image = this.draw();
+  }
+
+  get broken(): boolean {
+    return this.hits >= CONFIG.obstacles.plugHits;
+  }
+
+  /** Расстояние от точки (x, y) до края пробки, пикселей (0 — внутри). */
+  distanceTo(x: number, y: number): number {
+    return Math.max(0, Math.hypot(x - this.x, y - this.y) - this.radius);
+  }
+
+  /** Один удар башни; возвращает true, если пробка разбита этим ударом. */
+  hit(): boolean {
+    if (this.broken) return false;
+    this.hits++;
+    const share = this.hits / CONFIG.obstacles.plugHits;
+    const stage: 0 | 1 | 2 = share >= 2 / 3 ? 2 : share >= 1 / 3 ? 1 : 0;
+    if (this.broken) {
+      const img = this.image;
+      this.scene.tweens.add({ targets: img, alpha: 0, scale: 1.15, duration: 300, onComplete: () => img.destroy() });
+      for (const lock of this.locks) this.scene.tweens.add({ targets: lock, alpha: 0, duration: 300, onComplete: () => lock.destroy() });
+      return true;
+    }
+    if (stage !== this.stage) {
+      this.stage = stage;
+      this.image.destroy();
+      this.image = this.draw();
+    }
+    return false;
+  }
+
+  private draw(): Phaser.GameObjects.Image {
+    const img = plugImage(this.scene, this.radius * 2, this.stage, this.capsule).setPosition(this.x, this.y);
+    this.layer.add(img);
+    return img;
+  }
+
+  destroy(): void {
+    this.image.destroy();
+    for (const lock of this.locks) lock.destroy();
+  }
+}

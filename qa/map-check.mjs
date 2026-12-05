@@ -5,7 +5,7 @@
  * (у Шприца — в полосе луча, обрезанной зубом, по 8 направлениям). «Сумма» — по всем рёбрам графа; «по путям» — сколько px проходит под башней одна бактерия пути.
  *
  * Запуск (нужна тестовая сборка: npm run build:qa):
- *   node qa/map-check.mjs                 — уровни 1, 2, 3, 4
+ *   node qa/map-check.mjs                 — уровни 1–6
  *   node qa/map-check.mjs --levels=2      — один уровень
  * Итог: таблица в консоли и qa/screenshots/map-check-L<уровень>.txt; код выхода 1, если правило не выполнено хотя бы на одном уровне 2+ (уровень 1 — для сравнения).
  */
@@ -15,7 +15,7 @@ import { graphLayout } from './graph-layout.mjs';
 import { launchBrowser, parseArgs, readConfigNumber, readTowerTable, ROOT, startServer } from './lib.mjs';
 
 const args = parseArgs(process.argv.slice(2));
-const levels = String(args.levels ?? '1,2,3,4').split(',').map(Number).filter((n) => n >= 1);
+const levels = String(args.levels ?? '1,2,3,4,5,6').split(',').map(Number).filter((n) => n >= 1);
 const RULE_PX = 700; // правило карт: px пути под Таблеткой для одной бактерии каждого пути
 const TABLE = readTowerTable();
 const STEP = 0.03; // узел дальности: +3 % за уровень (meta.upgrades.pillRange.perLevel и др. в config.ts)
@@ -37,7 +37,9 @@ try {
     const page = await browser.newPage({ viewport: { width: 1280, height: 720 } });
     await page.goto(`${server.url}?qa&levelwaves&ready=${Math.max(level, 4)}&level=${level}&towers=all&lang=ru`, { waitUntil: 'load' });
     await page.waitForFunction(() => window.__pvb && window.__pvb.getState().state, null, { timeout: 30000 });
-    const graph = await page.evaluate(() => window.__pvb.getGraph());
+    const raw = await page.evaluate(() => window.__pvb.getGraph());
+    // ветки под пробкой (глава 3) — тоже пути карты: правило проверяется и для них (пробку башни разбивают)
+    const graph = { ...raw, edges: [...raw.edges, ...(raw.closedEdges ?? [])] };
     const st = await page.evaluate(() => window.__pvb.getState());
     const map = st.map;
     const center = (c, r) => [map.orgW + map.tile * (c + 0.5), map.tile * (r + 0.5)];

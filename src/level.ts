@@ -15,6 +15,15 @@ export interface MapSpec {
   teeth?: ReadonlyArray<readonly [number, number]>;
   /** Налёт (главы 2 и 7) — разрушаемые препятствия: у каждого 2–3 клетки (колонка, ряд) подряд. */
   plaque?: ReadonlyArray<PlaqueSpec>;
+  /** Хрящ (главы 3 и 13) — непроходимое препятствие: клетки (колонка, ряд) сетки под башни, строить нельзя; луч и свет проходят (в главе 3). */
+  cartilage?: ReadonlyArray<readonly [number, number]>;
+  /** Пробки (главы 3 и 10) — разрушаемые препятствия на короткой ветке дорожки: пока пробка цела, ветка закрыта для бактерий, а клетки, которые достают только её, — для постройки. */
+  plugs?: ReadonlyArray<PlugSpec>;
+}
+/** Пробка на карте: ребро (из узла, в узел), которое она закрывает; dna — в пробке редкая капсула ДНК (`obstacles.plugDna`). */
+export interface PlugSpec {
+  edge: readonly [string, string];
+  dna?: boolean;
 }
 /** Один налёт на карте: клетки, которые он закрывает. */
 export interface PlaqueSpec {
@@ -35,6 +44,24 @@ const MOUTH_NODES: Record<string, readonly [number, number]> = {
 /** Зубы карты «Рот»: две дуги по четыре — между верхней челюстью и языком и между языком и нижней челюстью (клетки сетки под башни). */
 const MOUTH_TEETH: ReadonlyArray<readonly [number, number]> = [[10, 6], [12, 5], [14, 5], [16, 6], [10, 12], [12, 13], [14, 13], [16, 12]];
 
+/**
+ * Узлы карты «Ухо» (глава 3, уровни 5–6; план docs/levels30-enemies-plan-2026-10-26.md, п. 7): входы справа — раковина (A — завиток сверху, E — середина, B — мочка снизу),
+ * C — раковина (уровень 5), L — у мочки (уровень 6), слуховой проход — длинная S-кривая K1 → K2 → K3 → D (барабанная перепонка) → X (выход).
+ * Короткие ветки K1 → K3 и K2 → D закрыты пробками (серой); разбита — ветка открыта и срезает изгиб прохода.
+ */
+const EAR_NODES: Record<string, readonly [number, number]> = {
+  A: [18.6, 1.8], E: [18.6, 7.0], B: [18.6, 12.2],
+  C: [15.0, 7.0], L: [13.6, 11.6],
+  K1: [12.4, 2.6], K2: [9.4, 11.0], K3: [6.8, 3.0],
+  D: [5.0, 8.6],
+  G1: [3.3, 4.6], G2: [1.5, 9.4], // изгиб у выхода (за перепонкой): вверх, вниз и к выходу — по правилу карт для каждого пути есть клетка ≥ 700 px под Таблеткой
+  X: [-1, 7.0],
+};
+/** Хрящ карты «Ухо»: клетки (колонка, ряд) сетки под башни — у изгибов слухового прохода; на хрящ башню не поставить. */
+const EAR_CARTILAGE: ReadonlyArray<readonly [number, number]> = [[5, 11], [13, 11], [13, 12], [17, 6]];
+/** Общий хвост карты «Ухо»: перепонка D → изгиб G1–G2 → выход. */
+const EAR_TAIL: ReadonlyArray<readonly [string, string]> = [['D', 'G1'], ['G1', 'G2'], ['G2', 'X']];
+
 /** Перевод точки макета карт (docs/mockups/maps-levels-1-4.html: колонка и ряд клеток 77,25 px, колонка от края организма) в единицы `map.pathUnit`. */
 const fromMockup = (col: number, row: number): readonly [number, number] => [col * 0.75 - 0.5, (row + 0.5) * 0.75 - 0.5];
 
@@ -45,7 +72,7 @@ const fromMockup = (col: number, row: number): readonly [number, number] => [col
  *  nose — «Нос» уровня 2 (план docs/level2-plan-2026-10-23.md, раздел 2.5; макет `?map=2`): два входа, два канала до организма, перемычка из верхнего канала в нижний; три маршрута, верхний канал получает 25 % бактерий, нижний — 75 %.
  *   У спусков каналов — изгибы (узлы UD и LD; решение владельца 18 ноября 2026, сообщение 1, п. 3): по правилу карт (docs/td-rules.md) для каждого пути есть клетка, где одна бактерия проходит под Таблеткой ≥ 700 px (qa/map-check.mjs).
  */
-export const MAPS: Record<'roots' | 'throat' | 'nose' | 'mouth3' | 'mouth4', MapSpec> = {
+export const MAPS: Record<'roots' | 'throat' | 'nose' | 'mouth3' | 'mouth4' | 'ear5' | 'ear6', MapSpec> = {
   roots: {
     cols: 24,
     rows: 19,
@@ -121,13 +148,33 @@ export const MAPS: Record<'roots' | 'throat' | 'nose' | 'mouth3' | 'mouth4', Map
     /** Налёт: у глотки под языком (3 клетки, под изгибом глотки) и у верхней дуги зубов (2 клетки) — зеркально уровню 3. */
     plaque: [{ cells: [[2, 14], [3, 14], [4, 14]] }, { cells: [[12, 7], [13, 7]] }],
   },
+  /** «Ухо» уровня 5 (глава 3): один вход посередине (раковина), за ним длинный слуховой проход S-кривой; две короткие ветки закрыты пробками (в первой — капсула ДНК). */
+  ear5: {
+    cols: 24,
+    rows: 19,
+    nodes: EAR_NODES,
+    edges: [['E', 'C'], ['C', 'K1'], ['K1', 'K2'], ['K2', 'K3'], ['K3', 'D'], ...EAR_TAIL, ['K1', 'K3'], ['K2', 'D']],
+    startCenter: [7.5, 7.0],
+    cartilage: EAR_CARTILAGE,
+    plugs: [{ edge: ['K1', 'K3'], dna: true }, { edge: ['K2', 'D'] }],
+  },
+  /** «Ухо» уровня 6: та же карта, входов два — сверху (завиток) и снизу (мочка); верхний вход идёт в начало прохода, нижний — к его нижнему изгибу. Капсула ДНК — во второй пробке. */
+  ear6: {
+    cols: 24,
+    rows: 19,
+    nodes: EAR_NODES,
+    edges: [['A', 'K1'], ['B', 'L'], ['L', 'K2'], ['K1', 'K2'], ['K2', 'K3'], ['K3', 'D'], ...EAR_TAIL, ['K1', 'K3'], ['K2', 'D']],
+    startCenter: [7.5, 7.0],
+    cartilage: EAR_CARTILAGE,
+    plugs: [{ edge: ['K1', 'K3'] }, { edge: ['K2', 'D'], dna: true }],
+  },
 };
 
 /** Какая карта у уровня: уровень 1 — «Горло», уровень 2 — «Нос», уровни 3–4 — «Рот», остальные пока «корни» (свои карты уровней 3–4 — после макетов, решение владельца 18 октября 2026).
  *  В режиме проверки без `&levelwaves` — всегда «корни»: прежний тестовый уровень, на котором построены проверки механик. */
 export function mapOfLevel(level: number): keyof typeof MAPS {
   if (!LEVEL_WAVES) return 'roots';
-  return level === 1 ? 'throat' : level === 2 ? 'nose' : level === 3 ? 'mouth3' : level === 4 ? 'mouth4' : 'roots';
+  return level === 1 ? 'throat' : level === 2 ? 'nose' : level === 3 ? 'mouth3' : level === 4 ? 'mouth4' : level === 5 ? 'ear5' : level === 6 ? 'ear6' : 'roots';
 }
 
 /** Карта, по которой сейчас идёт партия (меняется `useLevelMap` перед стартом уровня); все таблицы ниже пересчитываются вместе с ней. */
@@ -140,12 +187,14 @@ export const WORLD = {
   h: 19 * CONFIG.map.tile,
 };
 
-/** Готовые рёбра (в том же порядке, что и LEVEL.edges). */
+/** Готовые рёбра (в том же порядке, что и LEVEL.edges), включая закрытые пробкой (рисуются, но бактерии по ним не ходят). */
 export let EDGES: Edge[] = [];
-/** Рёбра, выходящие из узла. */
+/** Открытые рёбра, выходящие из узла (закрытые пробкой не входят, пока она цела). */
 export let EDGES_FROM: Record<string, Edge[]> = {};
-/** Рёбра, входящие в узел (отброс Спрея и антитела Сыворотки идут по дорожке назад). */
+/** Открытые рёбра, входящие в узел (отброс Спрея и антитела Сыворотки идут по дорожке назад). */
 export let EDGES_TO: Record<string, Edge[]> = {};
+/** Номера рёбер, закрытых целой пробкой (глава 3). */
+export let CLOSED_EDGES: ReadonlySet<number> = new Set();
 /** Рёбра-входы: те, что начинаются в узле, в который ничего не входит (кончики справа). */
 export let ENTRANCE_EDGES: Edge[] = [];
 
@@ -188,23 +237,27 @@ export let TOOTH_CENTERS: ReadonlyArray<{ x: number; y: number }> = [];
 /** Налёт на карте (`MapSpec.plaque`); какой ещё цел — знает сцена. */
 export let PLAQUES: ReadonlyArray<PlaqueSpec> = [];
 
-/** Переключает карту на карту уровня `level` и пересчитывает рёбра, входы, расстояния до организма и закрытые клетки (если карта та же — ничего не делает). */
-export function useLevelMap(level: number): void {
-  const id = mapOfLevel(level);
-  if (id === MAP_ID && EDGES.length > 0) return;
-  MAP_ID = id;
-  LEVEL = MAPS[id];
-  EDGES = LEVEL.edges.map(([from, to], i) => buildEdge(i, from, to, LEVEL.nodes[from], LEVEL.nodes[to]));
+/** Клетки с хрящом (`MapSpec.cartilage`, глава 3): строить нельзя. */
+export let CARTILAGE_TILES: ReadonlySet<string> = new Set();
+/** Ребро каждой пробки карты (номер в EDGES, по порядку `LEVEL.plugs`). */
+export let PLUG_EDGES: number[] = [];
+/** Клетки, которые достают только ветку пробки (по порядку `LEVEL.plugs`): под постройку — после того, как пробка разбита. */
+export let PLUG_LOCKED: ReadonlyArray<ReadonlyArray<readonly [number, number]>> = [];
+
+/** Связывает рёбра (открытые — в EDGES_FROM и EDGES_TO), находит входы и пересчитывает расстояния до организма по открытым рёбрам. `closed` — номера рёбер под целой пробкой. */
+function linkEdges(closed: ReadonlySet<number>): void {
+  CLOSED_EDGES = closed;
   EDGES_FROM = {};
   EDGES_TO = {};
   const incoming = new Set<string>();
   for (const edge of EDGES) {
+    incoming.add(edge.to);
+    if (closed.has(edge.id)) continue;
     (EDGES_FROM[edge.from] ??= []).push(edge);
     (EDGES_TO[edge.to] ??= []).push(edge);
-    incoming.add(edge.to);
   }
   ENTRANCE_EDGES = EDGES.filter((edge) => !incoming.has(edge.from));
-  // Сколько пикселей от узла до организма по самому короткому пути (нужно башням: «ближе всех к организму»)
+  // Сколько пикселей от узла до организма по самому короткому открытому пути (нужно башням: «ближе всех к организму»)
   const remainingFromNode: Record<string, number> = {};
   const nodeRemaining = (node: string): number => {
     if (node in remainingFromNode) return remainingFromNode[node];
@@ -214,23 +267,61 @@ export function useLevelMap(level: number): void {
     return value;
   };
   for (const edge of EDGES) edge.remainingAtEnd = nodeRemaining(edge.to);
+}
+
+/** Пробка `index` разбита: её ветка открыта для бактерий (расстояния до организма пересчитываются). */
+export function openPlug(index: number): void {
+  const id = PLUG_EDGES[index];
+  if (id === undefined || id < 0 || !CLOSED_EDGES.has(id)) return;
+  linkEdges(new Set([...CLOSED_EDGES].filter((e) => e !== id)));
+}
+
+/** Все пробки карты снова целы (новая партия на той же карте). */
+export function closePlugs(): void {
+  linkEdges(new Set(PLUG_EDGES.filter((id) => id >= 0)));
+}
+
+/** Переключает карту на карту уровня `level` и пересчитывает рёбра, входы, расстояния до организма и закрытые клетки (если карта та же — ничего не делает). */
+export function useLevelMap(level: number): void {
+  const id = mapOfLevel(level);
+  if (id === MAP_ID && EDGES.length > 0) return;
+  MAP_ID = id;
+  LEVEL = MAPS[id];
+  EDGES = LEVEL.edges.map(([from, to], i) => buildEdge(i, from, to, LEVEL.nodes[from], LEVEL.nodes[to]));
+  PLUG_EDGES = (LEVEL.plugs ?? []).map((plug) => EDGES.find((e) => e.from === plug.edge[0] && e.to === plug.edge[1])?.id ?? -1);
+  linkEdges(new Set(PLUG_EDGES.filter((id) => id >= 0)));
   const { pathWidth, tile, buildMaxDistPx } = CONFIG.map;
   const limit = pathWidth / 2 + 0.55 * tile;
   const path = new Set<string>();
   const blocked = new Set<string>();
+  const plugLocked: [number, number][][] = PLUG_EDGES.map(() => []);
   for (let col = 0; col < LEVEL.cols; col++) {
     for (let row = 0; row < LEVEL.rows; row++) {
       const center = tileCenter(col, row);
       let nearest = Infinity;
-      for (const edge of EDGES) for (const p of edge.pts) nearest = Math.min(nearest, Math.hypot(p.x - center.x, p.y - center.y));
-      if (nearest < limit) path.add(cellKey(col, row));
-      else if (nearest > buildMaxDistPx) blocked.add(cellKey(col, row));
+      let nearestOpen = Infinity;
+      let nearestClosed = -1;
+      let nearestClosedD = Infinity;
+      for (const edge of EDGES) {
+        let d = Infinity;
+        for (const p of edge.pts) d = Math.min(d, Math.hypot(p.x - center.x, p.y - center.y));
+        nearest = Math.min(nearest, d);
+        if (!CLOSED_EDGES.has(edge.id)) nearestOpen = Math.min(nearestOpen, d);
+        else if (d < nearestClosedD) [nearestClosed, nearestClosedD] = [edge.id, d];
+      }
+      const key = cellKey(col, row);
+      if (nearest < limit) path.add(key);
+      else if (nearest > buildMaxDistPx) blocked.add(key);
+      // клетка достаёт только закрытую ветку: под постройку — после того, как пробка разбита
+      else if (nearestOpen > buildMaxDistPx && nearestClosed >= 0) plugLocked[PLUG_EDGES.indexOf(nearestClosed)]?.push([col, row]);
     }
   }
   PATH_TILES = path;
+  PLUG_LOCKED = plugLocked;
   const obstacles = QA_OBSTACLES && id === 'roots' ? qaObstacles(path, blocked) : { teeth: LEVEL.teeth ?? [], plaque: LEVEL.plaque ?? [] };
   // клетка с препятствием рисуется самим препятствием, а не штриховкой закрытой клетки
-  for (const [c, r] of [...obstacles.teeth, ...obstacles.plaque.flatMap((p) => p.cells)]) blocked.delete(cellKey(c, r));
+  for (const [c, r] of [...obstacles.teeth, ...obstacles.plaque.flatMap((p) => p.cells), ...(LEVEL.cartilage ?? [])]) blocked.delete(cellKey(c, r));
+  CARTILAGE_TILES = new Set((LEVEL.cartilage ?? []).map(([c, r]) => cellKey(c, r)));
   BLOCKED_TILES = blocked;
   TOOTH_TILES = new Set(obstacles.teeth.map(([c, r]) => cellKey(c, r)));
   TOOTH_CENTERS = obstacles.teeth.map(([c, r]) => tileCenter(c, r));
