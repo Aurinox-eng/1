@@ -7131,15 +7131,16 @@ async function towersSorbent(browser, baseUrl) {
     interval: 0.5,
     baseSpeed: 28,
     only: true,
-    cfg: ['types.coccus.hp:99999'],
-    stop: (st) => st.pullsMade >= 1 || st.elapsed > 90,
+    // первая стяжка может взять одну бактерию (вошла в радиус первой); пауза в проверке 1,5 с — ко второй стяжке в радиусе уже группа
+    cfg: ['types.coccus.hp:99999', 'towers.sorbent.cooldownMs:1500'],
+    stop: (st) => st.pullsMade >= 2 || st.elapsed > 90,
   });
   const tw = run.tower;
   const end = run.end;
   check(`${p} Сорбент поставлен (башен ${run.placedCount}, ${tw?.id}), стоят ${f1(tw?.stats.trapSec)} с (${TW.sorbent.trapSec}); стяжек ${end.pullsMade} (≥ 1), стянуто ${end.pulled} (≥ 2)`,
     run.placedCount === 1 && tw?.id === 'sorbent' && Math.abs(tw.stats.trapSec - TW.sorbent.trapSec) < 1e-6 && end.pullsMade >= 1 && end.pulled >= 2, `стяжек ${end.pullsMade}, стянуто ${end.pulled}`);
   const frames = distinctFrames(run.log);
-  const ev = counterEvents(frames, 'pullsMade')[0];
+  const ev = counterEvents(frames, 'pullsMade').at(-1);
   let together = 0;
   if (ev) {
     const held = ev.B.bacteria.filter((b) => b.holdLeft > 0);
@@ -7892,6 +7893,8 @@ function expectedStats(id, level, picks) {
     }
     if (spec.coneMul) coneMul *= scaled(spec.coneMul);
     if (spec.rangeMul) s.range *= scaled(spec.rangeMul);
+    if (spec.markRadiusMul) s.range *= scaled(spec.markRadiusMul); // «Широкая метка» Вакцины
+    if (spec.pullRadiusMul) s.range *= scaled(spec.pullRadiusMul); // «Сильное притяжение» Сорбента
     if (spec.auraBonusMul) auraBonus *= scaled(spec.auraBonusMul);
     if (spec.freezeMul) s.freezeSec *= scaled(spec.freezeMul);
     if (spec.trapSecMul) s.trapSec *= scaled(spec.trapSecMul);
