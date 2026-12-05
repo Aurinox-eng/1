@@ -84,7 +84,7 @@ export const QA_START_WAVE: number = QA_MODE && Number.isFinite(Number(params.ge
 /** `?qa&obstacles` — на тестовой карте «корни» препятствия главы 2 (три зуба и два налёта у дорожек): проверкам зуба и налёта до карты уровней 3–4. Без параметра препятствий нет. */
 export const QA_OBSTACLES: boolean = QA_MODE && params.has('obstacles');
 
-/** `?qa&cond=sweet|nosell` — условие уровня («Сладкое», «Без продажи») на любом уровне: проверкам условий. Без параметра — по таблице `conditions.byLevel`. */
+/** `?qa&cond=sweet|nosell|congestion|reserve` — условие уровня («Сладкое», «Без продажи», «Заложенность», «Запас») на любом уровне: проверкам условий. Без параметра — по таблице `conditions.byLevel`. */
 export const QA_CONDITION: string | null = QA_MODE ? params.get('cond') : null;
 
 /** `?qa&norender` — сцена партии не рисуется, цикл кадров идёт по таймеру: боты идут в 3–5 раз быстрее (ответ владельца 12, сверка с рисованием 19 октября 2026 — docs/process-speedup-2026-10-18.md, раздел 4.3). */
@@ -108,7 +108,7 @@ export const TIME_SCALE: number = QA_MODE ? Math.min(10, Math.max(0.1, Number(pa
  * Журнал пишет сама игра в тот кадр, когда событие случилось, поэтому проверкам не нужно «ловить» его опросом состояния, а реальное время (и скорость сервера) на него не влияет.
  */
 export interface QaEvent {
-  type: 'spawn' | 'kill' | 'blast' | 'beam' | 'latch' | 'chip' | 'leak' | 'boss' | 'fever' | 'menuExit' | 'unfinished' | 'adRewarded' | 'adFullscreen';
+  type: 'spawn' | 'kill' | 'blast' | 'beam' | 'latch' | 'chip' | 'leak' | 'boss' | 'fever' | 'menuExit' | 'unfinished' | 'adRewarded' | 'adFullscreen' | 'plugBroken' | 'slime';
   t: number;
   [key: string]: unknown;
 }
@@ -243,7 +243,7 @@ export interface DebugSnapshot {
   stars: number;
   starDna: number;
   /** Разбивка очков ДНК за партию на экране конца уровня (волны, победа, новые звёзды) и строка, которую видит игрок. */
-  dnaParts: { waves: number; win: number; coins: number; bosses: number; flawless: number; floor: number; stars: number };
+  dnaParts: { waves: number; win: number; coins: number; bosses: number; flawless: number; capsule: number; floor: number; stars: number };
   /** Уровень нового формата: сколько волн, монет на старте и пауза между волнами (null — прежний формат); id карты; побеждённые за партию боссы (биты); «Лихорадка»; строка «не хватает N ДНК»; фаза волн и её таймер. */
   /** План волн уровня нового формата: число волн, монеты, пауза; `firstWave` — первая волна каждого вида (`runner: 15`). */
   plan: { waves: number; startCoins: number; pauseSec: number; firstWave: Record<string, number> } | null;
@@ -276,6 +276,9 @@ export interface DebugSnapshot {
     row: number;
     x: number;
     y: number;
+    /** На башне слизь Плевуна (дальность снижена) и нынешняя дальность с условием и слизью, пикселей. */
+    slimed: boolean;
+    range: number;
     disabled: boolean;
     remaining: number;
     aim: number;
@@ -314,6 +317,18 @@ export interface DebugSnapshot {
   plaques: { x: number; y: number; hits: number; keys: string[] }[];
   plaqueTiles: string[];
   teeth: string[];
+  /** Глава 3: клетки с хрящом; целые пробки (номер, центр, радиус, удары, клетки у ветки, капсула ДНК); клетки, которые они ещё закрывают; сколько разбито; закрытые рёбра;
+   *  очки ДНК из капсул этой партии; комков слизи в полёте; плевков и попаданий слизи за партию; предел башен условия «Запас» (null — без предела). */
+  cartilage: string[];
+  plugs: { index: number; x: number; y: number; r: number; hits: number; keys: string[]; capsule: boolean }[];
+  plugTiles: string[];
+  plugsBroken: number;
+  closedEdges: number[];
+  capsuleDna: number;
+  spits: number;
+  spitsMade: number;
+  slimeHits: number;
+  towerLimit: number | null;
   /** Ловушки Пластыря: где приклеена бактерия и сколько секунд ещё держит. */
   traps: { x: number; y: number; left: number }[];
   /** Накопленный, но ещё не списанный урон по жизням от «дробных» бактерий (рой: 0,25 за штуку); при 1 списывается целая жизнь. */

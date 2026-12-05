@@ -78,6 +78,8 @@ export const COLORS = {
     parasite: { body: 0x9a7240, shell: 0x4c3416, crack: 0x261a08 },
     /** Плёнка (глава 2) — молочно-бирюзовая, мягкий ободок (лист главы 2 принят 3 ноября 2026, сообщение 1, п. 3). */
     film: { body: 0x92cfd2, shell: 0x6eb2b8, crack: 0x2e6a70 },
+    /** Плевун (глава 3) — оливковый с бледным горловым мешком (лист главы 3, `src/objects/chapter3Art.ts`). */
+    spitter: { body: 0xa9b84c, shell: 0x66761f, crack: 0x3a4410 },
   } satisfies Record<Kind, { body: number; shell: number; crack: number }>,
   /** Крест лекаря, аура лекаря, лужа сиропа и луч шприца. */
   cross: 0xe0457a,

@@ -8,7 +8,7 @@ import { drawStar, setScreenInfo } from '../screens';
 import { attemptNumber, autoWaveOwned, awardDna, boughtSinceLast, dnaParts, coinsBonus, exposeMetaDebug, feverOwned, finishAttempt, HIDDEN_SCREEN, isLevelBeaten, isLevelOpen, livesBonus, markSeen, wasMet, metaDna, metaLevels, nextBigNode, recordResult, refundBonus, replaceAttempt, rewardMul, shieldCharges, starsForLoss, waveCoinsBonus, type DnaInput, type DnaParts } from '../meta';
 import { attemptLine, copyText, type AttemptRecord } from '../attempt';
 import { num, t, type TextKey } from '../i18n';
-import { aimAngle, BLOCKED_TILES, EDGES, ENTRANCE_EDGES, LEVEL, PATH_TILES, PLAQUES, TOOTH_TILES, WORLD, cellKey, toothCut, useLevelMap, worldToCell } from '../level';
+import { aimAngle, BLOCKED_TILES, CARTILAGE_TILES, CLOSED_EDGES, closePlugs, EDGES, ENTRANCE_EDGES, LEVEL, openPlug, PATH_TILES, PLAQUES, PLUG_LOCKED, TOOTH_TILES, WORLD, cellKey, toothCut, useLevelMap, worldToCell } from '../level';
 import { isPortraitPhone } from '../orientation';
 import { currentLevel, isTowerOpen, levelParams, setCurrentLevel, setLastBuilt, type LevelParams } from '../progress';
 import { addMap } from '../mapArt';
@@ -19,7 +19,9 @@ import { Projectile } from '../objects/Projectile';
 import { Cloud } from '../objects/Cloud';
 import { FilmPatch } from '../objects/FilmPatch';
 import { Plaque } from '../objects/Plaque';
-import { activeCondition, canSell, conditionRewardMul, levelCondition, setActiveCondition } from '../conditions';
+import { Plug } from '../objects/Plug';
+import { cartilageImage, spitBlobImage } from '../objects/chapter3Art';
+import { activeCondition, canSell, conditionRangeMul, conditionRewardMul, levelCondition, setActiveCondition, towerLimit } from '../conditions';
 import { conditionIconImage, toothImage } from '../objects/chapter2Art';
 import { Trap } from '../objects/Trap';
 import { Antibody } from '../objects/Antibody';
@@ -201,6 +203,15 @@ export class GameScene extends Phaser.Scene {
   private plaqueClock = new Map<Tower, number>();
   private plaqueStrikes = 0;
   private plaquesBroken = 0;
+  /** Пробки на карте (глава 3) и клетки, которые они ещё закрывают; очки ДНК из капсул разбитых пробок этой партии; счётчики для проверок. */
+  private plugs: Plug[] = [];
+  private plugTiles = new Set<string>();
+  /** (читает снимок режима проверки, qaTools) */ capsuleDna = 0;
+  private plugsBroken = 0;
+  /** Комки слизи в полёте (плевки Плевуна, Мортиры, Отита) и счётчики плевков и попаданий для проверок. */
+  private spits: { img: Phaser.GameObjects.Image; tower: Tower; x: number; y: number }[] = [];
+  private spitsMade = 0;
+  private slimeHits = 0;
   /** Ловушки Пластыря на дорожках и нити паразитов к башням (одна картинка-линия на всех). */
   private traps: Trap[] = [];
   private threads!: Phaser.GameObjects.Graphics;
@@ -276,7 +287,7 @@ export class GameScene extends Phaser.Scene {
   private stars = 0;
   private starDna = 0;
   /** Разбивка очков ДНК за партию на экране конца уровня (волны, победа, звёзды) и сама строка. */
-  private dnaParts: DnaParts & { stars: number } = { waves: 0, win: 0, coins: 0, bosses: 0, flawless: 0, floor: 0, stars: 0 };
+  private dnaParts: DnaParts & { stars: number } = { waves: 0, win: 0, coins: 0, bosses: 0, flawless: 0, capsule: 0, floor: 0, stars: 0 };
   /** Строка «До «узел» не хватает N ДНК» на экране конца уровня (или пусто). */
   /** (читает снимок режима проверки, qaTools) */ needLine = '';
   /** (читает снимок режима проверки, qaTools) */ endDnaLines: string[] = [];
@@ -415,7 +426,7 @@ export class GameScene extends Phaser.Scene {
     this.dnaGained = 0;
     this.stars = 0;
     this.starDna = 0;
-    this.dnaParts = { waves: 0, win: 0, coins: 0, bosses: 0, flawless: 0, floor: 0, stars: 0 };
+    this.dnaParts = { waves: 0, win: 0, coins: 0, bosses: 0, flawless: 0, capsule: 0, floor: 0, stars: 0 };
     this.needLine = '';
     this.bossBits = 0;
     this.feverLeft = 0;
@@ -442,6 +453,15 @@ export class GameScene extends Phaser.Scene {
     this.plaqueClock = new Map();
     this.plaqueStrikes = 0;
     this.plaquesBroken = 0;
+    this.plugs = [];
+    this.plugTiles = new Set();
+    this.capsuleDna = 0;
+    this.plugsBroken = 0;
+    this.spits = [];
+    this.spitsMade = 0;
+    this.slimeHits = 0;
+    // перезапуск на той же карте: пробки снова целы, ветки закрыты
+    closePlugs();
     this.traps = [];
     this.antibodies = [];
     this.drips = [];
@@ -511,6 +531,18 @@ export class GameScene extends Phaser.Scene {
       this.plaques.push(plaque);
       for (const key of plaque.keys) this.plaqueTiles.add(key);
     }
+    // Препятствия главы 3: хрящ и пробки на коротких ветках (клетки у закрытой ветки — под постройку после того, как пробка разбита)
+    for (const key of CARTILAGE_TILES) {
+      const [c, r] = key.split(',').map(Number);
+      const at = tileCenter(c, r);
+      mapLayer.add(cartilageImage(this, CONFIG.map.tile - 6).setPosition(at.x, at.y));
+    }
+    (LEVEL.plugs ?? []).forEach((spec, i) => {
+      if (!PLUG_LOCKED[i]) return;
+      const plug = new Plug(this, mapLayer, i, spec.dna === true);
+      this.plugs.push(plug);
+      for (const key of plug.keys) this.plugTiles.add(key);
+    });
 
     this.rig = new CameraRig(this.world, VIEW, WORLD, { min: ZOOM_MIN, max: CONFIG.camera.zoomMax });
     const start = unitCenter(LEVEL.startCenter[0], LEVEL.startCenter[1]);
@@ -565,11 +597,13 @@ export class GameScene extends Phaser.Scene {
       getState: () => qaSnapshot(this),
       getEvents: (from = 0) => this.qaEvents.slice(from),
       getGraph: () => ({
-        edges: EDGES.map((e) => ({ id: e.id, from: e.from, to: e.to, length: e.length, pts: e.pts.map((p): [number, number] => [p.x, p.y]) })),
+        // рёбра, по которым бактерии ходят сейчас; закрытые целой пробкой (глава 3) — отдельно (`closedEdges`): бот их не считает, проверка карт — считает
+        edges: EDGES.filter((e) => !CLOSED_EDGES.has(e.id)).map((e) => ({ id: e.id, from: e.from, to: e.to, length: e.length, pts: e.pts.map((p): [number, number] => [p.x, p.y]) })),
+        closedEdges: EDGES.filter((e) => CLOSED_EDGES.has(e.id)).map((e) => ({ id: e.id, from: e.from, to: e.to, length: e.length, pts: e.pts.map((p): [number, number] => [p.x, p.y]) })),
         entrances: ENTRANCE_EDGES.map((e) => e.id),
         exits: Object.keys(LEVEL.nodes).filter((n) => !EDGES.some((e) => e.from === n)),
-        // закрытые клетки, зубы и налёт (глава 2; разбитый налёт бот не занимает — проще и надёжнее)
-        blockedCells: [...BLOCKED_TILES, ...TOOTH_TILES, ...PLAQUES.flatMap((p) => p.cells.map(([c, r]) => cellKey(c, r)))].map((key): [number, number] => {
+        // закрытые клетки, зубы, хрящ, налёт (глава 2; разбитый налёт бот не занимает — проще и надёжнее) и клетки у веток целых пробок (глава 3)
+        blockedCells: [...BLOCKED_TILES, ...TOOTH_TILES, ...CARTILAGE_TILES, ...PLAQUES.flatMap((p) => p.cells.map(([c, r]) => cellKey(c, r))), ...this.plugTiles].map((key): [number, number] => {
           const [col, row] = key.split(',').map(Number);
           return [col, row];
         }),
@@ -693,6 +727,7 @@ export class GameScene extends Phaser.Scene {
     this.applyLamps();
     for (const tower of this.towers) tower.update(dt, this.bacteria, (target, x, y) => this.fire(tower, target, x, y));
     this.hitPlaques(dt);
+    this.updateSpits(dt);
     this.updateAntibodies(dt);
     this.updateDrips(dt);
     this.updateProjectiles(dt);
@@ -1547,7 +1582,7 @@ export class GameScene extends Phaser.Scene {
    * и клетки открываются. Лужа Сиропа, аура Витамина, Холод и Пластырь налёт не бьют. Заглушённая и в облаке токсина башня не бьёт.
    */
   private hitPlaques(dt: number): void {
-    if (this.plaques.length === 0) return;
+    if (this.plaques.length === 0 && this.plugs.length === 0) return;
     for (const tower of this.towers) {
       const target = PLAQUE_HITTERS.has(tower.stats.targeting) && !tower.isDisabled && !tower.isSuppressed && this.zoneEmpty(tower) ? this.plaqueFor(tower) : null;
       if (!target) {
@@ -1564,6 +1599,7 @@ export class GameScene extends Phaser.Scene {
       this.plaqueClock.set(tower, clock);
     }
     if (this.plaques.some((p) => p.broken)) this.plaques = this.plaques.filter((p) => !p.broken);
+    if (this.plugs.some((p) => p.broken)) this.plugs = this.plugs.filter((p) => !p.broken);
   }
 
   /** Нет ли бактерий в зоне башни (у Шприца — на линии луча). */
@@ -1572,14 +1608,15 @@ export class GameScene extends Phaser.Scene {
   }
 
   /** Какой налёт башня может бить: ближайший целый в радиусе; у Шприца — первый на линии луча (до зуба). */
-  private plaqueFor(tower: Tower): Plaque | null {
-    let best: Plaque | null = null;
+  private plaqueFor(tower: Tower): Plaque | Plug | null {
+    let best: Plaque | Plug | null = null;
     let bestD = Infinity;
+    const all: (Plaque | Plug)[] = this.plugs.length > 0 ? [...this.plaques, ...this.plugs] : this.plaques;
     if (tower.isBeam) {
       for (const dir of tower.beamDirections()) {
         const angle = aimAngle(dir);
         const reach = beamReach(tower.x, tower.y, angle, tower.stats.beamLengthPx);
-        for (const plaque of this.plaques) {
+        for (const plaque of all) {
           if (plaque.broken) continue;
           for (let d = 0; d <= reach && d < bestD; d += 12) {
             if (plaque.distanceTo(tower.x + Math.cos(angle) * d, tower.y + Math.sin(angle) * d) <= tower.stats.beamHalfWidthPx) {
@@ -1591,7 +1628,7 @@ export class GameScene extends Phaser.Scene {
       }
       return best;
     }
-    for (const plaque of this.plaques) {
+    for (const plaque of all) {
       if (plaque.broken) continue;
       const d = plaque.distanceTo(tower.x, tower.y);
       if (d <= tower.stats.range && d < bestD) [best, bestD] = [plaque, d];
@@ -1600,14 +1637,84 @@ export class GameScene extends Phaser.Scene {
   }
 
   /** Один удар башни по налёту: отдача ствола, вспышка на налёте; разбит — клетки открываются. */
-  private strikePlaque(tower: Tower, plaque: Plaque): void {
+  private strikePlaque(tower: Tower, plaque: Plaque | Plug): void {
     this.plaqueStrikes++;
     tower.kick();
     this.effects.flash(plaque.x, plaque.y, 14);
     if (!plaque.hit()) return;
+    this.effects.placed(plaque.x, plaque.y);
+    if (plaque instanceof Plug) {
+      // пробка разбита: ветка открыта для бактерий, клетки у неё — под постройку; капсула ДНК — к очкам партии
+      this.plugsBroken++;
+      openPlug(plaque.index);
+      for (const key of plaque.keys) this.plugTiles.delete(key);
+      if (plaque.capsule) {
+        this.capsuleDna += CONFIG.obstacles.plugDna;
+        this.effects.popup(plaque.x, plaque.y - 20, t('dnaPopup', { n: CONFIG.obstacles.plugDna }));
+      }
+      sfx.plugBreak();
+      if (QA_MODE) qaLog(this, 'plugBroken', { index: plaque.index, capsule: plaque.capsule });
+      return;
+    }
     this.plaquesBroken++;
     for (const key of plaque.keys) this.plaqueTiles.delete(key);
-    this.effects.placed(plaque.x, plaque.y);
+  }
+
+  /**
+   * Плевки (вид «Плевун», Мортира, Отит во второй фазе; глава 3): раз в `spitPlan.everySec` секунд плевун, у которого башня ближе `spit.rangePx`, плюёт в ближайшие (сначала — без слизи);
+   * комок летит `spit.speedPx` px/с к башне, попал — дальность башни × `spit.rangeMul` на `spit.sec` секунд. Башня под «Иммунитетом» Витамина слизи не боится. Башня исчезла — комок падает.
+   */
+  private updateSpits(dt: number): void {
+    for (const tower of this.towers) tower.stepSlime(dt);
+    const { rangePx, speedPx, sec } = CONFIG.spit;
+    for (const b of this.bacteria) {
+      if (b.hp <= 0) continue;
+      const plan = b.spitPlan;
+      if (!plan) continue;
+      b.spitClock += dt;
+      if (b.spitClock < plan.everySec) continue;
+      const near = this.towers
+        .map((tower) => ({ tower, d: Math.hypot(tower.x - b.x, tower.y - b.y) }))
+        .filter((x) => x.d <= rangePx)
+        .sort((a, z) => Number(a.tower.slimed) - Number(z.tower.slimed) || a.d - z.d)
+        .slice(0, plan.targets);
+      if (near.length === 0) {
+        b.spitClock = plan.everySec; // готов плюнуть, как только башня окажется ближе
+        continue;
+      }
+      b.spitClock = 0;
+      for (const { tower } of near) {
+        const img = spitBlobImage(this, 9).setPosition(b.x, b.y);
+        this.projectileLayer.add(img);
+        this.spits.push({ img, tower, x: b.x, y: b.y });
+        this.spitsMade++;
+      }
+      sfx.spit();
+    }
+    if (this.spits.length === 0) return;
+    this.spits = this.spits.filter((spit) => {
+      if (!this.towers.includes(spit.tower)) {
+        spit.img.destroy();
+        return false;
+      }
+      const dx = spit.tower.x - spit.x;
+      const dy = spit.tower.y - spit.y;
+      const d = Math.hypot(dx, dy);
+      const step = speedPx * dt;
+      if (d > step) {
+        spit.x += (dx / d) * step;
+        spit.y += (dy / d) * step;
+        spit.img.setPosition(spit.x, spit.y);
+        return true;
+      }
+      spit.img.destroy();
+      if (!spit.tower.immune) {
+        spit.tower.slime(sec);
+        this.slimeHits++;
+        if (QA_MODE) qaLog(this, 'slime', { col: spit.tower.col, row: spit.tower.row });
+      }
+      return false;
+    });
   }
 
   /** Стоит ли бактерия на плёнке (центр — в круге плёнки). */
@@ -2405,9 +2512,9 @@ export class GameScene extends Phaser.Scene {
     });
   }
 
-  /** Можно ли строить в клетке: не дорожка, не закрытая клетка, не башня, не зуб и не целый налёт. */
+  /** Можно ли строить в клетке: не дорожка, не закрытая клетка, не башня, не зуб, не хрящ, не целый налёт и не клетка у ветки целой пробки. */
   private cellFree(key: string): boolean {
-    return !PATH_TILES.has(key) && !BLOCKED_TILES.has(key) && !this.occupied.has(key) && !TOOTH_TILES.has(key) && !this.plaqueTiles.has(key);
+    return !PATH_TILES.has(key) && !BLOCKED_TILES.has(key) && !this.occupied.has(key) && !TOOTH_TILES.has(key) && !CARTILAGE_TILES.has(key) && !this.plaqueTiles.has(key) && !this.plugTiles.has(key);
   }
 
   private tryPlace(id: TowerId, col: number, row: number): void {
@@ -2416,6 +2523,12 @@ export class GameScene extends Phaser.Scene {
     const key = cellKey(col, row);
     if (!this.cellFree(key)) {
       this.deny(t('hintCantBuild'));
+      return;
+    }
+    // условие «Запас» (уровень 6): башен на поле не больше предела
+    const limit = towerLimit();
+    if (this.towers.length >= limit) {
+      this.deny(t('hintTowerLimit', { n: limit }));
       return;
     }
     if (this.coins < price) {
@@ -2454,7 +2567,10 @@ export class GameScene extends Phaser.Scene {
     this.ghost.setPosition(center.x, center.y).setVisible(true);
     this.ghostRange.clear();
     this.ghostAim.clear();
-    const cfg = computeStats(this.selected, 1, []);
+    const plain = computeStats(this.selected, 1, []);
+    // «Заложенность» (уровень 5): башни видят ближе — призрак показывает настоящую дальность
+    const k = conditionRangeMul();
+    const cfg = k === 1 ? plain : { ...plain, range: plain.range * k, beamLengthPx: plain.beamLengthPx * k };
     if (cfg.targeting === 'beam') {
       // Луч: вместо круга радиуса — пунктир по лучшему направлению (так башня встанет, если не поворачивать)
       const angle = aimAngle(defaultAim(cfg, center.x, center.y));
@@ -2670,6 +2786,7 @@ export class GameScene extends Phaser.Scene {
       bossBits: this.bossBits,
       flawless: won && lost <= 1e-9,
       hasBoss: Boolean(this.params.plan?.waves.some((w) => w.boss)),
+      capsule: this.capsuleDna,
     };
   }
 
@@ -2906,6 +3023,7 @@ export class GameScene extends Phaser.Scene {
     if (this.dnaParts.win > 0) pieces.push(t('dnaPartWin', { n: this.dnaParts.win }));
     if (this.dnaParts.bosses > 0) pieces.push(t('dnaPartBosses', { n: this.dnaParts.bosses }));
     if (this.dnaParts.flawless > 0) pieces.push(t('dnaPartFlawless', { n: this.dnaParts.flawless }));
+    if (this.dnaParts.capsule > 0) pieces.push(t('dnaPartCapsule', { n: this.dnaParts.capsule }));
     if (this.dnaParts.stars > 0) pieces.push(t('dnaPartStars', { n: this.dnaParts.stars }));
     // итог — фактически начисленное (на пределе счёта ДНК начисление меньше суммы частей: `underCap` в meta.ts), а не сумма частей (отзыв эксперта, решение владельца 4 ноября 2026, сообщение 2, п. 2.1)
     const total = this.dnaGained + this.dnaParts.stars;

@@ -9,8 +9,8 @@ import Phaser from 'phaser';
 import { CONFIG } from './config';
 import { QA_EVENTS_MAX, QA_MODE, STRESS_FIZZ, STRESS_HIGH, type DebugSnapshot, type QaEvent } from './debug';
 import { refundBonus } from './meta';
-import { BLOCKED_TILES, EDGES, LEVEL, MAP_ID, PATH_TILES, TOOTH_TILES, WORLD, cellKey } from './level';
-import { activeCondition } from './conditions';
+import { BLOCKED_TILES, CARTILAGE_TILES, CLOSED_EDGES, EDGES, LEVEL, MAP_ID, PATH_TILES, TOOTH_TILES, WORLD, cellKey } from './level';
+import { activeCondition, towerLimit } from './conditions';
 import { Bacterium, type BacteriumKind } from './objects/Bacterium';
 import { Tower, type TowerId } from './objects/Tower';
 import { pointAt, tileCenter } from './pathing';
@@ -157,6 +157,8 @@ export function qaSnapshot(s: GameSceneInternals): DebugSnapshot {
       id: tw.id,
       col: tw.col,
       row: tw.row,
+      slimed: tw.slimed,
+      range: tw.stats.range,
       x: tw.x,
       y: tw.y,
       disabled: tw.isDisabled,
@@ -241,6 +243,17 @@ export function qaSnapshot(s: GameSceneInternals): DebugSnapshot {
     plaques: s.plaques.map((p: any) => ({ x: p.x, y: p.y, hits: p.hits, keys: p.keys })),
     plaqueTiles: [...s.plaqueTiles],
     teeth: [...TOOTH_TILES],
+    // глава 3: хрящ, пробки (целые), клетки у веток целых пробок, закрытые рёбра, капсулы ДНК партии, плевки и попадания слизи
+    cartilage: [...CARTILAGE_TILES],
+    plugs: s.plugs.map((p: any) => ({ index: p.index, x: p.x, y: p.y, r: p.radius, hits: p.hits, keys: p.keys, capsule: p.capsule })),
+    plugTiles: [...s.plugTiles],
+    plugsBroken: s.plugsBroken,
+    closedEdges: [...CLOSED_EDGES],
+    capsuleDna: s.capsuleDna,
+    spits: s.spits.length,
+    spitsMade: s.spitsMade,
+    slimeHits: s.slimeHits,
+    towerLimit: Number.isFinite(towerLimit()) ? towerLimit() : null,
     traps: s.traps.map((tr: any) => ({ x: tr.target.x, y: tr.target.y, left: tr.target.trapLeft })),
     lifePool: s.lifePool,
     bacteria: s.bacteria.map((b: any) => ({
@@ -322,7 +335,7 @@ function firstWaveOf(waves: readonly { mix?: Record<string, number>; wall?: read
 
 export function placeTowerQa(s: GameSceneInternals, id: TowerId, col: number, row: number, level: number): boolean {
   const key = cellKey(col, row);
-  if (!(id in CONFIG.towers) || PATH_TILES.has(key) || BLOCKED_TILES.has(key) || s.occupied.has(key) || TOOTH_TILES.has(key) || s.plaqueTiles.has(key)) return false;
+  if (!(id in CONFIG.towers) || PATH_TILES.has(key) || BLOCKED_TILES.has(key) || s.occupied.has(key) || TOOTH_TILES.has(key) || CARTILAGE_TILES.has(key) || s.plaqueTiles.has(key) || s.plugTiles.has(key)) return false;
   const center = tileCenter(col, row);
   const tower = new Tower(s, s.towerLayer, id, col, row, center.x, center.y);
   for (let lv = 1; lv < Math.min(level, MAX_TOWER_LEVEL); lv++) tower.upgrade();

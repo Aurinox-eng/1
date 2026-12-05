@@ -8,8 +8,8 @@ import { COLORS, TOWER_MARK } from '../theme';
 import { artDensity, artImage, bakeArt, discImage, ringImage, setArt, squareBox, type ArtBox } from '../art';
 import type { Tower } from './Tower';
 import { bodyHalfSize, crackCount, drawCracks, drawShape, hasRadialCracks, shellWidth, SPLITTER_LOBE_OFFSET } from './bacteriumArt';
-import { BLINK_EVERY_SEC, BLINK_SEC, BREATH_AMP, EYES_DRAWN, BREATH_SEC, BREATH_STEP, type Eyes, styleBodyBox, styleBodyKey, styleCh2BossKey } from './styleArt';
-import { BOSS_TINT, CH2_BOSS_ART, bossDecorImage } from './bossDecor';
+import { BLINK_EVERY_SEC, BLINK_SEC, BREATH_AMP, EYES_DRAWN, BREATH_SEC, BREATH_STEP, type Eyes, styleBodyBox, styleBodyKey, styleCh2BossKey, styleCh3BossKey } from './styleArt';
+import { BOSS_TINT, CH2_BOSS_ART, CH3_BOSS_ART, bossDecorImage } from './bossDecor';
 import { shadowHaloImage } from './chapter2Art';
 
 export type BacteriumKind = keyof typeof CONFIG.types;
@@ -769,6 +769,10 @@ export class Bacterium {
       const reached = phase ? phase.below * this.maxHp : this.maxHp;
       this.heal(Math.max(0, Math.min(regen * this.maxHp * dt, reached - this.hp)));
     }
+    // Живучий: лечится, только если calmSec секунд без ударов
+    this.sinceHit += dt;
+    const calm = this.boss?.calmRegenShare ?? 0;
+    if (calm > 0 && this.sinceHit >= (this.boss?.calmSec ?? 0)) this.heal(calm * this.maxHp * dt);
     if (!held) this.advance(this.baseSpeed * factor * this.haste * dt);
     this.idle(dt, held);
   }
@@ -824,7 +828,9 @@ export class Bacterium {
   private bodyArtKey(): string {
     const sw = shellWidth(this.kind, this.hp, this.maxHp);
     const ch2 = this.bossId ? CH2_BOSS_ART[this.bossId] : undefined;
-    return ch2 ? styleCh2BossKey(this.scene, this.kind, ch2, sw) : bodyTexture(this.scene, this.kind, sw, false, this.eyes());
+    if (ch2) return styleCh2BossKey(this.scene, this.kind, ch2, sw);
+    const ch3 = this.bossId ? CH3_BOSS_ART[this.bossId] : undefined;
+    return ch3 ? styleCh3BossKey(this.scene, this.kind, ch3, sw) : bodyTexture(this.scene, this.kind, sw, false, this.eyes());
   }
 
   /** Ставит на тело картинку по текущей толщине оболочки и состоянию глаз (если она изменилась). */
@@ -843,6 +849,7 @@ export class Bacterium {
   hit(damage: number, pierce = false): boolean {
     const { absorbEvery } = CONFIG.types[this.kind];
     const armor = this.armor;
+    this.sinceHit = 0;
     this.justAbsorbed = false;
     if (this.capsuleLeft > 0) {
       // Капсула: удар не проходит
@@ -896,7 +903,13 @@ export class Bacterium {
 
   /** Лечение (от лекаря рядом, самолечение): не выше полного HP; отравленная бактерия не лечится; тело перерисовывается, когда HP изменилось заметно. */
   heal(amount: number): void {
-    if (this.hp <= 0 || this.hp >= this.maxHp || this.poisonLeft > 0) return;
+    if (this.hp <= 0 || this.hp >= this.maxHp) return;
+    if (this.poisonLeft > 0) {
+      // яд лечение запрещает; усиленный Отит лечится и под ядом, медленнее (`poisonHealMul`)
+      const mul = this.boss?.poisonHealMul ?? 0;
+      if (mul <= 0) return;
+      amount *= mul;
+    }
     // умение ★8 Холода: замороженная им бактерия не лечится, пока не оттает
     if (this.noHealFrozen && this.freezeLeft > 0) return;
     this.hp = Math.min(this.maxHp, this.hp + amount);
@@ -941,6 +954,22 @@ export class Bacterium {
     const sec = this.boss ? (p?.filmSec ?? this.boss.filmSec ?? cfg.filmSec) : cfg.filmSec;
     const radius = this.boss ? (p?.filmRadius ?? this.boss.filmRadius ?? cfg.filmRadius) : cfg.filmRadius;
     return everySec > 0 && sec > 0 && radius > 0 ? { everySec, sec, radius, wide: this.boss?.filmWide ?? false } : null;
+  }
+
+  /** Секунд с последнего удара (Живучий лечится, только когда их не меньше `calmSec`). */
+  sinceHit = 0;
+  /** Часы плевков (сцена прибавляет время и плюёт, когда набралось `spitPlan.everySec`). */
+  spitClock = 0;
+
+  /** Плевки (вид «Плевун», Мортира, Отит во второй фазе): раз в everySec секунд в targets ближайших башен; null — не плюёт. */
+  get spitPlan(): { everySec: number; targets: number } | null {
+    if (this.boss) {
+      const p = this.phase();
+      const targets = p?.spitTargets ?? this.boss.spitTargets ?? 0;
+      const everySec = p?.spitEverySec ?? this.boss.spitEverySec ?? (targets > 0 ? CONFIG.spit.everySec : 0);
+      return everySec > 0 && targets > 0 ? { everySec, targets } : null;
+    }
+    return this.kind === 'spitter' ? { everySec: CONFIG.spit.everySec, targets: 1 } : null;
   }
 
   /** Тень: часы невидимости (раз в hideEverySec на hideSec секунд). */
