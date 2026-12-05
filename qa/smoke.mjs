@@ -9029,12 +9029,14 @@ async function runStrip(browser, baseUrl) {
     }
     s = await game.state();
     check(`${q} дальше правого края список не едет: сдвиг ${f1(s.ui.towerList.scroll)} = наибольший ${f1(list0.maxScroll)}, последняя карточка в окне списка`, Math.abs(s.ui.towerList.scroll - list0.maxScroll) <= 1 && s.ui.towerButtons.find((b) => b.id === TOWER_ORDER.at(-1)).visible, JSON.stringify(s.ui.towerList));
-    const patch = s.ui.towerButtons.find((b) => b.id === 'patch');
-    await game.input.tap(game.g(patch.x, patch.y));
+    // последняя карточка (с этапа 7 «patch» после сдвига до упора может уйти за левый край)
+    const lastId = TOWER_ORDER.at(-1);
+    const last = s.ui.towerButtons.find((b) => b.id === lastId);
+    await game.input.tap(game.g(last.x, last.y));
     await settle();
     s = await game.state();
-    check(`${q} после сдвига тап по карточке «patch» справа выбирает её (selected = ${s.selected})`, s.selected === 'patch');
-    await game.selectTower('patch'); // снять выбор
+    check(`${q} после сдвига тап по последней карточке «${lastId}» справа выбирает её (selected = ${s.selected})`, s.selected === lastId);
+    await game.selectTower(lastId); // снять выбор
     await game.page.evaluate(() => window.__pvb.revealTower('pill'));
     s = await game.state();
     check(`${q} revealTower('pill') возвращает первую карточку в окно списка (сдвиг ${f1(s.ui.towerList.scroll)})`, s.ui.towerList.scroll === 0 && s.ui.towerButtons[0].visible, JSON.stringify(s.ui.towerList));
@@ -10429,8 +10431,15 @@ async function runTreeEffects(browser, baseUrl) {
     };
     // у Антибиотика прямого урона нет (0): «Сила» улучшает силу яда (HP/с); у Пластыря — урон ловушки в секунду (trapDps)
     if (Object.values(UP).some((u) => u.branch === tower && u.effect === 'towerDamage')) {
-      const key = a.damage > 0 ? 'damage' : a.dotPerSec > 0 ? 'dotPerSec' : 'trapDps';
-      ratio(`${{ damage: 'урон башни', dotPerSec: 'сила яда', trapDps: 'урон ловушки в секунду' }[key]} (towerDamage)`, a[key], b[key], 'towerDamage');
+      // у башен этапа 7 «Сила» меняет своё число: Сыворотка и Сорбент — время удержания, Спрей — толчок, Пробиотик — доход, Вакцина — множитель метки
+      const POWER_KEY = { serum: 'trapSec', sorbent: 'trapSec', spray: 'knockPx', probiotic: 'income', vaccine: 'markMul' };
+      const key = POWER_KEY[tower] ?? (a.damage > 0 ? 'damage' : a.dotPerSec > 0 ? 'dotPerSec' : 'trapDps');
+      const names = { damage: 'урон башни', dotPerSec: 'сила яда', trapDps: 'урон ловушки в секунду', income: 'доход', markMul: 'множитель метки', knockPx: 'толчок', trapSec: 'время удержания' };
+      if (key === 'income') {
+        // доход Пробиотика: × (1 + «Сила») и + «Закрома» (монет за волну)
+        const want = a.income * (1 + effectOf(tower, 'towerDamage')) + effectOf(tower, 'harvest');
+        if (!near(b.income, want)) issues.push(`${names[key]} (towerDamage + harvest): ${a.income} → ${b.income}, ждали ${want}`);
+      } else ratio(`${names[key]} (towerDamage)`, a[key], b[key], 'towerDamage');
     }
     // у Холода «Сила» (freezeTime) удлиняет заморозку
     if (Object.values(UP).some((u) => u.branch === tower && u.effect === 'freezeTime')) ratio('время заморозки (freezeTime)', a.freezeSec, b.freezeSec, 'freezeTime');
