@@ -26,7 +26,7 @@
 import { applyConfigOverrides } from './debug';
 
 /** Как башня бьёт (см. таблицу башен ниже). */
-export type Targeting = 'radius' | 'area' | 'puddle' | 'beam' | 'snipe' | 'poison' | 'cone' | 'aura' | 'freeze' | 'trap' | 'antibody' | 'knockback' | 'income' | 'drip';
+export type Targeting = 'radius' | 'area' | 'puddle' | 'beam' | 'snipe' | 'poison' | 'cone' | 'aura' | 'freeze' | 'trap' | 'antibody' | 'knockback' | 'income' | 'drip' | 'mark' | 'pull';
 /** Все типы бактерий (ключи таблицы `types`; нужен для таблицы волн — она описана раньше, чем сам список типов). */
 export type KindId = 'coccus' | 'rod' | 'splitter' | 'armored' | 'spore' | 'swarm' | 'runner' | 'healer' | 'slick' | 'regen' | 'commander' | 'brood' | 'giant' | 'leaper' | 'phago' | 'stealth' | 'toxin' | 'mutant' | 'parasite' | 'film';
 /** Строка таблицы уровней (`levels.specs`): что отличает уровень от уровня 1. Все поля необязательные; подробности — в комментарии к таблице. */
@@ -72,6 +72,10 @@ export interface RankEffect {
   /** Пробиотик: монеты за волну × incomeMul, +incomeAdd монет за волну (★4). */
   incomeMul?: number;
   incomeAdd?: number;
+  /** Вакцина: метка × markSecMul дольше, +markAdd к множителю урона по меченым (★4, ★8). Сорбент: стянутые получают ×pullDamageMul урона, пока держатся (★8). */
+  markSecMul?: number;
+  markAdd?: number;
+  pullDamageMul?: number;
 }
 
 /** Волна уровня нового формата: обычные бактерии (`mix`, выходят вперемешку), стена — пачка одного вида одним блоком (`wall`: вид и сколько), босс волны (`boss`). */
@@ -251,6 +255,16 @@ export interface MutationSpec {
   growPerWave?: number;
   lifeEvery?: number;
   doubleDose?: boolean;
+  /** Вакцина: markRadiusMul — радиус метки × («Широкий охват»); markSec — метка держится столько секунд («Долгая метка»); markMul — меченые получают ×markMul («Бустер»); crossKinds — «сильнее против вида»
+   *  засчитывает убитых и соседних видов («Перекрёстная»). Сорбент: pullRadiusMul — радиус тяги × («Сильная тяга»); spongeSec, spongeFactor — стянутые замедлены («Губка»); cleanse — убирает и плёнку («Очистка»). */
+  markRadiusMul?: number;
+  markSec?: number;
+  markMul?: number;
+  crossKinds?: boolean;
+  pullRadiusMul?: number;
+  spongeSec?: number;
+  spongeFactor?: number;
+  cleanse?: boolean;
 }
 /**
  * Что делает улучшение вне партии (колонка `effect` таблицы `meta.upgrades`, docs/upgrades.md):
@@ -275,7 +289,7 @@ export type UpgradeEffect =
   | 'towerDamage' | 'price' | 'cooldown' | 'range' | 'blast' | 'puddleSec' | 'puddleRadius' | 'slowFactor' | 'beamWidth' | 'pulses' | 'auraBoost' | 'freezeTime'
   | 'tower' | 'key' | 'link' | 'harvest' | 'fever' | 'autoWave';
 /** Ветка улучшений: «body» (Организм), «defense» (Защита), «towers» (узлы башен), «skills» (умения и автоматизация) или id башни (`pill`, `syrup`, … `patch`). Ветка башни открыта, когда куплен узел башни (Таблетка открыта с начала). */
-export type UpgradeBranch = 'body' | 'defense' | 'towers' | 'skills' | 'pill' | 'syrup' | 'fizz' | 'syringe' | 'ampule' | 'antibiotic' | 'lamp' | 'vitamin' | 'frost' | 'patch' | 'serum' | 'spray' | 'probiotic' | 'drip';
+export type UpgradeBranch = 'body' | 'defense' | 'towers' | 'skills' | 'pill' | 'syrup' | 'fizz' | 'syringe' | 'ampule' | 'antibiotic' | 'lamp' | 'vitamin' | 'frost' | 'patch' | 'serum' | 'spray' | 'probiotic' | 'drip' | 'vaccine' | 'sorbent';
 /** Строка таблицы улучшений вне партии: ветка, действие, эффект одного уровня и цены уровней. */
 export interface UpgradeSpec {
   branch: UpgradeBranch;
@@ -1270,6 +1284,72 @@ export const CONFIG = {
       blastRestMul: 1,
       lightSec: 0,
     },
+    /** Вакцина (этап 7, глава 11) — не бьёт: раз в cooldownMs метит всех бактерий в радиусе range; меченые markSec секунд получают от всех башен ×markMul урона.
+     *  «Сильнее против вида»: после `vaccine.memoryKills` убитых одного вида за попытку (пока стоит Вакцина) все башни бьют этот вид ×`vaccine.memoryMul`. Первое приближение. Узел башни — с уровня 21. */
+    vaccine: {
+      price: 240,
+      range: 170,
+      damage: 0,
+      cooldownMs: 3000,
+      targeting: 'mark' as Targeting,
+      blastRadius: 0,
+      blastFullTargets: 0,
+      projectileSpeed: 0,
+      side: 'both' as TowerSide,
+      slowFactor: 1,
+      slowSec: 0,
+      puddleRadius: 0,
+      puddleSec: 0,
+      puddleLeadPx: 0,
+      beamPulses: 0,
+      beamGapMs: 0,
+      beamLengthPx: 0,
+      beamHalfWidthPx: 0,
+      dotPerSec: 0,
+      dotSec: 0,
+      coneDeg: 0,
+      auraMul: 1,
+      auraStep: 0,
+      freezeSec: 0,
+      trapSec: 0,
+      trapDps: 0,
+      blastRestMul: 1,
+      lightSec: 0,
+      markMul: 1.25,
+      markSec: 5,
+    },
+    /** Сорбент (этап 7, глава 13) — не бьёт: раз в cooldownMs стягивает бактерий в радиусе range (кроме боссов и мини-боссов) в одну точку дорожки — к той, что ближе всех к организму;
+     *  стянутые стоят trapSec секунд; облака токсина в радиусе исчезают. Первое приближение. Узел башни — с уровня 25. */
+    sorbent: {
+      price: 260,
+      range: 160,
+      damage: 0,
+      cooldownMs: 7000,
+      targeting: 'pull' as Targeting,
+      blastRadius: 0,
+      blastFullTargets: 0,
+      projectileSpeed: 0,
+      side: 'both' as TowerSide,
+      slowFactor: 1,
+      slowSec: 0,
+      puddleRadius: 0,
+      puddleSec: 0,
+      puddleLeadPx: 0,
+      beamPulses: 0,
+      beamGapMs: 0,
+      beamLengthPx: 0,
+      beamHalfWidthPx: 0,
+      dotPerSec: 0,
+      dotSec: 0,
+      coneDeg: 0,
+      auraMul: 1,
+      auraStep: 0,
+      freezeSec: 0,
+      trapSec: 1,
+      trapDps: 0,
+      blastRestMul: 1,
+      lightSec: 0,
+    },
   },
 
   // ------------------------------------------------------------
@@ -1339,6 +1419,9 @@ export const CONFIG = {
       // Пробиотик и Капельница (этап 7, пачка 2): Пробиотик ★4 «Закрома» (+1 монета за волну), ★8 «Изобилие» (доход ×1,15); Капельница ★4 «Широкий разлив» (радиус капли ×1,12), ★8 «Тяжёлая капля» (центр ×1,25)
       probiotic: [{ rangeMul: 1.06 }, { incomeMul: 1.05 }, { incomeMul: 1.05 }, { incomeAdd: 1 }, { incomeMul: 1.05 }, { incomeMul: 1.05 }, { rangeMul: 1.06 }, { incomeMul: 1.15 }],
       drip: [{ blastMul: 1.06 }, { cooldownMul: 0.95 }, { damageMul: 1.1 }, { blastMul: 1.12 }, { damageMul: 1.1 }, { cooldownMul: 0.95 }, { blastMul: 1.06 }, { centerMul: 1.25 }],
+      // этап 7, пачка 3: Вакцина ★4 «Сильная метка» (+0,05 к множителю), ★8 «Коллективный иммунитет» (+0,1); Сорбент ★4 «Крепкая хватка» (стоят ×1,2 дольше), ★8 «Глубокое поглощение» (стянутые ×1,2 урона)
+      vaccine: [{ rangeMul: 1.06 }, { cooldownMul: 0.95 }, { markSecMul: 1.1 }, { markAdd: 0.05 }, { markSecMul: 1.1 }, { cooldownMul: 0.95 }, { rangeMul: 1.06 }, { markAdd: 0.1 }],
+      sorbent: [{ rangeMul: 1.06 }, { cooldownMul: 0.95 }, { trapSecMul: 1.1 }, { trapSecMul: 1.2 }, { rangeMul: 1.06 }, { cooldownMul: 0.95 }, { trapSecMul: 1.1 }, { pullDamageMul: 1.2 }],
     } as Record<string, RankEffect[]>,
   },
   /** Рост времени заморозки Холода с уровнем башни: время × (damageMul уровня) ^ это число (0,25: уровень 2 — ×1,17, 3 — ×1,38, 4 — ×1,59; у Холода своего урона нет). Время приклеивания Пластыря с уровнем не растёт, его урон в секунду растёт как урон (damageMul). */
@@ -1357,7 +1440,7 @@ export const CONFIG = {
    *  к той же башне без мутаций; auraExcluded — на эти башни аура Витамина не действует; spiralInCap — 1: прибавка «Спирали» входит в потолок dpsMul (при превышении масштабируются урон и прибавка), 0 — не входит,
    *  как прежде (ключ для замера варианта А, решение владельца 25 октября 2026; по умолчанию 0, игра не меняется); beamInCap — 1: второй луч Шприца (вторая линия ударов) входит в потолок dpsMul
    *  как лишние цели (решение владельца 28 октября 2026, сообщение 2, п. 5.2: сначала лестница уровня 1 с ключом через `--cfg`, итог — владельцу), 0 — не входит, как прежде. Нижние границы замедления в луже и паузы от ауры — `meta.minSlowFactor`, `meta.minAuraMul`. */
-  mutationCaps: { coneDeg: 75, freezeShareOfCooldown: 0.5, refreezeSec: 3, extraTargetsMax: 2, pulsesMax: 5, dpsMul: 2.5, spiralInCap: 0, beamInCap: 0, auraExcluded: ['lamp', 'vitamin', 'syrup', 'frost', 'patch', 'serum', 'spray', 'probiotic'] as string[] },
+  mutationCaps: { coneDeg: 75, freezeShareOfCooldown: 0.5, refreezeSec: 3, extraTargetsMax: 2, pulsesMax: 5, dpsMul: 2.5, spiralInCap: 0, beamInCap: 0, auraExcluded: ['lamp', 'vitamin', 'syrup', 'frost', 'patch', 'serum', 'spray', 'probiotic', 'vaccine', 'sorbent'] as string[] },
   /** Мутации по башням: для каждой башни — список порогов (по порядку mutationLevels), в каждом два варианта на выбор. */
   mutations: {
     pill: [
@@ -1422,6 +1505,16 @@ export const CONFIG = {
     drip: [
       [{ id: 'dripBig', blastMul: 1.4 }, { id: 'dripFast', cooldownMul: 0.8 }],
       [{ id: 'dripSting', acidSec: 3, acidMul: 1.3 }, { id: 'dripDouble', doubleDose: true }],
+    ],
+    // Вакцина: «Широкий охват» / «Долгая метка» (II), «Бустер» / «Перекрёстная» (IV)
+    vaccine: [
+      [{ id: 'vaccineWide', markRadiusMul: 1.4 }, { id: 'vaccineLong', markSec: 8 }],
+      [{ id: 'vaccineBooster', markMul: 1.4 }, { id: 'vaccineCross', crossKinds: true }],
+    ],
+    // Сорбент: «Сильная тяга» / «Резкая тяга» (было «Частая», переименовано: сообщение 2 от 4 декабря 2026, п. 2.6) (II), «Губка» / «Очистка» (было «Фильтр») (IV)
+    sorbent: [
+      [{ id: 'sorbentStrong', pullRadiusMul: 1.3 }, { id: 'sorbentSharp', cooldownMul: 0.8 }],
+      [{ id: 'sorbentSponge', spongeSec: 2, spongeFactor: 0.6 }, { id: 'sorbentCleanse', cleanse: true }],
     ],
   } as Record<string, MutationSpec[][]>,
 
@@ -1632,7 +1725,13 @@ export const CONFIG = {
     probiotic: { perNeighbor: 1 },
     /** Капельница «Дозатор»: drops капель за выпуск (вторая — на следующую по плотности группу). */
     drip: { drops: 2 },
+    /** Вакцина «Иммунная память»: порог «сильнее против вида» — kills убитых вместо `vaccine.memoryKills`. */
+    vaccine: { kills: 20 },
+    /** Сорбент «Поглощение»: стянутые absorbSec секунд получают ×damageMul урона. */
+    sorbent: { absorbSec: 2, damageMul: 1.3 },
   },
+  /** Вакцина: memoryKills — сколько убитых одного вида за попытку (пока на поле есть Вакцина) нужно, чтобы все башни били этот вид ×memoryMul. */
+  vaccine: { memoryKills: 30, memoryMul: 1.15 },
   /** Капельница: fallMs — сколько летит капля до удара; doubleDelayMs — «Двойная доза»: второй удар по той же точке через столько мс. */
   drip: { fallMs: 600, doubleDelayMs: 1000 },
   /** Антитела Сыворотки: smallKinds — кого поглощают (остальных держат); bossHoldMul — удержание босса и мини-босса × это число; radiusPx — радиус антитела (встреча — касание тел);
@@ -1925,6 +2024,8 @@ export const CONFIG = {
       towerSpray: { branch: 'towers', effect: 'tower', perLevel: 1, prices: [800], requires: ['towerSerum', 1], fromLevel: 9 },
       towerProbiotic: { branch: 'towers', effect: 'tower', perLevel: 1, prices: [950], requires: ['towerSpray', 1], fromLevel: 13 },
       towerDrip: { branch: 'towers', effect: 'tower', perLevel: 1, prices: [1100], requires: ['towerProbiotic', 1], fromLevel: 17 },
+      towerVaccine: { branch: 'towers', effect: 'tower', perLevel: 1, prices: [1250], requires: ['towerDrip', 1], fromLevel: 21 },
+      towerSorbent: { branch: 'towers', effect: 'tower', perLevel: 1, prices: [1400], requires: ['towerVaccine', 1], fromLevel: 25 },
       /** «Лихорадка» (умение, 150 ДНК, после Шипучки): все башни стреляют вдвое чаще 8 с, перезарядка 60 с (`abilities.fever`). */
       fever: { branch: 'skills', effect: 'fever', perLevel: 1, prices: [150], requires: ['towerFizz', 1] },
       /** «Автостарт волны» (40 ДНК, после Шипучки): следующая волна выходит сразу, как только на поле не осталось бактерий, не дожидаясь конца паузы. */
@@ -2002,6 +2103,16 @@ export const CONFIG = {
       dripRange: { branch: 'drip', effect: 'range', perLevel: 0.03, prices: [77, 108, 154, 216], requires: ['dripPower', 2] },
       dripCheap: { branch: 'drip', effect: 'price', perLevel: -0.03, prices: [92, 123, 169, 231], requires: ['dripRate', 2] },
       dripKey: { branch: 'drip', effect: 'key', perLevel: 1, prices: [462], requires: ['dripPower', 3] },
+      vaccinePower: { branch: 'vaccine', effect: 'towerDamage', perLevel: 0.04, prices: [84, 118, 151, 202, 269, 336, 420, 430], requires: ['towerVaccine', 1] },
+      vaccineRate: { branch: 'vaccine', effect: 'cooldown', perLevel: -0.04, prices: [101, 134, 185, 252, 336, 420, 430], requires: ['vaccinePower', 2] },
+      vaccineRange: { branch: 'vaccine', effect: 'range', perLevel: 0.03, prices: [84, 118, 168, 235], requires: ['vaccinePower', 2] },
+      vaccineCheap: { branch: 'vaccine', effect: 'price', perLevel: -0.03, prices: [101, 134, 185, 252], requires: ['vaccineRate', 2] },
+      vaccineKey: { branch: 'vaccine', effect: 'key', perLevel: 1, prices: [504], requires: ['vaccinePower', 3] },
+      sorbentPower: { branch: 'sorbent', effect: 'towerDamage', perLevel: 0.08, prices: [91, 127, 164, 218, 291, 364, 430, 430], requires: ['towerSorbent', 1] },
+      sorbentRate: { branch: 'sorbent', effect: 'cooldown', perLevel: -0.04, prices: [109, 146, 200, 273, 364, 430, 430], requires: ['sorbentPower', 2] },
+      sorbentRange: { branch: 'sorbent', effect: 'range', perLevel: 0.03, prices: [91, 127, 182, 255], requires: ['sorbentPower', 2] },
+      sorbentCheap: { branch: 'sorbent', effect: 'price', perLevel: -0.03, prices: [109, 146, 200, 273], requires: ['sorbentRate', 2] },
+      sorbentKey: { branch: 'sorbent', effect: 'key', perLevel: 1, prices: [546], requires: ['sorbentPower', 3] },
       /** Перемычки «Связка» (docs/stage-7-plan.md, п. 9.3; решение владельца 4 декабря 2026, сообщение 2, п. 1.5): у каждой башни три уровня в кольцах 4, 5, 6; сила башен своего и следующего сектора +2 % за уровень.
        *  Первый уровень — рядом с узлом своего сектора в ближайшем кольце не дальше 4-го (связь короткая); дальше — по орбите к соседним секторам. */
       pillLink: { branch: 'pill', effect: 'link', perLevel: 0.02, prices: [120, 150, 180], requires: ['pillPower', 6] },
@@ -2018,6 +2129,8 @@ export const CONFIG = {
       sprayLink: { branch: 'spray', effect: 'link', perLevel: 0.02, prices: [120, 150, 180], requires: ['sprayRate', 5] },
       probioticLink: { branch: 'probiotic', effect: 'link', perLevel: 0.02, prices: [120, 150, 180], requires: ['probioticPower', 5] },
       dripLink: { branch: 'drip', effect: 'link', perLevel: 0.02, prices: [120, 150, 180], requires: ['dripPower', 1] },
+      vaccineLink: { branch: 'vaccine', effect: 'link', perLevel: 0.02, prices: [120, 150, 180], requires: ['vaccinePower', 1] },
+      sorbentLink: { branch: 'sorbent', effect: 'link', perLevel: 0.02, prices: [120, 150, 180], requires: ['sorbentPower', 1] },
     } as Record<string, UpgradeSpec>,
     /**
      * Сеть древа (вид «Атом», устройство как пассивное древо PoE — решения владельца 26 октября 2026, сообщения 2–4; макет `?qa&treemock=net` принят, сообщение 4, п. 10):
@@ -2031,7 +2144,7 @@ export const CONFIG = {
        *  заменено решением владельца 4 декабря 2026 (сообщение 1, п. 3): временные числа 26 ноября 2026, пересчёт после полного древа (сообщение 1 от 4 декабря 2026, п. 4) — график по правилу роста, `docs/rings-schedule-2026-11-25.md`. */
       ringOpenAfter: [0, 2, 3, 5, 8, 10] as number[],
       /** Порядок секторов по кругу (сверху по часовой): «Организм», «Защита» (с умениями), ветки башен. */
-      sectors: ['body', 'defense', 'pill', 'syrup', 'fizz', 'syringe', 'ampule', 'lamp', 'antibiotic', 'vitamin', 'frost', 'patch', 'serum', 'spray', 'probiotic', 'drip'] as string[],
+      sectors: ['body', 'defense', 'pill', 'syrup', 'fizz', 'syringe', 'ampule', 'lamp', 'antibiotic', 'vitamin', 'frost', 'patch', 'serum', 'spray', 'probiotic', 'drip', 'vaccine', 'sorbent'] as string[],
       /** Кольцо каждого уровня узла: `id: [кольцо уровня 1, уровня 2, …]` (план, п. 3: сектор башни начинается в кольце входа — первые четыре башни 1, Ампула и Лампа 2, Антибиотик и Витамин 3, Холод и Пластырь 4). */
       rings: {
       damage: [1, 1, 1, 1, 1, 2, 2, 3, 4, 5],
@@ -2114,6 +2227,16 @@ export const CONFIG = {
       dripRange: [5, 5, 5, 5],
       dripCheap: [6, 6, 6, 6],
       dripKey: [6],
+      vaccinePower: [5, 5, 5, 5, 5, 6, 6, 6],
+      vaccineRate: [5, 5, 5, 6, 6, 6, 6],
+      vaccineRange: [5, 5, 5, 5],
+      vaccineCheap: [6, 6, 6, 6],
+      vaccineKey: [6],
+      sorbentPower: [6, 6, 6, 6, 6, 6, 6, 6],
+      sorbentRate: [6, 6, 6, 6, 6, 6, 6],
+      sorbentRange: [6, 6, 6, 6],
+      sorbentCheap: [6, 6, 6, 6],
+      sorbentKey: [6],
       pillLink: [4, 5, 6],
       syrupLink: [4, 5, 6],
       fizzLink: [4, 5, 6],
@@ -2128,6 +2251,8 @@ export const CONFIG = {
       sprayLink: [4, 5, 6],
       probioticLink: [4, 5, 6],
       dripLink: [4, 5, 6],
+      vaccineLink: [4, 5, 6],
+      sorbentLink: [4, 5, 6],
       } as Record<string, number[]>,
     },
     /** Положение узлов на экране «Улучшения»: [колонка, ряд] в клетках дерева; линия идёт от узла к тому, что указан в `requires`. Только вид, на баланс не влияет. */

@@ -125,6 +125,9 @@ export class Effects {
   splats = 0;
   frosts = 0;
   jets = 0;
+  /** Импульсы метки Вакцины и стяжки Сорбента (этап 7, пачка 3). */
+  marks = 0;
+  pulls = 0;
   damageNumbers = 0;
   /** Сколько раз в режиме «Без вспышек и тряски» вместо вспышки и тряски показана красная обводка (этап 8, п. 3). */
   calmMarks = 0;
@@ -479,6 +482,25 @@ export class Effects {
       const dist = range * (0.45 + Math.random() * 0.55);
       const s0 = (3 + Math.random() * 3) / DOT_R / ART_DENSITY;
       this.spawnFx('fx-dot', Phaser.BlendModes.ADD, i % 3 === 0 ? 0xffffff : COLORS.spray, x + Math.cos(a) * 30, y + Math.sin(a) * 30, x + Math.cos(a) * dist, y + Math.sin(a) * dist, s0, s0 * 1.6, 0.9, 380, cubicOut);
+    }
+  }
+
+  /** Вакцина пометила бактерий: кольцо цвета вакцины расходится до радиуса метки. */
+  markPulse(x: number, y: number, radius: number): void {
+    this.marks++;
+    this.ring(x, y, radius * 0.9, 5, COLORS.vaccine, 1.1, 480);
+  }
+
+  /** Сорбент стянул бактерий: тёмный круг сжимается к точке стяжки, от краёв к центру летят крупинки. */
+  pull(fromX: number, fromY: number, toX: number, toY: number, radius: number): void {
+    this.pulls++;
+    const base = radius / DISC_R / ART_DENSITY;
+    this.spawnFx('fx-disc', Phaser.BlendModes.NORMAL, COLORS.sorbentEdge, fromX, fromY, toX, toY, base, base * 0.15, 0.35, 420, cubicOut);
+    for (let i = 0; i < 10; i++) {
+      const angle = Math.random() * Math.PI * 2;
+      const dist = radius * (0.6 + Math.random() * 0.4);
+      const s0 = (3 + Math.random() * 2) / DOT_R / ART_DENSITY;
+      this.spawnFx('fx-dot', Phaser.BlendModes.NORMAL, COLORS.sorbent, fromX + Math.cos(angle) * dist, fromY + Math.sin(angle) * dist, toX, toY, s0, s0 * 0.4, 1, 420, cubicOut);
     }
   }
 

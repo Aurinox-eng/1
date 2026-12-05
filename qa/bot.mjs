@@ -146,6 +146,9 @@ const DEFAULT_MUT = {
   // пачка 2: Пробиотик «Ферменты» и «Закваска» (больше монет), Капельница «Крупная капля» и «Двойная доза»
   probiotic: ['probioticEnzymes', 'probioticLeaven'],
   drip: ['dripBig', 'dripDouble'],
+  // пачка 3: Вакцина «Широкий охват» и «Бустер», Сорбент «Сильная тяга» и «Губка»
+  vaccine: ['vaccineWide', 'vaccineBooster'],
+  sorbent: ['sorbentStrong', 'sorbentSponge'],
 };
 // Новые башни (этап 7): сколько «обычных» Таблеток приходится на одну Ампулу (3–4: первая при 3 Таблетках, дальше при 7, 10, 14…), на один Антибиотик, и что нужно Антибиотику до первой покупки
 const AMPULE_PILLS_PER = 3.5;
@@ -182,13 +185,18 @@ const PROBIOTIC_FIGHTING_PER = 6;
 const DRIP_MIN_FIGHTING = 4;
 const DRIP_FIGHTING_PER = 4;
 const ANYWHERE_TOWERS = ['probiotic', 'drip'];
+// Вакцина и Сорбент (этап 7, пачка 3; урона нет): как башни управления — по охвату дорожки, не раньше …_MIN_FIGHTING стреляющих, дальше по одной на каждые …_FIGHTING_PER
+const VACCINE_MIN_FIGHTING = 4;
+const VACCINE_FIGHTING_PER = 5;
+const SORBENT_MIN_FIGHTING = 5;
+const SORBENT_FIGHTING_PER = 6;
 const PATCH_NEAR_ORGANISM = 0.5; // Пластырь: оценка клетки × (1 − это × расстояние до организма / наибольшее) — клетки ближе к организму ценятся до 2 раз выше
-const CONTROL_TOWERS = ['frost', 'patch', 'serum', 'spray']; // башни управления: клетку выбирает controlSpot, а не охват «по умолчанию»
+const CONTROL_TOWERS = ['frost', 'patch', 'serum', 'spray', 'vaccine', 'sorbent']; // башни управления: клетку выбирает controlSpot, а не охват «по умолчанию»
 const CONE_MARGIN_DEG = 6; // Лампа: запас к половине угла конуса при подсчёте охвата (бактерия шире своей середины; конус поворачивается на цель)
 const STALL_SEC = 30; // игровое время не идёт столько реальных секунд подряд — партия зависла
 
-const NAMES = { pill: 'Таблетка', syrup: 'Сироп', fizz: 'Шипучка', syringe: 'Шприц', ampule: 'Ампула', antibiotic: 'Антибиотик', lamp: 'Лампа', vitamin: 'Витамин', frost: 'Холод', patch: 'Пластырь', serum: 'Сыворотка', spray: 'Спрей', probiotic: 'Пробиотик', drip: 'Капельница' };
-const SHORT = { pill: 'Таб', syrup: 'Сир', fizz: 'Шип', syringe: 'Шпр', ampule: 'Амп', antibiotic: 'Ант', lamp: 'Лмп', vitamin: 'Вит', frost: 'Хол', patch: 'Пла', serum: 'Сыв', spray: 'Спр', probiotic: 'Про', drip: 'Кап' };
+const NAMES = { pill: 'Таблетка', syrup: 'Сироп', fizz: 'Шипучка', syringe: 'Шприц', ampule: 'Ампула', antibiotic: 'Антибиотик', lamp: 'Лампа', vitamin: 'Витамин', frost: 'Холод', patch: 'Пластырь', serum: 'Сыворотка', spray: 'Спрей', probiotic: 'Пробиотик', drip: 'Капельница', vaccine: 'Вакцина', sorbent: 'Сорбент' };
+const SHORT = { pill: 'Таб', syrup: 'Сир', fizz: 'Шип', syringe: 'Шпр', ampule: 'Амп', antibiotic: 'Ант', lamp: 'Лмп', vitamin: 'Вит', frost: 'Хол', patch: 'Пла', serum: 'Сыв', spray: 'Спр', probiotic: 'Про', drip: 'Кап', vaccine: 'Вак', sorbent: 'Сор' };
 /** Профиль один — эксперт; название строки итогов — эксперт и его стратегия. */
 const PROFILE = 'expert';
 const PROFILE_TITLE = 'эксперт';
@@ -515,7 +523,7 @@ function stealthIntroWave(level) {
   const found = /\bstealth:\s*(\d+)/.exec(rows[level - 1] ?? '');
   return found ? Number(found[1]) : null;
 }
-const SOLO_SUPPORT = ['vitamin', 'frost', 'patch', 'serum', 'spray', 'probiotic']; // не бьют сами: идут поверх Таблеток
+const SOLO_SUPPORT = ['vitamin', 'frost', 'patch', 'serum', 'spray', 'probiotic', 'vaccine', 'sorbent']; // не бьют сами: идут поверх Таблеток
 /** --solo=syrup (план уровня 2, правило 4.3): «Сироп один» — только Сиропы, без Таблеток и других башен; бьёт яд лужи — мутация «Едкая» (Сироп IV, второй порог); по умолчанию мутации Сиропа — «Липкая» и «Едкая». */
 const SOLO_SYRUP = args.solo === 'syrup';
 const SOLO = args.solo === undefined ? null : String(args.solo);
@@ -1281,6 +1289,8 @@ function makePlayer({ world, rng, buttons, forced = null, mapId = null }) {
     if (available('spray') && !extraGaveUp.has('spray') && view.towers.filter((tw) => tw.id === 'spray').length < controlAllowed(SPRAY_MIN_FIGHTING, SPRAY_FIGHTING_PER)) return 'spray';
     if (available('probiotic') && !extraGaveUp.has('probiotic') && view.towers.filter((tw) => tw.id === 'probiotic').length < controlAllowed(PROBIOTIC_MIN_FIGHTING, PROBIOTIC_FIGHTING_PER)) return 'probiotic';
     if (available('drip') && !extraGaveUp.has('drip') && view.towers.filter((tw) => tw.id === 'drip').length < controlAllowed(DRIP_MIN_FIGHTING, DRIP_FIGHTING_PER)) return 'drip';
+    if (available('vaccine') && !extraGaveUp.has('vaccine') && view.towers.filter((tw) => tw.id === 'vaccine').length < controlAllowed(VACCINE_MIN_FIGHTING, VACCINE_FIGHTING_PER)) return 'vaccine';
+    if (available('sorbent') && !extraGaveUp.has('sorbent') && view.towers.filter((tw) => tw.id === 'sorbent').length < controlAllowed(SORBENT_MIN_FIGHTING, SORBENT_FIGHTING_PER)) return 'sorbent';
     return null;
   };
 

@@ -179,6 +179,14 @@ export interface DebugSnapshot {
   dripsMade: number;
   dripHits: number;
   dripsLive: number;
+  /** Вакцина: импульсов метки, помечено; убитые по видам «сильнее против вида»; Сорбент: стяжек, стянуто, убрано облаков и плёнок (этап 7, пачка 3). */
+  markPulses: number;
+  marked: number;
+  vaccineKills: Record<string, number>;
+  pullsMade: number;
+  pulled: number;
+  cloudsCleared: number;
+  filmsCleared: number;
   /** Сколько выстрелов сделано башнями. */
   shots: number;
   /** Скорость игры, выбранная игроком кнопкой (1, 2, 3). */
@@ -339,6 +347,7 @@ export interface DebugSnapshot {
     trapLeft: number;
     /** Удержание антителом Сыворотки или оглушение Спрея, секунд (0 — нет). */
     holdLeft: number;
+    markLeft: number;
     memory: string | null;
     /** Скорость без замедлений и рывков, пикселей в секунду (с условием уровня «Сладкое»). */
     speed: number;

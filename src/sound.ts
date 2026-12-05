@@ -190,7 +190,7 @@ class Sfx {
   }
 
   /** Выстрел башни: короткий тихий «пуф» (выстрелов много, поэтому тише остальных звуков). У каждой башни свой тон. */
-  shoot(tower: 'pill' | 'syrup' | 'fizz' | 'syringe' | 'ampule' | 'antibiotic' | 'lamp' | 'vitamin' | 'frost' | 'patch' | 'serum' | 'spray' | 'probiotic' | 'drip' = 'pill'): void {
+  shoot(tower: 'pill' | 'syrup' | 'fizz' | 'syringe' | 'ampule' | 'antibiotic' | 'lamp' | 'vitamin' | 'frost' | 'patch' | 'serum' | 'spray' | 'probiotic' | 'drip' | 'vaccine' | 'sorbent' = 'pill'): void {
     if (!this.gate(`shoot:${tower}`)) return;
     if (tower === 'syrup') this.tone({ from: 220, to: 330, ms: 90, type: 'sine', gain: 0.45 });
     else if (tower === 'fizz') this.tone({ from: 160, to: 90, ms: 110, type: 'triangle', gain: 0.5 });
@@ -203,6 +203,8 @@ class Sfx {
     else if (tower === 'spray') this.tone({ from: 900, to: 300, ms: 180, type: 'sawtooth', gain: 0.12 });
     else if (tower === 'probiotic') this.tone({ from: 1320, to: 1760, ms: 90, type: 'triangle', gain: 0.25 });
     else if (tower === 'drip') this.tone({ from: 520, to: 260, ms: 140, type: 'sine', gain: 0.35 });
+    else if (tower === 'vaccine') this.tone({ from: 1100, to: 1400, ms: 70, type: 'square', gain: 0.1 });
+    else if (tower === 'sorbent') this.tone({ from: 200, to: 520, ms: 260, type: 'triangle', gain: 0.3 });
     else if (tower === 'syringe') this.tone({ from: 1500, to: 900, ms: 70, type: 'sawtooth', gain: 0.18 });
     else this.tone({ from: 300, to: 180, ms: 60, type: 'triangle', gain: 0.35 });
   }
