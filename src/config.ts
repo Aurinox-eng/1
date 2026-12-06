@@ -400,8 +400,8 @@ export const CONFIG = {
   levels: {
     /** Сколько уровней в игре (план: 10; меню уровней — этап 5). Номер текущего уровня берётся из адреса `?level=N` (по умолчанию 1). */
     count: 10,
-    /** Сколько первых уровней готовы к игре (переработаны и приняты владельцем): остальные закрыты строкой «Скоро» (решение владельца 23 октября 2026); повтор пройденного уровня 1 остаётся. Уровень 2 открыт с временными числами (решение владельца 23 ноября 2026, сообщение 1, п. 3.2), уровни 3 и 4 — с 4 декабря 2026 (сообщение 1, п. 3.1); для проверок уровень 5 открывается подменой `&ready=5`. Единицы: число уровней. */
-    ready: 4,
+    /** Сколько первых уровней готовы к игре (переработаны и приняты владельцем): остальные закрыты строкой «Скоро» (решение владельца 23 октября 2026); повтор пройденного уровня 1 остаётся. Уровень 2 открыт с временными числами (решение владельца 23 ноября 2026, сообщение 1, п. 3.2), уровни 3 и 4 — с 4 декабря 2026 (сообщение 1, п. 3.1), уровень 5 — с 6 декабря 2026 (сообщение 1, п. 2); для проверок уровень 6 открывается подменой `&ready=6`. Единицы: число уровней. */
+    ready: 5,
     /** Множитель прочности бактерий для каждого уровня 2–10 поверх `waves.hpScale` (как `waves.level1HpFactor` у уровня 1; форма роста по волнам не меняется): 1 — без изменения.
      *  Ключ — номер уровня. Нужен для подбора силы уровней под прокачку игрока (docs/balance-history.md, «Уровни 2–4»); замеры подменяют его через `?qa&cfg=levels.hpFactor.2:3.6`.
      *  Действует только на уровнях из генератора (`intro` + `hpBudget`); у уровней с готовым планом волн (`plan`) прочность задаёт `plan.hpScale` (`src/progress.ts`; находка аудита MASTER-0026). */
@@ -780,7 +780,7 @@ export const CONFIG = {
       },
       // Уровень 5 (глава 3 «Ухо») — новый формат: карта «Ухо» (`MAPS.ear5`), состав — docs/chapter3-build-2026-12-05.md: основа — волны уровня 4, Регенератор с 8-й волны (≈ 18 % кокков),
       // Плевун с 10-й (≈ 14 % кокков); мини-боссы Тень, Зубной камень, Живучий, Мортира, финальный — Отит; условие «Заложенность» (`conditions.byLevel`).
-      // Прочность (`hpScale`) и прочность боссов (`bossTune`) — по лестницам уровня 5 (цель уровней 2–30, N = 3, контроль N = 5; решение владельца 5 декабря 2026, сообщение 2, п. 5).
+      // Прочность (`hpScale`) и прочность боссов (`bossTune`) — по лестницам уровня 5 (решение владельца 6 декабря 2026, сообщение 1: ×2,5; сглаживание после Мортиры — в доработках главы 3).
       {
         plan: {
           startCoins: 200,
@@ -795,8 +795,9 @@ export const CONFIG = {
           incomeBase: 25,
           incomePerWave: 7,
           incomeMiniBoss: 60,
-          /** Множитель прочности всех видов к форме уровня 1 (подбирается лестницами уровня 5). Единицы: множитель. */
-          hpScale: 2.6,
+          /** Множитель прочности всех видов к форме уровня 1. Единицы: множитель. 6,5 (боссы ×2,5 к первой прикидке) — решение владельца 6 декабря 2026, сообщение 1, п. 2
+           *  (лестница 7 уровня 5: 2, 4, 4, 2, 3, 2; docs/level5-ladders-2026-12-05.md). */
+          hpScale: 6.5,
           hpFlatUntil: 8,
           hpExp: 1.75,
           hpLateFrom: 30,
@@ -813,7 +814,7 @@ export const CONFIG = {
         { mix: { coccus: 5, rod: 3, swarm: 12, runner: 3, stealth: 1, film: 1 } }, // 7
         { mix: { coccus: 4, rod: 4, swarm: 12, runner: 3, spore: 2, stealth: 1, film: 1, regen: 1 } }, // 8
         { mix: { coccus: 4, rod: 4, swarm: 12, runner: 3, spore: 2, stealth: 1, film: 1, regen: 1 }, wall: ['regen', 4] }, // 9
-        { mix: { coccus: 5, rod: 6, swarm: 12, runner: 4, spore: 3, stealth: 2, film: 2, regen: 1, spitter: 1 }, boss: 'shadow', bossTune: { hp: 217 } }, // 10 Тень 217 HP
+        { mix: { coccus: 5, rod: 6, swarm: 12, runner: 4, spore: 3, stealth: 2, film: 2, regen: 1, spitter: 1 }, boss: 'shadow', bossTune: { hp: 542 } }, // 10 Тень 542 HP
         { mix: { coccus: 4, rod: 4, swarm: 12, runner: 3, spore: 2, splitter: 2, stealth: 1, film: 1, regen: 1, spitter: 1 } }, // 11
         { mix: { coccus: 4, rod: 4, swarm: 12, runner: 3, spore: 2, splitter: 2, healer: 1, stealth: 1, film: 1, regen: 1, spitter: 1 } }, // 12
         { mix: { coccus: 4, rod: 4, swarm: 12, runner: 3, spore: 2, splitter: 2, healer: 1, stealth: 1, film: 1, regen: 1, spitter: 1 }, wall: ['splitter', 3] }, // 13
@@ -823,7 +824,7 @@ export const CONFIG = {
         { mix: { coccus: 5, rod: 5, swarm: 12, runner: 4, spore: 3, splitter: 3, healer: 1, armored: 1, stealth: 2, film: 1, regen: 1, spitter: 1 } }, // 17
         { mix: { coccus: 5, rod: 5, swarm: 12, runner: 4, spore: 2, splitter: 2, healer: 1, armored: 1, leaper: 2, stealth: 2, film: 1, regen: 1, spitter: 1 } }, // 18
         { mix: { coccus: 5, rod: 5, swarm: 12, runner: 4, spore: 2, splitter: 2, healer: 1, armored: 1, leaper: 2, stealth: 2, film: 1, regen: 1, spitter: 1 }, wall: ['armored', 2] }, // 19
-        { mix: { coccus: 9, rod: 10, swarm: 12, runner: 7, spore: 5, splitter: 5, healer: 2, armored: 2, leaper: 4, stealth: 3, film: 3, regen: 2, spitter: 2 }, boss: 'tartar', bossTune: { hp: 326 } }, // 20 Зубной камень 326 HP
+        { mix: { coccus: 9, rod: 10, swarm: 12, runner: 7, spore: 5, splitter: 5, healer: 2, armored: 2, leaper: 4, stealth: 3, film: 3, regen: 2, spitter: 2 }, boss: 'tartar', bossTune: { hp: 815 } }, // 20 Зубной камень 815 HP
         { mix: { coccus: 5, rod: 6, swarm: 12, runner: 4, spore: 3, splitter: 3, healer: 1, armored: 1, leaper: 2, stealth: 2, film: 2, regen: 1, spitter: 1 } }, // 21
         { mix: { coccus: 6, rod: 6, swarm: 12, runner: 4, spore: 3, splitter: 3, healer: 1, armored: 1, leaper: 2, stealth: 2, film: 2, regen: 1, spitter: 1 } }, // 22
         { mix: { coccus: 6, rod: 6, swarm: 12, runner: 4, spore: 3, splitter: 3, healer: 1, armored: 1, leaper: 2, stealth: 2, film: 2, regen: 1, spitter: 1 }, wall: ['spitter', 6] }, // 23
@@ -833,7 +834,7 @@ export const CONFIG = {
         { mix: { coccus: 6, rod: 7, swarm: 12, runner: 5, spore: 3, splitter: 3, healer: 2, armored: 1, leaper: 3, stealth: 3, film: 2, regen: 2, spitter: 1 } }, // 27
         { mix: { coccus: 6, rod: 6, swarm: 12, runner: 5, spore: 3, splitter: 3, healer: 2, armored: 1, leaper: 2, slick: 2, stealth: 2, film: 2, regen: 1, spitter: 1 } }, // 28
         { mix: { coccus: 6, rod: 6, swarm: 12, runner: 5, spore: 3, splitter: 3, healer: 2, armored: 1, leaper: 3, slick: 2, stealth: 2, film: 2, regen: 2, spitter: 1 }, wall: ['film', 12] }, // 29
-        { mix: { coccus: 9, rod: 10, swarm: 12, runner: 7, spore: 5, splitter: 5, healer: 2, armored: 2, leaper: 4, slick: 3, stealth: 4, film: 3, regen: 2, spitter: 2 }, boss: 'hardy', bossTune: { hp: 1800 } }, // 30 Живучий 1800 HP
+        { mix: { coccus: 9, rod: 10, swarm: 12, runner: 7, spore: 5, splitter: 5, healer: 2, armored: 2, leaper: 4, slick: 3, stealth: 4, film: 3, regen: 2, spitter: 2 }, boss: 'hardy', bossTune: { hp: 4500 } }, // 30 Живучий 4500 HP
         { mix: { coccus: 7, rod: 7, swarm: 12, runner: 6, spore: 4, splitter: 4, healer: 2, armored: 1, leaper: 3, slick: 2, stealth: 3, film: 2, regen: 2, spitter: 1 } }, // 31
         { mix: { coccus: 7, rod: 8, swarm: 12, runner: 6, spore: 4, splitter: 4, healer: 2, armored: 2, leaper: 3, slick: 2, stealth: 3, film: 2, regen: 2, spitter: 1 } }, // 32
         { mix: { coccus: 7, rod: 8, swarm: 12, runner: 6, spore: 4, splitter: 4, healer: 2, armored: 2, leaper: 3, slick: 2, stealth: 3, film: 2, regen: 2, spitter: 2 }, wall: ['slick', 4] }, // 33
@@ -843,7 +844,7 @@ export const CONFIG = {
         { mix: { coccus: 9, rod: 10, swarm: 12, runner: 8, spore: 5, splitter: 5, healer: 3, armored: 2, leaper: 4, slick: 3, stealth: 4, film: 3, regen: 2, spitter: 2 } }, // 37
         { mix: { coccus: 9, rod: 10, swarm: 12, runner: 8, spore: 5, splitter: 5, healer: 3, armored: 2, leaper: 4, slick: 3, stealth: 4, film: 3, regen: 3, spitter: 2 } }, // 38
         { mix: { coccus: 9, rod: 10, swarm: 12, runner: 8, spore: 5, splitter: 5, healer: 3, armored: 2, leaper: 4, slick: 3, stealth: 4, film: 3, regen: 3, spitter: 2 }, wall: ['rod', 11] }, // 39
-        { mix: { coccus: 12, rod: 12, swarm: 24, runner: 9, spore: 6, splitter: 6, healer: 3, armored: 2, leaper: 5, slick: 4, stealth: 4, film: 3, regen: 3, spitter: 2 }, boss: 'mortar', bossTune: { hp: 5400 } }, // 40 Мортира 5400 HP
+        { mix: { coccus: 12, rod: 12, swarm: 24, runner: 9, spore: 6, splitter: 6, healer: 3, armored: 2, leaper: 5, slick: 4, stealth: 4, film: 3, regen: 3, spitter: 2 }, boss: 'mortar', bossTune: { hp: 13500 } }, // 40 Мортира 13500 HP
         { mix: { coccus: 12, rod: 12, swarm: 24, runner: 9, spore: 6, splitter: 6, healer: 3, armored: 2, leaper: 5, slick: 4, stealth: 4, film: 3, regen: 3, spitter: 2 } }, // 41
         { mix: { coccus: 12, rod: 12, swarm: 24, runner: 9, spore: 6, splitter: 6, healer: 3, armored: 2, leaper: 5, slick: 4, stealth: 4, film: 3, regen: 3, spitter: 2 } }, // 42
         { mix: { coccus: 12, rod: 12, swarm: 24, runner: 9, spore: 6, splitter: 6, healer: 3, armored: 2, leaper: 5, slick: 4, stealth: 4, film: 4, regen: 3, spitter: 2 }, wall: ['regen', 16] }, // 43
@@ -853,7 +854,7 @@ export const CONFIG = {
         { mix: { coccus: 13, rod: 14, swarm: 24, runner: 11, spore: 7, splitter: 7, healer: 4, armored: 3, leaper: 6, slick: 4, stealth: 5, film: 4, regen: 4, spitter: 3 } }, // 47
         { mix: { coccus: 13, rod: 15, swarm: 24, runner: 11, spore: 7, splitter: 7, healer: 4, armored: 3, leaper: 6, slick: 4, stealth: 5, film: 4, regen: 4, spitter: 3 }, wall: ['stealth', 24] }, // 48
         { mix: { coccus: 14, rod: 16, swarm: 24, runner: 12, spore: 8, splitter: 8, healer: 4, armored: 3, leaper: 6, slick: 5, stealth: 6, film: 4, regen: 4, spitter: 3 } }, // 49
-        { mix: { coccus: 37, rod: 40, swarm: 60, runner: 30, spore: 20, splitter: 20, healer: 10, armored: 8, leaper: 16, slick: 12, stealth: 14, film: 11, regen: 10, spitter: 8 }, boss: 'otitis', bossTune: { hp: 7200 } }, // 50 Отит 7200 HP
+        { mix: { coccus: 37, rod: 40, swarm: 60, runner: 30, spore: 20, splitter: 20, healer: 10, armored: 8, leaper: 16, slick: 12, stealth: 14, film: 11, regen: 10, spitter: 8 }, boss: 'otitis', bossTune: { hp: 18000 } }, // 50 Отит 18000 HP
           ] as PlanWave[],
         },
       },
