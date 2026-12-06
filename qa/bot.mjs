@@ -2008,8 +2008,33 @@ async function playGame(browser, baseUrl, run, metaLevels = null, salt = '', lev
           continue;
         }
         s = await getState(page);
-        // Условие «Запас» (уровень 6, глава 3): башен не больше `towerLimit` — у предела новых не покупаем, место освобождают слияния
-        const atLimit = Number.isFinite(s.towerLimit) && s.towers.length >= s.towerLimit;
+        // Условие «Запас» (уровень 6, глава 3): башен не больше `towerLimit`. Последнее место — под пару для слияния: при `towerLimit − 1` башнях бот покупает только копию
+        // башни уровня I рядом с ней (в радиусе слияния и в той же группе образца), слияние освобождает место; у предела новых не покупает. Без этого бот заполнял 12 мест
+        // разными башнями низких уровней и копил монеты (уровень 6, лестницы 6 декабря 2026: 2 000–6 000 монет на 40–50-й волне, башни I–IV).
+        const limitN = Number.isFinite(s.towerLimit) ? s.towerLimit : Infinity;
+        const atLimit = s.towers.length >= limitN;
+        if (!atLimit && s.towers.length === limitN - 1) {
+          const occupied = new Set(s.towers.map((tw) => `${tw.col},${tw.row}`));
+          const free = WORLD.cells.filter((c) => !c.path && !occupied.has(c.key) && !bad.has(c.key));
+          let best = null;
+          for (const tw of s.towers) {
+            if (tw.level !== 1 || tw.pending !== null || !(TABLE[tw.id]?.price <= s.coins)) continue;
+            const g = REVIEW ? player.groupOf(tw) : null;
+            for (const c of free) {
+              if (Math.hypot(c.x - tw.x, c.y - tw.y) > s.mergeRadiusPx) continue;
+              if (REVIEW && player.groupOf(c) !== g) continue;
+              const score = WORLD.cover(tw.id, c);
+              if (!best || score > best.score) best = { score, choice: { type: tw.id, cell: c } };
+            }
+          }
+          if (best) {
+            const res = await buy(best.choice);
+            if (res.ok) record.builds.push({ t: Math.round(s.elapsed), type: best.choice.type, col: best.choice.cell.col, row: best.choice.cell.row, pair: true });
+            else if (!res.ended) bad.add(best.choice.cell.key);
+          }
+          nextDecisionAt = decisionStart + DECIDE_EVERY_SEC;
+          continue;
+        }
         for (let attempt = 0; attempt < (atLimit ? 0 : 3); attempt++) {
           const occupied = new Set(s.towers.map((tw) => `${tw.col},${tw.row}`));
           const view = {
