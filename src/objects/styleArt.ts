@@ -4,6 +4,7 @@ import { CONFIG } from '../config';
 import { COLORS } from '../theme';
 import { bodyHalfSize, shellRange, shellWidth, SPLITTER_LOBE_OFFSET } from './bacteriumArt';
 import { drawCh2Body, type Ch2Body } from './chapter2Art';
+import { drawCh3Body, type Ch3Body } from './chapter3Art';
 
 /**
  * Новый рисунок бактерий этапа 8 (стиль утверждён владельцем 18 октября 2026, docs/art-style.md; пилот — кокк, бронированная, Гигант, перенос — все 19 видов):
@@ -500,14 +501,25 @@ export function styleBodyKey(scene: Phaser.Scene, kind: StyleKind, sw: number, e
     ctx.save();
     // Плёнка (глава 2): тело и знак вида — кайма-плёнка и блики — по листу главы 2 (`chapter2Art.ts`); лица и отдельных знаков нет
     if (kind === 'film') drawCh2Body(ctx, d, 'film', CONFIG.types.film.radius, q);
+    else if (kind === 'spitter') drawCh3Body(ctx, d, 'spitter', CONFIG.types.spitter.radius, q);
     else if (isCoreKind(kind)) drawBodyCanvas(ctx, d, kind, q);
     else drawBodyStyle(ctx, d, kind, q);
     ctx.restore();
-    if (eyes === 'none' || kind === 'film') return;
+    if (eyes === 'none' || kind === 'film' || kind === 'spitter') return;
     ctx.save();
     if (eyes === 'signs') drawKindSigns(ctx, kind);
     else if (isCoreKind(kind)) drawFaceCore(ctx, kind, eyes === 'shut', small);
     else drawFaceStyle(ctx, kind, eyes === 'shut');
+    ctx.restore();
+  });
+}
+
+/** Тело босса главы 3 по листу главы (Живучий, Мортира, Отит): рисунок своего босса, масштабируется вместе с телом (`bossRules.scale`). */
+export function styleCh3BossKey(scene: Phaser.Scene, kind: StyleKind, which: Ch3Body, sw: number): string {
+  const q = shellQuant(kind, sw);
+  return bakeCanvasArt(scene, `style-ch3boss-${which}-${q}`, styleBodyBox(kind), (ctx, d) => {
+    ctx.save();
+    drawCh3Body(ctx, d, which, CONFIG.types[kind].radius, q);
     ctx.restore();
   });
 }
@@ -1102,6 +1114,7 @@ export const BREATH_SEC: Record<StyleKind, [number, number]> = {
   mutant: [1.6, 2.4],
   parasite: [1.4, 2.0],
   film: [1.8, 2.6],
+  spitter: [1.6, 2.4],
 };
 /** Моргание: случайно раз в 2–5 секунд, около 120 мс. */
 export const BLINK_EVERY_SEC: [number, number] = [2, 5];

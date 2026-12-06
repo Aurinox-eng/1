@@ -344,6 +344,8 @@ export interface DnaInput {
   flawless: boolean;
   /** Есть ли на уровне босс (тогда добавку за победу заменяет `bossFirst`). */
   hasBoss: boolean;
+  /** Очки ДНК из капсул в разбитых пробках этой партии (глава 3, `obstacles.plugDna`); нет — 0. */
+  capsule?: number;
 }
 
 /** Из чего складываются очки ДНК партии (звёзды считаются отдельно: `recordResult`); floor — доплата до нижней границы `meta.dna.floor`. */
@@ -353,6 +355,8 @@ export interface DnaParts {
   coins: number;
   bosses: number;
   flawless: number;
+  /** Капсулы ДНК из пробок (на повторе пройденного уровня — × replayFactor). */
+  capsule: number;
   floor: number;
 }
 
@@ -385,14 +389,16 @@ export function dnaParts(input: DnaInput): DnaParts {
   const waves = input.replay ? Math.floor(full * replayFactor) : full;
   const coins = input.replay ? Math.floor(coinsRaw * replayFactor) : coinsRaw;
   const win = input.won && !input.replay && !input.hasBoss ? winBonus : 0;
-  const sum = waves + win + coins + bosses + flawless;
-  return { waves, win, coins, bosses, flawless, floor: Math.max(0, floor - sum) };
+  const capsuleRaw = Math.max(0, Math.floor(input.capsule ?? 0));
+  const capsule = input.replay ? Math.floor(capsuleRaw * replayFactor) : capsuleRaw;
+  const sum = waves + win + coins + bosses + flawless + capsule;
+  return { waves, win, coins, bosses, flawless, capsule, floor: Math.max(0, floor - sum) };
 }
 
 /** Сколько очков ДНК даёт партия (сумма `dnaParts`). */
 export function dnaForGame(input: DnaInput): number {
   const p = dnaParts(input);
-  return p.waves + p.win + p.coins + p.bosses + p.flawless + p.floor;
+  return p.waves + p.win + p.coins + p.bosses + p.flawless + p.capsule + p.floor;
 }
 
 /**
@@ -403,7 +409,7 @@ export function awardDna(input: DnaInput, paid = 0): number {
   refresh();
   const parts = dnaParts(input);
   // победа этой партии открывает кольцо раньше, чем `recordResult` запишет звёзды: её кольцо уже в пределе
-  const gained = underCap(Math.max(0, parts.waves + parts.win + parts.coins + parts.bosses + parts.flawless + parts.floor - paid), input.won ? input.level : 0);
+  const gained = underCap(Math.max(0, parts.waves + parts.win + parts.coins + parts.bosses + parts.flawless + parts.capsule + parts.floor - paid), input.won ? input.level : 0);
   const i = input.level - 1;
   const bossWins = [...state.bossWins];
   const flawless = [...state.flawless];

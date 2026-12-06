@@ -9,6 +9,8 @@ import { artImage, bakeArt, squareBox } from '../art';
  */
 /** Боссы главы 2 со своим рисунком тела по листу главы (`chapter2Art.ts`): вместо тела вида-основы. */
 export const CH2_BOSS_ART: Partial<Record<BossId, 'tartar' | 'shadow' | 'caries'>> = { tartar: 'tartar', shadow: 'shadow', caries: 'caries' };
+/** Боссы главы 3 со своим рисунком тела по листу главы (`chapter3Art.ts`). */
+export const CH3_BOSS_ART: Partial<Record<BossId, 'hardy' | 'mortar' | 'otitis'>> = { hardy: 'hardy', mortar: 'mortar', otitis: 'otitis' };
 
 export const BOSS_TINT: Partial<Record<BossId, number>> = {
   swarmQueen: 0xb8f4ec,

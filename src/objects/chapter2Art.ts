@@ -17,15 +17,15 @@ const mix = (c: number, to: number, k: number): number => {
   const f = (a: number, z: number): number => Math.round(a + (z - a) * k);
   return (f(r, r2) << 16) | (f(g, g2) << 8) | f(b, b2);
 };
-const lighten = (c: number, k: number): number => mix(c, 0xffffff, k);
-const darken = (c: number, k: number): number => mix(c, 0x000000, k);
-const css = (c: number, a = 1): string => {
+export const lighten = (c: number, k: number): number => mix(c, 0xffffff, k);
+export const darken = (c: number, k: number): number => mix(c, 0x000000, k);
+export const css = (c: number, a = 1): string => {
   const [r, g, b] = channels(c);
   return `rgba(${r},${g},${b},${a})`;
 };
 
 /** Цвета тела: тело, оболочка; знак вида — свой цвет. */
-interface BodyColors {
+export interface BodyColors {
   body: number;
   shell: number;
   sign: number;
@@ -61,13 +61,13 @@ export const CH2_COLORS = {
 /** Радиус вида «Плёнка», пикселей мира (как у скрытной: средний вид). Мини-босс и босс крупнее в `bossRules.scale` раз. */
 export const FILM_RADIUS = 26;
 
-function circle(ctx: Ctx, x: number, y: number, r: number): void {
+export function circle(ctx: Ctx, x: number, y: number, r: number): void {
   ctx.beginPath();
   ctx.arc(x, y, r, 0, Math.PI * 2);
 }
 
 /** Волнистый замкнутый контур: n волн, радиус r, глубина волны amp (доля радиуса). */
-function wavyPath(ctx: Ctx, r: number, n: number, amp: number, phase = 0): void {
+export function wavyPath(ctx: Ctx, r: number, n: number, amp: number, phase = 0): void {
   ctx.beginPath();
   const steps = n * 10;
   for (let i = 0; i <= steps; i++) {
@@ -82,7 +82,7 @@ function wavyPath(ctx: Ctx, r: number, n: number, amp: number, phase = 0): void 
 }
 
 /** Тело в стиле пилота: мягкая тень, оболочка толщины sw с переходом цвета, тело, обводка тёмным оттенком оболочки, блик сверху слева. */
-function roundBody(ctx: Ctx, d: number, r: number, sw: number, col: BodyColors, soft = false, withShine = true): void {
+export function roundBody(ctx: Ctx, d: number, r: number, sw: number, col: BodyColors, soft = false, withShine = true): void {
   // soft — мягкий ободок без резкого тёмного кольца (Плёнка, Тень); withShine — блик сверху слева (у Тени и Плёнки нет: светлая точка на теле читалась как зрачок)
   const outline = darken(col.shell, soft ? 0.28 : 0.6);
   ctx.save();
@@ -378,7 +378,7 @@ export function filmPatchImage(scene: Phaser.Scene, len: number, wid: number, wi
   return artImage(scene, key, box);
 }
 
-function rr(ctx: Ctx, x: number, y: number, w: number, h: number, r: number): void {
+export function rr(ctx: Ctx, x: number, y: number, w: number, h: number, r: number): void {
   ctx.beginPath();
   ctx.moveTo(x + r, y);
   ctx.arcTo(x + w, y, x + w, y + h, r);
@@ -389,7 +389,7 @@ function rr(ctx: Ctx, x: number, y: number, w: number, h: number, r: number): vo
 }
 
 /** Клетка-основа препятствия (как закрытая клетка карты: тёмная, со скруглением). */
-function cellBase(ctx: Ctx, size: number): void {
+export function cellBase(ctx: Ctx, size: number): void {
   rr(ctx, -size / 2, -size / 2, size, size, 12);
   ctx.fillStyle = '#0d1830';
   ctx.fill();
@@ -523,9 +523,10 @@ export function plaqueObstacleImage(scene: Phaser.Scene, cells: number, size: nu
   return artImage(scene, key, box);
 }
 
-export type ConditionIcon = 'sweet' | 'nosell';
+export type ConditionIcon = 'sweet' | 'nosell' | 'congestion' | 'reserve';
 
-/** Значок условия уровня (круглая плашка радиуса r): «Сладкое» — конфета в обёртке; «Без продажи» — монета, перечёркнутая красным кругом. */
+/** Значок условия уровня (круглая плашка радиуса r): «Сладкое» — конфета в обёртке; «Без продажи» — монета, перечёркнутая красным кругом;
+ *  «Заложенность» (глава 3) — ухо, звуковые дуги у него приглушены; «Запас» (глава 3) — три башни-кружка под чертой предела. */
 export function conditionIconImage(scene: Phaser.Scene, id: ConditionIcon, r: number): Phaser.GameObjects.Image {
   const box = squareBox(r + 6);
   const key = bakeCanvasArt(scene, `ch2-cond-${id}-${r}`, box, (ctx, d) => {
@@ -584,6 +585,59 @@ export function conditionIconImage(scene: Phaser.Scene, id: ConditionIcon, r: nu
         ctx.stroke();
       }
       ctx.restore();
+    } else if (id === 'congestion') {
+      // ухо: завиток раковины и внутренний изгиб, справа — гаснущие дуги «звука», перекрытые слизью
+      const k = r * 0.5;
+      ctx.lineWidth = Math.max(3, r * 0.13);
+      ctx.strokeStyle = '#ffd2b8';
+      ctx.beginPath();
+      ctx.arc(-k * 0.25, -k * 0.1, k * 0.85, Math.PI * 0.6, Math.PI * 2.15);
+      ctx.quadraticCurveTo(-k * 0.05, k * 0.9, -k * 0.55, k * 0.95);
+      ctx.stroke();
+      ctx.lineWidth = Math.max(2, r * 0.08);
+      ctx.beginPath();
+      ctx.arc(-k * 0.25, -k * 0.1, k * 0.38, Math.PI * 1.0, Math.PI * 2.2);
+      ctx.stroke();
+      for (let i = 0; i < 3; i++) {
+        ctx.lineWidth = Math.max(1.5, r * (0.07 - i * 0.015));
+        ctx.strokeStyle = `rgba(190,220,255,${0.85 - i * 0.28})`;
+        ctx.beginPath();
+        ctx.arc(-k * 0.25, -k * 0.1, k * (1.15 + i * 0.28), -Math.PI * 0.28, Math.PI * 0.28);
+        ctx.stroke();
+      }
+      // капля слизи у входа в проход
+      circle(ctx, k * 0.15, k * 0.05, k * 0.22);
+      ctx.fillStyle = '#b6d43c';
+      ctx.fill();
+      ctx.lineWidth = Math.max(1.2, r * 0.04);
+      ctx.strokeStyle = '#5d7a12';
+      ctx.stroke();
+    } else if (id === 'reserve') {
+      // три башни-кружка под чертой предела
+      const k = r * 0.2;
+      for (const x of [-k * 2.2, 0, k * 2.2]) {
+        const g = ctx.createRadialGradient(x - k * 0.3, k * 0.5 - k * 0.35, 0, x, k * 0.5, k);
+        g.addColorStop(0, '#ffffff');
+        g.addColorStop(1, '#8fb6e8');
+        circle(ctx, x, k * 0.6, k);
+        ctx.fillStyle = g;
+        ctx.fill();
+        ctx.lineWidth = Math.max(1.4, r * 0.05);
+        ctx.strokeStyle = '#2a4a7a';
+        ctx.stroke();
+      }
+      ctx.lineWidth = Math.max(3, r * 0.12);
+      ctx.strokeStyle = '#ffcf4a';
+      ctx.beginPath();
+      ctx.moveTo(-r * 0.62, -k * 1.1);
+      ctx.lineTo(r * 0.62, -k * 1.1);
+      ctx.stroke();
+      for (const x of [-r * 0.62, r * 0.62]) {
+        ctx.beginPath();
+        ctx.moveTo(x, -k * 1.9);
+        ctx.lineTo(x, -k * 0.3);
+        ctx.stroke();
+      }
     } else {
       const k = r * 0.5;
       const g = ctx.createRadialGradient(-k * 0.3, -k * 0.35, 0, 0, 0, k);

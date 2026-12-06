@@ -411,6 +411,21 @@ class Sfx {
     this.tone({ from: 180, to: 110, ms: 160, type: 'triangle', gain: 0.4 });
   }
 
+  /** Плевок слизью (глава 3): короткое влажное «тьфу» — шум вниз, не чаще раза в `feedback.soundSpitGapMs` (плевунов на поле много). */
+  spit(): void {
+    this.calls.spit = (this.calls.spit ?? 0) + 1;
+    if (!this.gate('spit', 1, CONFIG.feedback.soundSpitGapMs)) return;
+    this.tone({ from: 420, to: 160, ms: 110, type: 'triangle', gain: 0.32 });
+  }
+
+  /** Пробка разбита (глава 3): глухой хлопок — два тона вниз. */
+  plugBreak(): void {
+    this.calls.plugBreak = (this.calls.plugBreak ?? 0) + 1;
+    if (!this.gate('plugBreak', 2)) return;
+    this.tone({ from: 260, to: 90, ms: 220, type: 'triangle', gain: 0.55 });
+    this.tone({ from: 520, to: 200, ms: 160, type: 'triangle', gain: 0.3, delayMs: 60 });
+  }
+
   /** Проигрыш (жизней не осталось): тон падает вниз. */
   lose(): void {
     this.tone({ from: 330, to: 70, ms: 450, type: 'sawtooth', gain: 0.6, delayMs: 200 });

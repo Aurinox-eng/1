@@ -14,6 +14,8 @@ import { computeStats, mutationOptions, rankOf, unlockedTiers, type TowerKey, ty
 import { wardBlocks } from '../ward';
 import { settings } from '../settings';
 import type { Bacterium } from './Bacterium';
+import { conditionRangeMul } from '../conditions';
+import { slimeMarkImage } from './chapter3Art';
 
 export type TowerId = TowerKey;
 
@@ -1943,7 +1945,9 @@ export class Tower {
   ) {
     this.scene = scene;
     this.cfg = CONFIG.towers[id];
-    this.stats = computeStats(id, 1, []);
+    this.plainStats = computeStats(id, 1, []);
+    const k0 = conditionRangeMul();
+    this.stats = k0 === 1 ? this.plainStats : { ...this.plainStats, range: this.plainStats.range * k0, beamLengthPx: this.plainStats.beamLengthPx * k0 };
     this.remaining = remainingNear(x, y);
     this.container = scene.add.container(x, y);
     if (this.isBeam) {
@@ -2058,13 +2062,55 @@ export class Tower {
   }
 
   private recompute(): void {
-    this.stats = computeStats(this.id, this.level, this.picks, this.rank);
+    this.plainStats = computeStats(this.id, this.level, this.picks, this.rank);
+    this.applyRange();
     this.refreshVisuals();
+  }
+
+  /** Числа башни без условия уровня и слизи (полная дальность). */
+  private plainStats: TowerStats;
+  /** Сколько ещё секунд на башне слизь Плевуна (дальность × `spit.rangeMul`). */
+  private slimeLeft = 0;
+  private slimeMark: Phaser.GameObjects.Image | null = null;
+
+  /** Дальность (радиус и длина луча) с условием уровня («Заложенность») и слизью Плевуна; конус Лампы и линия луча перерисовываются. */
+  private applyRange(): void {
+    const k = conditionRangeMul() * (this.slimeLeft > 0 ? CONFIG.spit.rangeMul : 1);
+    const p = this.plainStats;
+    this.stats = k === 1 ? p : { ...p, range: p.range * k, beamLengthPx: p.beamLengthPx * k };
     if (this.cone) {
       const { key, box } = coneArt(this.scene, this.stats.range, this.stats.coneDeg);
       setArt(this.cone, key, box);
     }
     if (this.isBeam) this.applyAim();
+  }
+
+  /** Плевок попал: дальность × `spit.rangeMul` на seconds секунд (повторный продлевает, не складывается); на башне — потёки слизи. */
+  slime(seconds: number): void {
+    const fresh = this.slimeLeft <= 0;
+    this.slimeLeft = Math.max(this.slimeLeft, seconds);
+    if (!fresh) return;
+    if (!this.slimeMark) {
+      this.slimeMark = slimeMarkImage(this.scene, 30);
+      this.container.add(this.slimeMark);
+    }
+    this.slimeMark.setVisible(true);
+    this.applyRange();
+  }
+
+  /** Слизь на башне сейчас. */
+  get slimed(): boolean {
+    return this.slimeLeft > 0;
+  }
+
+  /** Отсчёт слизи (сцена — каждый кадр): кончилась — дальность возвращается. */
+  stepSlime(dt: number): void {
+    if (this.slimeLeft <= 0) return;
+    this.slimeLeft -= dt;
+    if (this.slimeLeft > 0) return;
+    this.slimeLeft = 0;
+    this.slimeMark?.setVisible(false);
+    this.applyRange();
   }
 
   /** Метки на башне: кольцо цвета уровня, точки уровня под башней, «!» при невыбранной мутации. */
