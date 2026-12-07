@@ -1755,13 +1755,49 @@ async function playGame(browser, baseUrl, run, metaLevels = null, salt = '', lev
      * Нет пары в радиусе — не сливает; группа ≥ 2 башен без пары считается в mergeMisses (один раз, пока состав группы не изменился).
      * Возвращает true, если слилось.
      */
+    /** Продажа башни через карточку (кнопка «Продать»); true — продана. */
+    const sellTower = async (tw) => {
+      let st = await selectTower(tw);
+      if (!st || !st.ui.card.visible || !(st.ui.card.sell.w > 0)) return false;
+      const before = st.sells;
+      await clickCard(st.ui.card.sell);
+      st = await pollUntil(page, (x) => x.sells > before || x.state !== 'playing', 1000);
+      if (st.sells > before) return true;
+      record.anomalies.push(`продажа не удалась: ${tw.id} ${tw.col},${tw.row}`);
+      return false;
+    };
+    /** Обмен у предела башен («Запас»): какую башню продать и какую поставить на её клетку (правила — в главном цикле). null — менять нечего или не хватает монет. */
+    const limitSwap = (st) => {
+      const radius = st.mergeRadiusPx;
+      const free = st.towers.filter((tw) => tw.pending === null);
+      const near = (a, b) => a !== b && Math.hypot(a.x - b.x, a.y - b.y) <= radius;
+      const weak = (a, b) => a.level - b.level || TABLE[a.id].price - TABLE[b.id].price;
+      const afford = (id) => TABLE[id]?.price <= st.coins;
+      const ones = free.filter((tw) => tw.level === 1);
+      const partnerOf = (w) => ones.filter((p) => near(w, p) && !(w.id === p.id && w.level === 1) && afford(p.id)).sort((a, b) => TABLE[b.id].price - TABLE[a.id].price)[0] ?? null;
+      const sorted = [...free].sort(weak);
+      if (sorted.length === 0) return null;
+      if (ones.length > 0) {
+        const w0 = sorted[0];
+        const p0 = partnerOf(w0);
+        if (p0) return { sell: w0, type: p0.id, rule: 'weakest' };
+        for (const w of sorted) {
+          const p = partnerOf(w);
+          if (p) return { sell: w, type: p.id, rule: 'blocker' };
+        }
+        return null;
+      }
+      const w0 = sorted[0];
+      const n = free.filter((x) => near(w0, x) && afford(x.id)).sort(weak)[0];
+      return n ? { sell: w0, type: n.id, rule: 'seed' } : null;
+    };
     const mergeOnce = async (s0) => {
       const limit = MERGE_LIMIT; // эксперт сливает до предела игры (maxTowerLevel); запись `mergelimit:N` в --mut — не выше уровня N (замер опыта с пределом слияния IV, п. 7.3 плана слияния до VIII)
       const radius = s0.mergeRadiusPx;
       const groups = new Map();
       for (const tw of s0.towers) {
         if (tw.level > limit || tw.level >= s0.maxTowerLevel || tw.pending !== null) continue;
-        const key = `${tw.id}|${tw.level}${REVIEW ? `|${player.groupOf(tw)}` : ''}`; // образец: сливаются башни одной группы
+        const key = `${tw.id}|${tw.level}${REVIEW && !Number.isFinite(s0.towerLimit) ? `|${player.groupOf(tw)}` : ''}`; // образец: сливаются башни одной группы; при пределе башен («Запас») — любые соседние
         if (!groups.has(key)) groups.set(key, []);
         groups.get(key).push(tw);
       }
@@ -2008,29 +2044,21 @@ async function playGame(browser, baseUrl, run, metaLevels = null, salt = '', lev
           continue;
         }
         s = await getState(page);
-        // Условие «Запас» (уровень 6, глава 3): башен не больше `towerLimit`. Последнее место — под пару для слияния: при `towerLimit − 1` башнях бот покупает только копию
-        // башни уровня I рядом с ней (в радиусе слияния и в той же группе образца), слияние освобождает место; у предела новых не покупает. Без этого бот заполнял 12 мест
-        // разными башнями низких уровней и копил монеты (уровень 6, лестницы 6 декабря 2026: 2 000–6 000 монет на 40–50-й волне, башни I–IV).
+        // Условие «Запас» (уровень 6, глава 3): башен не больше `towerLimit`. У предела бот меняет башни под слияние (решение владельца 7 декабря 2026, п. 1):
+        // продаёт самую слабую башню и ставит на её место копию соседней башни уровня I (пара для слияния); если у самой слабой нет такой соседки —
+        // продаёт ту, что мешает слиянию (самую слабую из стоящих рядом с башней уровня I); башен уровня I нет — продаёт самую слабую и ставит копию самой слабой соседки.
         const limitN = Number.isFinite(s.towerLimit) ? s.towerLimit : Infinity;
         const atLimit = s.towers.length >= limitN;
-        if (!atLimit && s.towers.length === limitN - 1) {
-          const occupied = new Set(s.towers.map((tw) => `${tw.col},${tw.row}`));
-          const free = WORLD.cells.filter((c) => !c.path && !occupied.has(c.key) && !bad.has(c.key));
-          let best = null;
-          for (const tw of s.towers) {
-            if (tw.level !== 1 || tw.pending !== null || !(TABLE[tw.id]?.price <= s.coins)) continue;
-            const g = REVIEW ? player.groupOf(tw) : null;
-            for (const c of free) {
-              if (Math.hypot(c.x - tw.x, c.y - tw.y) > s.mergeRadiusPx) continue;
-              if (REVIEW && player.groupOf(c) !== g) continue;
-              const score = WORLD.cover(tw.id, c);
-              if (!best || score > best.score) best = { score, choice: { type: tw.id, cell: c } };
+        if (atLimit) {
+          const swap = limitSwap(s);
+          if (swap) {
+            const sold = await sellTower(swap.sell);
+            if (sold) {
+              const cell = WORLD.byKey.get(`${swap.sell.col},${swap.sell.row}`);
+              const res = cell ? await buy({ type: swap.type, cell }) : { ok: false };
+              if (res.ok) record.builds.push({ t: Math.round(s.elapsed), type: swap.type, col: cell.col, row: cell.row, swap: swap.rule });
+              record.swaps = (record.swaps ?? 0) + 1;
             }
-          }
-          if (best) {
-            const res = await buy(best.choice);
-            if (res.ok) record.builds.push({ t: Math.round(s.elapsed), type: best.choice.type, col: best.choice.cell.col, row: best.choice.cell.row, pair: true });
-            else if (!res.ended) bad.add(best.choice.cell.key);
           }
           nextDecisionAt = decisionStart + DECIDE_EVERY_SEC;
           continue;
