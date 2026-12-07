@@ -1766,30 +1766,38 @@ async function playGame(browser, baseUrl, run, metaLevels = null, salt = '', lev
       record.anomalies.push(`продажа не удалась: ${tw.id} ${tw.col},${tw.row}`);
       return false;
     };
-    /** Обмен у предела башен («Запас»): какую башню продать и какую поставить на её клетку (правила — в главном цикле). null — менять нечего или не хватает монет. */
+    /**
+     * Обмен у предела башен («Запас», решение владельца 7 декабря 2026, п. 1): какую башню продать и какую поставить на её клетку. null — менять нечего или не хватает монет.
+     * Сначала — рост одной башни: самая сильная башня ниже предела слияния (T); бот продаёт самую слабую башню другого вида рядом с башнями вида T и ставит на её клетку копию T
+     * уровня I; копии сливаются друг с другом и со ступенями ниже T, как двоичный счётчик (без этого копии расходились по разным видам и башни не росли выше IV — лестница 47769894848).
+     * Нет такой клетки — правило владельца как есть: самая слабая башня рядом с башней уровня I → копия этой башни; иначе — башня, которая мешает слиянию.
+     */
     const limitSwap = (st) => {
       const radius = st.mergeRadiusPx;
+      const cap = Math.min(st.mergeCap ?? st.maxTowerLevel, st.maxTowerLevel);
       const free = st.towers.filter((tw) => tw.pending === null);
       const near = (a, b) => a !== b && Math.hypot(a.x - b.x, a.y - b.y) <= radius;
       const weak = (a, b) => a.level - b.level || TABLE[a.id].price - TABLE[b.id].price;
       const afford = (id) => TABLE[id]?.price <= st.coins;
-      const ones = free.filter((tw) => tw.level === 1);
-      const partnerOf = (w) => ones.filter((p) => near(w, p) && !(w.id === p.id && w.level === 1) && afford(p.id)).sort((a, b) => TABLE[b.id].price - TABLE[a.id].price)[0] ?? null;
       const sorted = [...free].sort(weak);
       if (sorted.length === 0) return null;
+      // 1. рост одной башни
+      const growers = free.filter((tw) => tw.level < cap && afford(tw.id)).sort((a, b) => b.level - a.level || TABLE[b.id].price - TABLE[a.id].price);
+      for (const t of growers) {
+        const clan = free.filter((tw) => tw.id === t.id && (tw === t || near(tw, t)));
+        const w = sorted.find((x) => x.id !== t.id && x.level < t.level && clan.some((c) => near(x, c)));
+        if (w) return { sell: w, type: t.id, rule: 'grow' };
+      }
+      // 2. правило владельца как есть
+      const ones = free.filter((tw) => tw.level === 1);
+      const partnerOf = (w) => ones.filter((p) => near(w, p) && !(w.id === p.id && w.level === 1) && afford(p.id)).sort((a, b) => TABLE[b.id].price - TABLE[a.id].price)[0] ?? null;
       if (ones.length > 0) {
-        const w0 = sorted[0];
-        const p0 = partnerOf(w0);
-        if (p0) return { sell: w0, type: p0.id, rule: 'weakest' };
         for (const w of sorted) {
           const p = partnerOf(w);
-          if (p) return { sell: w, type: p.id, rule: 'blocker' };
+          if (p) return { sell: w, type: p.id, rule: w === sorted[0] ? 'weakest' : 'blocker' };
         }
-        return null;
       }
-      const w0 = sorted[0];
-      const n = free.filter((x) => near(w0, x) && afford(x.id)).sort(weak)[0];
-      return n ? { sell: w0, type: n.id, rule: 'seed' } : null;
+      return null;
     };
     const mergeOnce = async (s0) => {
       const limit = MERGE_LIMIT; // эксперт сливает до предела игры (maxTowerLevel); запись `mergelimit:N` в --mut — не выше уровня N (замер опыта с пределом слияния IV, п. 7.3 плана слияния до VIII)

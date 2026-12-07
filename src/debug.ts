@@ -303,6 +303,7 @@ export interface DebugSnapshot {
   mergeHint: { col: number; row: number }[];
   /** Самый высокий уровень башни. */
   maxTowerLevel: number;
+  mergeCap: number;
   /** Радиус слияния башен, пикселей между центрами (`mergeRadiusPx`). */
   mergeRadiusPx: number;
   merges: number;

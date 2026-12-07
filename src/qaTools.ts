@@ -21,7 +21,7 @@ import { adsAvailable, gameHeld } from './sdk';
 import { pendingAdCoins } from './adReward';
 import { unfinishedInfo } from './unfinished';
 import { settings } from './settings';
-import { MAX_TOWER_LEVEL, towerPrice } from './towerStats';
+import { MAX_TOWER_LEVEL, mergeCap, towerPrice } from './towerStats';
 import { VIEW } from './ui/Panel';
 
 type GameSceneInternals = any;
@@ -233,6 +233,8 @@ export function qaSnapshot(s: GameSceneInternals): DebugSnapshot {
     /** Пара разовой подсказки слияния: подсказки нет (решение владельца 25 октября 2026, сообщение 5, п. 3.1) — всегда пусто. */
     mergeHint: [] as { col: number; row: number }[],
     maxTowerLevel: MAX_TOWER_LEVEL,
+    /** Предел слияния на этом уровне игры (рост с уровнем; бот у предела башен «Запас» растит башни до него). */
+    mergeCap: mergeCap(currentLevel()),
     mergeRadiusPx: CONFIG.mergeRadiusPx,
     merges: s.merges,
     sells: s.sells,
