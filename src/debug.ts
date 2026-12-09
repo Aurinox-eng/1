@@ -330,6 +330,10 @@ export interface DebugSnapshot {
   spitsMade: number;
   slimeHits: number;
   towerLimit: number | null;
+  /** Глава 4: клетки рубцов (как хрящ — не строится) и зоны темноты (дальность ×`darkness.rangeMul`); украдено монет за партию. */
+  scars: string[];
+  dark: string[];
+  coinsStolen: number;
   /** Ловушки Пластыря: где приклеена бактерия и сколько секунд ещё держит. */
   traps: { x: number; y: number; left: number }[];
   /** Накопленный, но ещё не списанный урон по жизням от «дробных» бактерий (рой: 0,25 за штуку); при 1 списывается целая жизнь. */
