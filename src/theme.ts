@@ -80,6 +80,8 @@ export const COLORS = {
     film: { body: 0x92cfd2, shell: 0x6eb2b8, crack: 0x2e6a70 },
     /** Плевун (глава 3) — оливковый с бледным горловым мешком (лист главы 3, `src/objects/chapter3Art.ts`). */
     spitter: { body: 0xa9b84c, shell: 0x66761f, crack: 0x3a4410 },
+    /** Воришка (глава 4) — серо-зелёная с мешочком (лист главы 4, `src/objects/chapter4Art.ts`). */
+    thief: { body: 0x93ad74, shell: 0x3f5a2c, crack: 0x23361a },
   } satisfies Record<Kind, { body: number; shell: number; crack: number }>,
   /** Крест лекаря, аура лекаря, лужа сиропа и луч шприца. */
   cross: 0xe0457a,

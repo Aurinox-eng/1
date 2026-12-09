@@ -523,7 +523,7 @@ export function plaqueObstacleImage(scene: Phaser.Scene, cells: number, size: nu
   return artImage(scene, key, box);
 }
 
-export type ConditionIcon = 'sweet' | 'nosell' | 'congestion' | 'reserve';
+export type ConditionIcon = 'sweet' | 'nosell' | 'congestion' | 'reserve' | 'swelling' | 'crust';
 
 /** Значок условия уровня (круглая плашка радиуса r): «Сладкое» — конфета в обёртке; «Без продажи» — монета, перечёркнутая красным кругом;
  *  «Заложенность» (глава 3) — ухо, звуковые дуги у него приглушены; «Запас» (глава 3) — три башни-кружка под чертой предела. */
@@ -638,6 +638,56 @@ export function conditionIconImage(scene: Phaser.Scene, id: ConditionIcon, r: nu
         ctx.lineTo(x, -k * 0.3);
         ctx.stroke();
       }
+    } else if (id === 'swelling') {
+      // отёк: вздутый розовый бугор на коже и стрелка вверх (постройка дороже, награда больше)
+      const k = r * 0.5;
+      ctx.beginPath();
+      ctx.moveTo(-k * 1.25, k * 0.75);
+      ctx.bezierCurveTo(-k * 1.1, -k * 0.55, k * 0.2, -k * 0.75, k * 0.45, k * 0.75);
+      ctx.closePath();
+      const g = ctx.createRadialGradient(-k * 0.6, -k * 0.1, 0, -k * 0.4, k * 0.3, k * 1.2);
+      g.addColorStop(0, '#ffd9cf');
+      g.addColorStop(1, '#e8837a');
+      ctx.fillStyle = g;
+      ctx.fill();
+      ctx.lineWidth = Math.max(1.5, r * 0.06);
+      ctx.strokeStyle = '#9c3a36';
+      ctx.stroke();
+      ctx.strokeStyle = '#ffe08a';
+      ctx.fillStyle = '#ffe08a';
+      ctx.lineWidth = Math.max(2.5, r * 0.11);
+      ctx.beginPath();
+      ctx.moveTo(k * 0.95, k * 0.8);
+      ctx.lineTo(k * 0.95, -k * 0.45);
+      ctx.stroke();
+      ctx.beginPath();
+      ctx.moveTo(k * 0.95, -k * 0.95);
+      ctx.lineTo(k * 1.4, -k * 0.3);
+      ctx.lineTo(k * 0.5, -k * 0.3);
+      ctx.closePath();
+      ctx.fill();
+    } else if (id === 'crust') {
+      // корка: бурая шестигранная пластина с трещинами (броня бактерий больше)
+      const k = r * 0.58;
+      ctx.beginPath();
+      for (let a = 0; a < 6; a++) ctx.lineTo(Math.cos(Math.PI / 6 + (a * Math.PI) / 3) * k, Math.sin(Math.PI / 6 + (a * Math.PI) / 3) * k);
+      ctx.closePath();
+      const g = ctx.createLinearGradient(-k, -k, k, k);
+      g.addColorStop(0, '#d8a36a');
+      g.addColorStop(1, '#7a4a22');
+      ctx.fillStyle = g;
+      ctx.fill();
+      ctx.lineWidth = Math.max(2, r * 0.08);
+      ctx.strokeStyle = '#3e2410';
+      ctx.stroke();
+      ctx.lineWidth = Math.max(1.5, r * 0.05);
+      ctx.beginPath();
+      ctx.moveTo(-k * 0.5, -k * 0.55);
+      ctx.lineTo(-k * 0.1, -k * 0.05);
+      ctx.lineTo(-k * 0.35, k * 0.45);
+      ctx.moveTo(-k * 0.1, -k * 0.05);
+      ctx.lineTo(k * 0.5, k * 0.1);
+      ctx.stroke();
     } else {
       const k = r * 0.5;
       const g = ctx.createRadialGradient(-k * 0.3, -k * 0.35, 0, 0, 0, k);

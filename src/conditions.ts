@@ -4,12 +4,13 @@ import { LEVEL_WAVES, QA_CONDITION } from './debug';
 
 /**
  * Особое условие уровня (план docs/content-plan-2026-10-26.md, раздел 5; числа — `CONFIG.conditions`): «Сладкое» — бактерии быстрее, награда больше; «Без продажи» — башни нельзя продать;
- * «Заложенность» — башни видят ближе, монет за волну больше; «Запас» — башен на поле не больше `reserve.maxTowers`.
+ * «Заложенность» — башни видят ближе, монет за волну больше; «Запас» — башен на поле не больше `reserve.maxTowers`; «Отёк» — постройка дороже, награда больше;
+ * «Корка» — броня бактерий больше, стартовых монет больше.
  * Условие берётся по таблице `conditions.byLevel` (в режиме проверки — только с `&levelwaves`, как карта и волны уровня); `?qa&cond=…` ставит условие на любом уровне.
  */
-export type ConditionId = 'sweet' | 'nosell' | 'congestion' | 'reserve';
+export type ConditionId = 'sweet' | 'nosell' | 'congestion' | 'reserve' | 'swelling' | 'crust';
 
-const IDS: ReadonlyArray<ConditionId> = ['sweet', 'nosell', 'congestion', 'reserve'];
+const IDS: ReadonlyArray<ConditionId> = ['sweet', 'nosell', 'congestion', 'reserve', 'swelling', 'crust'];
 const QA_PICK: ConditionId | null = IDS.find((id) => id === QA_CONDITION) ?? null;
 
 /** Условие уровня `level` (нет — null). */
@@ -38,12 +39,28 @@ export function conditionSpeedMul(): number {
 export function conditionRewardMul(): number {
   if (active === 'sweet') return CONFIG.conditions.sweet.rewardMul;
   if (active === 'congestion') return CONFIG.conditions.congestion.rewardMul;
+  if (active === 'swelling') return CONFIG.conditions.swelling.rewardMul;
   return 1;
 }
 
 /** Множитель дальности башен (радиус, длина луча) от условия партии. */
 export function conditionRangeMul(): number {
   return active === 'congestion' ? CONFIG.conditions.congestion.rangeMul : 1;
+}
+
+/** Множитель цены постройки башни от условия партии («Отёк»). */
+export function conditionPriceMul(): number {
+  return active === 'swelling' ? CONFIG.conditions.swelling.priceMul : 1;
+}
+
+/** Множитель брони бактерий и боссов от условия партии («Корка»). */
+export function conditionArmorMul(): number {
+  return active === 'crust' ? CONFIG.conditions.crust.armorMul : 1;
+}
+
+/** Прибавка к стартовым монетам от условия уровня `level` («Корка»), монет: берётся при старте партии, до `setActiveCondition`. */
+export function conditionStartCoins(id: ConditionId | null): number {
+  return id === 'crust' ? CONFIG.conditions.crust.startCoins : 0;
 }
 
 /** Сколько башен можно держать на поле (Infinity — без предела). */
@@ -67,5 +84,10 @@ export function conditionLine(id: ConditionId): string {
     return t('condCongestion', { range: Math.round((1 - rangeMul) * 100), reward: Math.round((rewardMul - 1) * 100) });
   }
   if (id === 'reserve') return t('condReserve', { n: CONFIG.conditions.reserve.maxTowers });
+  if (id === 'swelling') {
+    const { priceMul, rewardMul } = CONFIG.conditions.swelling;
+    return t('condSwelling', { price: Math.round((priceMul - 1) * 100), reward: Math.round((rewardMul - 1) * 100) });
+  }
+  if (id === 'crust') return t('condCrust', { armor: String(CONFIG.conditions.crust.armorMul).replace('.', ','), coins: CONFIG.conditions.crust.startCoins });
   return t('condNoSell');
 }

@@ -1,4 +1,5 @@
 import Phaser from 'phaser';
+import { conditionArmorMul } from '../conditions';
 import { conditionSpeedMul } from '../conditions';
 import { CONFIG, type BossId, type BossSpec, type Ward } from '../config';
 import { EDGES_FROM, EDGES_TO } from '../level';
@@ -8,8 +9,8 @@ import { COLORS, TOWER_MARK } from '../theme';
 import { artDensity, artImage, bakeArt, discImage, ringImage, setArt, squareBox, type ArtBox } from '../art';
 import type { Tower } from './Tower';
 import { bodyHalfSize, crackCount, drawCracks, drawShape, hasRadialCracks, shellWidth, SPLITTER_LOBE_OFFSET } from './bacteriumArt';
-import { BLINK_EVERY_SEC, BLINK_SEC, BREATH_AMP, EYES_DRAWN, BREATH_SEC, BREATH_STEP, type Eyes, styleBodyBox, styleBodyKey, styleCh2BossKey, styleCh3BossKey } from './styleArt';
-import { BOSS_TINT, CH2_BOSS_ART, CH3_BOSS_ART, bossDecorImage } from './bossDecor';
+import { BLINK_EVERY_SEC, BLINK_SEC, BREATH_AMP, EYES_DRAWN, BREATH_SEC, BREATH_STEP, type Eyes, styleBodyBox, styleBodyKey, styleCh2BossKey, styleCh3BossKey, styleCh4BossKey } from './styleArt';
+import { BOSS_TINT, CH2_BOSS_ART, CH3_BOSS_ART, CH4_BOSS_ART, bossDecorImage } from './bossDecor';
 import { shadowHaloImage } from './chapter2Art';
 
 export type BacteriumKind = keyof typeof CONFIG.types;
@@ -324,8 +325,8 @@ export class Bacterium {
       const aura = discImage(scene, cfg.healRadius, COLORS.aura, 0.07, COLORS.aura, 3, 0.38);
       this.container.addAt(aura, 0);
     }
-    if (cfg.hasteRadius > 0) {
-      const aura = discImage(scene, cfg.hasteRadius, COLORS.haste, 0.06, COLORS.haste, 3, 0.42);
+    if (this.hasteAura().radius > 0) {
+      const aura = discImage(scene, this.hasteAura().radius, COLORS.haste, 0.06, COLORS.haste, 3, 0.42);
       this.container.addAt(aura, 0);
     }
     // Скрытная: тело полупрозрачное
@@ -592,9 +593,24 @@ export class Bacterium {
   /** Броня сейчас: у босса — из таблицы или фазы; у вида — из таблицы, с ростом по волне или уровню; под «Сквозным разрядом» — 0. */
   get armor(): number {
     if (this.armorBreakLeft > 0) return 0;
-    if (this.boss) return this.phase()?.armor ?? this.boss.armor;
-    return CONFIG.types[this.kind].armor * this.armorMul;
+    // «Корка» (уровень 8): броня видов и боссов ×`conditions.crust.armorMul`
+    if (this.boss) return (this.phase()?.armor ?? this.boss.armor) * conditionArmorMul();
+    return CONFIG.types[this.kind].armor * this.armorMul * conditionArmorMul();
   }
+
+  /** Аура скорости (Командир; у босса — из таблицы или фазы: Генерал, Нарыв в первой фазе): радиус, пикселей, и множитель скорости соседей. */
+  hasteAura(): { radius: number; factor: number } {
+    const cfg = CONFIG.types[this.kind];
+    if (!this.boss) return { radius: cfg.hasteRadius, factor: cfg.hasteFactor };
+    const p = this.phase();
+    return { radius: p?.hasteRadius ?? this.boss.hasteRadius ?? cfg.hasteRadius, factor: p?.hasteFactor ?? this.boss.hasteFactor ?? cfg.hasteFactor };
+  }
+
+  /** Кража боссом главы 4: сделана ли кража на половине прочности (Казначей) и на скольких фазах уже крал (усиленный Нарыв). */
+  stoleAtHalf = false;
+  stolePhases = 0;
+  /** Множитель скорости после кражи (Казначей: `stealSpeedMul`), 1 — без ускорения. */
+  stealHaste = 1;
 
   /** Сколько бактерий и какого вида выпускает босс и как часто (с учётом фазы); null — не выпускает. */
   get spawnPlan(): { kind: BacteriumKind; everySec: number; count: number } | null {
@@ -763,6 +779,7 @@ export class Bacterium {
     }
     const phase = this.phase();
     if (phase?.speedMul) factor *= phase.speedMul;
+    factor *= this.stealHaste;
     const regen = this.boss ? (phase?.regenShare ?? this.boss.regenShare ?? 0) : cfg.regenShare;
     if (regen > 0) {
       // босс лечится не выше порога достигнутой фазы: фаза не мигает туда-обратно (MASTER-0018)
@@ -830,7 +847,9 @@ export class Bacterium {
     const ch2 = this.bossId ? CH2_BOSS_ART[this.bossId] : undefined;
     if (ch2) return styleCh2BossKey(this.scene, this.kind, ch2, sw);
     const ch3 = this.bossId ? CH3_BOSS_ART[this.bossId] : undefined;
-    return ch3 ? styleCh3BossKey(this.scene, this.kind, ch3, sw) : bodyTexture(this.scene, this.kind, sw, false, this.eyes());
+    if (ch3) return styleCh3BossKey(this.scene, this.kind, ch3, sw);
+    const ch4 = this.bossId ? CH4_BOSS_ART[this.bossId] : undefined;
+    return ch4 ? styleCh4BossKey(this.scene, this.kind, ch4, sw) : bodyTexture(this.scene, this.kind, sw, false, this.eyes());
   }
 
   /** Ставит на тело картинку по текущей толщине оболочки и состоянию глаз (если она изменилась). */

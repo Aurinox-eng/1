@@ -1,4 +1,5 @@
 import { damageMul, keyOwned, linkBonus, upgradeBonus } from './meta';
+import { conditionPriceMul } from './conditions';
 import { CONFIG, type MutationSpec, type Targeting, type TowerSide, type UpgradeBranch, type UpgradeEffect } from './config';
 
 export type TowerKey = keyof typeof CONFIG.towers;
@@ -154,7 +155,8 @@ export function statDps(st: TowerStats, level: number): number {
 
 /** Цена постройки башни в монетах: строка таблицы с учётом улучшения «цена башни» (округляется вверх до целого). Слияние бесплатно, продажа считается от этой цены. */
 export function towerPrice(id: TowerKey): number {
-  return Math.max(1, Math.ceil(CONFIG.towers[id].price * (1 + upgradeBonus('price', id as UpgradeBranch)) - 1e-9));
+  // «Отёк» (уровень 7): постройка дороже — множитель условия партии
+  return Math.max(1, Math.ceil(CONFIG.towers[id].price * (1 + upgradeBonus('price', id as UpgradeBranch)) * conditionPriceMul() - 1e-9));
 }
 
 

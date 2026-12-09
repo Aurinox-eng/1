@@ -1,4 +1,5 @@
 import Phaser from 'phaser';
+import { CH4_COLORS } from '../objects/chapter4Art';
 import { CameraRig } from '../cameraRig';
 import { CONFIG, type BossId, type BossSpec, type Ward } from '../config';
 import { exposeDebug, QA_ENABLED, QA_ENTRANCE, QA_MODE, QA_NORENDER, QA_START_WAVE, STRESS, STRESS_FIZZ, STRESS_HIGH, TIME_SCALE, type QaEvent } from '../debug';
@@ -21,7 +22,7 @@ import { FilmPatch } from '../objects/FilmPatch';
 import { Plaque } from '../objects/Plaque';
 import { Plug } from '../objects/Plug';
 import { cartilageImage, spitBlobImage } from '../objects/chapter3Art';
-import { activeCondition, canSell, conditionRangeMul, conditionRewardMul, levelCondition, setActiveCondition, towerLimit } from '../conditions';
+import { activeCondition, canSell, conditionRangeMul, conditionRewardMul, conditionStartCoins, levelCondition, setActiveCondition, towerLimit } from '../conditions';
 import { conditionIconImage, toothImage } from '../objects/chapter2Art';
 import { Trap } from '../objects/Trap';
 import { Antibody } from '../objects/Antibody';
@@ -170,6 +171,8 @@ export class GameScene extends Phaser.Scene {
   private shieldAbsorbed = 0;
   /** Скорость игры, выбранная игроком кнопкой (1, 2, 3 …): множитель времени сверх тестового `?speed`. */
   private userSpeed = 1;
+  /** Сколько монет за партию унесли Воришка, Казначей и Нарыв (глава 4), монет: для проверок. */
+  coinsStolen = 0;
   /** Накопленная дробная часть наград (`economy.rewardMul`): целые монеты зачисляются, остаток ждёт следующих бактерий. */
   private rewardPool = 0;
   /** Каких боссов уровня игрок победил в этой партии (биты, см. `BOSS_BIT`). */
@@ -363,7 +366,7 @@ export class GameScene extends Phaser.Scene {
     this.qaChip = '';
     // награда за рекламу с прошлого экрана конца попытки (раздел 2.1 плана этапа 9) — прибавка к стартовым монетам этой попытки
     this.adStartCoins = takeAdCoins();
-    this.coins = (this.params.plan ? this.params.plan.startCoins : CONFIG.economy.startCoins) + coinsBonus() + this.adStartCoins;
+    this.coins = (this.params.plan ? this.params.plan.startCoins : CONFIG.economy.startCoins) + coinsBonus() + this.adStartCoins + conditionStartCoins(activeCondition());
     this.rewardButton = null;
     this.adReward = 'idle';
     this.adLeaving = false;
@@ -411,6 +414,7 @@ export class GameScene extends Phaser.Scene {
     this.shieldLeft = shieldCharges();
     this.shieldAbsorbed = 0;
     this.rewardPool = 0;
+    this.coinsStolen = 0;
     this.endButton = null;
     this.upgradesButton = null;
     this.copyButton = null;
@@ -708,6 +712,7 @@ export class GameScene extends Phaser.Scene {
     this.updatePuddles(dt);
     this.applyHealing(dt);
     this.applyHaste();
+    this.applySteals();
     for (const bacterium of this.bacteria) {
       const leaps = bacterium.leaps;
       bacterium.update(dt);
@@ -913,7 +918,8 @@ export class GameScene extends Phaser.Scene {
     const queue = blocks.flat();
     const income = plan.incomeBase + plan.incomePerWave * n;
     const share = income / Math.max(1, queue.length);
-    for (const item of queue) item.reward = share + (item.boss && !last ? plan.incomeMiniBoss : 0);
+    // Воришка (глава 4): убитая даёт в `thiefRules.rewardMul` раз больше своей доли дохода волны
+    for (const item of queue) item.reward = share * (item.kind === 'thief' && !item.boss ? CONFIG.thiefRules.rewardMul : 1) + (item.boss && !last ? plan.incomeMiniBoss : 0);
     this.waveQueue = queue;
     this.waveCount = queue.length;
     this.waveIdx = n;
@@ -1537,11 +1543,39 @@ export class GameScene extends Phaser.Scene {
     }
   }
 
+  /** Кража монет (глава 4): у Воришки, дошедшей до организма (`resolveArrivals`), у Казначея на половине прочности и у усиленного Нарыва на каждой новой фазе. */
+  private stealCoins(share: number, x: number, y: number): void {
+    const taken = Math.floor(this.coins * share);
+    if (taken <= 0) return;
+    this.coins -= taken;
+    this.coinsStolen += taken;
+    this.panel.setCoins(this.coins);
+    this.effects.flash(x, y, 40, CH4_COLORS.coin);
+    if (QA_MODE) qaLog(this, 'steal', { coins: taken, left: this.coins, wave: this.waveIdx });
+  }
+
+  /** Казначей: на доле прочности `stealAt` один раз крадёт и ускоряется; усиленный Нарыв (`phaseStealShare` из `bossTune`) крадёт на каждой новой фазе. */
+  private applySteals(): void {
+    for (const b of this.bacteria) {
+      const boss = b.boss;
+      if (!boss || b.hp <= 0) continue;
+      if (boss.stealAt !== undefined && !b.stoleAtHalf && b.hp <= b.maxHp * boss.stealAt) {
+        b.stoleAtHalf = true;
+        b.stealHaste = boss.stealSpeedMul ?? 1;
+        this.stealCoins(boss.stealShare ?? 0, b.x, b.y);
+      }
+      if (boss.phaseStealShare && b.phaseIndex > b.stolePhases) {
+        b.stolePhases = b.phaseIndex;
+        this.stealCoins(boss.phaseStealShare, b.x, b.y);
+      }
+    }
+  }
+
   /** Командир: все остальные бактерии в его кольце идут быстрее (берётся сильнейшее из ускорений); выставляется заново каждый кадр. */
   private applyHaste(): void {
     for (const bacterium of this.bacteria) bacterium.haste = 1;
     for (const commander of this.bacteria) {
-      const { hasteRadius, hasteFactor } = CONFIG.types[commander.kind];
+      const { radius: hasteRadius, factor: hasteFactor } = commander.hasteAura();
       if (hasteRadius <= 0 || commander.hp <= 0) continue;
       for (const bacterium of this.bacteria) {
         if (bacterium === commander) continue;
@@ -2141,6 +2175,13 @@ export class GameScene extends Phaser.Scene {
         sfx.lifeLost();
         this.endGame(false);
         return;
+      }
+      if (bacterium.kind === 'thief' && !bacterium.boss) {
+        // Воришка (глава 4): жизни не отнимает, уносит долю монет игрока
+        if (QA_MODE) qaLog(this, 'leak', { id: bacterium.id, kind: bacterium.kind, wave: this.waveIdx, damage: 0, absorbed: false });
+        this.stealCoins(CONFIG.thiefRules.stealShare, CONFIG.map.orgW, bacterium.y);
+        this.removeBacterium(bacterium);
+        continue;
       }
       if (QA_MODE) qaLog(this, 'leak', { id: bacterium.id, kind: bacterium.kind, wave: this.waveIdx, damage: bacterium.lifeDamage, absorbed: this.shieldLeft > 0 });
       if (this.shieldLeft > 0) {

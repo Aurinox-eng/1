@@ -28,7 +28,7 @@ import { applyConfigOverrides } from './debug';
 /** Как башня бьёт (см. таблицу башен ниже). */
 export type Targeting = 'radius' | 'area' | 'puddle' | 'beam' | 'snipe' | 'poison' | 'cone' | 'aura' | 'freeze' | 'trap' | 'antibody' | 'knockback' | 'income' | 'drip' | 'mark' | 'pull';
 /** Все типы бактерий (ключи таблицы `types`; нужен для таблицы волн — она описана раньше, чем сам список типов). */
-export type KindId = 'coccus' | 'rod' | 'splitter' | 'armored' | 'spore' | 'swarm' | 'runner' | 'healer' | 'slick' | 'regen' | 'commander' | 'brood' | 'giant' | 'leaper' | 'phago' | 'stealth' | 'toxin' | 'mutant' | 'parasite' | 'film' | 'spitter';
+export type KindId = 'coccus' | 'rod' | 'splitter' | 'armored' | 'spore' | 'swarm' | 'runner' | 'healer' | 'slick' | 'regen' | 'commander' | 'brood' | 'giant' | 'leaper' | 'phago' | 'stealth' | 'toxin' | 'mutant' | 'parasite' | 'film' | 'spitter' | 'thief';
 /** Строка таблицы уровней (`levels.specs`): что отличает уровень от уровня 1. Все поля необязательные; подробности — в комментарии к таблице. */
 export interface LevelSpec {
   count?: number;
@@ -41,7 +41,7 @@ export interface LevelSpec {
   plan?: LevelPlan;
 }
 /** Босс или мини-босс (docs/redesign-2026-10-19.md, раздел 7): одна особая бактерия; рисуется как вид-основа `base`, крупнее и с кольцом своего цвета. */
-export type BossId = 'colony' | 'rodLeader' | 'armadillo' | 'swarmQueen' | 'giantColony' | 'sporeling' | 'shaman' | 'hopper' | 'sporeMother' | 'silencer' | 'tartar' | 'shadow' | 'caries' | 'hardy' | 'mortar' | 'otitis';
+export type BossId = 'colony' | 'rodLeader' | 'armadillo' | 'swarmQueen' | 'giantColony' | 'sporeling' | 'shaman' | 'hopper' | 'sporeMother' | 'silencer' | 'tartar' | 'shadow' | 'caries' | 'hardy' | 'mortar' | 'otitis' | 'general' | 'treasurer' | 'abscess';
 /** Действие одного ранга опыта (таблица `ranks.byTower`): множители (*Mul) и прибавки (*Add) к числам башни, умения ★4/★8. */
 export interface RankEffect {
   rangeMul?: number;
@@ -151,6 +151,9 @@ export interface BossPhase {
   /** Плевки (глава 3): раз в spitEverySec секунд плюёт в spitTargets ближайших башен (0 — не плюёт). */
   spitEverySec?: number;
   spitTargets?: number;
+  /** Аура скорости (глава 4, Нарыв): соседи в hasteRadius пикселей идут быстрее в hasteFactor раз (0 — ауры нет). */
+  hasteRadius?: number;
+  hasteFactor?: number;
 }
 /**
  * Строка таблицы боссов (`bosses`). Обязательные поля: вид-основа (как рисуется), прочность (HP, без множителя волны), скорость (к `bacteria.baseSpeed`), броня (без роста по волнам),
@@ -202,6 +205,15 @@ export interface BossSpec {
   calmRegenShare?: number;
   calmSec?: number;
   poisonHealMul?: number;
+  /** Аура скорости, как у Командира (глава 4: Генерал, Нарыв в первой фазе): соседи в hasteRadius пикселей быстрее в hasteFactor раз; нет — как у вида-основы. */
+  hasteRadius?: number;
+  hasteFactor?: number;
+  /** Кража (глава 4, Казначей): на доле прочности stealAt один раз крадёт stealShare монет игрока и ускоряется в stealSpeedMul раз. */
+  stealAt?: number;
+  stealShare?: number;
+  stealSpeedMul?: number;
+  /** Кража на каждой новой фазе (усиленный Нарыв, уровень 8): доля монет игрока. */
+  phaseStealShare?: number;
 }
 /**
  * Мутация башни (выбор на уровнях 2 и 4): заплатка к числам башни. Все поля необязательны, пропущенное — «не меняет».
@@ -1770,6 +1782,9 @@ export const CONFIG = {
     /** Плевун — оливковый, с горловым мешком (глава 3 «Ухо»; план docs/content-plan-2026-10-26.md, п. 1): 12 HP, чуть медленнее базовой; издалека плюёт слизью в ближайшую башню —
      *  её дальность на 4 с ×0,7 (числа плевка — раздел `spit`). Против — Ампула (бьёт дальше плевка), Сыворотка. Числа — начальные, для замера (лестницы уровней 5–6). */
     spitter: { hp: 12, speedFactor: 0.9, reward: 14, lifeDamage: 1, radius: 26, length: 0, armor: 0, dashEverySec: 0, dashSec: 0, dashFactor: 1, splitCount: 0, splitGapPx: 0, disableSec: 0, disableRadius: 0, healRadius: 0, healShare: 0, spawnGapSec: 0, regenShare: 0, hasteRadius: 0, hasteFactor: 1, slowImmune: 0, brewEverySec: 0, brewCount: 0, leapEverySec: 0, leapPx: 0, absorbEvery: 0, stealth: 0, cloudRadius: 0, cloudSec: 0, memoryMul: 0, latchRadius: 0, latchMul: 0, freezeImmune: 0, trapImmune: 0, filmEverySec: 0, filmSec: 0, filmRadius: 0 },
+    /** Воришка (глава 4 «Кожа»; план docs/content-plan-2026-10-26.md, п. 1): серо-зелёная с мешочком, быстрая; дошла — жизни не отнимает, а уносит долю монет игрока
+     *  (`thiefRules.stealShare`); убитая даёт больше монет (`thiefRules.rewardMul`). Против — оборона у выхода, Сироп. Числа — начальные, для замера. */
+    thief: { hp: 10, speedFactor: 1.25, reward: 14, lifeDamage: 0, radius: 22, length: 0, armor: 0, dashEverySec: 0, dashSec: 0, dashFactor: 1, splitCount: 0, splitGapPx: 0, disableSec: 0, disableRadius: 0, healRadius: 0, healShare: 0, spawnGapSec: 0, regenShare: 0, hasteRadius: 0, hasteFactor: 1, slowImmune: 0, brewEverySec: 0, brewCount: 0, leapEverySec: 0, leapPx: 0, absorbEvery: 0, stealth: 0, cloudRadius: 0, cloudSec: 0, memoryMul: 0, latchRadius: 0, latchMul: 0, freezeImmune: 0, trapImmune: 0, filmEverySec: 0, filmSec: 0, filmRadius: 0 },
   },
   // ------------------------------------------------------------
   //  БОССЫ И МИНИ-БОССЫ (документ дизайна docs/redesign-2026-10-19.md, раздел 7.2; колонки — у типа `BossSpec`)
@@ -1834,6 +1849,18 @@ export const CONFIG = {
       base: 'regen', hp: 6000, speedFactor: 0.4, armor: 0, lifeDamage: -1, color: 0xe07a5a, regenShare: 0.02,
       phases: [{ below: 0.66, regenShare: 0, armor: 8, spitEverySec: 2.5, spitTargets: 2 }, { below: 0.33, regenShare: 0, armor: 0, spitEverySec: 0, spawnKind: 'regen', spawnEverySec: 4, spawnCount: 3 }],
     },
+    // Глава 4 «Кожа» (план docs/content-plan-2026-10-26.md, п. 2; docs/levels30-enemies-plan-2026-10-26.md, пп. 8.3–8.4; состав — docs/chapter4-build-2026-12-09.md).
+    // Прочность — начальная, для замера: на уровнях 7–8 — через `bossTune` волн (лестницы по цели уровней 2–30).
+    /** Генерал (мини-босс Командира; в плане «Вожак» — имя занято «Вожаком палочек»): аура скорости ×1,5 в радиусе 200 px. */
+    general: { base: 'commander', hp: 600, speedFactor: 0.6, armor: 0, lifeDamage: 5, color: 0xffc83a, hasteRadius: 200, hasteFactor: 1.5 },
+    /** Казначей (мини-босс Воришки): на половине прочности один раз крадёт 20 % монет игрока и ускоряется ×1,5. */
+    treasurer: { base: 'thief', hp: 600, speedFactor: 0.6, armor: 0, lifeDamage: 5, color: 0xd8e04a, stealAt: 0.5, stealShare: 0.2, stealSpeedMul: 1.5 },
+    /** Нарыв (финальный босс главы 4): 100–66 % аура скорости ×1,5 (200 px); 66–33 % раз в 4 с выпускает 3 воришек; 33–0 % идёт быстрее ×1,6. Дошёл — поражение.
+     *  Усиленный (уровень 8, `bossTune` волны): на каждой новой фазе крадёт 10 % монет (`phaseStealShare`). */
+    abscess: {
+      base: 'thief', hp: 6000, speedFactor: 0.32, armor: 0, lifeDamage: -1, color: 0xff5a7a, hasteRadius: 200, hasteFactor: 1.5,
+      phases: [{ below: 0.66, hasteRadius: 0, spawnKind: 'thief', spawnEverySec: 4, spawnCount: 3 }, { below: 0.33, hasteRadius: 0, spawnEverySec: 0, speedMul: 1.6 }],
+    },
   } as Record<BossId, BossSpec>,
   /** Плёнка на дорожке (вид «Плёнка» и мини-босс «Зубной камень», глава 2): бактерия, стоящая на плёнке (центр в круге плёнки), получает от снарядов этих башен урон ×damageMul;
    *  взрыв, луч, конус, лужа и ловушка бьют полностью (план docs/content-plan-2026-10-26.md, п. 1). */
@@ -1870,20 +1897,33 @@ export const CONFIG = {
     speedPx: 520,
     sec: 4,
     rangeMul: 0.7,
+  },  /** Воришка (глава 4): дошла до организма — жизни не отнимает, уносит stealShare монет игрока (доля, округление вниз); убитая даёт в rewardMul раз больше монет своей волны. */
+  thiefRules: {
+    stealShare: 0.2,
+    rewardMul: 2,
   },
+  /** Зона «темнота» на карте (глава 4 «Кожа», контент-план, п. 4): башня, стоящая в зоне, видит ближе (×, к дальности и длине луча). */
+  darkness: {
+    rangeMul: 0.7,
+  },
+
   /**
    * Особое условие уровня (план docs/content-plan-2026-10-26.md, раздел 5): одно на уровень с 3-го; на экране выбора уровня — значок и строка, в бою — значок без текста.
    *  Числа — по плану, начальные: калибровка — лестницами уровней 3–4 (после «да» владельца на карту и волны).
    */
   conditions: {
     /** Какое условие у уровня: номер уровня → условие. */
-    byLevel: { 3: 'sweet', 4: 'nosell', 5: 'congestion', 6: 'reserve' } as Record<number, 'sweet' | 'nosell' | 'congestion' | 'reserve'>,
+    byLevel: { 3: 'sweet', 4: 'nosell', 5: 'congestion', 6: 'reserve', 7: 'swelling', 8: 'crust' } as Record<number, 'sweet' | 'nosell' | 'congestion' | 'reserve' | 'swelling' | 'crust'>,
     /** «Сладкое» (уровень 3): бактерии быстрее (×, к скорости), награда больше (×, к монетам за бактерию). */
     sweet: { speedMul: 1.1, rewardMul: 1.2 },
     /** «Заложенность» (уровень 5): башни видят ближе (×, к дальности и длине луча), монет за волну больше (×, к монетам за бактерию — доход волны делится между её бактериями). */
     congestion: { rangeMul: 0.85, rewardMul: 1.3 },
     /** «Запас» (уровень 6): башен на поле не больше, штук (слияние число не увеличивает). */
     reserve: { maxTowers: 12 },
+    /** «Отёк» (уровень 7): постройка дороже (×, к цене башни), награда больше (×, к монетам за бактерию). */
+    swelling: { priceMul: 1.2, rewardMul: 1.25 },
+    /** «Корка» (уровень 8): броня бактерий больше (×, к броне вида и босса), стартовых монет больше (монет). */
+    crust: { armorMul: 1.5, startCoins: 100 },
   },
   bossRules: {
     /** Во сколько раз босс крупнее своего вида-основы (рисунок и радиус попадания). */
