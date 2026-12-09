@@ -1,4 +1,5 @@
 import Phaser from 'phaser';
+import { CH4_COLORS, darknessTileImage, scarImage } from '../objects/chapter4Art';
 import { CameraRig } from '../cameraRig';
 import { CONFIG, type BossId, type BossSpec, type Ward } from '../config';
 import { exposeDebug, QA_ENABLED, QA_ENTRANCE, QA_MODE, QA_NORENDER, QA_START_WAVE, STRESS, STRESS_FIZZ, STRESS_HIGH, TIME_SCALE, type QaEvent } from '../debug';
@@ -8,7 +9,7 @@ import { drawStar, setScreenInfo } from '../screens';
 import { attemptNumber, autoWaveOwned, awardDna, boughtSinceLast, dnaParts, coinsBonus, exposeMetaDebug, feverOwned, finishAttempt, HIDDEN_SCREEN, isLevelBeaten, isLevelOpen, livesBonus, markSeen, wasMet, metaDna, metaLevels, nextBigNode, recordResult, refundBonus, replaceAttempt, rewardMul, shieldCharges, starsForLoss, waveCoinsBonus, type DnaInput, type DnaParts } from '../meta';
 import { attemptLine, copyText, type AttemptRecord } from '../attempt';
 import { num, t, type TextKey } from '../i18n';
-import { aimAngle, BLOCKED_TILES, CARTILAGE_TILES, CLOSED_EDGES, closePlugs, EDGES, ENTRANCE_EDGES, LEVEL, openPlug, PATH_TILES, PLAQUES, PLUG_LOCKED, TOOTH_TILES, WORLD, cellKey, toothCut, useLevelMap, worldToCell } from '../level';
+import { aimAngle, BLOCKED_TILES, CARTILAGE_TILES, DARK_TILES, SCAR_TILES, CLOSED_EDGES, closePlugs, EDGES, ENTRANCE_EDGES, LEVEL, openPlug, PATH_TILES, PLAQUES, PLUG_LOCKED, TOOTH_TILES, WORLD, cellKey, toothCut, useLevelMap, worldToCell } from '../level';
 import { isPortraitPhone } from '../orientation';
 import { currentLevel, isTowerOpen, levelParams, setCurrentLevel, setLastBuilt, type LevelParams } from '../progress';
 import { addMap } from '../mapArt';
@@ -21,7 +22,7 @@ import { FilmPatch } from '../objects/FilmPatch';
 import { Plaque } from '../objects/Plaque';
 import { Plug } from '../objects/Plug';
 import { cartilageImage, spitBlobImage } from '../objects/chapter3Art';
-import { activeCondition, canSell, conditionRangeMul, conditionRewardMul, levelCondition, setActiveCondition, towerLimit } from '../conditions';
+import { activeCondition, canSell, conditionRangeMul, conditionRewardMul, conditionStartCoins, levelCondition, setActiveCondition, towerLimit } from '../conditions';
 import { conditionIconImage, toothImage } from '../objects/chapter2Art';
 import { Trap } from '../objects/Trap';
 import { Antibody } from '../objects/Antibody';
@@ -170,6 +171,8 @@ export class GameScene extends Phaser.Scene {
   private shieldAbsorbed = 0;
   /** Скорость игры, выбранная игроком кнопкой (1, 2, 3 …): множитель времени сверх тестового `?speed`. */
   private userSpeed = 1;
+  /** Сколько монет за партию унесли Воришка, Казначей и Нарыв (глава 4), монет: для проверок. */
+  coinsStolen = 0;
   /** Накопленная дробная часть наград (`economy.rewardMul`): целые монеты зачисляются, остаток ждёт следующих бактерий. */
   private rewardPool = 0;
   /** Каких боссов уровня игрок победил в этой партии (биты, см. `BOSS_BIT`). */
@@ -363,7 +366,7 @@ export class GameScene extends Phaser.Scene {
     this.qaChip = '';
     // награда за рекламу с прошлого экрана конца попытки (раздел 2.1 плана этапа 9) — прибавка к стартовым монетам этой попытки
     this.adStartCoins = takeAdCoins();
-    this.coins = (this.params.plan ? this.params.plan.startCoins : CONFIG.economy.startCoins) + coinsBonus() + this.adStartCoins;
+    this.coins = (this.params.plan ? this.params.plan.startCoins : CONFIG.economy.startCoins) + coinsBonus() + this.adStartCoins + conditionStartCoins(activeCondition());
     this.rewardButton = null;
     this.adReward = 'idle';
     this.adLeaving = false;
@@ -411,6 +414,7 @@ export class GameScene extends Phaser.Scene {
     this.shieldLeft = shieldCharges();
     this.shieldAbsorbed = 0;
     this.rewardPool = 0;
+    this.coinsStolen = 0;
     this.endButton = null;
     this.upgradesButton = null;
     this.copyButton = null;
@@ -535,7 +539,14 @@ export class GameScene extends Phaser.Scene {
     for (const key of CARTILAGE_TILES) {
       const [c, r] = key.split(',').map(Number);
       const at = tileCenter(c, r);
-      mapLayer.add(cartilageImage(this, CONFIG.map.tile - 6).setPosition(at.x, at.y));
+      // рубец (глава 4) — тоже непроходимая клетка, но свой рисунок
+      mapLayer.add((SCAR_TILES.has(key) ? scarImage : cartilageImage)(this, CONFIG.map.tile - 6).setPosition(at.x, at.y));
+    }
+    // Зона «темнота» (глава 4): затенение клеток поверх карты, под башнями
+    for (const key of DARK_TILES) {
+      const [c, r] = key.split(',').map(Number);
+      const at = tileCenter(c, r);
+      mapLayer.add(darknessTileImage(this, CONFIG.map.tile).setPosition(at.x, at.y));
     }
     (LEVEL.plugs ?? []).forEach((spec, i) => {
       if (!PLUG_LOCKED[i]) return;
@@ -708,6 +719,7 @@ export class GameScene extends Phaser.Scene {
     this.updatePuddles(dt);
     this.applyHealing(dt);
     this.applyHaste();
+    this.applySteals();
     for (const bacterium of this.bacteria) {
       const leaps = bacterium.leaps;
       bacterium.update(dt);
@@ -913,7 +925,8 @@ export class GameScene extends Phaser.Scene {
     const queue = blocks.flat();
     const income = plan.incomeBase + plan.incomePerWave * n;
     const share = income / Math.max(1, queue.length);
-    for (const item of queue) item.reward = share + (item.boss && !last ? plan.incomeMiniBoss : 0);
+    // Воришка (глава 4): убитая даёт в `thiefRules.rewardMul` раз больше своей доли дохода волны
+    for (const item of queue) item.reward = share * (item.kind === 'thief' && !item.boss ? CONFIG.thiefRules.rewardMul : 1) + (item.boss && !last ? plan.incomeMiniBoss : 0);
     this.waveQueue = queue;
     this.waveCount = queue.length;
     this.waveIdx = n;
@@ -1537,11 +1550,39 @@ export class GameScene extends Phaser.Scene {
     }
   }
 
+  /** Кража монет (глава 4): у Воришки, дошедшей до организма (`resolveArrivals`), у Казначея на половине прочности и у усиленного Нарыва на каждой новой фазе. */
+  private stealCoins(share: number, x: number, y: number): void {
+    const taken = Math.floor(this.coins * share);
+    if (taken <= 0) return;
+    this.coins -= taken;
+    this.coinsStolen += taken;
+    this.panel.setCoins(this.coins);
+    this.effects.flash(x, y, 40, CH4_COLORS.coin);
+    if (QA_MODE) qaLog(this, 'steal', { coins: taken, left: this.coins, wave: this.waveIdx });
+  }
+
+  /** Казначей: на доле прочности `stealAt` один раз крадёт и ускоряется; усиленный Нарыв (`phaseStealShare` из `bossTune`) крадёт на каждой новой фазе. */
+  private applySteals(): void {
+    for (const b of this.bacteria) {
+      const boss = b.boss;
+      if (!boss || b.hp <= 0) continue;
+      if (boss.stealAt !== undefined && !b.stoleAtHalf && b.hp <= b.maxHp * boss.stealAt) {
+        b.stoleAtHalf = true;
+        b.stealHaste = boss.stealSpeedMul ?? 1;
+        this.stealCoins(boss.stealShare ?? 0, b.x, b.y);
+      }
+      if (boss.phaseStealShare && b.phaseIndex > b.stolePhases) {
+        b.stolePhases = b.phaseIndex;
+        this.stealCoins(boss.phaseStealShare, b.x, b.y);
+      }
+    }
+  }
+
   /** Командир: все остальные бактерии в его кольце идут быстрее (берётся сильнейшее из ускорений); выставляется заново каждый кадр. */
   private applyHaste(): void {
     for (const bacterium of this.bacteria) bacterium.haste = 1;
     for (const commander of this.bacteria) {
-      const { hasteRadius, hasteFactor } = CONFIG.types[commander.kind];
+      const { radius: hasteRadius, factor: hasteFactor } = commander.hasteAura();
       if (hasteRadius <= 0 || commander.hp <= 0) continue;
       for (const bacterium of this.bacteria) {
         if (bacterium === commander) continue;
@@ -2142,6 +2183,13 @@ export class GameScene extends Phaser.Scene {
         this.endGame(false);
         return;
       }
+      if (bacterium.kind === 'thief' && !bacterium.boss) {
+        // Воришка (глава 4): жизни не отнимает, уносит долю монет игрока
+        if (QA_MODE) qaLog(this, 'leak', { id: bacterium.id, kind: bacterium.kind, wave: this.waveIdx, damage: 0, absorbed: false });
+        this.stealCoins(CONFIG.thiefRules.stealShare, CONFIG.map.orgW, bacterium.y);
+        this.removeBacterium(bacterium);
+        continue;
+      }
       if (QA_MODE) qaLog(this, 'leak', { id: bacterium.id, kind: bacterium.kind, wave: this.waveIdx, damage: bacterium.lifeDamage, absorbed: this.shieldLeft > 0 });
       if (this.shieldLeft > 0) {
         // «Щит у линии»: бактерия гасится, жизни не отнимаются (для звёзд она считается потерянной жизнью)
@@ -2569,7 +2617,7 @@ export class GameScene extends Phaser.Scene {
     this.ghostAim.clear();
     const plain = computeStats(this.selected, 1, []);
     // «Заложенность» (уровень 5): башни видят ближе — призрак показывает настоящую дальность
-    const k = conditionRangeMul();
+    const k = conditionRangeMul() * (DARK_TILES.has(cellKey(cell[0], cell[1])) ? CONFIG.darkness.rangeMul : 1);
     const cfg = k === 1 ? plain : { ...plain, range: plain.range * k, beamLengthPx: plain.beamLengthPx * k };
     if (cfg.targeting === 'beam') {
       // Луч: вместо круга радиуса — пунктир по лучшему направлению (так башня встанет, если не поворачивать)

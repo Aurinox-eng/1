@@ -108,7 +108,7 @@ export const TIME_SCALE: number = QA_MODE ? Math.min(10, Math.max(0.1, Number(pa
  * Журнал пишет сама игра в тот кадр, когда событие случилось, поэтому проверкам не нужно «ловить» его опросом состояния, а реальное время (и скорость сервера) на него не влияет.
  */
 export interface QaEvent {
-  type: 'spawn' | 'kill' | 'blast' | 'beam' | 'latch' | 'chip' | 'leak' | 'boss' | 'fever' | 'menuExit' | 'unfinished' | 'adRewarded' | 'adFullscreen' | 'plugBroken' | 'slime';
+  type: 'spawn' | 'kill' | 'blast' | 'beam' | 'latch' | 'chip' | 'leak' | 'boss' | 'fever' | 'menuExit' | 'unfinished' | 'adRewarded' | 'adFullscreen' | 'plugBroken' | 'slime' | 'steal';
   t: number;
   [key: string]: unknown;
 }
@@ -330,6 +330,10 @@ export interface DebugSnapshot {
   spitsMade: number;
   slimeHits: number;
   towerLimit: number | null;
+  /** Глава 4: клетки рубцов (как хрящ — не строится) и зоны темноты (дальность ×`darkness.rangeMul`); украдено монет за партию. */
+  scars: string[];
+  dark: string[];
+  coinsStolen: number;
   /** Ловушки Пластыря: где приклеена бактерия и сколько секунд ещё держит. */
   traps: { x: number; y: number; left: number }[];
   /** Накопленный, но ещё не списанный урон по жизням от «дробных» бактерий (рой: 0,25 за штуку); при 1 списывается целая жизнь. */

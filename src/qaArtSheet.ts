@@ -10,6 +10,7 @@ import { createTowerArtSample, type TowerId } from './objects/Tower';
 import { antibodyImage } from './objects/Antibody';
 import { COLORS, MAP_COLORS } from './theme';
 import { cartilageImage, ch3BodyImage, lockedCellImage, plugImage, slimeMarkImage, spitBlobImage, SPITTER_RADIUS, type Ch3Body } from './objects/chapter3Art';
+import { CH4_COLORS, ch4BodyImage, darknessTileImage, scarImage, stolenCoinImage, THIEF_RADIUS, type Ch4Body } from './objects/chapter4Art';
 import { CH2_COLORS, ch2BodyImage, conditionIconImage, filmPatchImage, FILM_RADIUS, plaqueObstacleImage, shadowHaloImage, toothImage } from './objects/chapter2Art';
 
 const KINDS = Object.keys(CONFIG.types) as BacteriumKind[];
@@ -87,6 +88,14 @@ export class ArtSheetScene extends Phaser.Scene {
     }
     if (ART_SHEET_PAGE === 'c3s') {
       this.chapter3Scene();
+      return;
+    }
+    if (ART_SHEET_PAGE === 'c4') {
+      this.chapter4Page();
+      return;
+    }
+    if (ART_SHEET_PAGE === 'c4s') {
+      this.chapter4Scene();
       return;
     }
     if (ART_SHEET_PAGE === 't1' || ART_SHEET_PAGE === 't2') {
@@ -706,5 +715,147 @@ export class ArtSheetScene extends Phaser.Scene {
     this.ch3Boss(980, laneY[0], 'mortar', 0.8);
     this.ch3Boss(1120, laneY[1], 'otitis', 0.8);
     conditionIconImage(this, 'congestion', 22).setPosition(W - 40, 36);
+  }
+
+  /** Босс главы 4 для листа: тело ×`bossRules.scale` (Генерал — от Командира, Казначей и Нарыв — от Воришки) и кольцо цвета босса — как в бою. */
+  private ch4Boss(x: number, y: number, which: Exclude<Ch4Body, 'thief'>, fit: number): Phaser.GameObjects.Container {
+    const base = which === 'general' ? CONFIG.types.commander.radius : THIEF_RADIUS;
+    const r = base * CONFIG.bossRules.scale * (which === 'abscess' ? 1.25 : 1);
+    const ring = which === 'general' ? CH4_COLORS.generalRing : which === 'treasurer' ? CH4_COLORS.treasurerRing : CH4_COLORS.abscessRing;
+    const holder = this.add.container(x, y);
+    holder.add(ch4BodyImage(this, which, r));
+    holder.add(ringImage(this, 0, 0, r + 10, 6, ring, 0.95));
+    holder.setScale(fit);
+    return holder;
+  }
+
+  /** Радиус босса главы 4 на листе (до масштаба). */
+  private ch4BossRadius(which: Exclude<Ch4Body, 'thief'>): number {
+    const base = which === 'general' ? CONFIG.types.commander.radius : THIEF_RADIUS;
+    return base * CONFIG.bossRules.scale * (which === 'abscess' ? 1.25 : 1);
+  }
+
+  /**
+   * Лист главы 4 «Кожа» (`?qa&artsheet=c4`; состав — `docs/chapter4-build-2026-12-09.md`): вид «Воришка» (полная прочность и 1 HP) и кража монет;
+   * мини-боссы «Генерал» (Командир) и «Казначей» (Воришка), босс «Нарыв»; рубец; зона «темнота» с башней и её дальностью; условия уровней 7 и 8. Без глаз и черт лица.
+   */
+  private chapter4Page(): void {
+    this.facesHeader('ГЛАВА 4 «КОЖА»: лист образцов');
+    const W = CONFIG.screen.width;
+    const cellW = W / 5;
+    const rowY = 175;
+    for (let i = 0; i < 5; i++) this.add.rectangle(i * cellW + cellW / 2, rowY, cellW - 8, 250, 0x1d3a6a, 0.45);
+    // 1. Воришка
+    this.ch2Label(cellW / 2, rowY - 108, 'Воришка (новый вид)');
+    ch4BodyImage(this, 'thief', THIEF_RADIUS).setPosition(cellW / 2 - 54, rowY);
+    ch4BodyImage(this, 'thief', THIEF_RADIUS, THIEF_RADIUS * 0.08).setPosition(cellW / 2 + 54, rowY);
+    this.ch2Label(cellW / 2 - 54, rowY + 62, 'полная', 12, '#9fb4d8');
+    this.ch2Label(cellW / 2 + 54, rowY + 62, '1 HP', 12, '#9fb4d8');
+    // 2. кража у выхода
+    const c2 = cellW * 1.5;
+    this.ch2Label(c2, rowY - 108, 'Дошла до выхода: уносит монеты');
+    this.laneStrip(c2, rowY, cellW - 30);
+    ch4BodyImage(this, 'thief', THIEF_RADIUS).setPosition(c2 - 30, rowY);
+    stolenCoinImage(this, 9).setPosition(c2 - 30, rowY - 44);
+    stolenCoinImage(this, 9).setPosition(c2 - 10, rowY - 60);
+    stolenCoinImage(this, 9).setPosition(c2 + 12, rowY - 46);
+    this.ch2Label(c2, rowY + 96, '−20 % монет вместо жизни', 12, '#9fb4d8');
+    // 3–5. мини-боссы и босс
+    const fit = (which: Exclude<Ch4Body, 'thief'>): number => Math.min(1, 92 / (this.ch4BossRadius(which) * 1.5 + 10));
+    this.ch4Boss(cellW * 2.5, rowY + 10, 'general', fit('general'));
+    this.ch2Label(cellW * 2.5, rowY - 108, 'Генерал (мини-босс Командира)');
+    this.ch4Boss(cellW * 3.5, rowY + 10, 'treasurer', fit('treasurer'));
+    this.ch2Label(cellW * 3.5, rowY - 108, 'Казначей (мини-босс Воришки)');
+    this.ch4Boss(cellW * 4.5, rowY + 10, 'abscess', fit('abscess'));
+    this.ch2Label(cellW * 4.5, rowY - 108, 'Нарыв (босс главы 4)');
+
+    // препятствия: рубец; зона «темнота» с башней и её дальностью
+    const tile = CONFIG.map.tile;
+    const size = tile - 6;
+    const obY = 418;
+    this.add.rectangle(W / 2, obY + 8, W - 8, 170, 0x14264a, 1).setStrokeStyle(1, 0x33578f, 0.6);
+    this.ch2Label(130, obY - 64, 'Рубец (непроходимый)');
+    scarImage(this, size).setPosition(80, obY);
+    scarImage(this, size).setPosition(80 + tile, obY);
+    this.ch2Label(640, obY - 64, 'Зона «темнота»: башни видят на 30 % ближе');
+    const g = this.add.graphics();
+    for (let c = 0; c < 9; c++) {
+      const x = 380 + c * tile;
+      g.fillStyle(0x24457a, 1).fillRoundedRect(x - size / 2, obY - size / 2, size, size, 10);
+      g.lineStyle(1.5, 0x33578f, 1).strokeRoundedRect(x - size / 2, obY - size / 2, size, size, 10);
+    }
+    for (let c = 4; c < 9; c++) darknessTileImage(this, tile).setPosition(380 + c * tile, obY);
+    const light = this.add.container(380 + tile, obY);
+    createTowerArtSample(this, light, 'pill', 3, false, false);
+    const dark = this.add.container(380 + 6 * tile, obY);
+    createTowerArtSample(this, dark, 'pill', 3, false, false);
+    const range = CONFIG.towers.pill.range;
+    this.add.circle(380 + tile, obY, range * 0.35, 0xffffff, 0).setStrokeStyle(2, 0xbfe4ff, 0.7);
+    this.add.circle(380 + 6 * tile, obY, range * 0.35 * 0.7, 0xffffff, 0).setStrokeStyle(2, 0xbfe4ff, 0.7);
+    this.ch2Label(W / 2, obY + 76, 'на рубце строить нельзя; в темноте круг дальности башни меньше (на листе — в треть масштаба)', 12, '#9fb4d8');
+
+    // условия уровней 7 и 8 (значки — со следующей пачкой, строки — по контент-плану, п. 5)
+    const cy = 620;
+    this.add.rectangle(W / 2, cy, W - 8, 150, 0x1d3a6a, 0.45);
+    this.ch2Label(W / 2, cy - 56, 'экран выбора уровня (строка условия)');
+    this.add.text(220, cy - 14, 'Уровень 7 · «Отёк»: постройка дороже на 20 %, награда +25 %', { fontFamily: 'Arial', fontSize: '18px', color: '#e8f0ff' }).setOrigin(0, 0.5);
+    this.add.text(220, cy + 38, 'Уровень 8 · «Корка»: броня бактерий ×1,5, стартовые монеты +100', { fontFamily: 'Arial', fontSize: '18px', color: '#e8f0ff' }).setOrigin(0, 0.5);
+  }
+
+  /**
+   * Плотная поздняя сцена главы 4 (`?qa&artsheet=c4s`): две дорожки, рубцы, зона темноты на правой трети, башни V–VIII, толпа видов вместе с Воришками и Командиром,
+   * мини-боссы Генерал и Казначей и босс Нарыв — читаются ли новые рисунки в толпе и в темноте.
+   */
+  private chapter4Scene(): void {
+    const W = CONFIG.screen.width;
+    const H = CONFIG.screen.height;
+    this.add.rectangle(W / 2, H / 2, W, H, Phaser.Display.Color.HexStringToColor(MAP_COLORS.background).color);
+    const tile = CONFIG.map.tile * 0.8;
+    const size = tile - 5;
+    const laneRows = [3, 7];
+    const laneY = laneRows.map((r) => (r + 0.5) * tile);
+    const at = (c: number, r: number): [number, number] => [(c + 0.5) * tile, (r + 0.5) * tile];
+    const g = this.add.graphics();
+    const cols = Math.ceil(W / tile);
+    const rows = Math.ceil(H / tile);
+    for (let c = 0; c < cols; c++) {
+      for (let r = 0; r < rows; r++) {
+        if (laneRows.includes(r)) continue;
+        const [x, y] = at(c, r);
+        g.fillStyle(0x24457a, 1).fillRoundedRect(x - size / 2, y - size / 2, size, size, 10);
+        g.lineStyle(1.5, 0x33578f, 1).strokeRoundedRect(x - size / 2, y - size / 2, size, size, 10);
+      }
+    }
+    for (const ly of laneY) {
+      this.add.rectangle(W / 2, ly, W, CONFIG.map.pathWidth * 0.8 + 10, Phaser.Display.Color.HexStringToColor(MAP_COLORS.laneOuter).color);
+      this.add.rectangle(W / 2, ly, W, CONFIG.map.pathWidth * 0.8, Phaser.Display.Color.HexStringToColor(MAP_COLORS.lane).color);
+    }
+    const k = 0.8;
+    for (const [c, r] of [[3, 2], [9, 5], [7, 8]]) scarImage(this, CONFIG.map.tile - 6).setPosition(...at(c, r)).setScale(k);
+    const darkFrom = Math.floor(cols * 0.66);
+    for (let c = darkFrom; c < cols; c++) for (let r = 0; r < rows; r++) darknessTileImage(this, tile).setPosition(...at(c, r));
+    const towers: [number, number, TowerId, number][] = [
+      [1, 2, 'pill', 6], [12, 2, 'lamp', 5], [5, 4, 'syringe', 5], [14, 4, 'fizz', 7], [2, 6, 'ampule', 4], [6, 6, 'pill', 8], [11, 8, 'syrup', 5], [18, 8, 'pill', 6], [20, 4, 'antibiotic', 5],
+    ];
+    for (const [c, r, id, lv] of towers) {
+      const holder = this.add.container(...at(c, r));
+      createTowerArtSample(this, holder, id, lv, false, false);
+      holder.setScale(0.8);
+    }
+    let seed = 7;
+    const rnd = (): number => ((seed = (seed * 16807) % 2147483647) / 2147483647);
+    const crowd: BacteriumKind[] = ['coccus', 'commander', 'rod', 'swarm', 'swarm', 'armored', 'film', 'stealth', 'regen', 'coccus', 'swarm', 'splitter', 'healer', 'commander', 'coccus', 'spitter', 'rod'];
+    crowd.forEach((kind, i) => {
+      const lane = laneY[i % 2];
+      const x = 60 + (i / crowd.length) * (W - 120) + (rnd() - 0.5) * 30;
+      const y = lane + (rnd() - 0.5) * 34;
+      const s = bacteriumSample(this, kind, CONFIG.types[kind].hp, CONFIG.types[kind].hp, false, false, 'signs').setPosition(x, y).setScale(0.8);
+      if (kind === 'rod') s.setRotation(Math.PI / 2);
+      if (kind === 'stealth') s.setAlpha(0.62);
+    });
+    for (const [x, y] of [[240, laneY[0] - 8], [440, laneY[1] + 12], [800, laneY[0]], [930, laneY[1] + 6], [1180, laneY[0] + 4]]) ch4BodyImage(this, 'thief', THIEF_RADIUS).setPosition(x, y).setScale(0.8);
+    this.ch4Boss(540, laneY[1], 'general', 0.8);
+    this.ch4Boss(1000, laneY[0], 'treasurer', 0.8);
+    this.ch4Boss(1120, laneY[1], 'abscess', 0.8);
   }
 }

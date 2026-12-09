@@ -9,7 +9,7 @@ import Phaser from 'phaser';
 import { CONFIG } from './config';
 import { QA_EVENTS_MAX, QA_MODE, STRESS_FIZZ, STRESS_HIGH, type DebugSnapshot, type QaEvent } from './debug';
 import { refundBonus } from './meta';
-import { BLOCKED_TILES, CARTILAGE_TILES, CLOSED_EDGES, EDGES, LEVEL, MAP_ID, PATH_TILES, TOOTH_TILES, WORLD, cellKey } from './level';
+import { BLOCKED_TILES, CARTILAGE_TILES, CLOSED_EDGES, DARK_TILES, EDGES, LEVEL, MAP_ID, PATH_TILES, SCAR_TILES, TOOTH_TILES, WORLD, cellKey } from './level';
 import { activeCondition, towerLimit } from './conditions';
 import { Bacterium, type BacteriumKind } from './objects/Bacterium';
 import { Tower, type TowerId } from './objects/Tower';
@@ -256,6 +256,10 @@ export function qaSnapshot(s: GameSceneInternals): DebugSnapshot {
     spitsMade: s.spitsMade,
     slimeHits: s.slimeHits,
     towerLimit: Number.isFinite(towerLimit()) ? towerLimit() : null,
+    // глава 4: клетки рубцов и зоны темноты, сколько монет украдено за партию
+    scars: [...SCAR_TILES],
+    dark: [...DARK_TILES],
+    coinsStolen: s.coinsStolen,
     traps: s.traps.map((tr: any) => ({ x: tr.target.x, y: tr.target.y, left: tr.target.trapLeft })),
     lifePool: s.lifePool,
     bacteria: s.bacteria.map((b: any) => ({
@@ -292,6 +296,8 @@ export function qaSnapshot(s: GameSceneInternals): DebugSnapshot {
       reward: b.reward,
       shielded: b.shielded,
       phase: b.phaseIndex,
+      haste: b.haste,
+      stoleAtHalf: b.stoleAtHalf,
     })),
     plan: s.params.plan ? { waves: s.params.plan.waves.length, startCoins: s.params.plan.startCoins, pauseSec: s.params.plan.pauseSec, firstWave: firstWaveOf(s.params.plan.waves) } : null,
     mapId: MAP_ID,

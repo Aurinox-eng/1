@@ -702,10 +702,23 @@ for (const [cfgPath, value] of CFG_ITEMS) {
 
 /** Числа башен для решений бота (цена и радиус) на начало партии: строка таблицы с учётом купленных улучшений ветки башни. */
 const TABLE_BASE = JSON.parse(JSON.stringify(TABLE));
-function applyMetaToTable(levels) {
+/** Зона темноты карты «Кожа» (глава 4): клетки из состояния игры (`dark`) на начало партии; дальность башни в них × `darkness.rangeMul` — как `Tower.darkMul()` в игре. */
+let DARK_KEYS = new Set();
+const DARK_MUL = cfgGet('darkness.rangeMul') ?? readConfigNumber('darkness', 'rangeMul');
+const rangeAt = (T, cell) => (DARK_KEYS.has(cell.key) ? T.range * DARK_MUL : T.range);
+/** Множитель цены постройки от условия уровня (глава 4, «Отёк»: `conditions.swelling.priceMul`) — как `conditionPriceMul()` в игре; условие — по таблице `conditions.byLevel`. */
+function conditionPriceMulOf(level) {
+  const src = fs.readFileSync(path.join(ROOT, 'src', 'config.ts'), 'utf8');
+  const byLevel = /byLevel:\s*\{([^}]*)\}/.exec(src)?.[1] ?? '';
+  const cond = new RegExp(`\\b${level}:\\s*'(\\w+)'`).exec(byLevel)?.[1];
+  if (cond !== 'swelling') return 1;
+  return cfgGet('conditions.swelling.priceMul') ?? readConfigNumber('swelling', 'priceMul');
+}
+function applyMetaToTable(levels, level = LEVEL) {
+  const condMul = conditionPriceMulOf(level);
   for (const id of KNOWN_TOWERS) {
     const sum = (effect) => Object.entries(META.upgrades).filter(([, u]) => u.branch === id && u.effect === effect).reduce((acc, [uid, u]) => acc + (levels?.[uid] ?? 0) * u.perLevel, 0);
-    TABLE[id].price = Math.max(1, Math.ceil(TABLE_BASE[id].price * (1 + sum('price')) - 1e-9));
+    TABLE[id].price = Math.max(1, Math.ceil(TABLE_BASE[id].price * (1 + sum('price')) * condMul - 1e-9));
     TABLE[id].range = TABLE_BASE[id].range * (1 + sum('range'));
   }
 }
@@ -1077,7 +1090,7 @@ function buildWorld(graph, map, cols, rows) {
       if (T.targeting === 'aura') return 0; // Витамин ничего не бьёт: охвата дорожки у него нет (его клетку выбирает vitaminSpot по соседним башням)
       if (T.targeting === 'cone') return bestCone(type, cell, false);
       let sum = 0;
-      for (const si of inRange(T.range)[cell.idx]) if (sideOk(T, cell, segs[si])) sum += segs[si].len;
+      for (const si of inRange(rangeAt(T, cell))[cell.idx]) if (sideOk(T, cell, segs[si])) sum += segs[si].len;
       return sum;
     },
     /**
@@ -1087,7 +1100,7 @@ function buildWorld(graph, map, cols, rows) {
     controlScore(type, cell) {
       const T = TABLE[type];
       let sum = 0;
-      for (const si of inRange(T.range)[cell.idx]) {
+      for (const si of inRange(rangeAt(T, cell))[cell.idx]) {
         const sg = segs[si];
         let v = sg.len * sg.w;
         if (type === 'frost' && sg.merge) v *= MERGE_FACTOR;
@@ -1109,11 +1122,11 @@ function buildWorld(graph, map, cols, rows) {
       if (T.targeting === 'snipe') {
         // Ампула: радиус огромный (полкарты) — важна длина дорожки в круге; скидка за «уже накрытое» не нужна (накрыто почти всё); список отрезков в круге — из кэша inRange
         let total = 0;
-        for (const si of inRange(T.range)[cell.idx]) if (sideOk(T, cell, segs[si])) total += segs[si].len * segs[si].w;
+        for (const si of inRange(rangeAt(T, cell))[cell.idx]) if (sideOk(T, cell, segs[si])) total += segs[si].len * segs[si].w;
         return total;
       }
       const discount = type === 'syrup' ? SYRUP_OVERLAP : smart ? EXPERT_OVERLAP : OVERLAP_DISCOUNT;
-      const list = inRange(T.range)[cell.idx];
+      const list = inRange(rangeAt(T, cell))[cell.idx];
       let sum = 0;
       const values = [];
       for (const si of list) {
@@ -1149,7 +1162,7 @@ function buildWorld(graph, map, cols, rows) {
         const cell = byKey.get(`${tw.col},${tw.row}`);
         const T = TABLE[tw.id];
         if (!cell || !T || T.targeting === 'snipe' || T.targeting === 'aura' || T.targeting === 'freeze' || T.targeting === 'trap') continue; // Ампула накрывает полкарты: в «накрытое другими башнями» её не записываем, иначе клетки остальных башен обесценятся; Витамин, Холод и Пластырь урона не наносят и дорожку не «накрывают»
-        const list = T.targeting === 'beam' ? rayOf(tw.id, cell, tw.aim ?? 0) : inRange(T.range)[cell.idx];
+        const list = T.targeting === 'beam' ? rayOf(tw.id, cell, tw.aim ?? 0) : inRange(rangeAt(T, cell))[cell.idx];
         let prevIdx = -2;
         let prevEdge = null;
         for (const si of list) {
@@ -1550,7 +1563,7 @@ function growthMismatches(lg, level) {
 async function playGame(browser, baseUrl, run, metaLevels = null, salt = '', level = LEVEL, extraQuery = '', opts = {}) {
   const forced = opts.forced ?? null;
   const stopWave = opts.stopWave ?? 0;
-  applyMetaToTable(metaLevels);
+  applyMetaToTable(metaLevels, level);
   const profile = PROFILE;
   const rng = makeRng(`${SEED}:${STRATEGY_LABEL}:${run}${salt}`);
   const context = await browser.newContext({ viewport: { width: W, height: H }, deviceScaleFactor: 1, locale: 'ru-RU' });
@@ -1642,6 +1655,7 @@ async function playGame(browser, baseUrl, run, metaLevels = null, salt = '', lev
       await sleep(80);
       s = await getState(page);
     }
+    DARK_KEYS = new Set(s.dark ?? []);
 
     // 2) поставить башню: кнопка на панели (если не выбрана), при необходимости сдвинуть карту, тап по клетке; проверка по состоянию
     const record = { builds: [], failures: [], anomalies: [], spent: 0, merges: 0, mergeMisses: 0, picks: 0, fevers: [], first: {} };
