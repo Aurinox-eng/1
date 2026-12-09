@@ -6935,7 +6935,7 @@ async function typesCh4(browser, baseUrl) {
     return nearH.size > 0 && farH.size > 0 && st.elapsed > 8;
   }, 90000, 30);
   await gC.page.close();
-  check(`${p} Генерал выпущен (${spawnedC}): соседи в ${hasteRadius} px идут ×${[...nearH].join(', ')}, дальние ×${[...farH].join(', ')} (в таблице ×${hasteFactor})`, spawnedC && nearH.size === 1 && Math.abs([...nearH][0] - hasteFactor) < 1e-6 && farH.size === 1 && farH.has(1));
+  check(`${p} Генерал выпущен (${spawnedC}): соседи в ${hasteRadius} px идут ×${[...nearH].join(', ')}, дальние ×${[...farH].join(', ')} (в таблице ×${hasteFactor}; ×1 у соседа — кадр сразу после выпуска, аура ставится со следующего)`, spawnedC && [...nearH].some((h) => Math.abs(h - hasteFactor) < 1e-6) && farH.size === 1 && farH.has(1));
 
   // ---- Г. Казначей: кража на половине прочности
   const tStealAt = readConfigNumber('treasurer', 'stealAt');
