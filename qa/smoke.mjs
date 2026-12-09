@@ -6954,7 +6954,7 @@ async function typesCh4(browser, baseUrl) {
   check(`${p} Казначей выпущен (${spawnedD}): украл один раз ${stealsD[0]?.coins} из ${stealsD[0] ? stealsD[0].coins + stealsD[0].left : '?'} монет (${tShare * 100} %), до кражи прочности было ${f2(beforeHalf)} (порог ${tStealAt})`, spawnedD && stealsD.length === 1 && stealsD[0].coins === Math.floor((stealsD[0].coins + stealsD[0].left) * tShare) && beforeHalf > tStealAt - 0.15 && endD.coinsStolen === stealsD[0].coins);
 
   // ---- Д. Нарыв: фазы, вторая выпускает воришек
-  const gE = await openGame(context, baseUrl, `${p} Нарыв`, { query: ALL_TOWERS, speed: 4, cfg: base({}, 900, TW.pill.price, ['bosses.abscess.hp:600', 'bosses.abscess.speedFactor:0.1', 'towers.pill.range:3000', 'towers.pill.damage:0.5', 'towers.pill.cooldownMs:50', 'lives.start:5000']) });
+  const gE = await openGame(context, baseUrl, `${p} Нарыв`, { query: ALL_TOWERS, speed: 4, cfg: base({}, 900, TW.pill.price, ['bosses.abscess.hp:600', 'bosses.abscess.speedFactor:0.1', 'towers.pill.range:3000', 'towers.pill.damage:2', 'towers.pill.cooldownMs:50', 'lives.start:5000']) });
   await gE.placeTowersOf('pill', [[FREE.a[0], FREE.a[1]]]);
   const spawnedE = await gE.page.evaluate(() => window.__pvb.spawnBoss('abscess'));
   const phases = new Set();
