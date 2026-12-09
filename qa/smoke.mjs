@@ -2146,14 +2146,14 @@ async function runProduction(browser, prodUrl, qaUrl) {
   const lockedGrid = await shotAt(`${prodUrl}?level=10`);
   const nineStars = JSON.stringify({ v: 5, progress: { stars: [1, 1, 1, 1, 1, 1, 1, 1, 1, 0], best: [30, 30, 30, 30, 30, 30, 30, 30, 30, 0] } });
   const closedGrid = await shotAt(`${prodUrl}?level=10`, nineStars);
-  // уровни 2–5 готовы (levels.ready 5: уровень 2 — с 23 ноября 2026, уровни 3–4 — с 4 декабря 2026, уровень 5 — с 6 декабря 2026, сообщение 1, п. 2): первый закрытый — уровень 6
-  const fiveStars = JSON.stringify({ v: 5, progress: { stars: [1, 1, 1, 1, 1], best: [50, 50, 50, 50, 50] } });
-  const openGrid = await shotAt(`${prodUrl}?level=6`, fiveStars);
+  // уровни 2–6 готовы (levels.ready 6: уровень 2 — с 23 ноября 2026, уровни 3–4 — с 4 декабря 2026, уровень 5 — с 6 декабря 2026, уровень 6 — с 9 декабря 2026): первый закрытый — уровень 7
+  const sixStars = JSON.stringify({ v: 5, progress: { stars: [1, 1, 1, 1, 1, 1], best: [50, 50, 50, 50, 50, 50] } });
+  const openGrid = await shotAt(`${prodUrl}?level=7`, sixStars);
   const cells = menuGrid.length;
   check(`${p} эталоны различимы: меню и бой совпадают по цвету не более чем в ${Math.floor(cells * 0.6)} из ${cells} точек`, same(menuGrid, battleGrid) <= cells * 0.6, `совпало ${same(menuGrid, battleGrid)} из ${cells}`);
   check(`${p} блокировка уровней: ?level=10 при пустом хранилище открывает главное меню, а не бой уровня 10`, same(lockedGrid, menuGrid) >= cells * 0.8 && same(lockedGrid, battleGrid) <= cells * 0.6, `с меню совпало ${same(lockedGrid, menuGrid)}, с боем ${same(lockedGrid, battleGrid)} из ${cells}`);
   check(`${p} уровни за пределами levels.ready закрыты: ?level=10 при пройденных уровнях 1–9 открывает главное меню, а не бой`, same(closedGrid, menuGrid) >= cells * 0.8, `с меню совпало ${same(closedGrid, menuGrid)} из ${cells}`);
-  check(`${p} уровень 6 не готов (levels.ready 5): ?level=6 при пройденных уровнях 1–5 открывает главное меню, а не бой`, same(openGrid, menuGrid) >= cells * 0.8 && same(openGrid, battleGrid) <= cells * 0.6, `с меню совпало ${same(openGrid, menuGrid)} из ${cells}, с боем ${same(openGrid, battleGrid)}`);
+  check(`${p} уровень 7 не готов (levels.ready 6): ?level=7 при пройденных уровнях 1–6 открывает главное меню, а не бой`, same(openGrid, menuGrid) >= cells * 0.8 && same(openGrid, battleGrid) <= cells * 0.6, `с меню совпало ${same(openGrid, menuGrid)} из ${cells}, с боем ${same(openGrid, battleGrid)}`);
 
   // Подсказка «Поверните телефон» есть и в игровой сборке
   const portrait = await context.newPage();
