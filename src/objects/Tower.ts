@@ -1,6 +1,6 @@
 import Phaser from 'phaser';
 import { CONFIG } from '../config';
-import { aimAngle, AIM_STEPS, bestBeamDirection, remainingNear, toothBlocks, toothCut, WORLD } from '../level';
+import { aimAngle, AIM_STEPS, bestBeamDirection, cellKey, DARK_TILES, remainingNear, toothBlocks, toothCut, WORLD } from '../level';
 import {
   artImage, bakeArt, glowCircle, glowRing, glowRR, ringImage, setArt, shArc, shBox, shCirc, shEll, shLine, shPath, shPoly, shQuad, shRot, shRR, shStar, squareBox,
   type ArtBox, type Pt,
@@ -1946,7 +1946,7 @@ export class Tower {
     this.scene = scene;
     this.cfg = CONFIG.towers[id];
     this.plainStats = computeStats(id, 1, []);
-    const k0 = conditionRangeMul();
+    const k0 = conditionRangeMul() * this.darkMul();
     this.stats = k0 === 1 ? this.plainStats : { ...this.plainStats, range: this.plainStats.range * k0, beamLengthPx: this.plainStats.beamLengthPx * k0 };
     this.remaining = remainingNear(x, y);
     this.container = scene.add.container(x, y);
@@ -2069,13 +2069,18 @@ export class Tower {
 
   /** Числа башни без условия уровня и слизи (полная дальность). */
   private plainStats: TowerStats;
+  /** Зона «темнота» (глава 4): башня в такой клетке видит ближе в `darkness.rangeMul` раз. */
+  private darkMul(): number {
+    return DARK_TILES.has(cellKey(this.col, this.row)) ? CONFIG.darkness.rangeMul : 1;
+  }
+
   /** Сколько ещё секунд на башне слизь Плевуна (дальность × `spit.rangeMul`). */
   private slimeLeft = 0;
   private slimeMark: Phaser.GameObjects.Image | null = null;
 
   /** Дальность (радиус и длина луча) с условием уровня («Заложенность») и слизью Плевуна; конус Лампы и линия луча перерисовываются. */
   private applyRange(): void {
-    const k = conditionRangeMul() * (this.slimeLeft > 0 ? CONFIG.spit.rangeMul : 1);
+    const k = conditionRangeMul() * this.darkMul() * (this.slimeLeft > 0 ? CONFIG.spit.rangeMul : 1);
     const p = this.plainStats;
     this.stats = k === 1 ? p : { ...p, range: p.range * k, beamLengthPx: p.beamLengthPx * k };
     if (this.cone) {

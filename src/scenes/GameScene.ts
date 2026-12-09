@@ -1,5 +1,5 @@
 import Phaser from 'phaser';
-import { CH4_COLORS } from '../objects/chapter4Art';
+import { CH4_COLORS, darknessTileImage, scarImage } from '../objects/chapter4Art';
 import { CameraRig } from '../cameraRig';
 import { CONFIG, type BossId, type BossSpec, type Ward } from '../config';
 import { exposeDebug, QA_ENABLED, QA_ENTRANCE, QA_MODE, QA_NORENDER, QA_START_WAVE, STRESS, STRESS_FIZZ, STRESS_HIGH, TIME_SCALE, type QaEvent } from '../debug';
@@ -9,7 +9,7 @@ import { drawStar, setScreenInfo } from '../screens';
 import { attemptNumber, autoWaveOwned, awardDna, boughtSinceLast, dnaParts, coinsBonus, exposeMetaDebug, feverOwned, finishAttempt, HIDDEN_SCREEN, isLevelBeaten, isLevelOpen, livesBonus, markSeen, wasMet, metaDna, metaLevels, nextBigNode, recordResult, refundBonus, replaceAttempt, rewardMul, shieldCharges, starsForLoss, waveCoinsBonus, type DnaInput, type DnaParts } from '../meta';
 import { attemptLine, copyText, type AttemptRecord } from '../attempt';
 import { num, t, type TextKey } from '../i18n';
-import { aimAngle, BLOCKED_TILES, CARTILAGE_TILES, CLOSED_EDGES, closePlugs, EDGES, ENTRANCE_EDGES, LEVEL, openPlug, PATH_TILES, PLAQUES, PLUG_LOCKED, TOOTH_TILES, WORLD, cellKey, toothCut, useLevelMap, worldToCell } from '../level';
+import { aimAngle, BLOCKED_TILES, CARTILAGE_TILES, DARK_TILES, SCAR_TILES, CLOSED_EDGES, closePlugs, EDGES, ENTRANCE_EDGES, LEVEL, openPlug, PATH_TILES, PLAQUES, PLUG_LOCKED, TOOTH_TILES, WORLD, cellKey, toothCut, useLevelMap, worldToCell } from '../level';
 import { isPortraitPhone } from '../orientation';
 import { currentLevel, isTowerOpen, levelParams, setCurrentLevel, setLastBuilt, type LevelParams } from '../progress';
 import { addMap } from '../mapArt';
@@ -539,7 +539,14 @@ export class GameScene extends Phaser.Scene {
     for (const key of CARTILAGE_TILES) {
       const [c, r] = key.split(',').map(Number);
       const at = tileCenter(c, r);
-      mapLayer.add(cartilageImage(this, CONFIG.map.tile - 6).setPosition(at.x, at.y));
+      // рубец (глава 4) — тоже непроходимая клетка, но свой рисунок
+      mapLayer.add((SCAR_TILES.has(key) ? scarImage : cartilageImage)(this, CONFIG.map.tile - 6).setPosition(at.x, at.y));
+    }
+    // Зона «темнота» (глава 4): затенение клеток поверх карты, под башнями
+    for (const key of DARK_TILES) {
+      const [c, r] = key.split(',').map(Number);
+      const at = tileCenter(c, r);
+      mapLayer.add(darknessTileImage(this, CONFIG.map.tile).setPosition(at.x, at.y));
     }
     (LEVEL.plugs ?? []).forEach((spec, i) => {
       if (!PLUG_LOCKED[i]) return;
@@ -2610,7 +2617,7 @@ export class GameScene extends Phaser.Scene {
     this.ghostAim.clear();
     const plain = computeStats(this.selected, 1, []);
     // «Заложенность» (уровень 5): башни видят ближе — призрак показывает настоящую дальность
-    const k = conditionRangeMul();
+    const k = conditionRangeMul() * (DARK_TILES.has(cellKey(cell[0], cell[1])) ? CONFIG.darkness.rangeMul : 1);
     const cfg = k === 1 ? plain : { ...plain, range: plain.range * k, beamLengthPx: plain.beamLengthPx * k };
     if (cfg.targeting === 'beam') {
       // Луч: вместо круга радиуса — пунктир по лучшему направлению (так башня встанет, если не поворачивать)

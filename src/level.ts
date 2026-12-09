@@ -19,6 +19,10 @@ export interface MapSpec {
   cartilage?: ReadonlyArray<readonly [number, number]>;
   /** Пробки (главы 3 и 10) — разрушаемые препятствия на короткой ветке дорожки: пока пробка цела, ветка закрыта для бактерий, а клетки, которые достают только её, — для постройки. */
   plugs?: ReadonlyArray<PlugSpec>;
+  /** Рубец (глава 4) — непроходимое препятствие: клетки (колонка, ряд) сетки под башни, строить нельзя (как хрящ). */
+  scars?: ReadonlyArray<readonly [number, number]>;
+  /** Зона «темнота» (главы 4, 9, 12, 15): прямоугольники клеток [колонка от, ряд от, колонка до, ряд до] включительно; башня в зоне видит ближе (`darkness.rangeMul`). */
+  dark?: ReadonlyArray<readonly [number, number, number, number]>;
 }
 /** Пробка на карте: ребро (из узла, в узел), которое она закрывает; dna — в пробке редкая капсула ДНК (`obstacles.plugDna`). */
 export interface PlugSpec {
@@ -62,6 +66,24 @@ const EAR_CARTILAGE: ReadonlyArray<readonly [number, number]> = [[5, 11], [13, 1
 /** Общий хвост карты «Ухо»: перепонка D → изгиб G1–G2 → выход. */
 const EAR_TAIL: ReadonlyArray<readonly [string, string]> = [['D', 'G1'], ['G1', 'G2'], ['G2', 'X']];
 
+/**
+ * Узлы карты «Кожа» (глава 4, уровни 7–8; план docs/levels30-enemies-plan-2026-10-26.md, п. 7; состав — docs/chapter4-build-2026-12-09.md): входы справа (A — сверху, E — середина, B — снизу),
+ * V — у нижнего входа (уровень 8); дорожка-«порез» зигзагом W1 → W2 → W3 → W4, перемычка W1 → H → W3 срезает нижнюю петлю; изгиб у выхода G1–G2 — по правилу карт.
+ */
+const SKIN_NODES: Record<string, readonly [number, number]> = {
+  A: [18.6, 1.8], E: [18.6, 7.0], B: [18.6, 12.2],
+  V: [15.2, 11.4],
+  W1: [14.6, 3.0], H: [11.8, 6.4], W2: [11.0, 11.4], W3: [7.6, 3.0], W4: [5.2, 10.2],
+  G1: [3.3, 4.6], G2: [1.5, 9.4],
+  X: [-1, 7.0],
+};
+/** Рубцы карты «Кожа»: клетки (колонка, ряд) у изгибов пореза; строить нельзя. */
+const SKIN_SCARS: ReadonlyArray<readonly [number, number]> = [[6, 9], [13, 13], [17, 9], [20, 3]];
+/** Зона «темнота» карты «Кожа»: полоса клеток посередине карты (под перемычкой и нижней петлёй). */
+const SKIN_DARK: ReadonlyArray<readonly [number, number, number, number]> = [[11, 0, 15, 18]];
+/** Общая часть карты «Кожа»: зигзаг пореза, перемычка и изгиб у выхода. */
+const SKIN_BODY: ReadonlyArray<readonly [string, string]> = [['W1', 'W2'], ['W1', 'H'], ['H', 'W3'], ['W2', 'W3'], ['W3', 'W4'], ['W4', 'G1'], ['G1', 'G2'], ['G2', 'X']];
+
 /** Перевод точки макета карт (docs/mockups/maps-levels-1-4.html: колонка и ряд клеток 77,25 px, колонка от края организма) в единицы `map.pathUnit`. */
 const fromMockup = (col: number, row: number): readonly [number, number] => [col * 0.75 - 0.5, (row + 0.5) * 0.75 - 0.5];
 
@@ -72,7 +94,7 @@ const fromMockup = (col: number, row: number): readonly [number, number] => [col
  *  nose — «Нос» уровня 2 (план docs/level2-plan-2026-10-23.md, раздел 2.5; макет `?map=2`): два входа, два канала до организма, перемычка из верхнего канала в нижний; три маршрута, верхний канал получает 25 % бактерий, нижний — 75 %.
  *   У спусков каналов — изгибы (узлы UD и LD; решение владельца 18 ноября 2026, сообщение 1, п. 3): по правилу карт (docs/td-rules.md) для каждого пути есть клетка, где одна бактерия проходит под Таблеткой ≥ 700 px (qa/map-check.mjs).
  */
-export const MAPS: Record<'roots' | 'throat' | 'nose' | 'mouth3' | 'mouth4' | 'ear5' | 'ear6', MapSpec> = {
+export const MAPS: Record<'roots' | 'throat' | 'nose' | 'mouth3' | 'mouth4' | 'ear5' | 'ear6' | 'skin7' | 'skin8', MapSpec> = {
   roots: {
     cols: 24,
     rows: 19,
@@ -168,13 +190,33 @@ export const MAPS: Record<'roots' | 'throat' | 'nose' | 'mouth3' | 'mouth4' | 'e
     cartilage: EAR_CARTILAGE,
     plugs: [{ edge: ['K1', 'K3'] }, { edge: ['K2', 'D'], dna: true }],
   },
+  /** «Кожа» уровня 7 (глава 4): один вход посередине, порез зигзагом с перемычкой; рубцы и полоса темноты посередине. */
+  skin7: {
+    cols: 24,
+    rows: 19,
+    nodes: SKIN_NODES,
+    edges: [['E', 'W1'], ...SKIN_BODY],
+    startCenter: [7.5, 7.0],
+    scars: SKIN_SCARS,
+    dark: SKIN_DARK,
+  },
+  /** «Кожа» уровня 8: та же карта, входов два — сверху (к началу пореза) и снизу (через V к нижней петле). */
+  skin8: {
+    cols: 24,
+    rows: 19,
+    nodes: SKIN_NODES,
+    edges: [['A', 'W1'], ['B', 'V'], ['V', 'W2'], ...SKIN_BODY],
+    startCenter: [7.5, 7.0],
+    scars: SKIN_SCARS,
+    dark: SKIN_DARK,
+  },
 };
 
 /** Какая карта у уровня: уровень 1 — «Горло», уровень 2 — «Нос», уровни 3–4 — «Рот», остальные пока «корни» (свои карты уровней 3–4 — после макетов, решение владельца 18 октября 2026).
  *  В режиме проверки без `&levelwaves` — всегда «корни»: прежний тестовый уровень, на котором построены проверки механик. */
 export function mapOfLevel(level: number): keyof typeof MAPS {
   if (!LEVEL_WAVES) return 'roots';
-  return level === 1 ? 'throat' : level === 2 ? 'nose' : level === 3 ? 'mouth3' : level === 4 ? 'mouth4' : level === 5 ? 'ear5' : level === 6 ? 'ear6' : 'roots';
+  return level === 1 ? 'throat' : level === 2 ? 'nose' : level === 3 ? 'mouth3' : level === 4 ? 'mouth4' : level === 5 ? 'ear5' : level === 6 ? 'ear6' : level === 7 ? 'skin7' : level === 8 ? 'skin8' : 'roots';
 }
 
 /** Карта, по которой сейчас идёт партия (меняется `useLevelMap` перед стартом уровня); все таблицы ниже пересчитываются вместе с ней. */
@@ -239,6 +281,10 @@ export let PLAQUES: ReadonlyArray<PlaqueSpec> = [];
 
 /** Клетки с хрящом (`MapSpec.cartilage`, глава 3): строить нельзя. */
 export let CARTILAGE_TILES: ReadonlySet<string> = new Set();
+/** Клетки с рубцом (`MapSpec.scars`, глава 4): входят и в CARTILAGE_TILES (строить нельзя), рисуются рубцом. */
+export let SCAR_TILES: ReadonlySet<string> = new Set();
+/** Клетки зоны «темнота» (`MapSpec.dark`): башня в такой клетке видит ближе. */
+export let DARK_TILES: ReadonlySet<string> = new Set();
 /** Ребро каждой пробки карты (номер в EDGES, по порядку `LEVEL.plugs`). */
 export let PLUG_EDGES: number[] = [];
 /** Клетки, которые достают только ветку пробки (по порядку `LEVEL.plugs`): под постройку — после того, как пробка разбита. */
@@ -320,8 +366,12 @@ export function useLevelMap(level: number): void {
   PLUG_LOCKED = plugLocked;
   const obstacles = QA_OBSTACLES && id === 'roots' ? qaObstacles(path, blocked) : { teeth: LEVEL.teeth ?? [], plaque: LEVEL.plaque ?? [] };
   // клетка с препятствием рисуется самим препятствием, а не штриховкой закрытой клетки
-  for (const [c, r] of [...obstacles.teeth, ...obstacles.plaque.flatMap((p) => p.cells), ...(LEVEL.cartilage ?? [])]) blocked.delete(cellKey(c, r));
-  CARTILAGE_TILES = new Set((LEVEL.cartilage ?? []).map(([c, r]) => cellKey(c, r)));
+  for (const [c, r] of [...obstacles.teeth, ...obstacles.plaque.flatMap((p) => p.cells), ...(LEVEL.cartilage ?? []), ...(LEVEL.scars ?? [])]) blocked.delete(cellKey(c, r));
+  CARTILAGE_TILES = new Set([...(LEVEL.cartilage ?? []), ...(LEVEL.scars ?? [])].map(([c, r]) => cellKey(c, r)));
+  SCAR_TILES = new Set((LEVEL.scars ?? []).map(([c, r]) => cellKey(c, r)));
+  const dark = new Set<string>();
+  for (const [c0, r0, c1, r1] of LEVEL.dark ?? []) for (let c = c0; c <= c1; c++) for (let r = r0; r <= r1; r++) dark.add(cellKey(c, r));
+  DARK_TILES = dark;
   BLOCKED_TILES = blocked;
   TOOTH_TILES = new Set(obstacles.teeth.map(([c, r]) => cellKey(c, r)));
   TOOTH_CENTERS = obstacles.teeth.map(([c, r]) => tileCenter(c, r));
