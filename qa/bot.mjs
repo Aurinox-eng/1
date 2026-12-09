@@ -1755,13 +1755,57 @@ async function playGame(browser, baseUrl, run, metaLevels = null, salt = '', lev
      * Нет пары в радиусе — не сливает; группа ≥ 2 башен без пары считается в mergeMisses (один раз, пока состав группы не изменился).
      * Возвращает true, если слилось.
      */
+    /** Продажа башни через карточку (кнопка «Продать»); true — продана. */
+    const sellTower = async (tw) => {
+      let st = await selectTower(tw);
+      if (!st || !st.ui.card.visible || !(st.ui.card.sell.w > 0)) return false;
+      const before = st.sells;
+      await clickCard(st.ui.card.sell);
+      st = await pollUntil(page, (x) => x.sells > before || x.state !== 'playing', 1000);
+      if (st.sells > before) return true;
+      record.anomalies.push(`продажа не удалась: ${tw.id} ${tw.col},${tw.row}`);
+      return false;
+    };
+    /**
+     * Обмен у предела башен («Запас», решение владельца 7 декабря 2026, п. 1): какую башню продать и какую поставить на её клетку. null — менять нечего или не хватает монет.
+     * Сначала — рост одной башни: самая сильная башня ниже предела слияния (T); бот продаёт самую слабую башню другого вида рядом с башнями вида T и ставит на её клетку копию T
+     * уровня I; копии сливаются друг с другом и со ступенями ниже T, как двоичный счётчик (без этого копии расходились по разным видам и башни не росли выше IV — лестница 47769894848).
+     * Нет такой клетки — правило владельца как есть: самая слабая башня рядом с башней уровня I → копия этой башни; иначе — башня, которая мешает слиянию.
+     */
+    const limitSwap = (st) => {
+      const radius = st.mergeRadiusPx;
+      const cap = Math.min(st.mergeCap ?? st.maxTowerLevel, st.maxTowerLevel);
+      const free = st.towers.filter((tw) => tw.pending === null);
+      const near = (a, b) => a !== b && Math.hypot(a.x - b.x, a.y - b.y) <= radius;
+      const weak = (a, b) => a.level - b.level || TABLE[a.id].price - TABLE[b.id].price;
+      const afford = (id) => TABLE[id]?.price <= st.coins;
+      const sorted = [...free].sort(weak);
+      if (sorted.length === 0) return null;
+      // 1. рост одной башни
+      const growers = free.filter((tw) => tw.level < cap && afford(tw.id)).sort((a, b) => b.level - a.level || TABLE[b.id].price - TABLE[a.id].price);
+      for (const t of growers) {
+        const clan = free.filter((tw) => tw.id === t.id && (tw === t || near(tw, t)));
+        const w = sorted.find((x) => x.id !== t.id && x.level < t.level && clan.some((c) => near(x, c)));
+        if (w) return { sell: w, type: t.id, rule: 'grow' };
+      }
+      // 2. правило владельца как есть
+      const ones = free.filter((tw) => tw.level === 1);
+      const partnerOf = (w) => ones.filter((p) => near(w, p) && !(w.id === p.id && w.level === 1) && afford(p.id)).sort((a, b) => TABLE[b.id].price - TABLE[a.id].price)[0] ?? null;
+      if (ones.length > 0) {
+        for (const w of sorted) {
+          const p = partnerOf(w);
+          if (p) return { sell: w, type: p.id, rule: w === sorted[0] ? 'weakest' : 'blocker' };
+        }
+      }
+      return null;
+    };
     const mergeOnce = async (s0) => {
       const limit = MERGE_LIMIT; // эксперт сливает до предела игры (maxTowerLevel); запись `mergelimit:N` в --mut — не выше уровня N (замер опыта с пределом слияния IV, п. 7.3 плана слияния до VIII)
       const radius = s0.mergeRadiusPx;
       const groups = new Map();
       for (const tw of s0.towers) {
         if (tw.level > limit || tw.level >= s0.maxTowerLevel || tw.pending !== null) continue;
-        const key = `${tw.id}|${tw.level}${REVIEW ? `|${player.groupOf(tw)}` : ''}`; // образец: сливаются башни одной группы
+        const key = `${tw.id}|${tw.level}${REVIEW && !Number.isFinite(s0.towerLimit) ? `|${player.groupOf(tw)}` : ''}`; // образец: сливаются башни одной группы; при пределе башен («Запас») — любые соседние
         if (!groups.has(key)) groups.set(key, []);
         groups.get(key).push(tw);
       }
@@ -2008,8 +2052,25 @@ async function playGame(browser, baseUrl, run, metaLevels = null, salt = '', lev
           continue;
         }
         s = await getState(page);
-        // Условие «Запас» (уровень 6, глава 3): башен не больше `towerLimit` — у предела новых не покупаем, место освобождают слияния
-        const atLimit = Number.isFinite(s.towerLimit) && s.towers.length >= s.towerLimit;
+        // Условие «Запас» (уровень 6, глава 3): башен не больше `towerLimit`. У предела бот меняет башни под слияние (решение владельца 7 декабря 2026, п. 1):
+        // продаёт самую слабую башню и ставит на её место копию соседней башни уровня I (пара для слияния); если у самой слабой нет такой соседки —
+        // продаёт ту, что мешает слиянию (самую слабую из стоящих рядом с башней уровня I); башен уровня I нет — продаёт самую слабую и ставит копию самой слабой соседки.
+        const limitN = Number.isFinite(s.towerLimit) ? s.towerLimit : Infinity;
+        const atLimit = s.towers.length >= limitN;
+        if (atLimit) {
+          const swap = limitSwap(s);
+          if (swap) {
+            const sold = await sellTower(swap.sell);
+            if (sold) {
+              const cell = WORLD.byKey.get(`${swap.sell.col},${swap.sell.row}`);
+              const res = cell ? await buy({ type: swap.type, cell }) : { ok: false };
+              if (res.ok) record.builds.push({ t: Math.round(s.elapsed), type: swap.type, col: cell.col, row: cell.row, swap: swap.rule });
+              record.swaps = (record.swaps ?? 0) + 1;
+            }
+          }
+          nextDecisionAt = decisionStart + DECIDE_EVERY_SEC;
+          continue;
+        }
         for (let attempt = 0; attempt < (atLimit ? 0 : 3); attempt++) {
           const occupied = new Set(s.towers.map((tw) => `${tw.col},${tw.row}`));
           const view = {
