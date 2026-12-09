@@ -6921,17 +6921,21 @@ async function typesCh4(browser, baseUrl) {
   const gC = await openGame(context, baseUrl, `${p} Генерал`, { query: ALL_TOWERS, speed: 1, cfg: base({ coccus: 6 }, 0.5, 0, ['types.coccus.hp:100000', 'waves.intervalStartSec:0.3', 'waves.intervalEndSec:0.3']) });
   await pollUntil(gC, (st) => st.bacteria.length >= 3, 60000, 50);
   const spawnedC = await gC.page.evaluate(() => window.__pvb.spawnBoss('general'));
-  let hasteSeen = null;
+  const nearH = new Set();
+  const farH = new Set();
   await pollUntil(gC, (st) => {
     const g = st.bacteria.find((b) => b.boss === 'general');
     if (!g) return false;
-    const near = st.bacteria.filter((b) => !b.boss && Math.hypot(b.x - g.x, b.y - g.y) < hasteRadius - 5);
-    const far = st.bacteria.filter((b) => !b.boss && Math.hypot(b.x - g.x, b.y - g.y) > hasteRadius + 5);
-    if (near.length && far.length) hasteSeen = { near: near.map((b) => b.haste), far: far.map((b) => b.haste) };
-    return hasteSeen !== null;
-  }, 60000, 30);
+    for (const b of st.bacteria) {
+      if (b.boss) continue;
+      const d = Math.hypot(b.x - g.x, b.y - g.y);
+      if (d < hasteRadius - 10) nearH.add(b.haste);
+      else if (d > hasteRadius + 10) farH.add(b.haste);
+    }
+    return nearH.size > 0 && farH.size > 0 && st.elapsed > 8;
+  }, 90000, 30);
   await gC.page.close();
-  check(`${p} Генерал выпущен (${spawnedC}): соседи в ${hasteRadius} px идут ×${hasteSeen?.near.join(', ')}, дальние ×${hasteSeen?.far.join(', ')} (в таблице ×${hasteFactor})`, spawnedC && hasteSeen && hasteSeen.near.every((h) => Math.abs(h - hasteFactor) < 1e-6) && hasteSeen.far.every((h) => h === 1));
+  check(`${p} Генерал выпущен (${spawnedC}): соседи в ${hasteRadius} px идут ×${[...nearH].join(', ')}, дальние ×${[...farH].join(', ')} (в таблице ×${hasteFactor})`, spawnedC && nearH.size === 1 && Math.abs([...nearH][0] - hasteFactor) < 1e-6 && farH.size === 1 && farH.has(1));
 
   // ---- Г. Казначей: кража на половине прочности
   const tStealAt = readConfigNumber('treasurer', 'stealAt');
@@ -6950,18 +6954,20 @@ async function typesCh4(browser, baseUrl) {
   check(`${p} Казначей выпущен (${spawnedD}): украл один раз ${stealsD[0]?.coins} из ${stealsD[0] ? stealsD[0].coins + stealsD[0].left : '?'} монет (${tShare * 100} %), до кражи прочности было ${f2(beforeHalf)} (порог ${tStealAt})`, spawnedD && stealsD.length === 1 && stealsD[0].coins === Math.floor((stealsD[0].coins + stealsD[0].left) * tShare) && beforeHalf > tStealAt - 0.15 && endD.coinsStolen === stealsD[0].coins);
 
   // ---- Д. Нарыв: фазы, вторая выпускает воришек
-  const gE = await openGame(context, baseUrl, `${p} Нарыв`, { query: ALL_TOWERS, speed: 4, cfg: base({}, 900, TW.pill.price, ['bosses.abscess.hp:600', 'bosses.abscess.speed:0.1', 'towers.pill.range:3000', 'towers.pill.damage:2', 'towers.pill.cooldownMs:100', 'lives.start:5000']) });
+  const gE = await openGame(context, baseUrl, `${p} Нарыв`, { query: ALL_TOWERS, speed: 4, cfg: base({}, 900, TW.pill.price, ['bosses.abscess.hp:600', 'bosses.abscess.speedFactor:0.1', 'towers.pill.range:3000', 'towers.pill.damage:0.5', 'towers.pill.cooldownMs:50', 'lives.start:5000']) });
   await gE.placeTowersOf('pill', [[FREE.a[0], FREE.a[1]]]);
   const spawnedE = await gE.page.evaluate(() => window.__pvb.spawnBoss('abscess'));
   const phases = new Set();
+  const thievesIn = new Set();
   await pollUntil(gE, (st) => {
     const a = st.bacteria.find((b) => b.boss === 'abscess');
     if (a) phases.add(a.phase);
+    if (a) for (const b of st.bacteria) if (b.kind === 'thief' && !b.boss) thievesIn.add(`${a.phase}:${b.id}`);
     return !a || phases.has(2);
   }, 150000, 30);
-  const thiefSpawns = (await gE.events('spawn')).filter((e) => e.kind === 'thief' && !e.boss);
   await gE.page.close();
-  check(`${p} Нарыв выпущен (${spawnedE}): фазы ${[...phases].join(', ')}; во второй фазе выпущено воришек ${thiefSpawns.length}`, spawnedE && phases.has(1) && phases.has(2) && thiefSpawns.length > 0);
+  const byPhase = (ph) => [...thievesIn].filter((x) => x.startsWith(`${ph}:`)).length;
+  check(`${p} Нарыв выпущен (${spawnedE}): фазы ${[...phases].join(', ')}; воришек на поле в фазах 0 / 1 / 2: ${byPhase(0)} / ${byPhase(1)} / ${byPhase(2)} (выпускает только во второй фазе, с порога ${readConfigNumber('abscess', 'below')})`, spawnedE && phases.has(1) && phases.has(2) && byPhase(0) === 0 && byPhase(1) > 0);
 
   // ---- Е. карта «Кожа»: рубцы и темнота
   const darkMul = readConfigNumber('darkness', 'rangeMul');
