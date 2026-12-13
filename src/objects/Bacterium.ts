@@ -2,15 +2,15 @@ import Phaser from 'phaser';
 import { conditionArmorMul } from '../conditions';
 import { conditionSpeedMul } from '../conditions';
 import { CONFIG, type BossId, type BossSpec, type Ward } from '../config';
-import { EDGES_FROM, EDGES_TO } from '../level';
+import { EDGES_FROM, EDGES_TO, FLOW_EDGES } from '../level';
 import { pointAt, type Edge } from '../pathing';
 import { NO_BREATH, NO_FACE } from '../debug';
 import { COLORS, TOWER_MARK } from '../theme';
 import { artDensity, artImage, bakeArt, discImage, ringImage, setArt, squareBox, type ArtBox } from '../art';
 import type { Tower } from './Tower';
 import { bodyHalfSize, crackCount, drawCracks, drawShape, hasRadialCracks, shellWidth, SPLITTER_LOBE_OFFSET } from './bacteriumArt';
-import { BLINK_EVERY_SEC, BLINK_SEC, BREATH_AMP, EYES_DRAWN, BREATH_SEC, BREATH_STEP, type Eyes, styleBodyBox, styleBodyKey, styleCh2BossKey, styleCh3BossKey, styleCh4BossKey } from './styleArt';
-import { BOSS_TINT, CH2_BOSS_ART, CH3_BOSS_ART, CH4_BOSS_ART, bossDecorImage } from './bossDecor';
+import { BLINK_EVERY_SEC, BLINK_SEC, BREATH_AMP, EYES_DRAWN, BREATH_SEC, BREATH_STEP, type Eyes, styleBodyBox, styleBodyKey, styleCh2BossKey, styleCh3BossKey, styleCh4BossKey, styleCh5BossKey } from './styleArt';
+import { BOSS_TINT, CH2_BOSS_ART, CH3_BOSS_ART, CH4_BOSS_ART, CH5_BOSS_ART, bossDecorImage } from './bossDecor';
 import { shadowHaloImage } from './chapter2Art';
 
 export type BacteriumKind = keyof typeof CONFIG.types;
@@ -644,6 +644,18 @@ export class Bacterium {
     return this.capsuleLeft;
   }
 
+  /** Капсула босса сейчас (с учётом фазы: у Каверны — только во второй фазе): как часто и на сколько секунд; null — капсулы нет. */
+  private capsulePlan(): { everySec: number; sec: number } | null {
+    if (!this.boss) return null;
+    const p = this.phase();
+    const everySec = p?.capsuleEverySec ?? this.boss.capsuleEverySec ?? 0;
+    if (everySec <= 0) return null;
+    return { everySec, sec: p?.capsuleSec ?? this.boss.capsuleSec ?? 0 };
+  }
+
+  /** Сколько капсул цепочки уже было подряд (усиленная Каверна). */
+  private capsuleRun = 0;
+
   /** Как часто идут рывки, секунд (у босса — своё число, у вида — из таблицы). */
   private get dashEvery(): number {
     return this.boss?.dashEverySec ?? CONFIG.types[this.kind].dashEverySec;
@@ -660,19 +672,24 @@ export class Bacterium {
         this.spotMul = 1;
       }
     }
-    if (this.boss?.capsuleEverySec) {
-      // Капсула: раз в capsuleEverySec — неуязвимость на capsuleSec (пузырь вокруг тела)
+    const capsule = this.capsulePlan();
+    if (capsule) {
+      // Капсула: раз в everySec — неуязвимость на sec (пузырь вокруг тела); у Каверны — только в своей фазе, у усиленной — несколько подряд (`capsuleChain`, пауза `capsuleGapSec`)
       if (this.capsuleLeft > 0) {
         this.capsuleLeft -= dt;
         if (this.capsuleLeft <= 0) {
           this.capsuleLeft = 0;
           this.bubble?.setVisible(false);
+          this.capsuleRun++;
+          // следующая капсула цепочки — через паузу: часы ставятся так, чтобы до неё оставалось capsuleGapSec
+          if (this.capsuleRun < (this.boss?.capsuleChain ?? 1)) this.capsuleClock = Math.max(0, capsule.everySec - (this.boss?.capsuleGapSec ?? 1));
+          else this.capsuleRun = 0;
         }
       } else {
         this.capsuleClock += dt;
-        if (this.capsuleClock >= this.boss.capsuleEverySec) {
-          this.capsuleClock -= this.boss.capsuleEverySec;
-          this.capsuleLeft = this.boss.capsuleSec ?? 0;
+        if (this.capsuleClock >= capsule.everySec) {
+          this.capsuleClock -= capsule.everySec;
+          this.capsuleLeft = capsule.sec;
           if (!this.bubble) {
             this.bubble = discImage(this.scene, this.radius + 16, COLORS.ice, 0.22, COLORS.iceEdge, 4, 0.9);
             this.container.add(this.bubble);
@@ -680,6 +697,11 @@ export class Bacterium {
           this.bubble.setVisible(true);
         }
       }
+    } else if (this.capsuleLeft > 0) {
+      // фаза с капсулой кончилась, пока капсула держалась: капсула снимается
+      this.capsuleLeft = 0;
+      this.capsuleRun = 0;
+      this.bubble?.setVisible(false);
     }
     if (this.freezeLeft <= 0 && this.sinceThaw < Infinity) this.sinceThaw += dt;
     // Заморожена или приклеена: стоит на месте, часы рывков и прыжков не идут
@@ -780,6 +802,8 @@ export class Bacterium {
     const phase = this.phase();
     if (phase?.speedMul) factor *= phase.speedMul;
     factor *= this.stealHaste;
+    // Зона «течение» (глава 5): на клетке зоны бактерия идёт быстрее
+    if (FLOW_EDGES.size > 0 && FLOW_EDGES.has(this.edge.id)) factor *= CONFIG.flow.speedMul;
     const regen = this.boss ? (phase?.regenShare ?? this.boss.regenShare ?? 0) : cfg.regenShare;
     if (regen > 0) {
       // босс лечится не выше порога достигнутой фазы: фаза не мигает туда-обратно (MASTER-0018)
@@ -849,7 +873,9 @@ export class Bacterium {
     const ch3 = this.bossId ? CH3_BOSS_ART[this.bossId] : undefined;
     if (ch3) return styleCh3BossKey(this.scene, this.kind, ch3, sw);
     const ch4 = this.bossId ? CH4_BOSS_ART[this.bossId] : undefined;
-    return ch4 ? styleCh4BossKey(this.scene, this.kind, ch4, sw) : bodyTexture(this.scene, this.kind, sw, false, this.eyes());
+    if (ch4) return styleCh4BossKey(this.scene, this.kind, ch4, sw);
+    const ch5 = this.bossId ? CH5_BOSS_ART[this.bossId] : undefined;
+    return ch5 ? styleCh5BossKey(this.scene, this.kind, ch5, sw) : bodyTexture(this.scene, this.kind, sw, false, this.eyes());
   }
 
   /** Ставит на тело картинку по текущей толщине оболочки и состоянию глаз (если она изменилась). */

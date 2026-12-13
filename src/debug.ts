@@ -108,7 +108,7 @@ export const TIME_SCALE: number = QA_MODE ? Math.min(10, Math.max(0.1, Number(pa
  * Журнал пишет сама игра в тот кадр, когда событие случилось, поэтому проверкам не нужно «ловить» его опросом состояния, а реальное время (и скорость сервера) на него не влияет.
  */
 export interface QaEvent {
-  type: 'spawn' | 'kill' | 'blast' | 'beam' | 'latch' | 'chip' | 'leak' | 'boss' | 'fever' | 'menuExit' | 'unfinished' | 'adRewarded' | 'adFullscreen' | 'plugBroken' | 'slime' | 'steal';
+  type: 'spawn' | 'kill' | 'blast' | 'beam' | 'latch' | 'chip' | 'leak' | 'boss' | 'fever' | 'menuExit' | 'unfinished' | 'adRewarded' | 'adFullscreen' | 'plugBroken' | 'slime' | 'steal' | 'sneeze' | 'capsule';
   t: number;
   [key: string]: unknown;
 }
@@ -334,6 +334,11 @@ export interface DebugSnapshot {
   scars: string[];
   dark: string[];
   coinsStolen: number;
+  /** Глава 5: клетки зоны «течение» (рисунок) и её рёбра (бактерия на них быстрее ×`flow.speedMul`); сколько было чихов; сколько капсул Носителя собрано за партию. */
+  flow: string[];
+  flowEdges: number[];
+  sneezes: number;
+  carrierCapsules: number;
   /** Ловушки Пластыря: где приклеена бактерия и сколько секунд ещё держит. */
   traps: { x: number; y: number; left: number }[];
   /** Накопленный, но ещё не списанный урон по жизням от «дробных» бактерий (рой: 0,25 за штуку); при 1 списывается целая жизнь. */

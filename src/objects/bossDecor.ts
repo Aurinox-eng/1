@@ -13,6 +13,8 @@ export const CH2_BOSS_ART: Partial<Record<BossId, 'tartar' | 'shadow' | 'caries'
 export const CH3_BOSS_ART: Partial<Record<BossId, 'hardy' | 'mortar' | 'otitis'>> = { hardy: 'hardy', mortar: 'mortar', otitis: 'otitis' };
 /** Боссы главы 4 со своим рисунком тела по листу главы (`chapter4Art.ts`). */
 export const CH4_BOSS_ART: Partial<Record<BossId, 'general' | 'treasurer' | 'abscess'>> = { general: 'general', treasurer: 'treasurer', abscess: 'abscess' };
+/** Боссы главы 5 со своим рисунком тела по листу главы (`chapter5Art.ts`). */
+export const CH5_BOSS_ART: Partial<Record<BossId, 'chest' | 'cavity'>> = { chest: 'chest', cavity: 'cavity' };
 
 export const BOSS_TINT: Partial<Record<BossId, number>> = {
   swarmQueen: 0xb8f4ec,

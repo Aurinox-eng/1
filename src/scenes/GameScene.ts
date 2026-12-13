@@ -1,5 +1,6 @@
 import Phaser from 'phaser';
 import { CH4_COLORS, darknessTileImage, scarImage } from '../objects/chapter4Art';
+import { CH5_COLORS, flowTileImage } from '../objects/chapter5Art';
 import { CameraRig } from '../cameraRig';
 import { CONFIG, type BossId, type BossSpec, type Ward } from '../config';
 import { exposeDebug, QA_ENABLED, QA_ENTRANCE, QA_MODE, QA_NORENDER, QA_START_WAVE, STRESS, STRESS_FIZZ, STRESS_HIGH, TIME_SCALE, type QaEvent } from '../debug';
@@ -9,7 +10,7 @@ import { drawStar, setScreenInfo } from '../screens';
 import { attemptNumber, autoWaveOwned, awardDna, boughtSinceLast, dnaParts, coinsBonus, exposeMetaDebug, feverOwned, finishAttempt, HIDDEN_SCREEN, isLevelBeaten, isLevelOpen, livesBonus, markSeen, wasMet, metaDna, metaLevels, nextBigNode, recordResult, refundBonus, replaceAttempt, rewardMul, shieldCharges, starsForLoss, waveCoinsBonus, type DnaInput, type DnaParts } from '../meta';
 import { attemptLine, copyText, type AttemptRecord } from '../attempt';
 import { num, t, type TextKey } from '../i18n';
-import { aimAngle, BLOCKED_TILES, CARTILAGE_TILES, DARK_TILES, SCAR_TILES, CLOSED_EDGES, closePlugs, EDGES, ENTRANCE_EDGES, LEVEL, openPlug, PATH_TILES, PLAQUES, PLUG_LOCKED, TOOTH_TILES, WORLD, cellKey, toothCut, useLevelMap, worldToCell } from '../level';
+import { aimAngle, BLOCKED_TILES, CARTILAGE_TILES, DARK_TILES, FLOW_TILES, SCAR_TILES, CLOSED_EDGES, closePlugs, EDGES, ENTRANCE_EDGES, LEVEL, openPlug, PATH_TILES, PLAQUES, PLUG_LOCKED, TOOTH_TILES, WORLD, cellKey, toothCut, useLevelMap, worldToCell } from '../level';
 import { isPortraitPhone } from '../orientation';
 import { currentLevel, isTowerOpen, levelParams, setCurrentLevel, setLastBuilt, type LevelParams } from '../progress';
 import { addMap } from '../mapArt';
@@ -22,7 +23,7 @@ import { FilmPatch } from '../objects/FilmPatch';
 import { Plaque } from '../objects/Plaque';
 import { Plug } from '../objects/Plug';
 import { cartilageImage, spitBlobImage } from '../objects/chapter3Art';
-import { activeCondition, canSell, conditionRangeMul, conditionRewardMul, conditionStartCoins, levelCondition, setActiveCondition, towerLimit } from '../conditions';
+import { activeCondition, canSell, conditionRangeMul, conditionRewardMul, conditionSneeze, conditionStartCoins, conditionWaveMul, levelCondition, setActiveCondition, towerLimit } from '../conditions';
 import { conditionIconImage, toothImage } from '../objects/chapter2Art';
 import { Trap } from '../objects/Trap';
 import { Antibody } from '../objects/Antibody';
@@ -173,6 +174,11 @@ export class GameScene extends Phaser.Scene {
   private userSpeed = 1;
   /** Сколько монет за партию унесли Воришка, Казначей и Нарыв (глава 4), монет: для проверок. */
   coinsStolen = 0;
+  /** «Чих» (уровень 9): секунд с прошлого чиха и сколько чихов было за партию (для проверок). */
+  private sneezeClock = 0;
+  sneezes = 0;
+  /** Сколько капсул ДНК Носителя и Сундука собрано за партию (глава 5), штук: для проверок. */
+  carrierCapsules = 0;
   /** Накопленная дробная часть наград (`economy.rewardMul`): целые монеты зачисляются, остаток ждёт следующих бактерий. */
   private rewardPool = 0;
   /** Каких боссов уровня игрок победил в этой партии (биты, см. `BOSS_BIT`). */
@@ -415,6 +421,9 @@ export class GameScene extends Phaser.Scene {
     this.shieldAbsorbed = 0;
     this.rewardPool = 0;
     this.coinsStolen = 0;
+    this.sneezeClock = 0;
+    this.sneezes = 0;
+    this.carrierCapsules = 0;
     this.endButton = null;
     this.upgradesButton = null;
     this.copyButton = null;
@@ -547,6 +556,12 @@ export class GameScene extends Phaser.Scene {
       const [c, r] = key.split(',').map(Number);
       const at = tileCenter(c, r);
       mapLayer.add(darknessTileImage(this, CONFIG.map.tile).setPosition(at.x, at.y));
+    }
+    // Зона «течение» (глава 5): струи и стрелки на клетках дорожки у рёбер течения, поверх дорожки, под бактериями
+    for (const key of FLOW_TILES) {
+      const [c, r] = key.split(',').map(Number);
+      const at = tileCenter(c, r);
+      mapLayer.add(flowTileImage(this, CONFIG.map.tile).setPosition(at.x, at.y));
     }
     (LEVEL.plugs ?? []).forEach((spec, i) => {
       if (!PLUG_LOCKED[i]) return;
@@ -720,6 +735,7 @@ export class GameScene extends Phaser.Scene {
     this.applyHealing(dt);
     this.applyHaste();
     this.applySteals();
+    this.applySneeze(dt);
     for (const bacterium of this.bacteria) {
       const leaps = bacterium.leaps;
       bacterium.update(dt);
@@ -873,9 +889,12 @@ export class GameScene extends Phaser.Scene {
     const wave = plan.waves[n - 1] ?? { mix: {} };
     const last = n >= plan.waves.length;
     const duration = wave.boss && last ? plan.bossSec : Math.min(plan.spawnMaxSec, plan.spawnBaseSec + plan.spawnPerWaveSec * n) + (wave.boss ? plan.miniBossSec : 0);
-    const all = this.waveKinds(n - 1);
+    // «Глубокий вдох» (уровень 10): каждая `breath.every`-я волна — бактерий (и стены) в `countMul` раз больше, монет в `coinsMul` раз больше; босс один
+    const breath = conditionWaveMul(n);
+    const one = this.waveKinds(n - 1);
+    const all = breath.count > 1 ? Array.from({ length: breath.count }, () => one).flat() : one;
     const wallKind = wave.wall?.[0];
-    let wallLeft = wave.wall?.[1] ?? 0;
+    let wallLeft = (wave.wall?.[1] ?? 0) * breath.count;
     const regular = [...all];
     // стена — отдельный блок (сколько штук — из `wall`, они уже есть в строке волны)
     for (let k = 0; k < wallLeft; k++) regular.splice(regular.indexOf(wallKind as BacteriumKind), 1);
@@ -923,7 +942,7 @@ export class GameScene extends Phaser.Scene {
     const gapAfter = Math.max(0, duration - inner * squeeze) / Math.max(1, blocks.length);
     for (const block of blocks) block[block.length - 1].gapSec = gapAfter;
     const queue = blocks.flat();
-    const income = plan.incomeBase + plan.incomePerWave * n;
+    const income = (plan.incomeBase + plan.incomePerWave * n) * breath.coins;
     const share = income / Math.max(1, queue.length);
     // Воришка (глава 4): убитая даёт в `thiefRules.rewardMul` раз больше своей доли дохода волны
     for (const item of queue) item.reward = share * (item.kind === 'thief' && !item.boss ? CONFIG.thiefRules.rewardMul : 1) + (item.boss && !last ? plan.incomeMiniBoss : 0);
@@ -1561,6 +1580,35 @@ export class GameScene extends Phaser.Scene {
     if (QA_MODE) qaLog(this, 'steal', { coins: taken, left: this.coins, wave: this.waveIdx });
   }
 
+  /** «Чих» (уровень 9): раз в `sneeze.everySec` секунд всех живых бактерий сдувает вперёд по дорожке на `sneeze.pushPx` пикселей (замороженных и приклеенных тоже). */
+  private applySneeze(dt: number): void {
+    const sneeze = conditionSneeze();
+    if (!sneeze) return;
+    this.sneezeClock += dt;
+    if (this.sneezeClock < sneeze.everySec) return;
+    this.sneezeClock -= sneeze.everySec;
+    this.sneezes++;
+    let shown = 0;
+    for (const b of this.bacteria) {
+      if (b.hp <= 0) continue;
+      b.moveForward(sneeze.pushPx);
+      // струйка у части бактерий — видно, что сдуло (не больше 24 вспышек за чих)
+      if (shown++ < 24) this.effects.flash(b.x, b.y, b.radius * 0.8, CH5_COLORS.flow);
+    }
+    if (QA_MODE) qaLog(this, 'sneeze', { n: this.sneezes, wave: this.waveIdx, count: this.bacteria.length });
+  }
+
+  /** Носитель и Сундук (глава 5) убиты: капсула ДНК к очкам партии (`carrierRules.capsuleDna` × `capsuleDnaMul` босса). */
+  private dropCapsule(b: Bacterium): void {
+    const n = Math.round(CONFIG.carrierRules.capsuleDna * (b.boss?.capsuleDnaMul ?? 1));
+    if (n <= 0) return;
+    this.capsuleDna += n;
+    this.carrierCapsules++;
+    this.effects.flash(b.x, b.y, b.radius, CH5_COLORS.capsule);
+    this.effects.popup(b.x, b.y - 20, t('dnaPopup', { n }));
+    if (QA_MODE) qaLog(this, 'capsule', { id: b.id, boss: b.bossId ?? null, dna: n, total: this.capsuleDna });
+  }
+
   /** Казначей: на доле прочности `stealAt` один раз крадёт и ускоряется; усиленный Нарыв (`phaseStealShare` из `bossTune`) крадёт на каждой новой фазе. */
   private applySteals(): void {
     for (const b of this.bacteria) {
@@ -2023,6 +2071,7 @@ export class GameScene extends Phaser.Scene {
     this.effects.burst(bacterium.x, bacterium.y, bacterium.kind);
     if (gain > 0) this.effects.popup(bacterium.x, bacterium.y, t('coinsPopup', { n: gain }));
     sfx.destroy();
+    if (bacterium.kind === 'carrier') this.dropCapsule(bacterium);
     this.removeBacterium(bacterium);
     this.splitIntoChildren(bacterium);
     this.leaveCloud(bacterium);
@@ -2182,6 +2231,12 @@ export class GameScene extends Phaser.Scene {
         sfx.lifeLost();
         this.endGame(false);
         return;
+      }
+      if (bacterium.kind === 'carrier') {
+        // Носитель и Сундук (глава 5): жизни не отнимают и щит не тратят — уносят капсулу ДНК
+        if (QA_MODE) qaLog(this, 'leak', { id: bacterium.id, kind: bacterium.kind, wave: this.waveIdx, damage: 0, absorbed: false, boss: bacterium.bossId });
+        this.removeBacterium(bacterium);
+        continue;
       }
       if (bacterium.kind === 'thief' && !bacterium.boss) {
         // Воришка (глава 4): жизни не отнимает, уносит долю монет игрока

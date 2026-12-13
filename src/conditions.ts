@@ -5,12 +5,13 @@ import { LEVEL_WAVES, QA_CONDITION } from './debug';
 /**
  * Особое условие уровня (план docs/content-plan-2026-10-26.md, раздел 5; числа — `CONFIG.conditions`): «Сладкое» — бактерии быстрее, награда больше; «Без продажи» — башни нельзя продать;
  * «Заложенность» — башни видят ближе, монет за волну больше; «Запас» — башен на поле не больше `reserve.maxTowers`; «Отёк» — постройка дороже, награда больше;
- * «Корка» — броня бактерий больше, стартовых монет больше.
+ * «Корка» — броня бактерий больше, стартовых монет больше; «Чих» — раз в `sneeze.everySec` секунд всех бактерий сдувает вперёд по дорожке;
+ * «Глубокий вдох» — каждая `breath.every`-я волна больше и приносит больше монет.
  * Условие берётся по таблице `conditions.byLevel` (в режиме проверки — только с `&levelwaves`, как карта и волны уровня); `?qa&cond=…` ставит условие на любом уровне.
  */
-export type ConditionId = 'sweet' | 'nosell' | 'congestion' | 'reserve' | 'swelling' | 'crust';
+export type ConditionId = 'sweet' | 'nosell' | 'congestion' | 'reserve' | 'swelling' | 'crust' | 'sneeze' | 'breath';
 
-const IDS: ReadonlyArray<ConditionId> = ['sweet', 'nosell', 'congestion', 'reserve', 'swelling', 'crust'];
+const IDS: ReadonlyArray<ConditionId> = ['sweet', 'nosell', 'congestion', 'reserve', 'swelling', 'crust', 'sneeze', 'breath'];
 const QA_PICK: ConditionId | null = IDS.find((id) => id === QA_CONDITION) ?? null;
 
 /** Условие уровня `level` (нет — null). */
@@ -63,6 +64,17 @@ export function conditionStartCoins(id: ConditionId | null): number {
   return id === 'crust' ? CONFIG.conditions.crust.startCoins : 0;
 }
 
+/** «Чих» (уровень 9): как часто, секунд, и на сколько пикселей вперёд по дорожке сдувает всех бактерий; null — условия нет. */
+export function conditionSneeze(): { everySec: number; pushPx: number } | null {
+  return active === 'sneeze' ? CONFIG.conditions.sneeze : null;
+}
+
+/** «Глубокий вдох» (уровень 10): множители числа бактерий и монет волны `n` (1 — обычная волна). */
+export function conditionWaveMul(n: number): { count: number; coins: number } {
+  if (active !== 'breath' || n % CONFIG.conditions.breath.every !== 0) return { count: 1, coins: 1 };
+  return { count: CONFIG.conditions.breath.countMul, coins: CONFIG.conditions.breath.coinsMul };
+}
+
 /** Сколько башен можно держать на поле (Infinity — без предела). */
 export function towerLimit(): number {
   return active === 'reserve' ? CONFIG.conditions.reserve.maxTowers : Infinity;
@@ -89,5 +101,7 @@ export function conditionLine(id: ConditionId): string {
     return t('condSwelling', { price: Math.round((priceMul - 1) * 100), reward: Math.round((rewardMul - 1) * 100) });
   }
   if (id === 'crust') return t('condCrust', { armor: String(CONFIG.conditions.crust.armorMul).replace('.', ','), coins: CONFIG.conditions.crust.startCoins });
+  if (id === 'sneeze') return t('condSneeze', { sec: CONFIG.conditions.sneeze.everySec });
+  if (id === 'breath') return t('condBreath', { n: CONFIG.conditions.breath.every, mul: CONFIG.conditions.breath.countMul });
   return t('condNoSell');
 }
