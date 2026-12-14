@@ -7131,15 +7131,19 @@ async function typesCh5(browser, baseUrl) {
   // ---- Д. «Глубокий вдох»: 10-я волна вдвое больше
   const every = readConfigNumber('breath', 'every');
   const countMul = readConfigNumber('breath', 'countMul');
-  const waveSize = async (cond) => {
-    const g = await openGame(context, baseUrl, `${p} волна ${every} ${cond || 'вдох'}`, { query: `&levelwaves&ready=10&level=10&towers=all&wave=${every}${cond ? `&cond=${cond}` : ''}`, speed: 4, cfg: ['waves.firstDelaySec:0.5', 'lives.start:5000'].join(',') });
-    const st = await pollUntil(g, (x) => x.wave === every && x.waveCount > 0, 60000, 50);
+  const waveSize = async (cond, wave = every) => {
+    const g = await openGame(context, baseUrl, `${p} волна ${wave} ${cond || 'вдох'}`, { query: `&levelwaves&ready=10&level=10&towers=all&wave=${wave}${cond ? `&cond=${cond}` : ''}`, speed: 4, cfg: ['waves.firstDelaySec:0.5', 'lives.start:5000'].join(',') });
+    const st = await pollUntil(g, (x) => x.wave === wave && x.waveCount > 0, 60000, 50);
     await g.page.close();
     return { n: st.waveCount, cond: st.condition, map: st.mapId };
   };
   const deep = await waveSize('');
   const plain = await waveSize('sweet');
   check(`${p} уровень 10: карта ${deep.map}, условие ${deep.cond}; в волне ${every} бактерий ${deep.n} против ${plain.n} без условия (ждали (${plain.n} − 1 босс) × ${countMul} + 1)`, deep.map === 'lungs10' && deep.cond === 'breath' && plain.cond === 'sweet' && deep.n === (plain.n - 1) * countMul + 1);
+  // финальная волна уровня не удваивается (решение владельца 14 декабря 2026)
+  const deepLast = await waveSize('', 50);
+  const plainLast = await waveSize('sweet', 50);
+  check(`${p} уровень 10: финальная волна 50 не удваивается — бактерий ${deepLast.n}, без условия ${plainLast.n}`, deepLast.cond === 'breath' && deepLast.n === plainLast.n && deepLast.n > 0);
   await context.close();
 }
 

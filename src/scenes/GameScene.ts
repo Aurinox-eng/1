@@ -889,8 +889,9 @@ export class GameScene extends Phaser.Scene {
     const wave = plan.waves[n - 1] ?? { mix: {} };
     const last = n >= plan.waves.length;
     const duration = wave.boss && last ? plan.bossSec : Math.min(plan.spawnMaxSec, plan.spawnBaseSec + plan.spawnPerWaveSec * n) + (wave.boss ? plan.miniBossSec : 0);
-    // «Глубокий вдох» (уровень 10): каждая `breath.every`-я волна — бактерий (и стены) в `countMul` раз больше, монет в `coinsMul` раз больше; босс один
-    const breath = conditionWaveMul(n);
+    // «Глубокий вдох» (уровень 10): каждая `breath.every`-я волна — бактерий (и стены) в `countMul` раз больше, монет в `coinsMul` раз больше; босс один.
+    // Финальная волна уровня не удваивается (решение владельца 14 декабря 2026)
+    const breath = last ? { count: 1, coins: 1 } : conditionWaveMul(n);
     const one = this.waveKinds(n - 1);
     const all = breath.count > 1 ? Array.from({ length: breath.count }, () => one).flat() : one;
     const wallKind = wave.wall?.[0];
