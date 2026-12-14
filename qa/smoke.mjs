@@ -7091,34 +7091,41 @@ async function typesCh5(browser, baseUrl) {
   const flowMul = readConfigNumber('flow', 'speedMul');
   const sneezeSec = readConfigNumber('sneeze', 'everySec');
   const pushPx = readConfigNumber('sneeze', 'pushPx');
-  const gD = await openGame(context, baseUrl, `${p} течение и «Чих»`, { query: '&levelwaves&ready=10&level=9&towers=all', speed: 2, cfg: ['waves.firstDelaySec:900', 'lives.start:5000', 'bosses.chest.speedFactor:0.6'].join(',') });
-  const spawnedD = await gD.page.evaluate(() => window.__pvb.spawnBoss('chest'));
+  // бактерии волн уровня 9 (без башен): каждая сравнивается сама с собой — скорость на рёбрах течения и вне их (путь по развилкам случайный, поэтому замер — по всем бактериям волны)
+  const gD = await openGame(context, baseUrl, `${p} течение и «Чих»`, { query: '&levelwaves&ready=10&level=9&towers=all', speed: 2, cfg: ['waves.firstDelaySec:1', 'lives.start:5000'].join(',') });
   const frames = [];
   const endD = await pollUntil(gD, (st) => {
-    const c = st.bacteria.find((b) => b.boss === 'chest');
-    if (c) frames.push({ t: st.elapsed, edge: c.edge, s: c.s, rem: c.remaining, sneezes: st.sneezes });
-    return !c || st.sneezes >= 2;
+    frames.push({ t: st.elapsed, sneezes: st.sneezes, bs: new Map(st.bacteria.map((b) => [b.id, { edge: b.edge, s: b.s }])) });
+    return st.sneezes >= 2 || st.elapsed > 60;
   }, 150000, 20);
   await gD.page.close();
   const flowEdges = endD.flowEdges;
-  const rates = { flow: [], plain: [] };
+  const per = new Map(); // id → { flow: [], plain: [] }
   const jumps = [];
+  let maxRate = 0;
   for (let i = 1; i < frames.length; i++) {
     const a = frames[i - 1];
     const b = frames[i];
     const dt = b.t - a.t;
     if (dt <= 0) continue;
-    if (b.sneezes !== a.sneezes) { jumps.push({ drop: a.rem - b.rem, dt }); continue; }
-    if (a.edge !== b.edge) continue;
-    rates[flowEdges.includes(a.edge) ? 'flow' : 'plain'].push((b.s - a.s) / dt);
+    for (const [id, nb] of b.bs) {
+      const ob = a.bs.get(id);
+      if (!ob || ob.edge !== nb.edge) continue;
+      if (b.sneezes !== a.sneezes) { jumps.push({ drop: nb.s - ob.s, dt }); continue; }
+      const rate = (nb.s - ob.s) / dt;
+      maxRate = Math.max(maxRate, rate);
+      const rec = per.get(id) ?? { flow: [], plain: [] };
+      rec[flowEdges.includes(ob.edge) ? 'flow' : 'plain'].push(rate);
+      per.set(id, rec);
+    }
   }
   const med = (xs) => { const v = [...xs].sort((x, y) => x - y); return v.length ? v[Math.floor(v.length / 2)] : NaN; };
-  const vFlow = med(rates.flow);
-  const vPlain = med(rates.plain);
-  check(`${p} уровень 9: карта ${endD.mapId}, условие ${endD.condition}; Сундук выпущен (${spawnedD}); клеток течения ${endD.flow.length}, рёбер ${flowEdges.join(', ')}; скорость на течении ${f1(vFlow)} px/с, вне — ${f1(vPlain)} — ×${f2(vFlow / vPlain)} (в таблице ×${flowMul}; замеров ${rates.flow.length} / ${rates.plain.length})`,
-    spawnedD && endD.mapId === 'lungs9' && endD.condition === 'sneeze' && endD.flow.length > 0 && flowEdges.length > 0 && rates.flow.length >= 5 && rates.plain.length >= 5 && Math.abs(vFlow / vPlain - flowMul) < 0.05);
-  const okJump = jumps.filter((j) => j.drop >= pushPx - 2 && j.drop <= pushPx + vFlow * j.dt + 5);
-  check(`${p} «Чих»: чихов ${endD.sneezes} за ${f1(endD.elapsed)} с (раз в ${sneezeSec} с); через чих путь до организма сократился на ${jumps.map((j) => f1(j.drop)).join(', ')} px (сдувает на ${pushPx} px + обычный ход за кадр)`,
+  const ratios = [...per.values()].filter((r) => r.flow.length >= 2 && r.plain.length >= 2).map((r) => med(r.flow) / med(r.plain));
+  const ratio = med(ratios);
+  check(`${p} уровень 9: карта ${endD.mapId}, условие ${endD.condition}; клеток течения ${endD.flow.length}, рёбер ${flowEdges.join(', ')}; у ${ratios.length} бактерий скорость на течении к скорости вне его — медиана ×${f2(ratio)} (в таблице ×${flowMul})`,
+    endD.mapId === 'lungs9' && endD.condition === 'sneeze' && endD.flow.length > 0 && flowEdges.length > 0 && ratios.length >= 2 && Math.abs(ratio - flowMul) < 0.05);
+  const okJump = jumps.filter((j) => j.drop >= pushPx - 2 && j.drop <= pushPx + maxRate * j.dt + 5);
+  check(`${p} «Чих»: чихов ${endD.sneezes} за ${f1(endD.elapsed)} с (раз в ${sneezeSec} с); в кадре чиха бактерии продвинулись на ${f1(Math.min(...jumps.map((j) => j.drop)))}–${f1(Math.max(...jumps.map((j) => j.drop)))} px (${jumps.length} замеров; сдувает на ${pushPx} px + обычный ход за кадр, не больше ${f1(maxRate)} px/с)`,
     endD.sneezes >= 1 && jumps.length >= 1 && okJump.length === jumps.length && endD.elapsed >= sneezeSec * endD.sneezes - 0.5);
 
   // ---- Д. «Глубокий вдох»: 10-я волна вдвое больше
