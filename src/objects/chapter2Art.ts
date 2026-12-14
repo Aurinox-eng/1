@@ -523,7 +523,7 @@ export function plaqueObstacleImage(scene: Phaser.Scene, cells: number, size: nu
   return artImage(scene, key, box);
 }
 
-export type ConditionIcon = 'sweet' | 'nosell' | 'congestion' | 'reserve' | 'swelling' | 'crust';
+export type ConditionIcon = 'sweet' | 'nosell' | 'congestion' | 'reserve' | 'swelling' | 'crust' | 'sneeze' | 'breath';
 
 /** Значок условия уровня (круглая плашка радиуса r): «Сладкое» — конфета в обёртке; «Без продажи» — монета, перечёркнутая красным кругом;
  *  «Заложенность» (глава 3) — ухо, звуковые дуги у него приглушены; «Запас» (глава 3) — три башни-кружка под чертой предела. */
@@ -688,6 +688,55 @@ export function conditionIconImage(scene: Phaser.Scene, id: ConditionIcon, r: nu
       ctx.moveTo(-k * 0.1, -k * 0.05);
       ctx.lineTo(k * 0.5, k * 0.1);
       ctx.stroke();
+    } else if (id === 'sneeze') {
+      // чих: облачко брызг слева и три линии порыва влево (бактерий сдувает вперёд, к организму)
+      const k = r * 0.5;
+      ctx.fillStyle = '#e6f6ff';
+      for (const [x, y, s] of [[k * 0.55, -k * 0.2, 0.5], [k * 0.95, k * 0.15, 0.42], [k * 0.4, k * 0.35, 0.4], [k * 0.95, -k * 0.45, 0.32]] as [number, number, number][]) {
+        circle(ctx, x, y, k * s);
+        ctx.fill();
+      }
+      ctx.strokeStyle = '#e6f6ff';
+      ctx.lineWidth = Math.max(2.2, r * 0.09);
+      for (const [y, len] of [[-k * 0.5, 0.9], [0, 1.25], [k * 0.5, 0.9]] as [number, number][]) {
+        ctx.beginPath();
+        ctx.moveTo(-k * 0.05, y);
+        ctx.lineTo(-k * (0.05 + len), y);
+        ctx.stroke();
+      }
+      ctx.fillStyle = '#7fd0ff';
+      for (const [x, y] of [[-k * 1.35, -k * 0.25], [-k * 1.1, k * 0.75], [-k * 1.45, k * 0.3]] as [number, number][]) {
+        circle(ctx, x, y, k * 0.12);
+        ctx.fill();
+      }
+    } else if (id === 'breath') {
+      // глубокий вдох: два лёгких (розовые доли по бокам трахеи) и «×2» снизу (каждая 10-я волна вдвое больше)
+      const k = r * 0.5;
+      for (const sgn of [-1, 1]) {
+        ctx.beginPath();
+        ctx.moveTo(sgn * k * 0.18, -k * 0.6);
+        ctx.bezierCurveTo(sgn * k * 1.25, -k * 1.0, sgn * k * 1.35, k * 0.55, sgn * k * 0.95, k * 0.7);
+        ctx.bezierCurveTo(sgn * k * 0.55, k * 0.8, sgn * k * 0.18, k * 0.5, sgn * k * 0.18, -k * 0.6);
+        const g = ctx.createLinearGradient(0, -k, 0, k);
+        g.addColorStop(0, '#ffc9d2');
+        g.addColorStop(1, '#e06a82');
+        ctx.fillStyle = g;
+        ctx.fill();
+        ctx.lineWidth = Math.max(1.5, r * 0.06);
+        ctx.strokeStyle = '#8c2a40';
+        ctx.stroke();
+      }
+      ctx.strokeStyle = '#e6f6ff';
+      ctx.lineWidth = Math.max(2, r * 0.08);
+      ctx.beginPath();
+      ctx.moveTo(0, -k * 1.15);
+      ctx.lineTo(0, -k * 0.2);
+      ctx.stroke();
+      ctx.fillStyle = '#ffe08a';
+      ctx.font = `bold ${Math.round(r * 0.5)}px sans-serif`;
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.fillText('×2', 0, k * 1.2);
     } else {
       const k = r * 0.5;
       const g = ctx.createRadialGradient(-k * 0.3, -k * 0.35, 0, 0, 0, k);

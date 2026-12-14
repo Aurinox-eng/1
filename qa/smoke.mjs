@@ -2146,14 +2146,14 @@ async function runProduction(browser, prodUrl, qaUrl) {
   const lockedGrid = await shotAt(`${prodUrl}?level=10`);
   const nineStars = JSON.stringify({ v: 5, progress: { stars: [1, 1, 1, 1, 1, 1, 1, 1, 1, 0], best: [30, 30, 30, 30, 30, 30, 30, 30, 30, 0] } });
   const closedGrid = await shotAt(`${prodUrl}?level=10`, nineStars);
-  // уровни 2–8 готовы (levels.ready 8: уровень 2 — с 23 ноября 2026, уровни 3–4 — с 4 декабря 2026, уровень 5 — с 6 декабря 2026, уровни 6–7 — с 9 декабря 2026, уровень 8 — с 10 декабря 2026): первый закрытый — уровень 9
-  const eightStars = JSON.stringify({ v: 5, progress: { stars: [1, 1, 1, 1, 1, 1, 1, 1], best: [50, 50, 50, 50, 50, 50, 50, 50] } });
-  const openGrid = await shotAt(`${prodUrl}?level=9`, eightStars);
+  // уровни 2–9 готовы (levels.ready 9: уровень 2 — с 23 ноября 2026, уровни 3–4 — с 4 декабря 2026, уровень 5 — с 6 декабря 2026, уровни 6–7 — с 9 декабря 2026, уровень 8 — с 10 декабря 2026, уровень 9 — с 14 декабря 2026): первый закрытый — уровень 10
+  const nineWon = JSON.stringify({ v: 5, progress: { stars: [1, 1, 1, 1, 1, 1, 1, 1, 1], best: [50, 50, 50, 50, 50, 50, 50, 50, 50] } });
+  const openGrid = await shotAt(`${prodUrl}?level=10`, nineWon);
   const cells = menuGrid.length;
   check(`${p} эталоны различимы: меню и бой совпадают по цвету не более чем в ${Math.floor(cells * 0.6)} из ${cells} точек`, same(menuGrid, battleGrid) <= cells * 0.6, `совпало ${same(menuGrid, battleGrid)} из ${cells}`);
   check(`${p} блокировка уровней: ?level=10 при пустом хранилище открывает главное меню, а не бой уровня 10`, same(lockedGrid, menuGrid) >= cells * 0.8 && same(lockedGrid, battleGrid) <= cells * 0.6, `с меню совпало ${same(lockedGrid, menuGrid)}, с боем ${same(lockedGrid, battleGrid)} из ${cells}`);
   check(`${p} уровни за пределами levels.ready закрыты: ?level=10 при пройденных уровнях 1–9 открывает главное меню, а не бой`, same(closedGrid, menuGrid) >= cells * 0.8, `с меню совпало ${same(closedGrid, menuGrid)} из ${cells}`);
-  check(`${p} уровень 9 не готов (levels.ready 8): ?level=9 при пройденных уровнях 1–8 открывает главное меню, а не бой`, same(openGrid, menuGrid) >= cells * 0.8 && same(openGrid, battleGrid) <= cells * 0.6, `с меню совпало ${same(openGrid, menuGrid)} из ${cells}, с боем ${same(openGrid, battleGrid)}`);
+  check(`${p} уровень 10 не готов (levels.ready 9): ?level=10 при пройденных уровнях 1–9 открывает главное меню, а не бой`, same(openGrid, menuGrid) >= cells * 0.8 && same(openGrid, battleGrid) <= cells * 0.6, `с меню совпало ${same(openGrid, menuGrid)} из ${cells}, с боем ${same(openGrid, battleGrid)}`);
 
   // Подсказка «Поверните телефон» есть и в игровой сборке
   const portrait = await context.newPage();
@@ -6105,14 +6105,14 @@ async function typesPhago(browser, baseUrl) {
 // Всё считается по игровому времени (elapsed) и состоянию игры (clouds, cloudsMade, towers[].suppressed / auraMul, stats.coneDeg / auraMul), а не по реальным секундам: сервер медленный.
 
 /** Размеры таблиц config.ts после пачки 3 (docs/stage-7-plan.md): с каждой новой пачкой числа здесь обновляются (проверка заодно ловит случай, когда читалка таблиц молча пропустила строки). */
-const STAGE7 = { towers: ['pill', 'syrup', 'fizz', 'syringe', 'ampule', 'antibiotic', 'lamp', 'vitamin', 'frost', 'patch', 'serum', 'spray', 'probiotic', 'drip', 'vaccine', 'sorbent'], kinds: 22, nodes: 119, intro: { stealth: 5, toxin: 7, parasite: 8, mutant: 9 } };
+const STAGE7 = { towers: ['pill', 'syrup', 'fizz', 'syringe', 'ampule', 'antibiotic', 'lamp', 'vitamin', 'frost', 'patch', 'serum', 'spray', 'probiotic', 'drip', 'vaccine', 'sorbent'], kinds: 23, nodes: 119, intro: { stealth: 5, toxin: 7, parasite: 8, mutant: 9 } };
 function tablesSizes() {
   const p = '[таблицы config.ts: размеры]';
   const towers = Object.keys(readTowerTable());
   const kinds = readKinds();
   const nodes = Object.keys(readMetaTable().upgrades);
   check(`${p} башен ${towers.length}: ${towers.join(', ')} (ждали ${STAGE7.towers.join(', ')}; Лампа и Витамин — пачка 2, Холод и Пластырь — пачка 3, Сыворотка и Спрей — достройка, пачка 1, Пробиотик и Капельница — пачка 2, Вакцина и Сорбент — пачка 3)`, towers.join() === STAGE7.towers.join(), towers.join(', '));
-  check(`${p} типов бактерий ${kinds.length} (ждали ${STAGE7.kinds}, с «stealth», «toxin», «mutant», «parasite», «film» — Плёнка главы 2, «spitter» — Плевун главы 3 и «thief» — Воришка главы 4)`, kinds.length === STAGE7.kinds && ['stealth', 'toxin', 'mutant', 'parasite', 'film', 'spitter', 'thief'].every((k) => kinds.includes(k)), kinds.join(', '));
+  check(`${p} типов бактерий ${kinds.length} (ждали ${STAGE7.kinds}, с «stealth», «toxin», «mutant», «parasite», «film» — Плёнка главы 2, «spitter» — Плевун главы 3, «thief» — Воришка главы 4 и «carrier» — Носитель главы 5)`, kinds.length === STAGE7.kinds && ['stealth', 'toxin', 'mutant', 'parasite', 'film', 'spitter', 'thief', 'carrier'].every((k) => kinds.includes(k)), kinds.join(', '));
   check(`${p} узлов древа ${nodes.length} (ждали ${STAGE7.nodes}: 7 «Организм» и «Защита» + 15 узлов башен + «Лихорадка» и «Автостарт волны» + по 5 у пятнадцати веток башен и 4 у Витамина + 16 перемычек «Связка» — этап 7, пачки 1–3)`, nodes.length === STAGE7.nodes, nodes.join(', '));
   check(`${p} у каждой башни, кроме Таблетки, есть узел древа (${STAGE7.towers.slice(1).map(towerNodeId).join(', ')})`, STAGE7.towers.slice(1).every((id) => nodes.includes(towerNodeId(id))) && !nodes.includes(towerNodeId('pill')));
   const t = readTowerTable();
@@ -7021,6 +7021,125 @@ async function typesCh4(browser, baseUrl) {
   const sH = await gH.state();
   await gH.page.close();
   check(`${p} уровень 8: карта ${sH.mapId}, условие ${sH.condition}, монет на старте ${sH.coins} (план ${sH.plan?.startCoins} + ${crustCoins})`, sH.mapId === 'skin8' && sH.condition === 'crust' && sH.coins === sH.plan.startCoins + crustCoins);
+  await context.close();
+}
+
+/**
+ * Глава 5 «Лёгкие»: (А) убитый Носитель — капсула ДНК `carrierRules.capsuleDna`, дошедший — жизни не отнимает, капсулы нет; (Б) Сундук — капсула ×`capsuleDnaMul`;
+ * (В) Каверна: фазы, в первой выпускает маток, во второй — капсулы (усиленная — по две подряд с паузой `capsuleGapSec`), в третьей — рой;
+ * (Г) карта «Лёгкие» уровня 9: течение — на рёбрах течения бактерия идёт быстрее ×`flow.speedMul`; «Чих» — раз в `sneeze.everySec` с всех сдувает вперёд на `sneeze.pushPx`;
+ * (Д) «Глубокий вдох» (уровень 10): 10-я волна вдвое больше, чем та же волна без условия.
+ */
+async function typesCh5(browser, baseUrl) {
+  const p = '[глава 5 «Лёгкие»]';
+  const context = await newDeviceContext(browser, VIEWPORTS.desktop, 'ru');
+  const base = (counts, delay, coins, cfg) => [...wavesOnly(counts), `waves.firstDelaySec:${delay}`, ...FIXED_NO_TOWERS, 'bacteria.baseSpeed:85', `economy.startCoins:${coins}`, NO_LIFE_LOSS, ...cfg].join(',');
+  const capsuleDna = readConfigNumber('carrierRules', 'capsuleDna');
+
+  // ---- А. Носитель: убит — капсула; дошёл — без потери жизней
+  const gA = await openGame(context, baseUrl, `${p} Носитель убит`, { query: ALL_TOWERS, speed: 4, cfg: base({ carrier: 2 }, 1, TW.pill.price, ['towers.pill.range:3000', 'towers.pill.damage:100']) });
+  await gA.placeTowersOf('pill', [[FREE.a[0], FREE.a[1]]]);
+  const endA = await pollUntil(gA, (st) => st.state === 'won' || (st.spawned >= 2 && st.bacteria.length === 0), 120000, 50);
+  const capsA = await gA.events('capsule');
+  await gA.page.close();
+  check(`${p} Носитель убит: капсул ${capsA.length} (ждали 2) по ${capsA.map((e) => e.dna).join(', ')} ДНК (в таблице ${capsuleDna}), ДНК партии ${endA.capsuleDna}`, capsA.length === 2 && capsA.every((e) => e.dna === capsuleDna) && endA.capsuleDna === 2 * capsuleDna && endA.carrierCapsules === 2);
+  const gA2 = await openGame(context, baseUrl, `${p} Носитель дошёл`, { query: ALL_TOWERS, speed: 4, cfg: base({ carrier: 2 }, 1, 0, ['types.carrier.lifeDamage:1']) });
+  const sA2 = await gA2.state();
+  const endA2 = await pollUntil(gA2, (st) => st.leaked >= 2, 150000, 50);
+  await gA2.page.close();
+  check(`${p} Носитель дошёл: ушло ${endA2.leaked}, жизней ${endA2.lives} из ${sA2.lives}, капсул ${endA2.carrierCapsules} (ждали 0)`, endA2.lives === sA2.lives && endA2.carrierCapsules === 0 && endA2.capsuleDna === 0);
+
+  // ---- Б. Сундук: капсула втрое больше
+  const chestMul = readConfigNumber('chest', 'capsuleDnaMul');
+  const gB = await openGame(context, baseUrl, `${p} Сундук`, { query: ALL_TOWERS, speed: 4, cfg: base({}, 900, TW.pill.price, ['bosses.chest.hp:200', 'towers.pill.range:3000', 'towers.pill.damage:20', 'towers.pill.cooldownMs:100']) });
+  await gB.placeTowersOf('pill', [[FREE.a[0], FREE.a[1]]]);
+  const spawnedB = await gB.page.evaluate(() => window.__pvb.spawnBoss('chest'));
+  await pollUntil(gB, (st) => st.carrierCapsules > 0 || st.leaked > 0, 120000, 50);
+  const capsB = await gB.events('capsule');
+  await gB.page.close();
+  check(`${p} Сундук выпущен (${spawnedB}) и убит: капсула ${capsB[0]?.dna} ДНК (${capsuleDna} × ${chestMul})`, spawnedB && capsB.length === 1 && capsB[0].dna === Math.round(capsuleDna * chestMul) && capsB[0].boss === 'chest');
+
+  // ---- В. Каверна: фазы, капсулы (по две подряд), рой
+  const capSec = readConfigNumber('cavity', 'capsuleSec');
+  const gapSec = readConfigNumber('cavity', 'capsuleGapSec');
+  const gC = await openGame(context, baseUrl, `${p} Каверна`, { query: ALL_TOWERS, speed: 4, cfg: base({}, 900, TW.pill.price, ['bosses.cavity.hp:6000', 'bosses.cavity.speedFactor:0.05', 'bosses.cavity.capsuleChain:2', 'towers.pill.range:3000', 'towers.pill.damage:2', 'towers.pill.cooldownMs:50', 'lives.start:5000']) });
+  await gC.placeTowersOf('pill', [[FREE.a[0], FREE.a[1]]]);
+  const spawnedC = await gC.page.evaluate(() => window.__pvb.spawnBoss('cavity'));
+  const phasesC = new Set();
+  const kidsIn = new Set();
+  const starts = [];
+  const shieldedIn = new Set();
+  let was = false;
+  await pollUntil(gC, (st) => {
+    const c = st.bacteria.find((b) => b.boss === 'cavity');
+    if (!c) return true;
+    phasesC.add(c.phase);
+    if (c.shielded) shieldedIn.add(c.phase);
+    if (c.shielded && !was) starts.push(st.elapsed);
+    was = c.shielded;
+    for (const b of st.bacteria) if (!b.boss && (b.kind === 'brood' || b.kind === 'swarm')) kidsIn.add(`${c.phase}:${b.kind}:${b.id}`);
+    return phasesC.has(2) && [...kidsIn].some((x) => x.startsWith('2:swarm'));
+  }, 240000, 30);
+  await gC.page.close();
+  const kids = (ph, kind) => [...kidsIn].filter((x) => x.startsWith(`${ph}:${kind}`)).length;
+  const gaps = starts.slice(1).map((t, i) => t - starts[i]);
+  const pairGap = gaps[0];
+  check(`${p} Каверна выпущена (${spawnedC}): фазы ${[...phasesC].join(', ')}; маток в фазе 0 — ${kids(0, 'brood')}, роя в фазе 2 — ${kids(2, 'swarm')}; капсула только в фазе 1 (${[...shieldedIn].join(', ')}); начала капсул ${starts.map(f2).join(', ')} с — первая пара через ${f2(pairGap)} с (капсула ${capSec} + пауза ${gapSec})`,
+    spawnedC && phasesC.has(1) && phasesC.has(2) && kids(0, 'brood') > 0 && kids(2, 'swarm') > 0 && shieldedIn.size === 1 && shieldedIn.has(1) && starts.length >= 2 && Math.abs(pairGap - capSec - gapSec) < 0.5);
+
+  // ---- Г. уровень 9: карта, течение, «Чих»
+  const flowMul = readConfigNumber('flow', 'speedMul');
+  const sneezeSec = readConfigNumber('sneeze', 'everySec');
+  const pushPx = readConfigNumber('sneeze', 'pushPx');
+  // бактерии волн уровня 9 (без башен): каждая сравнивается сама с собой — скорость на рёбрах течения и вне их (путь по развилкам случайный, поэтому замер — по всем бактериям волны)
+  const gD = await openGame(context, baseUrl, `${p} течение и «Чих»`, { query: '&levelwaves&ready=10&level=9&towers=all', speed: 2, cfg: ['waves.firstDelaySec:1', 'lives.start:5000'].join(',') });
+  const frames = [];
+  const endD = await pollUntil(gD, (st) => {
+    frames.push({ t: st.elapsed, sneezes: st.sneezes, bs: new Map(st.bacteria.map((b) => [b.id, { edge: b.edge, s: b.s }])) });
+    return st.sneezes >= 2 || st.elapsed > 60;
+  }, 150000, 20);
+  await gD.page.close();
+  const flowEdges = endD.flowEdges;
+  const per = new Map(); // id → { flow: [], plain: [] }
+  const jumps = [];
+  let maxRate = 0;
+  for (let i = 1; i < frames.length; i++) {
+    const a = frames[i - 1];
+    const b = frames[i];
+    const dt = b.t - a.t;
+    if (dt <= 0) continue;
+    for (const [id, nb] of b.bs) {
+      const ob = a.bs.get(id);
+      if (!ob || ob.edge !== nb.edge) continue;
+      if (b.sneezes !== a.sneezes) { jumps.push({ drop: nb.s - ob.s, dt }); continue; }
+      const rate = (nb.s - ob.s) / dt;
+      maxRate = Math.max(maxRate, rate);
+      const rec = per.get(id) ?? { flow: [], plain: [] };
+      rec[flowEdges.includes(ob.edge) ? 'flow' : 'plain'].push(rate);
+      per.set(id, rec);
+    }
+  }
+  const med = (xs) => { const v = [...xs].sort((x, y) => x - y); return v.length ? v[Math.floor(v.length / 2)] : NaN; };
+  const ratios = [...per.values()].filter((r) => r.flow.length >= 2 && r.plain.length >= 2).map((r) => med(r.flow) / med(r.plain));
+  const ratio = med(ratios);
+  check(`${p} уровень 9: карта ${endD.mapId}, условие ${endD.condition}; клеток течения ${endD.flow.length}, рёбер ${flowEdges.join(', ')}; у ${ratios.length} бактерий скорость на течении к скорости вне его — медиана ×${f2(ratio)} (в таблице ×${flowMul})`,
+    endD.mapId === 'lungs9' && endD.condition === 'sneeze' && endD.flow.length > 0 && flowEdges.length > 0 && ratios.length >= 2 && Math.abs(ratio - flowMul) < 0.05);
+  const okJump = jumps.filter((j) => j.drop >= pushPx - 2 && j.drop <= pushPx + maxRate * j.dt + 5);
+  check(`${p} «Чих»: чихов ${endD.sneezes} за ${f1(endD.elapsed)} с (раз в ${sneezeSec} с); в кадре чиха бактерии продвинулись на ${f1(Math.min(...jumps.map((j) => j.drop)))}–${f1(Math.max(...jumps.map((j) => j.drop)))} px (${jumps.length} замеров; сдувает на ${pushPx} px + обычный ход за кадр, не больше ${f1(maxRate)} px/с)`,
+    endD.sneezes >= 1 && jumps.length >= 1 && okJump.length === jumps.length && endD.elapsed >= sneezeSec * endD.sneezes - 0.5);
+
+  // ---- Д. «Глубокий вдох»: 10-я волна вдвое больше
+  const every = readConfigNumber('breath', 'every');
+  const countMul = readConfigNumber('breath', 'countMul');
+  const waveSize = async (cond) => {
+    const g = await openGame(context, baseUrl, `${p} волна ${every} ${cond || 'вдох'}`, { query: `&levelwaves&ready=10&level=10&towers=all&wave=${every}${cond ? `&cond=${cond}` : ''}`, speed: 4, cfg: ['waves.firstDelaySec:0.5', 'lives.start:5000'].join(',') });
+    const st = await pollUntil(g, (x) => x.wave === every && x.waveCount > 0, 60000, 50);
+    await g.page.close();
+    return { n: st.waveCount, cond: st.condition, map: st.mapId };
+  };
+  const deep = await waveSize('');
+  const plain = await waveSize('sweet');
+  check(`${p} уровень 10: карта ${deep.map}, условие ${deep.cond}; в волне ${every} бактерий ${deep.n} против ${plain.n} без условия (ждали (${plain.n} − 1 босс) × ${countMul} + 1)`, deep.map === 'lungs10' && deep.cond === 'breath' && plain.cond === 'sweet' && deep.n === (plain.n - 1) * countMul + 1);
   await context.close();
 }
 
@@ -9270,7 +9389,7 @@ async function runSell(browser, baseUrl) {
 
 
 /** QA_TOWERS_ONLY=syrup,fizz — только эти части сценария (для проверки самих проверок: быстрее, чем весь сценарий).
- *  Части: texts (тексты башен и размеры таблиц config.ts), panel, controls, prices, syrup, fizz, syringe, pill, ampule (числа шести новых башен и Ампула), antibiotic, lamp, vitamin, mixed, swarm, runner, healer, regen, commander, brood, giant, leaper, phago, stealth, toxin, frost, patch, mutant, parasite, film, ch2bosses, ch2obstacles, ch3, ch4. */
+ *  Части: texts (тексты башен и размеры таблиц config.ts), panel, controls, prices, syrup, fizz, syringe, pill, ampule (числа шести новых башен и Ампула), antibiotic, lamp, vitamin, mixed, swarm, runner, healer, regen, commander, brood, giant, leaper, phago, stealth, toxin, frost, patch, mutant, parasite, film, ch2bosses, ch2obstacles, ch3, ch4, ch5. */
 const towersOnly = process.env.QA_TOWERS_ONLY ? process.env.QA_TOWERS_ONLY.split(',') : null;
 
 async function runTowers(browser, baseUrl) {
@@ -9323,6 +9442,7 @@ async function runTowers(browser, baseUrl) {
   await part('ch2obstacles', '[препятствия и условия главы 2]', () => typesCh2Obstacles(browser, baseUrl));
   await part('ch3', '[глава 3 «Ухо»]', () => typesCh3(browser, baseUrl));
   await part('ch4', '[глава 4 «Кожа»]', () => typesCh4(browser, baseUrl));
+  await part('ch5', '[глава 5 «Лёгкие»]', () => typesCh5(browser, baseUrl));
 }
 
 // ================================================================== круг 14: плашки, закрытые башни, полоса кнопок, кнопка «Заново», дефляция, отдаление
@@ -9725,8 +9845,8 @@ async function runMetaSave(browser, baseUrl) {
 /** Уровни 1–10 (этап 5, шаг 1): откуда берётся состав волн. Число бактерий на уровне игра отдаёт в `plannedTotal`. */
 async function runLevelWaves(browser, baseUrl) {
   const p = '[состав волн уровней]';
-  /** Сколько первых уровней идут по своим планам волн (новый формат): 1 «Горло», 2 «Нос», 3–4 «Рот», 5–6 «Ухо», 7–8 «Кожа». */
-  const PLANNED = 8;
+  /** Сколько первых уровней идут по своим планам волн (новый формат): 1 «Горло», 2 «Нос», 3–4 «Рот», 5–6 «Ухо», 7–8 «Кожа», 9–10 «Лёгкие». */
+  const PLANNED = 10;
   const context = await newDeviceContext(browser, VIEWPORTS.desktop, 'ru');
   const cfg = 'waves.firstDelaySec:600';
   const totals = [];
@@ -9739,7 +9859,7 @@ async function runLevelWaves(browser, baseUrl) {
     hps.push(s.plannedHp);
     firsts.push(s.firstWaves);
     // уровни 1–8 — новый формат (50 волн; карты «Горло», «Нос», «Рот», «Ухо» и «Кожа» со своими входами у уровней 3–8), уровни 9–10 — прежний (30 волн, карта «корни»)
-    const want = [{ waves: PLAN.length, map: 'throat' }, { waves: PLAN2.length, map: 'nose' }, { waves: PLAN3.length, map: 'mouth3' }, { waves: PLAN4.length, map: 'mouth4' }, { waves: PLAN5.length, map: 'ear5' }, { waves: PLAN6.length, map: 'ear6' }, { waves: PLAN7.length, map: 'skin7' }, { waves: PLAN8.length, map: 'skin8' }][level - 1] ?? { waves: 30, map: 'roots' };
+    const want = [{ waves: PLAN.length, map: 'throat' }, { waves: PLAN2.length, map: 'nose' }, { waves: PLAN3.length, map: 'mouth3' }, { waves: PLAN4.length, map: 'mouth4' }, { waves: PLAN5.length, map: 'ear5' }, { waves: PLAN6.length, map: 'ear6' }, { waves: PLAN7.length, map: 'skin7' }, { waves: PLAN8.length, map: 'skin8' }, { waves: PLAN9.length, map: 'lungs9' }, { waves: PLAN10.length, map: 'lungs10' }][level - 1] ?? { waves: 30, map: 'roots' };
     check(`${p} уровень ${level}: номер уровня в игре, ${want.waves} волн, карта «${want.map}», бактерии запланированы`, s.level === level && s.waveTotal === want.waves && s.mapId === want.map && s.plannedTotal > 0 && (level <= PLANNED) === (s.plan !== null), `уровень ${s.level}, волн ${s.waveTotal}, карта ${s.mapId}, план ${JSON.stringify(s.plan)}, бактерий ${s.plannedTotal}`);
     if (level === 1) check(`${p} уровень 1: монет на старте ${s.coins} (ждали ${readConfigNumber('plan', 'startCoins')})`, s.coins === readConfigNumber('plan', 'startCoins'), String(s.coins));
     await game.page.close();
@@ -9749,14 +9869,15 @@ async function runLevelWaves(browser, baseUrl) {
   check(`${p} уровень 1 идёт по плану волн (levels.specs.0.plan): бактерий с боссами ${planTotal}`, totals[0] === planTotal, `в игре ${totals[0]}`);
   const plan2Total = PLAN2.reduce((sum, w) => sum + Object.values(w.mix).reduce((a, b) => a + b, 0) + (w.wall ? w.wall[1] : 0) + (w.boss ? 1 : 0), 0);
   check(`${p} уровень 2 идёт по плану волн (levels.specs.1.plan): бактерий с боссами ${plan2Total}`, totals[1] === plan2Total, `в игре ${totals[1]}`);
-  for (const [i, plan] of [[2, PLAN3], [3, PLAN4], [4, PLAN5], [5, PLAN6], [6, PLAN7], [7, PLAN8]]) {
+  for (const [i, plan] of [[2, PLAN3], [3, PLAN4], [4, PLAN5], [5, PLAN6], [6, PLAN7], [7, PLAN8], [8, PLAN9], [9, PLAN10]]) {
     const total = plan.reduce((sum, w) => sum + Object.values(w.mix).reduce((a, b) => a + b, 0) + (w.wall ? w.wall[1] : 0) + (w.boss ? 1 : 0), 0);
     check(`${p} уровень ${i + 1} идёт по плану волн (levels.specs.${i}.plan): 50 волн, бактерий с боссами ${total}`, plan.length === 50 && totals[i] === total, `волн в плане ${plan.length}, в игре бактерий ${totals[i]}`);
   }
   // уровни 1–PLANNED идут по своим планам; генератор (прежний формат) — с уровня PLANNED + 1
   check(`${p} с уровня на уровень суммарная прочность не становится меньше (${PLANNED + 2}–10; уровни 1–${PLANNED} — свои планы)`, hps.slice(PLANNED + 1).every((n, i) => n >= hps[i + PLANNED]), hps.join(', '));
   // Сглаживание выхода типов (этап 5б, `levels.gen.introSpread`): на уровне 2 шесть типов уровня 1 выходят в те же волны, что на уровне 1, дальше выход только сдвигается к началу, на уровне 10 — все шесть в первых 6–8 волнах
-  if (readConfigNumber('levels', 'introSpread') === 1) {
+  // уровни генератора кончились (все 10 — свои планы): сглаживание расписания генератора проверять не на чем
+  if (readConfigNumber('levels', 'introSpread') === 1 && PLANNED < 10) {
     const six = ['coccus', 'rod', 'swarm', 'runner', 'splitter', 'armored'];
     const sched = (i) => six.map((k) => firsts[i][k]);
     // расписание, к которому сглаживаются уровни 3–10, — прежняя таблица волн `waves.list` (уровни 1 и 2 идут по своим планам)
@@ -9988,19 +10109,19 @@ async function runBosses(browser, baseUrl) {
 
 /** Планы волн уровней 1–6 (levels.specs.0…5.plan.waves в config.ts): строки `{ mix: {...}, wall: ['вид', N], boss: 'id', bossTune: {...} }`; план уровня 2 начинается после комментария
  *  «Уровень 2 «Нос» — новый формат», уровня 3 — после «Уровень 3 (глава 2», уровня 4 — после «Уровень 4 (глава 2», уровней 5 и 6 — после «Уровень 5 (глава 3» и «Уровень 6 (глава 3». */
-const [PLAN, PLAN2, PLAN3, PLAN4, PLAN5, PLAN6, PLAN7, PLAN8] = (() => {
+const [PLAN, PLAN2, PLAN3, PLAN4, PLAN5, PLAN6, PLAN7, PLAN8, PLAN9, PLAN10] = (() => {
   const src = fs.readFileSync(path.join(ROOT, 'src', 'config.ts'), 'utf8');
   const rows = (text) => [...text.matchAll(/^\s*\{ mix: \{([^}]*)\}(?:, wall: \['(\w+)', (\d+)\])?(?:, boss: '(\w+)')?(?:, bossTune: \{[^}]*\})? \},/gm)].map((m) => ({
     mix: Object.fromEntries([...m[1].matchAll(/(\w+): (\d+)/g)].map((x) => [x[1], Number(x[2])])),
     wall: m[2] ? [m[2], Number(m[3])] : null,
     boss: m[4] ?? null,
   }));
-  const marks = ['// Уровень 2 «Нос» — новый формат', '// Уровень 3 (глава 2', '// Уровень 4 (глава 2', '// Уровень 5 (глава 3', '// Уровень 6 (глава 3', '// Уровень 7 (глава 4', '// Уровень 8 (глава 4'].map((mark) => {
+  const marks = ['// Уровень 2 «Нос» — новый формат', '// Уровень 3 (глава 2', '// Уровень 4 (глава 2', '// Уровень 5 (глава 3', '// Уровень 6 (глава 3', '// Уровень 7 (глава 4', '// Уровень 8 (глава 4', '// Уровень 9 (глава 5', '// Уровень 10 (глава 5'].map((mark) => {
     const at = src.indexOf(mark);
     if (at < 0) throw new Error(`В config.ts нет комментария «${mark.slice(3)}» перед планом уровня`);
     return at;
   });
-  return [rows(src.slice(0, marks[0])), rows(src.slice(marks[0], marks[1])), rows(src.slice(marks[1], marks[2])), rows(src.slice(marks[2], marks[3])), rows(src.slice(marks[3], marks[4])), rows(src.slice(marks[4], marks[5])), rows(src.slice(marks[5], marks[6])), rows(src.slice(marks[6]))];
+  return [rows(src.slice(0, marks[0])), rows(src.slice(marks[0], marks[1])), rows(src.slice(marks[1], marks[2])), rows(src.slice(marks[2], marks[3])), rows(src.slice(marks[3], marks[4])), rows(src.slice(marks[4], marks[5])), rows(src.slice(marks[5], marks[6])), rows(src.slice(marks[6], marks[7])), rows(src.slice(marks[7], marks[8])), rows(src.slice(marks[8]))];
 })();
 
 /** Прогресс по уровням в сохранении версии 2 и показанные уведомления (этап 5, шаг 2). */

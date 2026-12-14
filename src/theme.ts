@@ -82,6 +82,8 @@ export const COLORS = {
     spitter: { body: 0xa9b84c, shell: 0x66761f, crack: 0x3a4410 },
     /** Воришка (глава 4) — серо-зелёная с мешочком (лист главы 4, `src/objects/chapter4Art.ts`). */
     thief: { body: 0x93ad74, shell: 0x3f5a2c, crack: 0x23361a },
+    /** Носитель (глава 5) — бледно-голубой с прозрачной капсулой ДНК (лист главы 5, `src/objects/chapter5Art.ts`). */
+    carrier: { body: 0xcfe6f2, shell: 0x4f7c96, crack: 0x2a4a5e },
   } satisfies Record<Kind, { body: number; shell: number; crack: number }>,
   /** Крест лекаря, аура лекаря, лужа сиропа и луч шприца. */
   cross: 0xe0457a,
