@@ -2144,16 +2144,16 @@ async function runProduction(browser, prodUrl, qaUrl) {
   const menuGrid = await shotAt(prodUrl);
   const battleGrid = await shotAt(`${prodUrl}?level=1`);
   const lockedGrid = await shotAt(`${prodUrl}?level=10`);
-  const nineStars = JSON.stringify({ v: 5, progress: { stars: [1, 1, 1, 1, 1, 1, 1, 1, 1, 0], best: [30, 30, 30, 30, 30, 30, 30, 30, 30, 0] } });
-  const closedGrid = await shotAt(`${prodUrl}?level=10`, nineStars);
-  // уровни 2–9 готовы (levels.ready 9: уровень 2 — с 23 ноября 2026, уровни 3–4 — с 4 декабря 2026, уровень 5 — с 6 декабря 2026, уровни 6–7 — с 9 декабря 2026, уровень 8 — с 10 декабря 2026, уровень 9 — с 14 декабря 2026): первый закрытый — уровень 10
+  const eightStars = JSON.stringify({ v: 5, progress: { stars: [1, 1, 1, 1, 1, 1, 1, 1, 0, 0], best: [30, 30, 30, 30, 30, 30, 30, 30, 0, 0] } });
+  const closedGrid = await shotAt(`${prodUrl}?level=10`, eightStars);
+  // уровни 2–10 готовы (levels.ready 10: уровень 2 — с 23 ноября 2026, уровни 3–4 — с 4 декабря 2026, уровень 5 — с 6 декабря 2026, уровни 6–7 — с 9 декабря 2026, уровень 8 — с 10 декабря 2026, уровень 9 — с 14 декабря 2026, уровень 10 — с 15 декабря 2026): после победы на уровне 9 уровень 10 открывается боем
   const nineWon = JSON.stringify({ v: 5, progress: { stars: [1, 1, 1, 1, 1, 1, 1, 1, 1], best: [50, 50, 50, 50, 50, 50, 50, 50, 50] } });
   const openGrid = await shotAt(`${prodUrl}?level=10`, nineWon);
   const cells = menuGrid.length;
   check(`${p} эталоны различимы: меню и бой совпадают по цвету не более чем в ${Math.floor(cells * 0.6)} из ${cells} точек`, same(menuGrid, battleGrid) <= cells * 0.6, `совпало ${same(menuGrid, battleGrid)} из ${cells}`);
   check(`${p} блокировка уровней: ?level=10 при пустом хранилище открывает главное меню, а не бой уровня 10`, same(lockedGrid, menuGrid) >= cells * 0.8 && same(lockedGrid, battleGrid) <= cells * 0.6, `с меню совпало ${same(lockedGrid, menuGrid)}, с боем ${same(lockedGrid, battleGrid)} из ${cells}`);
-  check(`${p} уровни за пределами levels.ready закрыты: ?level=10 при пройденных уровнях 1–9 открывает главное меню, а не бой`, same(closedGrid, menuGrid) >= cells * 0.8, `с меню совпало ${same(closedGrid, menuGrid)} из ${cells}`);
-  check(`${p} уровень 10 не готов (levels.ready 9): ?level=10 при пройденных уровнях 1–9 открывает главное меню, а не бой`, same(openGrid, menuGrid) >= cells * 0.8 && same(openGrid, battleGrid) <= cells * 0.6, `с меню совпало ${same(openGrid, menuGrid)} из ${cells}, с боем ${same(openGrid, battleGrid)}`);
+  check(`${p} уровень закрыт, пока не пройден предыдущий: ?level=10 при пройденных уровнях 1–8 открывает главное меню, а не бой`, same(closedGrid, menuGrid) >= cells * 0.8, `с меню совпало ${same(closedGrid, menuGrid)} из ${cells}`);
+  check(`${p} уровень 10 готов (levels.ready 10): ?level=10 при пройденных уровнях 1–9 открывает бой, а не главное меню`, same(openGrid, menuGrid) <= cells * 0.6, `с меню совпало ${same(openGrid, menuGrid)} из ${cells}, с боем уровня 1 ${same(openGrid, battleGrid)}`);
 
   // Подсказка «Поверните телефон» есть и в игровой сборке
   const portrait = await context.newPage();
@@ -7131,15 +7131,19 @@ async function typesCh5(browser, baseUrl) {
   // ---- Д. «Глубокий вдох»: 10-я волна вдвое больше
   const every = readConfigNumber('breath', 'every');
   const countMul = readConfigNumber('breath', 'countMul');
-  const waveSize = async (cond) => {
-    const g = await openGame(context, baseUrl, `${p} волна ${every} ${cond || 'вдох'}`, { query: `&levelwaves&ready=10&level=10&towers=all&wave=${every}${cond ? `&cond=${cond}` : ''}`, speed: 4, cfg: ['waves.firstDelaySec:0.5', 'lives.start:5000'].join(',') });
-    const st = await pollUntil(g, (x) => x.wave === every && x.waveCount > 0, 60000, 50);
+  const waveSize = async (cond, wave = every) => {
+    const g = await openGame(context, baseUrl, `${p} волна ${wave} ${cond || 'вдох'}`, { query: `&levelwaves&ready=10&level=10&towers=all&wave=${wave}${cond ? `&cond=${cond}` : ''}`, speed: 4, cfg: ['waves.firstDelaySec:0.5', 'lives.start:5000'].join(',') });
+    const st = await pollUntil(g, (x) => x.wave === wave && x.waveCount > 0, 60000, 50);
     await g.page.close();
     return { n: st.waveCount, cond: st.condition, map: st.mapId };
   };
   const deep = await waveSize('');
   const plain = await waveSize('sweet');
   check(`${p} уровень 10: карта ${deep.map}, условие ${deep.cond}; в волне ${every} бактерий ${deep.n} против ${plain.n} без условия (ждали (${plain.n} − 1 босс) × ${countMul} + 1)`, deep.map === 'lungs10' && deep.cond === 'breath' && plain.cond === 'sweet' && deep.n === (plain.n - 1) * countMul + 1);
+  // финальная волна уровня не удваивается (решение владельца 14 декабря 2026)
+  const deepLast = await waveSize('', 50);
+  const plainLast = await waveSize('sweet', 50);
+  check(`${p} уровень 10: финальная волна 50 не удваивается — бактерий ${deepLast.n}, без условия ${plainLast.n}`, deepLast.cond === 'breath' && deepLast.n === plainLast.n && deepLast.n > 0);
   await context.close();
 }
 
