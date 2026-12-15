@@ -2146,17 +2146,17 @@ async function runProduction(browser, prodUrl, qaUrl) {
   const lockedGrid = await shotAt(`${prodUrl}?level=10`);
   const eightStars = JSON.stringify({ v: 5, progress: { stars: [1, 1, 1, 1, 1, 1, 1, 1, 0, 0], best: [30, 30, 30, 30, 30, 30, 30, 30, 0, 0] } });
   const closedGrid = await shotAt(`${prodUrl}?level=10`, eightStars);
-  // уровни 2–10 готовы (levels.ready 10: уровень 2 — с 23 ноября 2026, уровни 3–4 — с 4 декабря 2026, уровень 5 — с 6 декабря 2026, уровни 6–7 — с 9 декабря 2026, уровень 8 — с 10 декабря 2026, уровень 9 — с 14 декабря 2026, уровень 10 — с 15 декабря 2026): после победы на уровне 9 уровень 10 открывается боем
-  const nineWon = JSON.stringify({ v: 5, progress: { stars: [1, 1, 1, 1, 1, 1, 1, 1, 1], best: [50, 50, 50, 50, 50, 50, 50, 50, 50] } });
-  const openGrid = await shotAt(`${prodUrl}?level=10`, nineWon);
-  const tenWon = JSON.stringify({ v: 5, progress: { stars: [1, 1, 1, 1, 1, 1, 1, 1, 1, 1], best: [50, 50, 50, 50, 50, 50, 50, 50, 50, 50] } });
-  const notReadyGrid = await shotAt(`${prodUrl}?level=11`, tenWon);
+  // уровни 2–11 готовы (levels.ready 11: уровень 2 — с 23 ноября 2026, уровни 3–4 — с 4 декабря 2026, уровень 5 — с 6 декабря 2026, уровни 6–7 — с 9 декабря 2026, уровень 8 — с 10 декабря 2026, уровень 9 — с 14 декабря 2026, уровень 10 — с 15 декабря 2026, уровень 11 — с 15 декабря 2026): после победы на уровне 10 уровень 11 открывается боем
+  const tenWonOpen = JSON.stringify({ v: 5, progress: { stars: [1, 1, 1, 1, 1, 1, 1, 1, 1, 1], best: [50, 50, 50, 50, 50, 50, 50, 50, 50, 50] } });
+  const openGrid = await shotAt(`${prodUrl}?level=11`, tenWonOpen);
+  const elevenWon = JSON.stringify({ v: 5, progress: { stars: [1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1], best: [50, 50, 50, 50, 50, 50, 50, 50, 50, 50, 50] } });
+  const notReadyGrid = await shotAt(`${prodUrl}?level=12`, elevenWon);
   const cells = menuGrid.length;
   check(`${p} эталоны различимы: меню и бой совпадают по цвету не более чем в ${Math.floor(cells * 0.6)} из ${cells} точек`, same(menuGrid, battleGrid) <= cells * 0.6, `совпало ${same(menuGrid, battleGrid)} из ${cells}`);
   check(`${p} блокировка уровней: ?level=10 при пустом хранилище открывает главное меню, а не бой уровня 10`, same(lockedGrid, menuGrid) >= cells * 0.8 && same(lockedGrid, battleGrid) <= cells * 0.6, `с меню совпало ${same(lockedGrid, menuGrid)}, с боем ${same(lockedGrid, battleGrid)} из ${cells}`);
   check(`${p} уровень закрыт, пока не пройден предыдущий: ?level=10 при пройденных уровнях 1–8 открывает главное меню, а не бой`, same(closedGrid, menuGrid) >= cells * 0.8, `с меню совпало ${same(closedGrid, menuGrid)} из ${cells}`);
-  check(`${p} уровень 10 готов (levels.ready 10): ?level=10 при пройденных уровнях 1–9 открывает бой, а не главное меню`, same(openGrid, menuGrid) <= cells * 0.6, `с меню совпало ${same(openGrid, menuGrid)} из ${cells}, с боем уровня 1 ${same(openGrid, battleGrid)}`);
-  check(`${p} уровень 11 не готов (levels.ready 10, уровней 12): ?level=11 при пройденных уровнях 1–10 открывает главное меню, а не бой`, same(notReadyGrid, menuGrid) >= cells * 0.8 && same(notReadyGrid, battleGrid) <= cells * 0.6, `с меню совпало ${same(notReadyGrid, menuGrid)} из ${cells}, с боем ${same(notReadyGrid, battleGrid)}`);
+  check(`${p} уровень 11 готов (levels.ready 11): ?level=11 при пройденных уровнях 1–10 открывает бой, а не главное меню`, same(openGrid, menuGrid) <= cells * 0.6, `с меню совпало ${same(openGrid, menuGrid)} из ${cells}, с боем уровня 1 ${same(openGrid, battleGrid)}`);
+  check(`${p} уровень 12 не готов (levels.ready 11, уровней 12): ?level=12 при пройденных уровнях 1–11 открывает главное меню, а не бой`, same(notReadyGrid, menuGrid) >= cells * 0.8 && same(notReadyGrid, battleGrid) <= cells * 0.6, `с меню совпало ${same(notReadyGrid, menuGrid)} из ${cells}, с боем ${same(notReadyGrid, battleGrid)}`);
 
   // Подсказка «Поверните телефон» есть и в игровой сборке
   const portrait = await context.newPage();
