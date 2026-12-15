@@ -7,6 +7,7 @@ import { drawCh2Body, type Ch2Body } from './chapter2Art';
 import { drawCh3Body, type Ch3Body } from './chapter3Art';
 import { drawCh4Body, type Ch4Body } from './chapter4Art';
 import { drawCh5Body, type Ch5Body } from './chapter5Art';
+import { drawCh6Body, type Ch6Body } from './chapter6Art';
 
 /**
  * Новый рисунок бактерий этапа 8 (стиль утверждён владельцем 18 октября 2026, docs/art-style.md; пилот — кокк, бронированная, Гигант, перенос — все 19 видов):
@@ -506,10 +507,11 @@ export function styleBodyKey(scene: Phaser.Scene, kind: StyleKind, sw: number, e
     else if (kind === 'spitter') drawCh3Body(ctx, d, 'spitter', CONFIG.types.spitter.radius, q);
     else if (kind === 'thief') drawCh4Body(ctx, d, 'thief', CONFIG.types.thief.radius, q);
     else if (kind === 'carrier') drawCh5Body(ctx, d, 'carrier', CONFIG.types.carrier.radius, q);
+    else if (kind === 'ram') drawCh6Body(ctx, d, 'ram', CONFIG.types.ram.radius, q);
     else if (isCoreKind(kind)) drawBodyCanvas(ctx, d, kind, q);
     else drawBodyStyle(ctx, d, kind, q);
     ctx.restore();
-    if (eyes === 'none' || kind === 'film' || kind === 'spitter' || kind === 'thief' || kind === 'carrier') return;
+    if (eyes === 'none' || kind === 'film' || kind === 'spitter' || kind === 'thief' || kind === 'carrier' || kind === 'ram') return;
     ctx.save();
     if (eyes === 'signs') drawKindSigns(ctx, kind);
     else if (isCoreKind(kind)) drawFaceCore(ctx, kind, eyes === 'shut', small);
@@ -544,6 +546,16 @@ export function styleCh5BossKey(scene: Phaser.Scene, kind: StyleKind, which: Ch5
   return bakeCanvasArt(scene, `style-ch5boss-${which}-${q}`, styleBodyBox(kind), (ctx, d) => {
     ctx.save();
     drawCh5Body(ctx, d, which, CONFIG.types[kind].radius, q);
+    ctx.restore();
+  });
+}
+
+/** Тело босса главы 6 по листу главы (Бульдозер, Ядовитое облако, Кислотник): рисунок своего босса, масштабируется вместе с телом (`bossRules.scale`). */
+export function styleCh6BossKey(scene: Phaser.Scene, kind: StyleKind, which: Ch6Body, sw: number): string {
+  const q = shellQuant(kind, sw);
+  return bakeCanvasArt(scene, `style-ch6boss-${which}-${q}`, styleBodyBox(kind), (ctx, d) => {
+    ctx.save();
+    drawCh6Body(ctx, d, which, CONFIG.types[kind].radius, q);
     ctx.restore();
   });
 }
@@ -1141,6 +1153,7 @@ export const BREATH_SEC: Record<StyleKind, [number, number]> = {
   spitter: [1.6, 2.4],
   thief: [1.6, 2.4],
   carrier: [1.8, 2.6],
+  ram: [1.8, 2.6],
 };
 /** Моргание: случайно раз в 2–5 секунд, около 120 мс. */
 export const BLINK_EVERY_SEC: [number, number] = [2, 5];

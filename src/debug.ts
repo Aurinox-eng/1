@@ -108,7 +108,7 @@ export const TIME_SCALE: number = QA_MODE ? Math.min(10, Math.max(0.1, Number(pa
  * Журнал пишет сама игра в тот кадр, когда событие случилось, поэтому проверкам не нужно «ловить» его опросом состояния, а реальное время (и скорость сервера) на него не влияет.
  */
 export interface QaEvent {
-  type: 'spawn' | 'kill' | 'blast' | 'beam' | 'latch' | 'chip' | 'leak' | 'boss' | 'fever' | 'menuExit' | 'unfinished' | 'adRewarded' | 'adFullscreen' | 'plugBroken' | 'slime' | 'steal' | 'sneeze' | 'capsule';
+  type: 'spawn' | 'kill' | 'blast' | 'beam' | 'latch' | 'chip' | 'leak' | 'boss' | 'fever' | 'menuExit' | 'unfinished' | 'adRewarded' | 'adFullscreen' | 'plugBroken' | 'slime' | 'steal' | 'sneeze' | 'capsule' | 'bolus';
   t: number;
   [key: string]: unknown;
 }
@@ -339,6 +339,15 @@ export interface DebugSnapshot {
   flowEdges: number[];
   sneezes: number;
   carrierCapsules: number;
+  /** Глава 6: клетки и рёбра зоны «кислота»; сколько было пищевых комков, где комок сейчас (нет — null); стёртые лужи, отклеенные Бульдозером, облака боссов на ходу и под башнями. */
+  acid: string[];
+  acidEdges: number[];
+  boluses: number;
+  bolus: { x: number; y: number; r: number } | null;
+  puddlesErased: number;
+  trapsFreed: number;
+  bossClouds: number;
+  towerClouds: number;
   /** Ловушки Пластыря: где приклеена бактерия и сколько секунд ещё держит. */
   traps: { x: number; y: number; left: number }[];
   /** Накопленный, но ещё не списанный урон по жизням от «дробных» бактерий (рой: 0,25 за штуку); при 1 списывается целая жизнь. */

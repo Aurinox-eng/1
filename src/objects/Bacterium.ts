@@ -2,15 +2,15 @@ import Phaser from 'phaser';
 import { conditionArmorMul } from '../conditions';
 import { conditionSpeedMul } from '../conditions';
 import { CONFIG, type BossId, type BossSpec, type Ward } from '../config';
-import { EDGES_FROM, EDGES_TO, FLOW_EDGES } from '../level';
+import { ACID_EDGES, EDGES_FROM, EDGES_TO, FLOW_EDGES } from '../level';
 import { pointAt, type Edge } from '../pathing';
 import { NO_BREATH, NO_FACE } from '../debug';
 import { COLORS, TOWER_MARK } from '../theme';
 import { artDensity, artImage, bakeArt, discImage, ringImage, setArt, squareBox, type ArtBox } from '../art';
 import type { Tower } from './Tower';
 import { bodyHalfSize, crackCount, drawCracks, drawShape, hasRadialCracks, shellWidth, SPLITTER_LOBE_OFFSET } from './bacteriumArt';
-import { BLINK_EVERY_SEC, BLINK_SEC, BREATH_AMP, EYES_DRAWN, BREATH_SEC, BREATH_STEP, type Eyes, styleBodyBox, styleBodyKey, styleCh2BossKey, styleCh3BossKey, styleCh4BossKey, styleCh5BossKey } from './styleArt';
-import { BOSS_TINT, CH2_BOSS_ART, CH3_BOSS_ART, CH4_BOSS_ART, CH5_BOSS_ART, bossDecorImage } from './bossDecor';
+import { BLINK_EVERY_SEC, BLINK_SEC, BREATH_AMP, EYES_DRAWN, BREATH_SEC, BREATH_STEP, type Eyes, styleBodyBox, styleBodyKey, styleCh2BossKey, styleCh3BossKey, styleCh4BossKey, styleCh5BossKey, styleCh6BossKey } from './styleArt';
+import { BOSS_TINT, CH2_BOSS_ART, CH3_BOSS_ART, CH4_BOSS_ART, CH5_BOSS_ART, CH6_BOSS_ART, bossDecorImage } from './bossDecor';
 import { shadowHaloImage } from './chapter2Art';
 
 export type BacteriumKind = keyof typeof CONFIG.types;
@@ -463,6 +463,39 @@ export class Bacterium {
     this.trapRing.setVisible(true);
   }
 
+  /** Отклеить от Пластыря (Бульдозер, глава 6): ловушка снята сразу. */
+  unstick(): void {
+    if (this.trapLeft <= 0) return;
+    this.trapLeft = 0;
+    this.trapDps = 0;
+    this.trapRing?.setVisible(false);
+  }
+
+  /** Часы облака на ходу (Ядовитое облако) и облака под башней (Кислотник): сцена прибавляет время и ставит облако, когда набралось. */
+  cloudClock = 0;
+  towerCloudClock = 0;
+
+  /** Облако на ходу (мини-босс Ядовитое облако, глава 6): раз в everySec секунд; null — не оставляет. */
+  get cloudPlan(): { everySec: number; radiusMul: number } | null {
+    const every = this.boss?.cloudEverySec ?? 0;
+    return every > 0 && this.hp > 0 ? { everySec: every, radiusMul: this.boss?.cloudRadiusMul ?? 1 } : null;
+  }
+
+  /** Облако под ближайшей башней (Кислотник в первой фазе, глава 6): раз в everySec секунд; null — нет. */
+  get towerCloudPlan(): { everySec: number; radiusMul: number } | null {
+    if (!this.boss || this.hp <= 0) return null;
+    const p = this.phase();
+    const every = p?.towerCloudEverySec ?? this.boss.towerCloudEverySec ?? 0;
+    return every > 0 ? { everySec: every, radiusMul: this.boss.cloudRadiusMul ?? 1 } : null;
+  }
+
+  /** Круг стирания луж (Таран — своим телом, Бульдозер и Кислотник — `eraseRadius`, глава 6): радиус, пикселей; 0 — не стирает. freeTraps — отклеивает соседей. */
+  get erasePlan(): { radius: number; freeTraps: boolean } | null {
+    if (this.hp <= 0) return null;
+    if (this.boss?.eraseRadius) return { radius: this.boss.eraseRadius, freeTraps: this.boss.freeTraps ?? false };
+    return this.kind === 'ram' ? { radius: this.radius * 0.35 + CONFIG.ramRules.eraseExtraPx, freeTraps: false } : null;
+  }
+
   /** Приклеена ли бактерия. */
   get trapped(): boolean {
     return this.trapLeft > 0;
@@ -804,6 +837,8 @@ export class Bacterium {
     factor *= this.stealHaste;
     // Зона «течение» (глава 5): на клетке зоны бактерия идёт быстрее
     if (FLOW_EDGES.size > 0 && FLOW_EDGES.has(this.edge.id)) factor *= CONFIG.flow.speedMul;
+    // Зона «кислота» (глава 6): на ребре зоны бактерия идёт медленнее
+    if (ACID_EDGES.size > 0 && ACID_EDGES.has(this.edge.id)) factor *= CONFIG.acid.speedMul;
     const regen = this.boss ? (phase?.regenShare ?? this.boss.regenShare ?? 0) : cfg.regenShare;
     if (regen > 0) {
       // босс лечится не выше порога достигнутой фазы: фаза не мигает туда-обратно (MASTER-0018)
@@ -875,7 +910,9 @@ export class Bacterium {
     const ch4 = this.bossId ? CH4_BOSS_ART[this.bossId] : undefined;
     if (ch4) return styleCh4BossKey(this.scene, this.kind, ch4, sw);
     const ch5 = this.bossId ? CH5_BOSS_ART[this.bossId] : undefined;
-    return ch5 ? styleCh5BossKey(this.scene, this.kind, ch5, sw) : bodyTexture(this.scene, this.kind, sw, false, this.eyes());
+    if (ch5) return styleCh5BossKey(this.scene, this.kind, ch5, sw);
+    const ch6 = this.bossId ? CH6_BOSS_ART[this.bossId] : undefined;
+    return ch6 ? styleCh6BossKey(this.scene, this.kind, ch6, sw) : bodyTexture(this.scene, this.kind, sw, false, this.eyes());
   }
 
   /** Ставит на тело картинку по текущей толщине оболочки и состоянию глаз (если она изменилась). */

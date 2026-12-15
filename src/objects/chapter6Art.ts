@@ -76,7 +76,7 @@ function ramPlate(ctx: Ctx, r: number, col: BodyColors, wide: boolean): void {
 
 /** Шлейф пузырей сзади (справа) — знак Ядовитого облака. */
 function bubbleTrail(ctx: Ctx, r: number, col: BodyColors): void {
-  const bubbles: [number, number, number][] = [[1.15, -0.25, 0.2], [1.4, 0.2, 0.16], [1.62, -0.1, 0.12], [1.05, 0.45, 0.13], [1.82, 0.28, 0.09], [1.3, -0.6, 0.1]];
+  const bubbles: [number, number, number][] = [[1.1, -0.25, 0.19], [1.3, 0.18, 0.15], [1.45, -0.08, 0.1], [1.02, 0.45, 0.12], [1.42, 0.38, 0.08], [1.22, -0.58, 0.09]]; // в рамке тела вида (r + 18 px)
   for (const [x, y, k] of bubbles) {
     const R = r * k;
     const g = ctx.createRadialGradient(x * r - R * 0.35, y * r - R * 0.35, 0, x * r, y * r, R);

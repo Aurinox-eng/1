@@ -6,12 +6,12 @@ import { LEVEL_WAVES, QA_CONDITION } from './debug';
  * Особое условие уровня (план docs/content-plan-2026-10-26.md, раздел 5; числа — `CONFIG.conditions`): «Сладкое» — бактерии быстрее, награда больше; «Без продажи» — башни нельзя продать;
  * «Заложенность» — башни видят ближе, монет за волну больше; «Запас» — башен на поле не больше `reserve.maxTowers`; «Отёк» — постройка дороже, награда больше;
  * «Корка» — броня бактерий больше, стартовых монет больше; «Чих» — раз в `sneeze.everySec` секунд всех бактерий сдувает вперёд по дорожке;
- * «Глубокий вдох» — каждая `breath.every`-я волна больше и приносит больше монет.
+ * «Глубокий вдох» — каждая `breath.every`-я волна больше и приносит больше монет; «Кислая среда» — лужи Сиропа живут меньше; «Голод» — награда меньше, стартовых монет больше.
  * Условие берётся по таблице `conditions.byLevel` (в режиме проверки — только с `&levelwaves`, как карта и волны уровня); `?qa&cond=…` ставит условие на любом уровне.
  */
-export type ConditionId = 'sweet' | 'nosell' | 'congestion' | 'reserve' | 'swelling' | 'crust' | 'sneeze' | 'breath';
+export type ConditionId = 'sweet' | 'nosell' | 'congestion' | 'reserve' | 'swelling' | 'crust' | 'sneeze' | 'breath' | 'acidic' | 'hunger';
 
-const IDS: ReadonlyArray<ConditionId> = ['sweet', 'nosell', 'congestion', 'reserve', 'swelling', 'crust', 'sneeze', 'breath'];
+const IDS: ReadonlyArray<ConditionId> = ['sweet', 'nosell', 'congestion', 'reserve', 'swelling', 'crust', 'sneeze', 'breath', 'acidic', 'hunger'];
 const QA_PICK: ConditionId | null = IDS.find((id) => id === QA_CONDITION) ?? null;
 
 /** Условие уровня `level` (нет — null). */
@@ -41,6 +41,7 @@ export function conditionRewardMul(): number {
   if (active === 'sweet') return CONFIG.conditions.sweet.rewardMul;
   if (active === 'congestion') return CONFIG.conditions.congestion.rewardMul;
   if (active === 'swelling') return CONFIG.conditions.swelling.rewardMul;
+  if (active === 'hunger') return CONFIG.conditions.hunger.rewardMul;
   return 1;
 }
 
@@ -61,7 +62,13 @@ export function conditionArmorMul(): number {
 
 /** Прибавка к стартовым монетам от условия уровня `level` («Корка»), монет: берётся при старте партии, до `setActiveCondition`. */
 export function conditionStartCoins(id: ConditionId | null): number {
+  if (id === 'hunger') return CONFIG.conditions.hunger.startCoins;
   return id === 'crust' ? CONFIG.conditions.crust.startCoins : 0;
+}
+
+/** Множитель времени жизни лужи Сиропа от условия партии («Кислая среда»). */
+export function conditionPuddleSecMul(): number {
+  return active === 'acidic' ? CONFIG.conditions.acidic.puddleSecMul : 1;
 }
 
 /** «Чих» (уровень 9): как часто, секунд, и на сколько пикселей вперёд по дорожке сдувает всех бактерий; null — условия нет. */
@@ -103,5 +110,7 @@ export function conditionLine(id: ConditionId): string {
   if (id === 'crust') return t('condCrust', { armor: String(CONFIG.conditions.crust.armorMul).replace('.', ','), coins: CONFIG.conditions.crust.startCoins });
   if (id === 'sneeze') return t('condSneeze', { sec: CONFIG.conditions.sneeze.everySec });
   if (id === 'breath') return t('condBreath', { n: CONFIG.conditions.breath.every, mul: CONFIG.conditions.breath.countMul });
+  if (id === 'acidic') return t('condAcidic', { mul: Math.round(1 / CONFIG.conditions.acidic.puddleSecMul) });
+  if (id === 'hunger') return t('condHunger', { reward: Math.round((1 - CONFIG.conditions.hunger.rewardMul) * 100), coins: CONFIG.conditions.hunger.startCoins });
   return t('condNoSell');
 }

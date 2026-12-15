@@ -28,7 +28,7 @@ import { applyConfigOverrides } from './debug';
 /** Как башня бьёт (см. таблицу башен ниже). */
 export type Targeting = 'radius' | 'area' | 'puddle' | 'beam' | 'snipe' | 'poison' | 'cone' | 'aura' | 'freeze' | 'trap' | 'antibody' | 'knockback' | 'income' | 'drip' | 'mark' | 'pull';
 /** Все типы бактерий (ключи таблицы `types`; нужен для таблицы волн — она описана раньше, чем сам список типов). */
-export type KindId = 'coccus' | 'rod' | 'splitter' | 'armored' | 'spore' | 'swarm' | 'runner' | 'healer' | 'slick' | 'regen' | 'commander' | 'brood' | 'giant' | 'leaper' | 'phago' | 'stealth' | 'toxin' | 'mutant' | 'parasite' | 'film' | 'spitter' | 'thief' | 'carrier';
+export type KindId = 'coccus' | 'rod' | 'splitter' | 'armored' | 'spore' | 'swarm' | 'runner' | 'healer' | 'slick' | 'regen' | 'commander' | 'brood' | 'giant' | 'leaper' | 'phago' | 'stealth' | 'toxin' | 'mutant' | 'parasite' | 'film' | 'spitter' | 'thief' | 'carrier' | 'ram';
 /** Строка таблицы уровней (`levels.specs`): что отличает уровень от уровня 1. Все поля необязательные; подробности — в комментарии к таблице. */
 export interface LevelSpec {
   count?: number;
@@ -41,7 +41,7 @@ export interface LevelSpec {
   plan?: LevelPlan;
 }
 /** Босс или мини-босс (docs/redesign-2026-10-19.md, раздел 7): одна особая бактерия; рисуется как вид-основа `base`, крупнее и с кольцом своего цвета. */
-export type BossId = 'colony' | 'rodLeader' | 'armadillo' | 'swarmQueen' | 'giantColony' | 'sporeling' | 'shaman' | 'hopper' | 'sporeMother' | 'silencer' | 'tartar' | 'shadow' | 'caries' | 'hardy' | 'mortar' | 'otitis' | 'general' | 'treasurer' | 'abscess' | 'chest' | 'cavity';
+export type BossId = 'colony' | 'rodLeader' | 'armadillo' | 'swarmQueen' | 'giantColony' | 'sporeling' | 'shaman' | 'hopper' | 'sporeMother' | 'silencer' | 'tartar' | 'shadow' | 'caries' | 'hardy' | 'mortar' | 'otitis' | 'general' | 'treasurer' | 'abscess' | 'chest' | 'cavity' | 'bulldozer' | 'toxicCloud' | 'acidifier';
 /** Действие одного ранга опыта (таблица `ranks.byTower`): множители (*Mul) и прибавки (*Add) к числам башни, умения ★4/★8. */
 export interface RankEffect {
   rangeMul?: number;
@@ -157,6 +157,8 @@ export interface BossPhase {
   /** Капсула в фазе (глава 5, Каверна): через capsuleEverySec секунд без капсулы неуязвима на capsuleSec (0 — капсулы нет; как у Матки роя). */
   capsuleEverySec?: number;
   capsuleSec?: number;
+  /** Облако под ближайшей башней (глава 6, Кислотник): раз в towerCloudEverySec секунд (0 — нет). */
+  towerCloudEverySec?: number;
 }
 /**
  * Строка таблицы боссов (`bosses`). Обязательные поля: вид-основа (как рисуется), прочность (HP, без множителя волны), скорость (к `bacteria.baseSpeed`), броня (без роста по волнам),
@@ -222,6 +224,15 @@ export interface BossSpec {
   capsuleGapSec?: number;
   /** Капсула ДНК убитого Носителя ×capsuleDnaMul (глава 5, Сундук; нет — ×1). */
   capsuleDnaMul?: number;
+  /** Стирание (глава 6, Бульдозер и Кислотник): лужи Сиропа, задетые кругом eraseRadius пикселей вокруг босса, исчезают; freeTraps — бактерии в том же круге отклеиваются от Пластыря. */
+  eraseRadius?: number;
+  freeTraps?: boolean;
+  /** Облако токсина на ходу (глава 6, Ядовитое облако): раз в cloudEverySec секунд оставляет облако, как Токсин при гибели (радиус и время — `types.toxin`, радиус ×cloudRadiusMul). */
+  cloudEverySec?: number;
+  /** Облако под ближайшей башней (глава 6, Кислотник, первая фаза): раз в towerCloudEverySec секунд — облако токсина с центром в ближайшей башне (не дальше `acidifierRules.towerCloudRangePx`). */
+  towerCloudEverySec?: number;
+  /** Множитель радиуса облаков босса (усиленный Кислотник, уровень 12: 2 — вдвое шире; нет — ×1). */
+  cloudRadiusMul?: number;
 }
 /**
  * Мутация башни (выбор на уровнях 2 и 4): заплатка к числам башни. Все поля необязательны, пропущенное — «не меняет».
@@ -2107,6 +2118,9 @@ export const CONFIG = {
     /** Носитель (глава 5 «Лёгкие»; план docs/content-plan-2026-10-26.md, п. 1): бледно-голубой с прозрачной капсулой ДНК; редкий; не замедляется, не замерзает, не ловится;
      *  дошёл — жизни не отнимает и уносит капсулу; убит — капсула ДНК (`carrierRules.capsuleDna`). Числа — начальные, для замера. */
     carrier: { hp: 30, speedFactor: 0.8, reward: 10, lifeDamage: 0, radius: 24, length: 0, armor: 0, dashEverySec: 0, dashSec: 0, dashFactor: 1, splitCount: 0, splitGapPx: 0, disableSec: 0, disableRadius: 0, healRadius: 0, healShare: 0, spawnGapSec: 0, regenShare: 0, hasteRadius: 0, hasteFactor: 1, slowImmune: 1, brewEverySec: 0, brewCount: 0, leapEverySec: 0, leapPx: 0, absorbEvery: 0, stealth: 0, cloudRadius: 0, cloudSec: 0, memoryMul: 0, latchRadius: 0, latchMul: 0, freezeImmune: 1, trapImmune: 1, filmEverySec: 0, filmSec: 0, filmRadius: 0 },
+    /** Таран (глава 6 «Желудок»; план docs/content-plan-2026-10-26.md, п. 1): серо-бурый с пластиной-лбом; Пластырь его не держит (ловушка рвётся сразу); лужу Сиропа, в которую вошёл,
+     *  стирает (`ramRules`); Холод держит. Против — Шприц, Ампула, Холод. Числа — начальные, для замера. */
+    ram: { hp: 24, speedFactor: 0.85, reward: 16, lifeDamage: 1, radius: 26, length: 0, armor: 0, dashEverySec: 0, dashSec: 0, dashFactor: 1, splitCount: 0, splitGapPx: 0, disableSec: 0, disableRadius: 0, healRadius: 0, healShare: 0, spawnGapSec: 0, regenShare: 0, hasteRadius: 0, hasteFactor: 1, slowImmune: 0, brewEverySec: 0, brewCount: 0, leapEverySec: 0, leapPx: 0, absorbEvery: 0, stealth: 0, cloudRadius: 0, cloudSec: 0, memoryMul: 0, latchRadius: 0, latchMul: 0, freezeImmune: 0, trapImmune: 1, filmEverySec: 0, filmSec: 0, filmRadius: 0 },
   },
   // ------------------------------------------------------------
   //  БОССЫ И МИНИ-БОССЫ (документ дизайна docs/redesign-2026-10-19.md, раздел 7.2; колонки — у типа `BossSpec`)
@@ -2193,6 +2207,18 @@ export const CONFIG = {
       base: 'brood', hp: 6000, speedFactor: 0.32, armor: 0, lifeDamage: -1, color: 0xd890ff, spawnKind: 'brood', spawnEverySec: 6, spawnCount: 1, capsuleChain: 1, capsuleGapSec: 1,
       phases: [{ below: 0.66, spawnEverySec: 0, capsuleEverySec: 15, capsuleSec: 3 }, { below: 0.33, capsuleEverySec: 0, spawnKind: 'swarm', spawnEverySec: 5, spawnCount: 6 }],
     },
+    // Глава 6 «Желудок» (план docs/content-plan-2026-10-26.md, п. 2; docs/levels30-enemies-plan-2026-10-26.md, п. 8.4; состав — docs/chapter6-build-2026-12-15.md).
+    // Прочность — начальная, для замера: на уровнях 11–12 — через `bossTune` волн.
+    /** Бульдозер (мини-босс Тарана): ржавый, со стальным лбом; стирает лужи Сиропа в 100 px вокруг себя и отклеивает от Пластыря бактерий в том же круге; сам не прилипает (как Таран). */
+    bulldozer: { base: 'ram', hp: 600, speedFactor: 0.6, armor: 0, lifeDamage: 5, color: 0xff8a3c, eraseRadius: 100, freeTraps: true },
+    /** Ядовитое облако (мини-босс Токсина): болотное, со шлейфом пузырей; раз в 6 с оставляет облако токсина на ходу (башни в облаке не стреляют). */
+    toxicCloud: { base: 'toxin', hp: 600, speedFactor: 0.6, armor: 0, lifeDamage: 5, color: 0x9fe05a, cloudEverySec: 6 },
+    /** Кислотник (финальный босс главы 6): всё время стирает лужи под собой (как Таран); 100–66 % раз в 6 с облако под ближайшей башней; 66–33 % броня 8; 33–0 % раз в 5 с выпускает 2 токсинов.
+     *  Дошёл — поражение. Усиленный (уровень 12, `bossTune` волны): облака вдвое шире (`cloudRadiusMul` 2). */
+    acidifier: {
+      base: 'toxin', hp: 6000, speedFactor: 0.32, armor: 0, lifeDamage: -1, color: 0xe8ff4a, eraseRadius: 40, towerCloudEverySec: 6,
+      phases: [{ below: 0.66, towerCloudEverySec: 0, armor: 8 }, { below: 0.33, towerCloudEverySec: 0, armor: 0, spawnKind: 'toxin', spawnEverySec: 5, spawnCount: 2 }],
+    },
   } as Record<BossId, BossSpec>,
   /** Плёнка на дорожке (вид «Плёнка» и мини-босс «Зубной камень», глава 2): бактерия, стоящая на плёнке (центр в круге плёнки), получает от снарядов этих башен урон ×damageMul;
    *  взрыв, луч, конус, лужа и ловушка бьют полностью (план docs/content-plan-2026-10-26.md, п. 1). */
@@ -2238,6 +2264,29 @@ export const CONFIG = {
   carrierRules: {
     capsuleDna: 30,
   },
+  /** Таран (глава 6): лужа Сиропа, в которую он вошёл (центр Тарана ближе радиуса лужи + eraseExtraPx), исчезает. Пикселей. */
+  ramRules: {
+    eraseExtraPx: 0,
+  },
+  /** Кислотник (глава 6): облако под башней — только под башней не дальше towerCloudRangePx пикселей от босса. */
+  acidifierRules: {
+    towerCloudRangePx: 420,
+  },
+  /** Зона «кислота» на карте (глава 6 «Желудок», контент-план, п. 4): бактерия на ребре зоны идёт медленнее (×, к скорости); лужа Сиропа, упавшая в зону, живёт меньше (×, к времени). */
+  acid: {
+    speedMul: 0.8,
+    puddleSecMul: 0.5,
+  },
+  /**
+   * Пищевой комок (глава 6 «Желудок», контент-план, п. 4): раз в everySec секунд над случайной башней появляется комок радиуса radiusPx и висит sec секунд, медленно сползая (driftPx пикселей за всё время);
+   *  башни, чей центр под комком, не стреляют. Постройку и тапы не загораживает. Частота — начальная, для замера; 3 с — по контент-плану.
+   */
+  bolus: {
+    everySec: 12,
+    sec: 3,
+    radiusPx: 70,
+    driftPx: 60,
+  },
   /** Зона «течение» на карте (глава 5 «Лёгкие», контент-план, п. 4): бактерия на клетке зоны идёт быстрее (×, к скорости). */
   flow: {
     speedMul: 1.3,
@@ -2253,7 +2302,7 @@ export const CONFIG = {
    */
   conditions: {
     /** Какое условие у уровня: номер уровня → условие. */
-    byLevel: { 3: 'sweet', 4: 'nosell', 5: 'congestion', 6: 'reserve', 7: 'swelling', 8: 'crust', 9: 'sneeze', 10: 'breath' } as Record<number, 'sweet' | 'nosell' | 'congestion' | 'reserve' | 'swelling' | 'crust' | 'sneeze' | 'breath'>,
+    byLevel: { 3: 'sweet', 4: 'nosell', 5: 'congestion', 6: 'reserve', 7: 'swelling', 8: 'crust', 9: 'sneeze', 10: 'breath', 11: 'acidic', 12: 'hunger' } as Record<number, 'sweet' | 'nosell' | 'congestion' | 'reserve' | 'swelling' | 'crust' | 'sneeze' | 'breath' | 'acidic' | 'hunger'>,
     /** «Сладкое» (уровень 3): бактерии быстрее (×, к скорости), награда больше (×, к монетам за бактерию). */
     sweet: { speedMul: 1.1, rewardMul: 1.2 },
     /** «Заложенность» (уровень 5): башни видят ближе (×, к дальности и длине луча), монет за волну больше (×, к монетам за бактерию — доход волны делится между её бактериями). */
@@ -2268,6 +2317,10 @@ export const CONFIG = {
     sneeze: { everySec: 20, pushPx: 60 },
     /** «Глубокий вдох» (уровень 10): каждая every-я волна — бактерий в countMul раз больше, монет за волну в coinsMul раз больше; финальная волна уровня — без удвоения (решение владельца 14 декабря 2026). */
     breath: { every: 10, countMul: 2, coinsMul: 2 },
+    /** «Кислая среда» (уровень 11): лужи Сиропа живут меньше (×, к времени лужи). */
+    acidic: { puddleSecMul: 0.5 },
+    /** «Голод» (уровень 12): награда меньше (×, к монетам за бактерию), стартовых монет больше (монет). */
+    hunger: { rewardMul: 0.8, startCoins: 200 },
   },
   bossRules: {
     /** Во сколько раз босс крупнее своего вида-основы (рисунок и радиус попадания). */
