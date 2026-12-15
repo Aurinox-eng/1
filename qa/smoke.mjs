@@ -7193,7 +7193,7 @@ async function typesCh6(browser, baseUrl) {
   check(`${p} Ядовитое облако выпущено (${spawnedV}): облаков на ходу ${endV.bossClouds} за ${f1(endV.elapsed)} с (ждали ≥ 2 при одном раз в 2 с)`, spawnedV && endV.bossClouds >= 2);
 
   // ---- Г. Кислотник: облако под башней (фаза 0), броня (фаза 1), токсины (фаза 2)
-  const gG = await openGame(context, baseUrl, `${p} Кислотник`, { query: ALL_TOWERS, speed: 4, cfg: base({}, 900, TW.pill.price, ['bosses.acidifier.hp:6000', 'bosses.acidifier.speedFactor:0.05', 'bosses.acidifier.towerCloudEverySec:1', 'acidifierRules.towerCloudRangePx:5000', 'towers.pill.range:3000', 'towers.pill.damage:60', 'towers.pill.cooldownMs:100', 'types.toxin.cloudSec:0.3']) });
+  const gG = await openGame(context, baseUrl, `${p} Кислотник`, { query: ALL_TOWERS, speed: 4, cfg: base({}, 900, TW.pill.price, ['bosses.acidifier.hp:6000', 'bosses.acidifier.speedFactor:0.05', 'bosses.acidifier.towerCloudEverySec:1', 'acidifierRules.towerCloudRangePx:5000', 'towers.pill.range:3000', 'towers.pill.damage:60', 'towers.pill.cooldownMs:100', 'types.toxin.cloudSec:0.3', 'bosses.acidifier.phases.1.spawnEverySec:0.5']) });
   await gG.placeTowersOf('pill', [[FREE.a[0], FREE.a[1]]]);
   const spawnedG = await gG.page.evaluate(() => window.__pvb.spawnBoss('acidifier'));
   const cloudsAt = new Map();
