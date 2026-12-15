@@ -523,7 +523,7 @@ export function plaqueObstacleImage(scene: Phaser.Scene, cells: number, size: nu
   return artImage(scene, key, box);
 }
 
-export type ConditionIcon = 'sweet' | 'nosell' | 'congestion' | 'reserve' | 'swelling' | 'crust' | 'sneeze' | 'breath';
+export type ConditionIcon = 'sweet' | 'nosell' | 'congestion' | 'reserve' | 'swelling' | 'crust' | 'sneeze' | 'breath' | 'acidic' | 'hunger';
 
 /** Значок условия уровня (круглая плашка радиуса r): «Сладкое» — конфета в обёртке; «Без продажи» — монета, перечёркнутая красным кругом;
  *  «Заложенность» (глава 3) — ухо, звуковые дуги у него приглушены; «Запас» (глава 3) — три башни-кружка под чертой предела. */
@@ -737,6 +737,63 @@ export function conditionIconImage(scene: Phaser.Scene, id: ConditionIcon, r: nu
       ctx.textAlign = 'center';
       ctx.textBaseline = 'middle';
       ctx.fillText('×2', 0, k * 1.2);
+    } else if (id === 'acidic') {
+      // кислая среда: жёлто-зелёная капля кислоты сверху и короткая лужа снизу, перечёркнутая пополам (лужи вдвое короче)
+      const k = r * 0.5;
+      ctx.beginPath();
+      ctx.moveTo(0, -k * 1.2);
+      ctx.bezierCurveTo(k * 0.75, -k * 0.35, k * 0.6, k * 0.25, 0, k * 0.28);
+      ctx.bezierCurveTo(-k * 0.6, k * 0.25, -k * 0.75, -k * 0.35, 0, -k * 1.2);
+      const g = ctx.createLinearGradient(0, -k * 1.2, 0, k * 0.3);
+      g.addColorStop(0, '#f4ff9a');
+      g.addColorStop(1, '#b8d82a');
+      ctx.fillStyle = g;
+      ctx.fill();
+      ctx.lineWidth = Math.max(1.5, r * 0.06);
+      ctx.strokeStyle = '#4e6a08';
+      ctx.stroke();
+      ctx.beginPath();
+      ctx.ellipse(-k * 0.45, k * 0.85, k * 0.5, k * 0.2, 0, 0, Math.PI * 2);
+      ctx.fillStyle = '#ff9f43';
+      ctx.fill();
+      ctx.beginPath();
+      ctx.ellipse(k * 0.45, k * 0.85, k * 0.5, k * 0.2, 0, 0, Math.PI * 2);
+      ctx.fillStyle = 'rgba(255,159,67,0.3)';
+      ctx.fill();
+      ctx.setLineDash([k * 0.18, k * 0.14]);
+      ctx.lineWidth = Math.max(1.2, r * 0.05);
+      ctx.strokeStyle = 'rgba(255,184,102,0.9)';
+      ctx.stroke();
+      ctx.setLineDash([]);
+    } else if (id === 'hunger') {
+      // голод: пустая миска и монета над ней со стрелкой вниз (награда меньше)
+      const k = r * 0.5;
+      ctx.beginPath();
+      ctx.moveTo(-k * 1.15, k * 0.25);
+      ctx.quadraticCurveTo(0, k * 1.55, k * 1.15, k * 0.25);
+      ctx.closePath();
+      ctx.fillStyle = '#e6f6ff';
+      ctx.fill();
+      ctx.lineWidth = Math.max(1.5, r * 0.06);
+      ctx.strokeStyle = '#7d8ca3';
+      ctx.stroke();
+      const cg = ctx.createRadialGradient(-k * 0.15, -k * 0.75, 0, 0, -k * 0.6, k * 0.45);
+      cg.addColorStop(0, '#fff3a8');
+      cg.addColorStop(1, '#d9a520');
+      circle(ctx, 0, -k * 0.6, k * 0.42);
+      ctx.fillStyle = cg;
+      ctx.fill();
+      ctx.strokeStyle = '#7a5600';
+      ctx.stroke();
+      ctx.strokeStyle = '#ff6a6a';
+      ctx.lineWidth = Math.max(2, r * 0.08);
+      ctx.beginPath();
+      ctx.moveTo(k * 0.85, -k * 1.0);
+      ctx.lineTo(k * 0.85, -k * 0.15);
+      ctx.moveTo(k * 0.6, -k * 0.4);
+      ctx.lineTo(k * 0.85, -k * 0.12);
+      ctx.lineTo(k * 1.1, -k * 0.4);
+      ctx.stroke();
     } else {
       const k = r * 0.5;
       const g = ctx.createRadialGradient(-k * 0.3, -k * 0.35, 0, 0, 0, k);

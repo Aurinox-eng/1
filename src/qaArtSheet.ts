@@ -12,6 +12,7 @@ import { COLORS, MAP_COLORS } from './theme';
 import { cartilageImage, ch3BodyImage, lockedCellImage, plugImage, slimeMarkImage, spitBlobImage, SPITTER_RADIUS, type Ch3Body } from './objects/chapter3Art';
 import { CH4_COLORS, ch4BodyImage, darknessTileImage, scarImage, stolenCoinImage, THIEF_RADIUS, type Ch4Body } from './objects/chapter4Art';
 import { CARRIER_RADIUS, CH5_COLORS, ch5BodyImage, dnaDropImage, flowTileImage, type Ch5Body } from './objects/chapter5Art';
+import { acidTileImage, bolusImage, CH6_COLORS, ch6BodyImage, RAM_RADIUS, type Ch6Body } from './objects/chapter6Art';
 import { CH2_COLORS, ch2BodyImage, conditionIconImage, filmPatchImage, FILM_RADIUS, plaqueObstacleImage, shadowHaloImage, toothImage } from './objects/chapter2Art';
 
 const KINDS = Object.keys(CONFIG.types) as BacteriumKind[];
@@ -105,6 +106,14 @@ export class ArtSheetScene extends Phaser.Scene {
     }
     if (ART_SHEET_PAGE === 'c5s') {
       this.chapter5Scene();
+      return;
+    }
+    if (ART_SHEET_PAGE === 'c6') {
+      this.chapter6Page();
+      return;
+    }
+    if (ART_SHEET_PAGE === 'c6s') {
+      this.chapter6Scene();
       return;
     }
     if (ART_SHEET_PAGE === 't1' || ART_SHEET_PAGE === 't2') {
@@ -994,5 +1003,154 @@ export class ArtSheetScene extends Phaser.Scene {
     this.ch5Boss(520, laneY[1], 'chest', 0.8);
     this.ch5Boss(1060, laneY[1], 'cavity', 0.8);
     conditionIconImage(this, 'sneeze', 22).setPosition(W - 40, 36);
+  }
+
+  /** Босс главы 6 для листа: тело ×`bossRules.scale` от вида (Бульдозер — Таран, Ядовитое облако — Токсин; Кислотник — от Токсина, крупнее в 1,25 раза) и кольцо цвета босса. */
+  private ch6Boss(x: number, y: number, which: Exclude<Ch6Body, 'ram'>, fit: number): Phaser.GameObjects.Container {
+    const r = this.ch6BossRadius(which);
+    const holder = this.add.container(x, y);
+    holder.add(ch6BodyImage(this, which, r));
+    const ring = which === 'bulldozer' ? CH6_COLORS.bulldozerRing : which === 'toxicCloud' ? CH6_COLORS.toxicCloudRing : CH6_COLORS.acidifierRing;
+    holder.add(ringImage(this, 0, 0, r + 10, 6, ring, 0.95));
+    holder.setScale(fit);
+    return holder;
+  }
+
+  /** Радиус босса главы 6 на листе (до масштаба). */
+  private ch6BossRadius(which: Exclude<Ch6Body, 'ram'>): number {
+    if (which === 'bulldozer') return RAM_RADIUS * CONFIG.bossRules.scale;
+    const base = CONFIG.types.toxin.radius * CONFIG.bossRules.scale;
+    return which === 'toxicCloud' ? base : base * 1.25;
+  }
+
+  /** Лужа сиропа для листа (как в бою: карамельное пятно с пузырьками); alpha — бледнее, когда стёрта. */
+  private sheetPuddle(x: number, y: number, r: number, alpha: number): void {
+    const g = this.add.graphics({ x, y });
+    g.fillStyle(COLORS.puddle, 0.42 * alpha).fillCircle(0, 0, r);
+    g.fillStyle(0xd9902f, 0.24 * alpha).fillCircle(-r * 0.15, -r * 0.1, r * 0.7);
+    g.lineStyle(3, 0xb8782a, 0.95 * alpha).strokeCircle(0, 0, r);
+  }
+
+  /**
+   * Лист главы 6 «Желудок» (`?qa&artsheet=c6`; состав — `docs/chapter6-build-2026-12-15.md`): вид «Таран» (полная прочность и 1 HP) и стёртая им лужа;
+   * мини-боссы «Бульдозер» и «Ядовитое облако», босс «Кислотник»; зона «кислота» и пищевой комок над башней; значки условий уровней 11 и 12. Без глаз и черт лица.
+   */
+  private chapter6Page(): void {
+    this.facesHeader('ГЛАВА 6 «ЖЕЛУДОК»: лист образцов');
+    const W = CONFIG.screen.width;
+    const cellW = W / 5;
+    const rowY = 175;
+    for (let i = 0; i < 5; i++) this.add.rectangle(i * cellW + cellW / 2, rowY, cellW - 8, 250, 0x1d3a6a, 0.45);
+    // 1. Таран
+    this.ch2Label(cellW / 2, rowY - 108, 'Таран (новый вид)');
+    ch6BodyImage(this, 'ram', RAM_RADIUS).setPosition(cellW / 2 - 54, rowY);
+    ch6BodyImage(this, 'ram', RAM_RADIUS, RAM_RADIUS * 0.08).setPosition(cellW / 2 + 54, rowY);
+    this.ch2Label(cellW / 2 - 54, rowY + 62, 'полная', 12, '#9fb4d8');
+    this.ch2Label(cellW / 2 + 54, rowY + 62, '1 HP', 12, '#9fb4d8');
+    // 2. Таран стирает лужу
+    const c2 = cellW * 1.5;
+    this.ch2Label(c2, rowY - 108, 'Таран прошёл — лужа стёрта');
+    this.laneStrip(c2, rowY, cellW - 30);
+    this.sheetPuddle(c2 - 62, rowY, 40, 1);
+    this.sheetPuddle(c2 + 52, rowY, 40, 0.25);
+    ch6BodyImage(this, 'ram', RAM_RADIUS).setPosition(c2, rowY);
+    this.ch2Label(c2, rowY + 96, 'и рвёт Пластырь; Холод держит', 12, '#9fb4d8');
+    // 3–5. Бульдозер, Ядовитое облако, Кислотник
+    const fit = (which: Exclude<Ch6Body, 'ram'>): number => Math.min(1, 92 / (this.ch6BossRadius(which) * 1.4 + 10));
+    this.ch6Boss(cellW * 2.5, rowY + 10, 'bulldozer', fit('bulldozer'));
+    this.ch2Label(cellW * 2.5, rowY - 108, 'Бульдозер (мини-босс Тарана)');
+    this.ch2Label(cellW * 2.5, rowY + 96, 'стирает лужи в 100 px', 12, '#9fb4d8');
+    this.ch6Boss(cellW * 3.5 - 14, rowY + 10, 'toxicCloud', fit('toxicCloud'));
+    this.ch2Label(cellW * 3.5, rowY - 108, 'Ядовитое облако (мини-босс Токсина)');
+    this.ch2Label(cellW * 3.5, rowY + 96, 'облако на ходу раз в 6 с', 12, '#9fb4d8');
+    this.ch6Boss(cellW * 4.5, rowY + 10, 'acidifier', fit('acidifier'));
+    this.ch2Label(cellW * 4.5, rowY - 108, 'Кислотник (босс главы 6)');
+
+    // препятствия: зона «кислота» и пищевой комок
+    const obY = 418;
+    this.add.rectangle(W / 2, obY + 8, W - 8, 170, 0x14264a, 1).setStrokeStyle(1, 0x33578f, 0.6);
+    this.ch2Label(W * 0.3, obY - 64, 'Зона «кислота»: бактерии медленнее ×0,8, лужи вдвое короче');
+    const tile = CONFIG.map.tile;
+    const ax = W * 0.3;
+    this.laneStrip(ax, obY, W * 0.55);
+    for (let c = 0; c < 4; c++) acidTileImage(this, tile).setPosition(ax - 1.5 * tile + c * tile, obY);
+    for (const [x, kind] of [[ax - 2.6 * tile, 'coccus'], [ax - 0.6 * tile, 'toxin'], [ax + 1.2 * tile, 'rod'], [ax + 3.2 * tile, 'swarm']] as [number, BacteriumKind][]) {
+      const b = bacteriumSample(this, kind, CONFIG.types[kind].hp, CONFIG.types[kind].hp, false, false, 'signs').setPosition(x, obY);
+      if (kind === 'rod') b.setRotation(Math.PI / 2);
+    }
+    ch6BodyImage(this, 'ram', RAM_RADIUS).setPosition(ax + 0.4 * tile, obY);
+    this.ch2Label(W * 0.8, obY - 64, 'Пищевой комок: заслоняет выстрелы 3 с');
+    const bx = W * 0.8;
+    const holder = this.add.container(bx - 40, obY + 10);
+    createTowerArtSample(this, holder, 'pill', 3, false, false);
+    bolusImage(this, 62).setPosition(bx - 20, obY + 4);
+    this.ch2Label(bx, obY + 82, 'постройку и тапы не загораживает', 12, '#9fb4d8');
+
+    // условия уровней 11 и 12
+    const cy = 620;
+    this.add.rectangle(W / 2, cy, W - 8, 150, 0x1d3a6a, 0.45);
+    this.ch2Label(W / 2, cy - 56, 'экран выбора уровня (значок и строка условия)');
+    conditionIconImage(this, 'acidic', 22).setPosition(190, cy - 14);
+    this.add.text(220, cy - 14, 'Уровень 11 · «Кислая среда»: лужи вдвое короче', { fontFamily: 'Arial', fontSize: '18px', color: '#e8f0ff' }).setOrigin(0, 0.5);
+    conditionIconImage(this, 'hunger', 22).setPosition(190, cy + 38);
+    this.add.text(220, cy + 38, 'Уровень 12 · «Голод»: награда −20 %, стартовые монеты +200', { fontFamily: 'Arial', fontSize: '18px', color: '#e8f0ff' }).setOrigin(0, 0.5);
+  }
+
+  /**
+   * Плотная поздняя сцена главы 6 (`?qa&artsheet=c6s`): две дорожки, зоны кислоты, лужи, башни V–VIII, толпа видов с Токсинами и Таранами,
+   * пищевой комок над башнями, мини-боссы Бульдозер и Ядовитое облако, босс Кислотник — читаются ли новые рисунки в толпе.
+   */
+  private chapter6Scene(): void {
+    const W = CONFIG.screen.width;
+    const H = CONFIG.screen.height;
+    this.add.rectangle(W / 2, H / 2, W, H, Phaser.Display.Color.HexStringToColor(MAP_COLORS.background).color);
+    const tile = CONFIG.map.tile * 0.8;
+    const size = tile - 5;
+    const laneRows = [3, 7];
+    const laneY = laneRows.map((r) => (r + 0.5) * tile);
+    const at = (c: number, r: number): [number, number] => [(c + 0.5) * tile, (r + 0.5) * tile];
+    const g = this.add.graphics();
+    const cols = Math.ceil(W / tile);
+    const rows = Math.ceil(H / tile);
+    for (let c = 0; c < cols; c++) {
+      for (let r = 0; r < rows; r++) {
+        if (laneRows.includes(r)) continue;
+        const [x, y] = at(c, r);
+        g.fillStyle(0x24457a, 1).fillRoundedRect(x - size / 2, y - size / 2, size, size, 10);
+        g.lineStyle(1.5, 0x33578f, 1).strokeRoundedRect(x - size / 2, y - size / 2, size, size, 10);
+      }
+    }
+    for (const ly of laneY) {
+      this.add.rectangle(W / 2, ly, W, CONFIG.map.pathWidth * 0.8 + 10, Phaser.Display.Color.HexStringToColor(MAP_COLORS.laneOuter).color);
+      this.add.rectangle(W / 2, ly, W, CONFIG.map.pathWidth * 0.8, Phaser.Display.Color.HexStringToColor(MAP_COLORS.lane).color);
+    }
+    for (const [c0, r] of [[6, 3], [15, 7]]) for (let c = c0; c < c0 + 4; c++) acidTileImage(this, tile).setPosition(...at(c, r));
+    this.sheetPuddle(...at(3, 3), 30, 1);
+    this.sheetPuddle(...at(10, 7), 30, 1);
+    const towers: [number, number, TowerId, number][] = [
+      [1, 2, 'pill', 6], [12, 2, 'lamp', 5], [5, 4, 'syringe', 5], [14, 4, 'fizz', 7], [2, 6, 'ampule', 4], [6, 6, 'pill', 8], [11, 8, 'syrup', 5], [18, 8, 'pill', 6], [20, 4, 'antibiotic', 5],
+    ];
+    for (const [c, r, id, lv] of towers) {
+      const holder = this.add.container(...at(c, r));
+      createTowerArtSample(this, holder, id, lv, false, false);
+      holder.setScale(0.8);
+    }
+    bolusImage(this, 54).setPosition(...at(14, 5));
+    let seed = 13;
+    const rnd = (): number => ((seed = (seed * 16807) % 2147483647) / 2147483647);
+    const crowd: BacteriumKind[] = ['coccus', 'toxin', 'rod', 'swarm', 'swarm', 'armored', 'film', 'stealth', 'toxin', 'coccus', 'swarm', 'splitter', 'brood', 'commander', 'coccus', 'toxin', 'rod', 'swarm'];
+    crowd.forEach((kind, i) => {
+      const lane = laneY[i % 2];
+      const x = 60 + (i / crowd.length) * (W - 120) + (rnd() - 0.5) * 30;
+      const y = lane + (rnd() - 0.5) * 34;
+      const s = bacteriumSample(this, kind, CONFIG.types[kind].hp, CONFIG.types[kind].hp, false, false, 'signs').setPosition(x, y).setScale(0.8);
+      if (kind === 'rod') s.setRotation(Math.PI / 2);
+      if (kind === 'stealth') s.setAlpha(0.62);
+    });
+    for (const [x, y] of [[300, laneY[0] - 6], [760, laneY[1] + 10], [1180, laneY[0] + 4]]) ch6BodyImage(this, 'ram', RAM_RADIUS).setPosition(x, y).setScale(0.8);
+    this.ch6Boss(470, laneY[1], 'bulldozer', 0.8);
+    this.ch6Boss(880, laneY[0], 'toxicCloud', 0.8);
+    this.ch6Boss(1090, laneY[1], 'acidifier', 0.8);
+    conditionIconImage(this, 'acidic', 22).setPosition(W - 40, 36);
   }
 }
