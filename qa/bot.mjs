@@ -482,7 +482,7 @@ const SPEED = numArg('speed', 2, { min: 0.1, max: 5 });
 if (args.speed !== undefined && SPEED > 5) die('--speed не выше 5.');
 const MAX_GAME_SEC = numArg('max-game-sec', 2400, { min: 30, max: 100000 });
 const MAX_REAL_SEC = numArg('max-real-sec', 3600, { min: 30, max: 100000 });
-const LEVEL = numArg('level', 1, { min: 1, max: 10, int: true });
+const LEVEL = numArg('level', 1, { min: 1, max: 30, int: true });
 const CAMPAIGN = numArg('campaign', 0, { min: 0, max: 40, int: true }); // 0 — обычный замер одной партии; N — серия до N партий с улучшениями
 // «Лестница» (docs/stage-5b-plan.md, Фаза Б): игрок идёт по уровням подряд; на каждом играет до LADDER партий до первой победы, между партиями получает очки ДНК и докупает улучшения
 const LADDER = numArg('ladder', 0, { min: 0, max: 20, int: true });
@@ -496,8 +496,8 @@ const PROCESS_START = Date.now();
 // --farm: контроль «фарма» очков ДНК (решение владельца 13 октября, docs/tester-feedback-plan.md): после первой победы на уровне L дорожка играет одну повторную партию на
 // пройденном уровне (L − 1, у первого уровня — он же) со всеми башнями, открытыми к уровню L; очки за неё и время только записываются, на дорожку не переходят.
 const FARM = args.farm !== undefined && args.farm !== '0' && args.farm !== false;
-const LADDER_FROM = numArg('from-level', 1, { min: 1, max: 10, int: true });
-const LADDER_TO = numArg('to-level', 10, { min: 1, max: 10, int: true });
+const LADDER_FROM = numArg('from-level', 1, { min: 1, max: 30, int: true });
+const LADDER_TO = numArg('to-level', 10, { min: 1, max: 30, int: true });
 const RUN_OFFSET = numArg('run-offset', 0, { min: 0, max: 1000, int: true }); // номер дорожки лестницы = номер партии в --runs + это число (дорожки разных задач получают разные номера)
 const STATE_IN = args['state-in'] === undefined || args['state-in'] === true ? null : String(args['state-in']);
 const STATE_OUT = args['state-out'] === undefined || args['state-out'] === true ? null : String(args['state-out']);
