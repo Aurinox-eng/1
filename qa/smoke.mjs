@@ -7345,7 +7345,7 @@ async function typesCh7(browser, baseUrl) {
   check(`${p} Обжора выпущена (${spawnedV}): ударов ${gl?.hits}, поглощено ${gl?.absorbed} (ждали половину, с точностью до одного)`, spawnedV && gl && gl.hits >= 10 && Math.abs(gl.absorbed - Math.floor(gl.hits / 2)) <= 1);
 
   // ---- Г. Слиток: фазы
-  const gG = await openGame(context, baseUrl, `${p} Слиток`, { query: `${ALL_TOWERS}${middleEntranceOnly()}`, speed: 4, cfg: base({ coccus: 4 }, 2, TW.pill.price, ['towers.pill.range:3000', 'towers.pill.damage:40', 'types.coccus.hp:100000', 'bosses.ingot.hp:6000', 'bosses.ingot.speedFactor:0.05']) });
+  const gG = await openGame(context, baseUrl, `${p} Слиток`, { query: `${ALL_TOWERS}${middleEntranceOnly()}`, speed: 4, cfg: base({ coccus: 4 }, 2, TW.pill.price, ['towers.pill.range:3000', 'towers.pill.damage:40', 'types.coccus.hp:30', 'bosses.ingot.hp:6000', 'bosses.ingot.speedFactor:0.05']) });
   const spawnedG = await gG.page.evaluate(() => window.__pvb.spawnBoss('ingot'));
   // башня — после первого вбирания: иначе Слиток уходит из фазы 0 раньше, чем его догонят кокки
   await pollUntil(gG, (st) => st.engulfs >= 1 || st.elapsed > 60, 150000, 30);
