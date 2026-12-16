@@ -523,7 +523,7 @@ export function plaqueObstacleImage(scene: Phaser.Scene, cells: number, size: nu
   return artImage(scene, key, box);
 }
 
-export type ConditionIcon = 'sweet' | 'nosell' | 'congestion' | 'reserve' | 'swelling' | 'crust' | 'sneeze' | 'breath' | 'acidic' | 'hunger';
+export type ConditionIcon = 'sweet' | 'nosell' | 'congestion' | 'reserve' | 'swelling' | 'crust' | 'sneeze' | 'breath' | 'acidic' | 'hunger' | 'flora' | 'peristalsis';
 
 /** Значок условия уровня (круглая плашка радиуса r): «Сладкое» — конфета в обёртке; «Без продажи» — монета, перечёркнутая красным кругом;
  *  «Заложенность» (глава 3) — ухо, звуковые дуги у него приглушены; «Запас» (глава 3) — три башни-кружка под чертой предела. */
@@ -765,6 +765,58 @@ export function conditionIconImage(scene: Phaser.Scene, id: ConditionIcon, r: nu
       ctx.strokeStyle = 'rgba(255,184,102,0.9)';
       ctx.stroke();
       ctx.setLineDash([]);
+    } else if (id === 'flora') {
+      // флора: три мелкие палочки-бактерии кишечника и росток (полезная микрофлора)
+      const k = r * 0.5;
+      ctx.lineCap = 'round';
+      for (const [x, y, a] of [[-0.55, 0.35, 0.5], [0.05, 0.6, -0.3], [0.6, 0.3, 0.9]] as [number, number, number][]) {
+        ctx.save();
+        ctx.translate(x * k, y * k);
+        ctx.rotate(a);
+        ctx.beginPath();
+        ctx.ellipse(0, 0, k * 0.16, k * 0.38, 0, 0, Math.PI * 2);
+        ctx.fillStyle = '#ffb4c4';
+        ctx.fill();
+        ctx.lineWidth = Math.max(1.2, r * 0.05);
+        ctx.strokeStyle = '#8c3a4c';
+        ctx.stroke();
+        ctx.restore();
+      }
+      ctx.beginPath();
+      ctx.moveTo(0, k * 0.15);
+      ctx.quadraticCurveTo(-k * 0.05, -k * 0.5, k * 0.05, -k * 0.95);
+      ctx.lineWidth = Math.max(1.5, r * 0.07);
+      ctx.strokeStyle = '#5fbf5a';
+      ctx.stroke();
+      ctx.beginPath();
+      ctx.ellipse(k * 0.32, -k * 0.65, k * 0.3, k * 0.14, -0.6, 0, Math.PI * 2);
+      ctx.ellipse(-k * 0.28, -k * 0.35, k * 0.26, k * 0.12, 0.6, 0, Math.PI * 2);
+      ctx.fillStyle = '#8fe07a';
+      ctx.fill();
+    } else if (id === 'peristalsis') {
+      // перистальтика: волнистая стенка и стрелка вперёд (бактерии быстрее)
+      const k = r * 0.5;
+      ctx.lineCap = 'round';
+      ctx.lineJoin = 'round';
+      ctx.beginPath();
+      for (let i = 0; i <= 24; i++) {
+        const x = -k * 1.1 + (i / 24) * k * 2.2;
+        const y = -k * 0.45 + Math.sin((i / 24) * Math.PI * 3) * k * 0.22;
+        if (i === 0) ctx.moveTo(x, y);
+        else ctx.lineTo(x, y);
+      }
+      ctx.lineWidth = Math.max(2, r * 0.09);
+      ctx.strokeStyle = '#e7909f';
+      ctx.stroke();
+      ctx.beginPath();
+      ctx.moveTo(k * 1.0, k * 0.45);
+      ctx.lineTo(-k * 0.9, k * 0.45);
+      ctx.moveTo(-k * 0.5, k * 0.15);
+      ctx.lineTo(-k * 0.95, k * 0.45);
+      ctx.lineTo(-k * 0.5, k * 0.75);
+      ctx.lineWidth = Math.max(2, r * 0.09);
+      ctx.strokeStyle = '#ffd36b';
+      ctx.stroke();
     } else if (id === 'hunger') {
       // голод: пустая миска и монета над ней со стрелкой вниз (награда меньше)
       const k = r * 0.5;
