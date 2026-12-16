@@ -28,7 +28,7 @@ import { applyConfigOverrides } from './debug';
 /** Как башня бьёт (см. таблицу башен ниже). */
 export type Targeting = 'radius' | 'area' | 'puddle' | 'beam' | 'snipe' | 'poison' | 'cone' | 'aura' | 'freeze' | 'trap' | 'antibody' | 'knockback' | 'income' | 'drip' | 'mark' | 'pull';
 /** Все типы бактерий (ключи таблицы `types`; нужен для таблицы волн — она описана раньше, чем сам список типов). */
-export type KindId = 'coccus' | 'rod' | 'splitter' | 'armored' | 'spore' | 'swarm' | 'runner' | 'healer' | 'slick' | 'regen' | 'commander' | 'brood' | 'giant' | 'leaper' | 'phago' | 'stealth' | 'toxin' | 'mutant' | 'parasite' | 'film' | 'spitter' | 'thief' | 'carrier' | 'ram';
+export type KindId = 'coccus' | 'rod' | 'splitter' | 'armored' | 'spore' | 'swarm' | 'runner' | 'healer' | 'slick' | 'regen' | 'commander' | 'brood' | 'giant' | 'leaper' | 'phago' | 'stealth' | 'toxin' | 'mutant' | 'parasite' | 'film' | 'spitter' | 'thief' | 'carrier' | 'ram' | 'merger';
 /** Строка таблицы уровней (`levels.specs`): что отличает уровень от уровня 1. Все поля необязательные; подробности — в комментарии к таблице. */
 export interface LevelSpec {
   count?: number;
@@ -41,7 +41,7 @@ export interface LevelSpec {
   plan?: LevelPlan;
 }
 /** Босс или мини-босс (docs/redesign-2026-10-19.md, раздел 7): одна особая бактерия; рисуется как вид-основа `base`, крупнее и с кольцом своего цвета. */
-export type BossId = 'colony' | 'rodLeader' | 'armadillo' | 'swarmQueen' | 'giantColony' | 'sporeling' | 'shaman' | 'hopper' | 'sporeMother' | 'silencer' | 'tartar' | 'shadow' | 'caries' | 'hardy' | 'mortar' | 'otitis' | 'general' | 'treasurer' | 'abscess' | 'chest' | 'cavity' | 'bulldozer' | 'toxicCloud' | 'acidifier';
+export type BossId = 'colony' | 'rodLeader' | 'armadillo' | 'swarmQueen' | 'giantColony' | 'sporeling' | 'shaman' | 'hopper' | 'sporeMother' | 'silencer' | 'tartar' | 'shadow' | 'caries' | 'hardy' | 'mortar' | 'otitis' | 'general' | 'treasurer' | 'abscess' | 'chest' | 'cavity' | 'bulldozer' | 'toxicCloud' | 'acidifier' | 'lump' | 'glutton' | 'ingot';
 /** Действие одного ранга опыта (таблица `ranks.byTower`): множители (*Mul) и прибавки (*Add) к числам башни, умения ★4/★8. */
 export interface RankEffect {
   rangeMul?: number;
@@ -159,6 +159,9 @@ export interface BossPhase {
   capsuleSec?: number;
   /** Облако под ближайшей башней (глава 6, Кислотник): раз в towerCloudEverySec секунд (0 — нет). */
   towerCloudEverySec?: number;
+  /** Глава 7, Слиток: поглощает каждый absorbEvery-й удар (0 — нет); вбирает ли бактерий, которых касается (false — перестаёт). */
+  absorbEvery?: number;
+  engulf?: boolean;
 }
 /**
  * Строка таблицы боссов (`bosses`). Обязательные поля: вид-основа (как рисуется), прочность (HP, без множителя волны), скорость (к `bacteria.baseSpeed`), броня (без роста по волнам),
@@ -233,6 +236,11 @@ export interface BossSpec {
   towerCloudEverySec?: number;
   /** Множитель радиуса облаков босса (усиленный Кислотник, уровень 12: 2 — вдвое шире; нет — ×1). */
   cloudRadiusMul?: number;
+  /** Поглощение ударов (глава 7, Обжора и Слиток): каждый absorbEvery-й удар ничего не снимает (нет — как у вида-основы). */
+  absorbEvery?: number;
+  /** Вбирание (глава 7, Ком и Слиток): обычная бактерия, коснувшаяся босса, исчезает, её прочность прибавляется к прочности босса; engulfMiniBosses — вбирает и мини-боссов (усиленный Слиток). */
+  engulf?: boolean;
+  engulfMiniBosses?: boolean;
 }
 /**
  * Мутация башни (выбор на уровнях 2 и 4): заплатка к числам башни. Все поля необязательны, пропущенное — «не меняет».
@@ -430,13 +438,13 @@ export const CONFIG = {
   // ------------------------------------------------------------
   levels: {
     /** Сколько уровней в игре (план: 10; меню уровней — этап 5). Номер текущего уровня берётся из адреса `?level=N` (по умолчанию 1). */
-    count: 12,
+    count: 14,
     /** Сколько первых уровней готовы к игре (переработаны и приняты владельцем): остальные закрыты строкой «Скоро» (решение владельца 23 октября 2026); повтор пройденного уровня 1 остаётся. Уровень 2 открыт с временными числами (решение владельца 23 ноября 2026, сообщение 1, п. 3.2), уровни 3 и 4 — с 4 декабря 2026 (сообщение 1, п. 3.1), уровень 5 — с 6 декабря 2026 (сообщение 1, п. 2), уровень 6 — с 9 декабря 2026 с временной прочностью 3,5 (сообщение от 9 декабря 2026), уровень 7 — с 9 декабря 2026 с временной прочностью 7,0 (сообщение 2 того же дня), уровень 8 — с 10 декабря 2026 с временной прочностью 8,25, уровень 9 — с 14 декабря 2026 с временной прочностью 7,0, уровень 10 — с 15 декабря 2026 с временной прочностью 7,25, уровень 11 — с 15 декабря 2026 с временной прочностью 8,75, уровень 12 — с 16 декабря 2026 с временной прочностью 8,0. Единицы: число уровней. */
     ready: 12,
     /** Множитель прочности бактерий для каждого уровня 2–10 поверх `waves.hpScale` (как `waves.level1HpFactor` у уровня 1; форма роста по волнам не меняется): 1 — без изменения.
      *  Ключ — номер уровня. Нужен для подбора силы уровней под прокачку игрока (docs/balance-history.md, «Уровни 2–4»); замеры подменяют его через `?qa&cfg=levels.hpFactor.2:3.6`.
      *  Действует только на уровнях из генератора (`intro` + `hpBudget`); у уровней с готовым планом волн (`plan`) прочность задаёт `plan.hpScale` (`src/progress.ts`; находка аудита MASTER-0026). */
-    hpFactor: { 2: 1, 3: 1, 4: 1, 5: 1, 6: 1, 7: 1, 8: 1, 9: 1, 10: 1, 11: 1, 12: 1 } as Record<number, number>,
+    hpFactor: { 2: 1, 3: 1, 4: 1, 5: 1, 6: 1, 7: 1, 8: 1, 9: 1, 10: 1, 11: 1, 12: 1, 13: 1, 14: 1 } as Record<number, number>,
     // Башни открываются только в древе за очки ДНК (документ дизайна docs/redesign-2026-10-19.md, раздел 5.1; узлы `tower…` в `meta.upgrades`); стартовая — Таблетка. Таблица «с какого уровня открыта башня» убрана.
     /** Звёзды за победу (docs/stage-5-plan.md, раздел 4): ★ — любая победа; ★★ — потеряно жизней не больше maxLostFor2; ★★★ — не больше maxLostFor3 (0 — без потерь). Решение владельца 14 октября 2026 при 20 жизнях: ★★★ — не больше 2, ★★ — не больше 6.
      *  Считается по числу потерянных жизней (жизни от улучшений порог не сдвигают); дробные потери (рой отнимает по 0,25) учитываются как есть. */
@@ -1439,6 +1447,162 @@ export const CONFIG = {
           ] as PlanWave[],
         },
       },
+      // Уровень 13 (глава 7 «Кишечник») — новый формат: карта «Кишечник» с одним входом (`MAPS.intestine13`; ворсинки, налёт), состав — docs/chapter7-build-2026-12-16.md: основа — волны уровня 11
+      // (Таран заменён Сливающимися — парами, с 8-й волны через волну, с 30-й — по две пары; Поглотителя вдвое больше); мини-боссы Генерал, Обжора, Ядовитое облако, Сундук, финальный — Слиток; условие «Флора».
+      {
+        plan: {
+          startCoins: 200,
+          pauseSec: 4,
+          spawnBaseSec: 8,
+          spawnPerWaveSec: 0.6,
+          spawnMaxSec: 30,
+          miniBossSec: 15,
+          bossSec: 75,
+          wallGapSec: 0.4,
+          bossEnterShare: 0.5,
+          incomeBase: 25,
+          incomePerWave: 7,
+          incomeMiniBoss: 60,
+          /** Множитель прочности всех видов к форме уровня 1: 8,0 — начальный, для замера (как у уровня 12); боссы ×8/3,5 к 292 / 443 / 2 450 / 7 350 / 9 800: 667 / 1 013 / 5 600 / 16 800 / 22 400. Единицы: множитель. */
+          hpScale: 8,
+          hpFlatUntil: 8,
+          hpExp: 1.75,
+          hpLateFrom: 30,
+          hpLateExp: 1.0,
+          armorPerWave: 0.04,
+          hardWalls: { runnerSlow: 1, armoredPierce: 1, slickBeam: 1, slickMemory: 0, bossArea: 1 },
+          waves: [
+        { mix: { coccus: 5 } }, // 1
+        { mix: { coccus: 2, rod: 1 } }, // 2
+        { mix: { coccus: 3, rod: 2, commander: 1 } }, // 3
+        { mix: { coccus: 1, rod: 2, swarm: 12, stealth: 1, regen: 1, thief: 1, commander: 1, toxin: 1 } }, // 4
+        { mix: { coccus: 2, rod: 2, swarm: 12, stealth: 1, regen: 1, thief: 1, commander: 1, carrier: 1, toxin: 1 }, wall: ['regen', 3] }, // 5
+        { mix: { coccus: 2, rod: 3, swarm: 12, runner: 2, stealth: 1, film: 1, regen: 1, spitter: 1, thief: 1, commander: 1, toxin: 1 } }, // 6
+        { mix: { coccus: 3, rod: 3, swarm: 12, runner: 3, stealth: 1, film: 1, regen: 1, spitter: 1, thief: 1, commander: 1, toxin: 1 } }, // 7
+        { mix: { coccus: 3, rod: 4, swarm: 12, runner: 3, spore: 2, stealth: 1, film: 1, regen: 1, spitter: 1, thief: 1, commander: 1, toxin: 1, merger: 2 } }, // 8
+        { mix: { coccus: 3, rod: 4, swarm: 12, runner: 3, spore: 2, stealth: 1, film: 1, regen: 1, spitter: 1, thief: 1, commander: 1, toxin: 1 }, wall: ['spitter', 4] }, // 9
+        { mix: { coccus: 5, rod: 6, swarm: 12, runner: 4, spore: 3, stealth: 2, film: 2, regen: 1, spitter: 1, thief: 1, commander: 1, carrier: 1, toxin: 1, merger: 2 }, boss: 'general', bossTune: { hp: 667 } }, // 10 Генерал 667 HP
+        { mix: { coccus: 4, rod: 4, swarm: 12, runner: 3, spore: 2, splitter: 2, stealth: 1, film: 1, regen: 1, spitter: 1, thief: 1, commander: 1, toxin: 1 } }, // 11
+        { mix: { coccus: 4, rod: 4, swarm: 12, runner: 3, spore: 2, splitter: 2, healer: 1, stealth: 1, film: 1, regen: 1, spitter: 1, thief: 1, commander: 1, toxin: 1, merger: 2 } }, // 12
+        { mix: { coccus: 4, rod: 4, swarm: 12, runner: 3, spore: 2, splitter: 2, healer: 1, stealth: 1, film: 1, regen: 1, spitter: 1, thief: 1, commander: 1, toxin: 1 }, wall: ['thief', 5] }, // 13
+        { mix: { coccus: 5, rod: 5, swarm: 12, runner: 4, spore: 2, splitter: 2, healer: 1, stealth: 2, film: 1, regen: 1, spitter: 1, thief: 2, commander: 1, toxin: 1, merger: 2 } }, // 14
+        { mix: { coccus: 3, rod: 4, swarm: 12, runner: 3, spore: 2, splitter: 2, healer: 1, armored: 1, stealth: 1, film: 1, regen: 1, spitter: 1, phago: 2, thief: 2, commander: 1, carrier: 1, toxin: 1 } }, // 15
+        { mix: { coccus: 3, rod: 4, swarm: 12, runner: 3, spore: 2, splitter: 2, healer: 1, armored: 1, stealth: 1, film: 1, regen: 1, spitter: 1, phago: 2, thief: 2, commander: 1, toxin: 1, merger: 2 }, wall: ['spitter', 8] }, // 16
+        { mix: { coccus: 4, rod: 5, swarm: 12, runner: 4, spore: 3, splitter: 3, healer: 1, armored: 1, stealth: 2, film: 1, regen: 1, spitter: 1, phago: 2, thief: 2, commander: 1, toxin: 1 } }, // 17
+        { mix: { coccus: 4, rod: 5, swarm: 12, runner: 4, spore: 2, splitter: 2, healer: 1, armored: 1, leaper: 2, stealth: 2, film: 1, regen: 1, spitter: 1, phago: 2, thief: 2, commander: 1, toxin: 1, merger: 2 } }, // 18
+        { mix: { coccus: 4, rod: 5, swarm: 12, runner: 4, spore: 2, splitter: 2, healer: 1, armored: 1, leaper: 2, stealth: 2, film: 1, regen: 1, spitter: 1, phago: 2, thief: 2, commander: 1, toxin: 1 }, wall: ['armored', 2] }, // 19
+        { mix: { coccus: 8, rod: 10, swarm: 12, runner: 7, spore: 5, splitter: 5, healer: 2, armored: 2, leaper: 4, stealth: 3, film: 3, regen: 2, spitter: 2, phago: 2, thief: 2, commander: 1, carrier: 1, toxin: 2, merger: 2 }, boss: 'glutton', bossTune: { hp: 1013 } }, // 20 Обжора 1013 HP
+        { mix: { coccus: 4, rod: 6, swarm: 12, runner: 4, spore: 3, splitter: 3, healer: 1, armored: 1, leaper: 2, stealth: 2, film: 2, regen: 1, spitter: 1, phago: 2, thief: 2, commander: 1, toxin: 2 } }, // 21
+        { mix: { coccus: 5, rod: 6, swarm: 12, runner: 4, spore: 3, splitter: 3, healer: 1, armored: 1, leaper: 2, stealth: 2, film: 2, regen: 1, spitter: 1, phago: 2, thief: 2, commander: 1, toxin: 2, merger: 2 } }, // 22
+        { mix: { coccus: 5, rod: 6, swarm: 12, runner: 4, spore: 3, splitter: 3, healer: 1, armored: 1, leaper: 2, stealth: 2, film: 2, regen: 1, spitter: 1, phago: 2, thief: 2, commander: 1, toxin: 2 }, wall: ['regen', 10] }, // 23
+        { mix: { coccus: 5, rod: 6, swarm: 12, runner: 5, spore: 3, splitter: 3, healer: 2, armored: 1, leaper: 2, stealth: 2, film: 2, regen: 1, spitter: 1, phago: 2, thief: 3, commander: 1, toxin: 2, merger: 2 } }, // 24
+        { mix: { coccus: 5, rod: 6, swarm: 12, runner: 5, spore: 3, splitter: 3, healer: 2, armored: 1, leaper: 3, stealth: 2, film: 2, regen: 2, spitter: 1, phago: 2, thief: 3, commander: 1, carrier: 1, toxin: 2 } }, // 25
+        { mix: { coccus: 5, rod: 6, swarm: 12, runner: 5, spore: 3, splitter: 3, healer: 2, armored: 1, leaper: 3, stealth: 2, film: 2, regen: 2, spitter: 1, phago: 2, thief: 3, commander: 1, toxin: 2, merger: 2 }, wall: ['leaper', 10] }, // 26
+        { mix: { coccus: 5, rod: 7, swarm: 12, runner: 5, spore: 3, splitter: 3, healer: 2, armored: 1, leaper: 3, stealth: 3, film: 2, regen: 2, spitter: 1, phago: 2, thief: 3, commander: 1, toxin: 2 } }, // 27
+        { mix: { coccus: 5, rod: 6, swarm: 12, runner: 5, spore: 3, splitter: 3, healer: 2, armored: 1, leaper: 2, slick: 2, stealth: 2, film: 2, regen: 1, spitter: 1, phago: 2, thief: 3, commander: 1, toxin: 2, merger: 2 } }, // 28
+        { mix: { coccus: 5, rod: 6, swarm: 12, runner: 5, spore: 3, splitter: 3, healer: 2, armored: 1, leaper: 3, slick: 2, stealth: 2, film: 2, regen: 2, spitter: 1, phago: 2, thief: 3, commander: 1, toxin: 2 }, wall: ['spitter', 12] }, // 29
+        { mix: { coccus: 8, rod: 10, swarm: 12, runner: 7, spore: 5, splitter: 5, healer: 2, armored: 2, leaper: 4, slick: 3, stealth: 4, film: 3, regen: 2, spitter: 2, phago: 2, thief: 3, commander: 2, carrier: 1, toxin: 2, merger: 4 }, boss: 'toxicCloud', bossTune: { hp: 5600 } }, // 30 Ядовитое облако 5600 HP
+        { mix: { coccus: 6, rod: 7, swarm: 12, runner: 6, spore: 4, splitter: 4, healer: 2, armored: 1, leaper: 3, slick: 2, stealth: 3, film: 2, regen: 2, spitter: 1, phago: 2, thief: 3, commander: 2, toxin: 2, merger: 4 } }, // 31
+        { mix: { coccus: 6, rod: 8, swarm: 12, runner: 6, spore: 4, splitter: 4, healer: 2, armored: 2, leaper: 3, slick: 2, stealth: 3, film: 2, regen: 2, spitter: 1, phago: 2, thief: 3, commander: 2, toxin: 2, merger: 4 } }, // 32
+        { mix: { coccus: 6, rod: 8, swarm: 12, runner: 6, spore: 4, splitter: 4, healer: 2, armored: 2, leaper: 3, slick: 2, stealth: 3, film: 2, regen: 2, spitter: 2, phago: 2, thief: 3, commander: 2, toxin: 2, merger: 4 }, wall: ['commander', 4] }, // 33
+        { mix: { coccus: 7, rod: 9, swarm: 12, runner: 6, spore: 4, splitter: 4, healer: 2, armored: 2, leaper: 3, slick: 3, stealth: 3, film: 2, regen: 2, spitter: 2, phago: 2, thief: 4, commander: 2, toxin: 2, merger: 4 } }, // 34
+        { mix: { coccus: 7, rod: 9, swarm: 12, runner: 7, spore: 5, splitter: 5, healer: 2, armored: 2, leaper: 4, slick: 3, stealth: 3, film: 3, regen: 2, spitter: 2, phago: 2, thief: 4, commander: 2, carrier: 1, toxin: 3, merger: 4 } }, // 35
+        { mix: { coccus: 8, rod: 9, swarm: 12, runner: 7, spore: 5, splitter: 5, healer: 2, armored: 2, leaper: 4, slick: 3, stealth: 3, film: 3, regen: 2, spitter: 2, phago: 2, thief: 4, commander: 2, toxin: 3, merger: 4 }, wall: ['regen', 14] }, // 36
+        { mix: { coccus: 8, rod: 10, swarm: 12, runner: 8, spore: 5, splitter: 5, healer: 3, armored: 2, leaper: 4, slick: 3, stealth: 4, film: 3, regen: 2, spitter: 2, phago: 2, thief: 4, commander: 2, toxin: 3, merger: 4 } }, // 37
+        { mix: { coccus: 8, rod: 10, swarm: 12, runner: 8, spore: 5, splitter: 5, healer: 3, armored: 2, leaper: 4, slick: 3, stealth: 4, film: 3, regen: 3, spitter: 2, phago: 2, thief: 4, commander: 2, toxin: 3, merger: 4 } }, // 38
+        { mix: { coccus: 8, rod: 10, swarm: 12, runner: 8, spore: 5, splitter: 5, healer: 3, armored: 2, leaper: 4, slick: 3, stealth: 4, film: 3, regen: 3, spitter: 2, phago: 2, thief: 4, commander: 2, toxin: 3, merger: 4 }, wall: ['rod', 11] }, // 39
+        { mix: { coccus: 11, rod: 12, swarm: 24, runner: 9, spore: 6, splitter: 6, healer: 3, armored: 2, leaper: 5, slick: 4, stealth: 4, film: 3, regen: 3, spitter: 2, phago: 2, thief: 4, commander: 2, carrier: 1, toxin: 3, merger: 4 }, boss: 'chest', bossTune: { hp: 16800 } }, // 40 Сундук 16800 HP
+        { mix: { coccus: 11, rod: 12, swarm: 24, runner: 9, spore: 6, splitter: 6, healer: 3, armored: 2, leaper: 5, slick: 4, stealth: 4, film: 3, regen: 3, spitter: 2, phago: 2, thief: 4, commander: 2, toxin: 3, merger: 4 } }, // 41
+        { mix: { coccus: 11, rod: 12, swarm: 24, runner: 9, spore: 6, splitter: 6, healer: 3, armored: 2, leaper: 5, slick: 4, stealth: 4, film: 3, regen: 3, spitter: 2, phago: 2, thief: 4, commander: 2, toxin: 3, merger: 4 } }, // 42
+        { mix: { coccus: 11, rod: 12, swarm: 24, runner: 9, spore: 6, splitter: 6, healer: 3, armored: 2, leaper: 5, slick: 4, stealth: 4, film: 4, regen: 3, spitter: 2, phago: 2, thief: 4, commander: 2, toxin: 3, merger: 4 }, wall: ['spitter', 16] }, // 43
+        { mix: { coccus: 11, rod: 13, swarm: 24, runner: 10, spore: 7, splitter: 7, healer: 3, armored: 3, leaper: 5, slick: 4, stealth: 5, film: 4, regen: 3, spitter: 2, phago: 2, thief: 5, commander: 2, toxin: 3, merger: 4 } }, // 44
+        { mix: { coccus: 11, rod: 13, swarm: 24, runner: 10, spore: 7, splitter: 7, healer: 3, armored: 3, leaper: 5, slick: 4, stealth: 5, film: 4, regen: 3, spitter: 3, phago: 2, thief: 5, commander: 2, carrier: 1, toxin: 3, merger: 4 } }, // 45
+        { mix: { coccus: 11, rod: 14, swarm: 24, runner: 10, spore: 7, splitter: 7, healer: 3, armored: 3, leaper: 5, slick: 4, stealth: 5, film: 4, regen: 3, spitter: 3, phago: 2, thief: 5, commander: 2, toxin: 3, merger: 4 }, wall: ['runner', 29] }, // 46
+        { mix: { coccus: 12, rod: 14, swarm: 24, runner: 11, spore: 7, splitter: 7, healer: 4, armored: 3, leaper: 6, slick: 4, stealth: 5, film: 4, regen: 4, spitter: 3, phago: 2, thief: 5, commander: 2, toxin: 3, merger: 4 } }, // 47
+        { mix: { coccus: 12, rod: 15, swarm: 24, runner: 11, spore: 7, splitter: 7, healer: 4, armored: 3, leaper: 6, slick: 4, stealth: 5, film: 4, regen: 4, spitter: 3, phago: 2, thief: 5, commander: 2, toxin: 3, merger: 4 }, wall: ['regen', 24] }, // 48
+        { mix: { coccus: 13, rod: 16, swarm: 24, runner: 12, spore: 8, splitter: 8, healer: 4, armored: 3, leaper: 6, slick: 5, stealth: 6, film: 4, regen: 4, spitter: 3, phago: 2, thief: 5, commander: 2, toxin: 3, merger: 4 } }, // 49
+        { mix: { coccus: 34, rod: 40, swarm: 60, runner: 30, spore: 20, splitter: 20, healer: 10, armored: 8, leaper: 16, slick: 12, stealth: 14, film: 11, regen: 10, spitter: 8, phago: 6, thief: 8, commander: 4, carrier: 1, toxin: 6, merger: 8 }, boss: 'ingot', bossTune: { hp: 22400 } }, // 50 Слиток 22400 HP
+          ] as PlanWave[],
+        },
+      },
+      // Уровень 14 (глава 7 «Кишечник») — новый формат: карта «Кишечник» с двумя входами (`MAPS.intestine14`), состав — docs/chapter7-build-2026-12-16.md: основа — волны уровня 12
+      // (Таран заменён Сливающимися — парами, с 4-й волны через волну, с 20-й — по две пары; Поглотителя вдвое больше); мини-боссы Ком, Обжора, Бульдозер, Казначей, финальный — Слиток усиленный (вбирает и мини-боссов); условие «Перистальтика».
+      {
+        plan: {
+          startCoins: 200,
+          pauseSec: 4,
+          spawnBaseSec: 8,
+          spawnPerWaveSec: 0.6,
+          spawnMaxSec: 30,
+          miniBossSec: 15,
+          bossSec: 75,
+          wallGapSec: 0.4,
+          bossEnterShare: 0.5,
+          incomeBase: 25,
+          incomePerWave: 7,
+          incomeMiniBoss: 60,
+          /** Множитель прочности всех видов к форме уровня 1: 8,0 — начальный, для замера (как у уровня 12); боссы ×8/3,5 к 292 / 443 / 2 450 / 7 350 / 9 800: 667 / 1 013 / 5 600 / 16 800 / 22 400. Единицы: множитель. */
+          hpScale: 8,
+          hpFlatUntil: 8,
+          hpExp: 1.75,
+          hpLateFrom: 30,
+          hpLateExp: 1.0,
+          armorPerWave: 0.04,
+          hardWalls: { runnerSlow: 1, armoredPierce: 1, slickBeam: 1, slickMemory: 0, bossArea: 1 },
+          waves: [
+        { mix: { coccus: 5 } }, // 1
+        { mix: { coccus: 2, rod: 1 } }, // 2
+        { mix: { coccus: 3, rod: 2, commander: 1 } }, // 3
+        { mix: { coccus: 1, rod: 2, swarm: 12, stealth: 1, regen: 1, thief: 1, commander: 1, toxin: 1, merger: 2 } }, // 4
+        { mix: { coccus: 2, rod: 2, swarm: 12, stealth: 1, regen: 1, thief: 1, commander: 1, carrier: 1, toxin: 1 }, wall: ['regen', 3] }, // 5
+        { mix: { coccus: 2, rod: 3, swarm: 12, runner: 2, stealth: 1, film: 1, regen: 1, spitter: 1, thief: 1, commander: 1, toxin: 1, merger: 2 } }, // 6
+        { mix: { coccus: 3, rod: 3, swarm: 12, runner: 3, stealth: 1, film: 1, regen: 1, spitter: 1, thief: 1, commander: 1, toxin: 1 } }, // 7
+        { mix: { coccus: 3, rod: 4, swarm: 12, runner: 3, spore: 2, stealth: 1, film: 1, regen: 1, spitter: 1, thief: 1, commander: 1, toxin: 1, merger: 2 } }, // 8
+        { mix: { coccus: 3, rod: 4, swarm: 12, runner: 3, spore: 2, stealth: 1, film: 1, regen: 1, spitter: 1, thief: 1, commander: 1, toxin: 1 }, wall: ['spitter', 4] }, // 9
+        { mix: { coccus: 5, rod: 6, swarm: 12, runner: 4, spore: 3, stealth: 2, film: 2, regen: 1, spitter: 1, thief: 1, commander: 1, carrier: 1, toxin: 1, merger: 2 }, boss: 'lump', bossTune: { hp: 667 } }, // 10 Ком 667 HP
+        { mix: { coccus: 4, rod: 4, swarm: 12, runner: 3, spore: 2, splitter: 2, stealth: 1, film: 1, regen: 1, spitter: 1, thief: 1, commander: 1, toxin: 1 } }, // 11
+        { mix: { coccus: 4, rod: 4, swarm: 12, runner: 3, spore: 2, splitter: 2, healer: 1, stealth: 1, film: 1, regen: 1, spitter: 1, thief: 1, commander: 1, toxin: 1, merger: 2 } }, // 12
+        { mix: { coccus: 4, rod: 4, swarm: 12, runner: 3, spore: 2, splitter: 2, healer: 1, stealth: 1, film: 1, regen: 1, spitter: 1, thief: 1, commander: 1, toxin: 1 }, wall: ['thief', 5] }, // 13
+        { mix: { coccus: 5, rod: 5, swarm: 12, runner: 4, spore: 2, splitter: 2, healer: 1, stealth: 2, film: 1, regen: 1, spitter: 1, thief: 2, commander: 1, toxin: 1, merger: 2 } }, // 14
+        { mix: { coccus: 3, rod: 4, swarm: 12, runner: 3, spore: 2, splitter: 2, healer: 1, armored: 1, stealth: 1, film: 1, regen: 1, spitter: 1, phago: 2, thief: 2, commander: 1, carrier: 1, toxin: 1 } }, // 15
+        { mix: { coccus: 3, rod: 4, swarm: 12, runner: 3, spore: 2, splitter: 2, healer: 1, armored: 1, stealth: 1, film: 1, regen: 1, spitter: 1, phago: 2, thief: 2, commander: 1, toxin: 1, merger: 2 }, wall: ['spitter', 8] }, // 16
+        { mix: { coccus: 4, rod: 5, swarm: 12, runner: 4, spore: 3, splitter: 3, healer: 1, armored: 1, stealth: 2, film: 1, regen: 1, spitter: 1, phago: 2, thief: 2, commander: 1, toxin: 1 } }, // 17
+        { mix: { coccus: 4, rod: 5, swarm: 12, runner: 4, spore: 2, splitter: 2, healer: 1, armored: 1, leaper: 2, stealth: 2, film: 1, regen: 1, spitter: 1, phago: 2, thief: 2, commander: 1, toxin: 1, merger: 2 } }, // 18
+        { mix: { coccus: 4, rod: 5, swarm: 12, runner: 4, spore: 2, splitter: 2, healer: 1, armored: 1, leaper: 2, stealth: 2, film: 1, regen: 1, spitter: 1, phago: 2, thief: 2, commander: 1, toxin: 1 }, wall: ['armored', 2] }, // 19
+        { mix: { coccus: 8, rod: 10, swarm: 12, runner: 7, spore: 5, splitter: 5, healer: 2, armored: 2, leaper: 4, stealth: 3, film: 3, regen: 2, spitter: 2, phago: 2, thief: 2, commander: 1, carrier: 1, toxin: 2, merger: 4 }, boss: 'glutton', bossTune: { hp: 1013 } }, // 20 Обжора 1013 HP
+        { mix: { coccus: 4, rod: 6, swarm: 12, runner: 4, spore: 3, splitter: 3, healer: 1, armored: 1, leaper: 2, stealth: 2, film: 2, regen: 1, spitter: 1, phago: 2, thief: 2, commander: 1, toxin: 2 } }, // 21
+        { mix: { coccus: 5, rod: 6, swarm: 12, runner: 4, spore: 3, splitter: 3, healer: 1, armored: 1, leaper: 2, stealth: 2, film: 2, regen: 1, spitter: 1, phago: 2, thief: 2, commander: 1, toxin: 2, merger: 4 } }, // 22
+        { mix: { coccus: 5, rod: 6, swarm: 12, runner: 4, spore: 3, splitter: 3, healer: 1, armored: 1, leaper: 2, stealth: 2, film: 2, regen: 1, spitter: 1, phago: 2, thief: 2, commander: 1, toxin: 2 }, wall: ['regen', 10] }, // 23
+        { mix: { coccus: 5, rod: 6, swarm: 12, runner: 5, spore: 3, splitter: 3, healer: 2, armored: 1, leaper: 2, stealth: 2, film: 2, regen: 1, spitter: 1, phago: 2, thief: 3, commander: 1, toxin: 2, merger: 4 } }, // 24
+        { mix: { coccus: 5, rod: 6, swarm: 12, runner: 5, spore: 3, splitter: 3, healer: 2, armored: 1, leaper: 3, stealth: 2, film: 2, regen: 2, spitter: 1, phago: 2, thief: 3, commander: 1, carrier: 1, toxin: 2 } }, // 25
+        { mix: { coccus: 5, rod: 6, swarm: 12, runner: 5, spore: 3, splitter: 3, healer: 2, armored: 1, leaper: 3, stealth: 2, film: 2, regen: 2, spitter: 1, phago: 2, thief: 3, commander: 1, toxin: 2, merger: 4 }, wall: ['leaper', 10] }, // 26
+        { mix: { coccus: 5, rod: 7, swarm: 12, runner: 5, spore: 3, splitter: 3, healer: 2, armored: 1, leaper: 3, stealth: 3, film: 2, regen: 2, spitter: 1, phago: 2, thief: 3, commander: 1, toxin: 2 } }, // 27
+        { mix: { coccus: 5, rod: 6, swarm: 12, runner: 5, spore: 3, splitter: 3, healer: 2, armored: 1, leaper: 2, slick: 2, stealth: 2, film: 2, regen: 1, spitter: 1, phago: 2, thief: 3, commander: 1, toxin: 2, merger: 4 } }, // 28
+        { mix: { coccus: 5, rod: 6, swarm: 12, runner: 5, spore: 3, splitter: 3, healer: 2, armored: 1, leaper: 3, slick: 2, stealth: 2, film: 2, regen: 2, spitter: 1, phago: 2, thief: 3, commander: 1, toxin: 2 }, wall: ['spitter', 12] }, // 29
+        { mix: { coccus: 8, rod: 10, swarm: 12, runner: 7, spore: 5, splitter: 5, healer: 2, armored: 2, leaper: 4, slick: 3, stealth: 4, film: 3, regen: 2, spitter: 2, phago: 2, thief: 3, commander: 2, carrier: 1, toxin: 2, merger: 4 }, boss: 'bulldozer', bossTune: { hp: 5600 } }, // 30 Бульдозер 5600 HP
+        { mix: { coccus: 6, rod: 7, swarm: 12, runner: 6, spore: 4, splitter: 4, healer: 2, armored: 1, leaper: 3, slick: 2, stealth: 3, film: 2, regen: 2, spitter: 1, phago: 2, thief: 3, commander: 2, toxin: 2, merger: 4 } }, // 31
+        { mix: { coccus: 6, rod: 8, swarm: 12, runner: 6, spore: 4, splitter: 4, healer: 2, armored: 2, leaper: 3, slick: 2, stealth: 3, film: 2, regen: 2, spitter: 1, phago: 2, thief: 3, commander: 2, toxin: 2, merger: 4 } }, // 32
+        { mix: { coccus: 6, rod: 8, swarm: 12, runner: 6, spore: 4, splitter: 4, healer: 2, armored: 2, leaper: 3, slick: 2, stealth: 3, film: 2, regen: 2, spitter: 2, phago: 2, thief: 3, commander: 2, toxin: 2, merger: 4 }, wall: ['commander', 4] }, // 33
+        { mix: { coccus: 7, rod: 9, swarm: 12, runner: 6, spore: 4, splitter: 4, healer: 2, armored: 2, leaper: 3, slick: 3, stealth: 3, film: 2, regen: 2, spitter: 2, phago: 2, thief: 4, commander: 2, toxin: 2, merger: 4 } }, // 34
+        { mix: { coccus: 7, rod: 9, swarm: 12, runner: 7, spore: 5, splitter: 5, healer: 2, armored: 2, leaper: 4, slick: 3, stealth: 3, film: 3, regen: 2, spitter: 2, phago: 2, thief: 4, commander: 2, carrier: 1, toxin: 3, merger: 4 } }, // 35
+        { mix: { coccus: 8, rod: 9, swarm: 12, runner: 7, spore: 5, splitter: 5, healer: 2, armored: 2, leaper: 4, slick: 3, stealth: 3, film: 3, regen: 2, spitter: 2, phago: 2, thief: 4, commander: 2, toxin: 3, merger: 4 }, wall: ['regen', 14] }, // 36
+        { mix: { coccus: 8, rod: 10, swarm: 12, runner: 8, spore: 5, splitter: 5, healer: 3, armored: 2, leaper: 4, slick: 3, stealth: 4, film: 3, regen: 2, spitter: 2, phago: 2, thief: 4, commander: 2, toxin: 3, merger: 4 } }, // 37
+        { mix: { coccus: 8, rod: 10, swarm: 12, runner: 8, spore: 5, splitter: 5, healer: 3, armored: 2, leaper: 4, slick: 3, stealth: 4, film: 3, regen: 3, spitter: 2, phago: 2, thief: 4, commander: 2, toxin: 3, merger: 4 } }, // 38
+        { mix: { coccus: 8, rod: 10, swarm: 12, runner: 8, spore: 5, splitter: 5, healer: 3, armored: 2, leaper: 4, slick: 3, stealth: 4, film: 3, regen: 3, spitter: 2, phago: 2, thief: 4, commander: 2, toxin: 3, merger: 4 }, wall: ['rod', 11] }, // 39
+        { mix: { coccus: 11, rod: 12, swarm: 24, runner: 9, spore: 6, splitter: 6, healer: 3, armored: 2, leaper: 5, slick: 4, stealth: 4, film: 3, regen: 3, spitter: 2, phago: 2, thief: 4, commander: 2, carrier: 1, toxin: 3, merger: 4 }, boss: 'treasurer', bossTune: { hp: 16800 } }, // 40 Казначей 16800 HP
+        { mix: { coccus: 11, rod: 12, swarm: 24, runner: 9, spore: 6, splitter: 6, healer: 3, armored: 2, leaper: 5, slick: 4, stealth: 4, film: 3, regen: 3, spitter: 2, phago: 2, thief: 4, commander: 2, toxin: 3, merger: 4 } }, // 41
+        { mix: { coccus: 11, rod: 12, swarm: 24, runner: 9, spore: 6, splitter: 6, healer: 3, armored: 2, leaper: 5, slick: 4, stealth: 4, film: 3, regen: 3, spitter: 2, phago: 2, thief: 4, commander: 2, toxin: 3, merger: 4 } }, // 42
+        { mix: { coccus: 11, rod: 12, swarm: 24, runner: 9, spore: 6, splitter: 6, healer: 3, armored: 2, leaper: 5, slick: 4, stealth: 4, film: 4, regen: 3, spitter: 2, phago: 2, thief: 4, commander: 2, toxin: 3, merger: 4 }, wall: ['spitter', 16] }, // 43
+        { mix: { coccus: 11, rod: 13, swarm: 24, runner: 10, spore: 7, splitter: 7, healer: 3, armored: 3, leaper: 5, slick: 4, stealth: 5, film: 4, regen: 3, spitter: 2, phago: 2, thief: 5, commander: 2, toxin: 3, merger: 4 } }, // 44
+        { mix: { coccus: 11, rod: 13, swarm: 24, runner: 10, spore: 7, splitter: 7, healer: 3, armored: 3, leaper: 5, slick: 4, stealth: 5, film: 4, regen: 3, spitter: 3, phago: 2, thief: 5, commander: 2, carrier: 1, toxin: 3, merger: 4 } }, // 45
+        { mix: { coccus: 11, rod: 14, swarm: 24, runner: 10, spore: 7, splitter: 7, healer: 3, armored: 3, leaper: 5, slick: 4, stealth: 5, film: 4, regen: 3, spitter: 3, phago: 2, thief: 5, commander: 2, toxin: 3, merger: 4 }, wall: ['runner', 29] }, // 46
+        { mix: { coccus: 12, rod: 14, swarm: 24, runner: 11, spore: 7, splitter: 7, healer: 4, armored: 3, leaper: 6, slick: 4, stealth: 5, film: 4, regen: 4, spitter: 3, phago: 2, thief: 5, commander: 2, toxin: 3, merger: 4 } }, // 47
+        { mix: { coccus: 12, rod: 15, swarm: 24, runner: 11, spore: 7, splitter: 7, healer: 4, armored: 3, leaper: 6, slick: 4, stealth: 5, film: 4, regen: 4, spitter: 3, phago: 2, thief: 5, commander: 2, toxin: 3, merger: 4 }, wall: ['regen', 24] }, // 48
+        { mix: { coccus: 13, rod: 16, swarm: 24, runner: 12, spore: 8, splitter: 8, healer: 4, armored: 3, leaper: 6, slick: 5, stealth: 6, film: 4, regen: 4, spitter: 3, phago: 2, thief: 5, commander: 2, toxin: 3, merger: 4 } }, // 49
+        { mix: { coccus: 34, rod: 40, swarm: 60, runner: 30, spore: 20, splitter: 20, healer: 10, armored: 8, leaper: 16, slick: 12, stealth: 14, film: 11, regen: 10, spitter: 8, phago: 6, thief: 8, commander: 4, carrier: 1, toxin: 6, merger: 8 }, boss: 'ingot', bossTune: { hp: 22400, engulfMiniBosses: true } }, // 50 Слиток 22400 HP (усиленный: вбирает и мини-боссов)
+          ] as PlanWave[],
+        },
+      },
     ] as LevelSpec[],
   },
 
@@ -2277,6 +2441,10 @@ export const CONFIG = {
     /** Таран (глава 6 «Желудок»; план docs/content-plan-2026-10-26.md, п. 1): серо-бурый с пластиной-лбом; Пластырь его не держит (ловушка рвётся сразу); лужу Сиропа, в которую вошёл,
      *  стирает (`ramRules`); Холод держит. Против — Шприц, Ампула, Холод. Числа — начальные, для замера. */
     ram: { hp: 24, speedFactor: 0.85, reward: 16, lifeDamage: 1, radius: 26, length: 0, armor: 0, dashEverySec: 0, dashSec: 0, dashFactor: 1, splitCount: 0, splitGapPx: 0, disableSec: 0, disableRadius: 0, healRadius: 0, healShare: 0, spawnGapSec: 0, regenShare: 0, hasteRadius: 0, hasteFactor: 1, slowImmune: 0, brewEverySec: 0, brewCount: 0, leapEverySec: 0, leapPx: 0, absorbEvery: 0, stealth: 0, cloudRadius: 0, cloudSec: 0, memoryMul: 0, latchRadius: 0, latchMul: 0, freezeImmune: 0, trapImmune: 1, filmEverySec: 0, filmSec: 0, filmRadius: 0 },
+    /** Сливающаяся (глава 7 «Кишечник»; план docs/content-plan-2026-10-26.md, п. 1; состав — docs/chapter7-build-2026-12-16.md): коралловая со швами; две коснувшиеся сливаются в одну
+     *  с суммой прочности и награды (не больше `mergerRules.maxCount` в одной), слитая крупнее и идёт со скоростью медленной из двух (`mergerRules`). Выходит пачками (spawnGapSec, секунд).
+     *  Против — Ампула, Шприц, Антибиотик. Числа — начальные, для замера. */
+    merger: { hp: 14, speedFactor: 0.9, reward: 10, lifeDamage: 1, radius: 26, length: 0, armor: 0, dashEverySec: 0, dashSec: 0, dashFactor: 1, splitCount: 0, splitGapPx: 0, disableSec: 0, disableRadius: 0, healRadius: 0, healShare: 0, spawnGapSec: 0.5, regenShare: 0, hasteRadius: 0, hasteFactor: 1, slowImmune: 0, brewEverySec: 0, brewCount: 0, leapEverySec: 0, leapPx: 0, absorbEvery: 0, stealth: 0, cloudRadius: 0, cloudSec: 0, memoryMul: 0, latchRadius: 0, latchMul: 0, freezeImmune: 0, trapImmune: 0, filmEverySec: 0, filmSec: 0, filmRadius: 0 },
   },
   // ------------------------------------------------------------
   //  БОССЫ И МИНИ-БОССЫ (документ дизайна docs/redesign-2026-10-19.md, раздел 7.2; колонки — у типа `BossSpec`)
@@ -2375,6 +2543,18 @@ export const CONFIG = {
       base: 'toxin', hp: 6000, speedFactor: 0.32, armor: 0, lifeDamage: -1, color: 0xe8ff4a, eraseRadius: 40, towerCloudEverySec: 6,
       phases: [{ below: 0.66, towerCloudEverySec: 0, armor: 8 }, { below: 0.33, towerCloudEverySec: 0, armor: 0, spawnKind: 'toxin', spawnEverySec: 5, spawnCount: 2 }],
     },
+    // Глава 7 «Кишечник» (план docs/content-plan-2026-10-26.md, п. 2; docs/levels30-enemies-plan-2026-10-26.md, п. 8.4; состав — docs/chapter7-build-2026-12-16.md).
+    // Прочность — начальная, для замера: на уровнях 13–14 — через `bossTune` волн.
+    /** Ком (мини-босс Сливающейся): тёмно-коралловый, бугристый; вбирает обычных бактерий, которых касается (их прочность прибавляется к его). */
+    lump: { base: 'merger', hp: 600, speedFactor: 0.6, armor: 0, lifeDamage: 5, color: 0xff7a52, engulf: true },
+    /** Обжора (мини-босс Поглотителя): светло-розовый, две вакуоли; поглощает каждый второй удар. */
+    glutton: { base: 'phago', hp: 600, speedFactor: 0.6, armor: 0, lifeDamage: 5, color: 0xff9cc4, absorbEvery: 2 },
+    /** Слиток (финальный босс главы 7): 100–66 % вбирает обычных бактерий, которых касается; 66–33 % поглощает каждый третий удар; 33–0 % идёт быстрее (×1,6).
+     *  Дошёл — поражение. Усиленный (уровень 14, `bossTune` волны): вбирает и мини-боссов (`engulfMiniBosses`). */
+    ingot: {
+      base: 'merger', hp: 6000, speedFactor: 0.32, armor: 0, lifeDamage: -1, color: 0xffd45a, engulf: true,
+      phases: [{ below: 0.66, engulf: false, absorbEvery: 3 }, { below: 0.33, engulf: false, absorbEvery: 0, speedMul: 1.6 }],
+    },
   } as Record<BossId, BossSpec>,
   /** Плёнка на дорожке (вид «Плёнка» и мини-босс «Зубной камень», глава 2): бактерия, стоящая на плёнке (центр в круге плёнки), получает от снарядов этих башен урон ×damageMul;
    *  взрыв, луч, конус, лужа и ловушка бьют полностью (план docs/content-plan-2026-10-26.md, п. 1). */
@@ -2424,6 +2604,16 @@ export const CONFIG = {
   ramRules: {
     eraseExtraPx: 0,
   },
+  /**
+   * Сливающаяся (глава 7): касание — расстояние между центрами не больше суммы радиусов × touchShare; в одной слитой не больше maxCount Сливающихся;
+   *  Сливающаяся, у которой впереди (ближе к организму) не дальше seekPx пикселей есть другая, с которой она может слиться, идёт в seekMul раз быстрее (догоняет).
+   */
+  mergerRules: {
+    maxCount: 3,
+    touchShare: 0.9,
+    seekPx: 160,
+    seekMul: 1.5,
+  },
   /** Кислотник (глава 6): облако под башней — только под башней не дальше towerCloudRangePx пикселей от босса. */
   acidifierRules: {
     towerCloudRangePx: 420,
@@ -2458,7 +2648,7 @@ export const CONFIG = {
    */
   conditions: {
     /** Какое условие у уровня: номер уровня → условие. */
-    byLevel: { 3: 'sweet', 4: 'nosell', 5: 'congestion', 6: 'reserve', 7: 'swelling', 8: 'crust', 9: 'sneeze', 10: 'breath', 11: 'acidic', 12: 'hunger' } as Record<number, 'sweet' | 'nosell' | 'congestion' | 'reserve' | 'swelling' | 'crust' | 'sneeze' | 'breath' | 'acidic' | 'hunger'>,
+    byLevel: { 3: 'sweet', 4: 'nosell', 5: 'congestion', 6: 'reserve', 7: 'swelling', 8: 'crust', 9: 'sneeze', 10: 'breath', 11: 'acidic', 12: 'hunger', 13: 'flora', 14: 'peristalsis' } as Record<number, 'sweet' | 'nosell' | 'congestion' | 'reserve' | 'swelling' | 'crust' | 'sneeze' | 'breath' | 'acidic' | 'hunger' | 'flora' | 'peristalsis'>,
     /** «Сладкое» (уровень 3): бактерии быстрее (×, к скорости), награда больше (×, к монетам за бактерию). */
     sweet: { speedMul: 1.1, rewardMul: 1.2 },
     /** «Заложенность» (уровень 5): башни видят ближе (×, к дальности и длине луча), монет за волну больше (×, к монетам за бактерию — доход волны делится между её бактериями). */
@@ -2477,6 +2667,10 @@ export const CONFIG = {
     acidic: { puddleSecMul: 0.5 },
     /** «Голод» (уровень 12): награда меньше (×, к монетам за бактерию), стартовых монет больше (монет). */
     hunger: { rewardMul: 0.8, startCoins: 200 },
+    /** «Флора» (уровень 13): прочность бактерий и боссов больше (×, к HP), Пробиотик приносит больше (×, к доходу). */
+    flora: { hpMul: 1.15, incomeMul: 2 },
+    /** «Перистальтика» (уровень 14): бактерии и боссы быстрее (×, к скорости). */
+    peristalsis: { speedMul: 1.15 },
   },
   bossRules: {
     /** Во сколько раз босс крупнее своего вида-основы (рисунок и радиус попадания). */

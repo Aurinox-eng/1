@@ -2,6 +2,7 @@ import Phaser from 'phaser';
 import { CH4_COLORS, darknessTileImage, scarImage } from '../objects/chapter4Art';
 import { CH5_COLORS, flowTileImage } from '../objects/chapter5Art';
 import { acidTileImage, bolusImage, CH6_COLORS } from '../objects/chapter6Art';
+import { CH7_COLORS, villiImage } from '../objects/chapter7Art';
 import { CameraRig } from '../cameraRig';
 import { CONFIG, type BossId, type BossSpec, type Ward } from '../config';
 import { exposeDebug, QA_ENABLED, QA_ENTRANCE, QA_MODE, QA_NORENDER, QA_START_WAVE, STRESS, STRESS_FIZZ, STRESS_HIGH, TIME_SCALE, type QaEvent } from '../debug';
@@ -24,7 +25,7 @@ import { FilmPatch } from '../objects/FilmPatch';
 import { Plaque } from '../objects/Plaque';
 import { Plug } from '../objects/Plug';
 import { cartilageImage, spitBlobImage } from '../objects/chapter3Art';
-import { activeCondition, canSell, conditionRangeMul, conditionPuddleSecMul, conditionRewardMul, conditionSneeze, conditionStartCoins, conditionWaveMul, levelCondition, setActiveCondition, towerLimit } from '../conditions';
+import { activeCondition, canSell, conditionIncomeMul, conditionRangeMul, conditionPuddleSecMul, conditionRewardMul, conditionSneeze, conditionStartCoins, conditionWaveMul, levelCondition, setActiveCondition, towerLimit } from '../conditions';
 import { conditionIconImage, toothImage } from '../objects/chapter2Art';
 import { Trap } from '../objects/Trap';
 import { Antibody } from '../objects/Antibody';
@@ -186,6 +187,9 @@ export class GameScene extends Phaser.Scene {
   trapsFreed = 0;
   bossClouds = 0;
   towerClouds = 0;
+  /** Глава 7: слияния Сливающихся и вобранные боссами бактерии за партию (для проверок). */
+  mergesMade = 0;
+  engulfsMade = 0;
   sneezes = 0;
   /** Сколько капсул ДНК Носителя и Сундука собрано за партию (глава 5), штук: для проверок. */
   carrierCapsules = 0;
@@ -440,6 +444,8 @@ export class GameScene extends Phaser.Scene {
     this.trapsFreed = 0;
     this.bossClouds = 0;
     this.towerClouds = 0;
+    this.mergesMade = 0;
+    this.engulfsMade = 0;
     this.carrierCapsules = 0;
     this.endButton = null;
     this.upgradesButton = null;
@@ -550,11 +556,11 @@ export class GameScene extends Phaser.Scene {
     this.fxLayer = this.add.container(0, 0);
     this.world.add([mapLayer, this.puddleLayer, this.ghostLayer, this.towerLayer, this.bacteriaLayer, this.projectileLayer, this.fxLayer]);
     addMap(this, mapLayer);
-    // Препятствия главы 2: зубы (рисунок один на размер) и налёт
+    // Препятствия главы 2: зубы (рисунок один на размер) и налёт; на карте главы 7 те же клетки — ворсинки
     for (const key of TOOTH_TILES) {
       const [c, r] = key.split(',').map(Number);
       const at = tileCenter(c, r);
-      mapLayer.add(toothImage(this, CONFIG.map.tile - 6).setPosition(at.x, at.y));
+      mapLayer.add((LEVEL.villi ? villiImage(this, CONFIG.map.tile) : toothImage(this, CONFIG.map.tile - 6)).setPosition(at.x, at.y));
     }
     for (const spec of PLAQUES) {
       const plaque = new Plaque(this, mapLayer, spec.cells);
@@ -760,12 +766,14 @@ export class GameScene extends Phaser.Scene {
     this.applyHaste();
     this.applySteals();
     this.applySneeze(dt);
+    this.applyMerges();
     for (const bacterium of this.bacteria) {
       const leaps = bacterium.leaps;
       bacterium.update(dt);
       if (bacterium.leaps !== leaps) this.leaps++;
     }
     this.updateBosses(dt);
+    this.applyEngulf();
     this.applyPoison(dt);
     this.applyTraps(dt);
     this.updateBrood(dt);
@@ -1345,6 +1353,53 @@ export class GameScene extends Phaser.Scene {
     }
   }
 
+  /**
+   * Слияние Сливающихся (глава 7): две коснувшиеся (центры ближе суммы радиусов × `mergerRules.touchShare`) сливаются — передняя забирает заднюю (`Bacterium.mergeWith`), в одной
+   *  не больше `mergerRules.maxCount`. Задняя, у которой впереди не дальше `seekPx` есть Сливающаяся, с которой она может слиться, идёт в `seekMul` раз быстрее.
+   */
+  private applyMerges(): void {
+    const all = this.bacteria.filter((b) => b.kind === 'merger' && !b.boss && b.hp > 0);
+    for (const b of all) b.mergeSeek = 1;
+    if (all.length < 2) return;
+    const { maxCount, touchShare, seekPx, seekMul } = CONFIG.mergerRules;
+    const gone = new Set<Bacterium>();
+    for (let i = 0; i < all.length; i++) {
+      for (let j = i + 1; j < all.length; j++) {
+        const a = all[i];
+        const b = all[j];
+        if (gone.has(a) || gone.has(b) || a.merges + b.merges > maxCount) continue;
+        const d = Math.hypot(a.x - b.x, a.y - b.y);
+        const [front, back] = a.remaining <= b.remaining ? [a, b] : [b, a];
+        if (d <= (a.radius + b.radius) * touchShare) {
+          front.mergeWith(back);
+          gone.add(back);
+          this.mergesMade++;
+          this.effects.flash(front.x, front.y, front.radius, CH7_COLORS.merger.sign);
+          if (QA_MODE) qaLog(this, 'merge', { id: front.id, gone: back.id, merges: front.merges, hp: Math.round(front.hp), wave: this.waveIdx });
+        } else if (d <= seekPx) back.mergeSeek = seekMul;
+      }
+    }
+    for (const b of gone) this.removeBacterium(b);
+  }
+
+  /** Вбирание (глава 7, Ком и Слиток в первой фазе): обычная бактерия, коснувшаяся босса, исчезает без награды, её прочность прибавляется к прочности босса (`Bacterium.engulf`). */
+  private applyEngulf(): void {
+    for (const boss of [...this.bacteria]) {
+      const plan = boss.engulfPlan;
+      if (!plan) continue;
+      for (const other of [...this.bacteria]) {
+        if (other === boss || other.hp <= 0) continue;
+        if (other.boss && (!plan.miniBosses || other.lifeDamage < 0)) continue;
+        if (Math.hypot(other.x - boss.x, other.y - boss.y) > boss.radius + other.radius) continue;
+        boss.engulf(other);
+        this.engulfsMade++;
+        this.effects.flash(other.x, other.y, other.radius, CH7_COLORS.lumpRing);
+        if (QA_MODE) qaLog(this, 'engulf', { id: boss.id, boss: boss.bossId, gone: other.id, kind: other.kind, hp: Math.round(boss.hp), wave: this.waveIdx });
+        this.removeBacterium(other);
+      }
+    }
+  }
+
   /** Облака боссов главы 6: Ядовитое облако — раз в `cloudEverySec` под собой; Кислотник в первой фазе — раз в `towerCloudEverySec` под ближайшей башней (не дальше `acidifierRules.towerCloudRangePx`). */
   private updateBossClouds(dt: number): void {
     const { cloudRadius, cloudSec } = CONFIG.types.toxin;
@@ -1516,7 +1571,8 @@ export class GameScene extends Phaser.Scene {
   private payProbiotics(): void {
     const probiotics = this.towers.filter((tower) => tower.isIncome && tower.isWorking);
     if (probiotics.length === 0) return;
-    const factor = this.rewardFactor() * rewardMul() * conditionRewardMul();
+    // «Флора» (уровень 13): Пробиотик приносит больше
+    const factor = this.rewardFactor() * rewardMul() * conditionRewardMul() * conditionIncomeMul();
     let total = 0;
     for (const p of probiotics) {
       const st = p.stats;

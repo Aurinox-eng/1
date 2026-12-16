@@ -274,6 +274,9 @@ export function qaSnapshot(s: GameSceneInternals): DebugSnapshot {
     trapsFreed: s.trapsFreed,
     bossClouds: s.bossClouds,
     towerClouds: s.towerClouds,
+    // глава 7: слияния и вбирание
+    bacteriaMerges: s.mergesMade,
+    engulfs: s.engulfsMade,
     traps: s.traps.map((tr: any) => ({ x: tr.target.x, y: tr.target.y, left: tr.target.trapLeft })),
     lifePool: s.lifePool,
     bacteria: s.bacteria.map((b: any) => ({
@@ -313,6 +316,8 @@ export function qaSnapshot(s: GameSceneInternals): DebugSnapshot {
       haste: b.haste,
       stoleAtHalf: b.stoleAtHalf,
       capsuleSec: b.capsuleSec,
+      merges: b.merges,
+      engulfed: b.engulfed,
     })),
     plan: s.params.plan ? { waves: s.params.plan.waves.length, startCoins: s.params.plan.startCoins, pauseSec: s.params.plan.pauseSec, firstWave: firstWaveOf(s.params.plan.waves) } : null,
     mapId: MAP_ID,
