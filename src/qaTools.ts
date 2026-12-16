@@ -9,7 +9,7 @@ import Phaser from 'phaser';
 import { CONFIG } from './config';
 import { QA_EVENTS_MAX, QA_MODE, STRESS_FIZZ, STRESS_HIGH, type DebugSnapshot, type QaEvent } from './debug';
 import { refundBonus } from './meta';
-import { BLOCKED_TILES, CARTILAGE_TILES, CLOSED_EDGES, DARK_TILES, EDGES, FLOW_EDGES, FLOW_TILES, LEVEL, MAP_ID, PATH_TILES, SCAR_TILES, TOOTH_TILES, WORLD, cellKey } from './level';
+import { ACID_EDGES, ACID_TILES, BLOCKED_TILES, CARTILAGE_TILES, CLOSED_EDGES, DARK_TILES, EDGES, FLOW_EDGES, FLOW_TILES, LEVEL, MAP_ID, PATH_TILES, SCAR_TILES, TOOTH_TILES, WORLD, cellKey } from './level';
 import { activeCondition, towerLimit } from './conditions';
 import { Bacterium, type BacteriumKind } from './objects/Bacterium';
 import { Tower, type TowerId } from './objects/Tower';
@@ -265,6 +265,15 @@ export function qaSnapshot(s: GameSceneInternals): DebugSnapshot {
     flowEdges: [...FLOW_EDGES],
     sneezes: s.sneezes,
     carrierCapsules: s.carrierCapsules,
+    // глава 6: кислота, пищевой комок, стирание луж и облака боссов
+    acid: [...ACID_TILES],
+    acidEdges: [...ACID_EDGES],
+    boluses: s.bolusesMade,
+    bolus: s.bolus ? { x: s.bolus.x, y: s.bolus.y, r: CONFIG.bolus.radiusPx } : null,
+    puddlesErased: s.puddlesErased,
+    trapsFreed: s.trapsFreed,
+    bossClouds: s.bossClouds,
+    towerClouds: s.towerClouds,
     traps: s.traps.map((tr: any) => ({ x: tr.target.x, y: tr.target.y, left: tr.target.trapLeft })),
     lifePool: s.lifePool,
     bacteria: s.bacteria.map((b: any) => ({

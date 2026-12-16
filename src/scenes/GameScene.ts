@@ -1,6 +1,7 @@
 import Phaser from 'phaser';
 import { CH4_COLORS, darknessTileImage, scarImage } from '../objects/chapter4Art';
 import { CH5_COLORS, flowTileImage } from '../objects/chapter5Art';
+import { acidTileImage, bolusImage, CH6_COLORS } from '../objects/chapter6Art';
 import { CameraRig } from '../cameraRig';
 import { CONFIG, type BossId, type BossSpec, type Ward } from '../config';
 import { exposeDebug, QA_ENABLED, QA_ENTRANCE, QA_MODE, QA_NORENDER, QA_START_WAVE, STRESS, STRESS_FIZZ, STRESS_HIGH, TIME_SCALE, type QaEvent } from '../debug';
@@ -10,7 +11,7 @@ import { drawStar, setScreenInfo } from '../screens';
 import { attemptNumber, autoWaveOwned, awardDna, boughtSinceLast, dnaParts, coinsBonus, exposeMetaDebug, feverOwned, finishAttempt, HIDDEN_SCREEN, isLevelBeaten, isLevelOpen, livesBonus, markSeen, wasMet, metaDna, metaLevels, nextBigNode, recordResult, refundBonus, replaceAttempt, rewardMul, shieldCharges, starsForLoss, waveCoinsBonus, type DnaInput, type DnaParts } from '../meta';
 import { attemptLine, copyText, type AttemptRecord } from '../attempt';
 import { num, t, type TextKey } from '../i18n';
-import { aimAngle, BLOCKED_TILES, CARTILAGE_TILES, DARK_TILES, FLOW_TILES, SCAR_TILES, CLOSED_EDGES, closePlugs, EDGES, ENTRANCE_EDGES, LEVEL, openPlug, PATH_TILES, PLAQUES, PLUG_LOCKED, TOOTH_TILES, WORLD, cellKey, toothCut, useLevelMap, worldToCell } from '../level';
+import { ACID_TILES, aimAngle, BLOCKED_TILES, CARTILAGE_TILES, DARK_TILES, FLOW_TILES, SCAR_TILES, CLOSED_EDGES, closePlugs, EDGES, ENTRANCE_EDGES, LEVEL, openPlug, PATH_TILES, PLAQUES, PLUG_LOCKED, TOOTH_TILES, WORLD, cellKey, toothCut, useLevelMap, worldToCell } from '../level';
 import { isPortraitPhone } from '../orientation';
 import { currentLevel, isTowerOpen, levelParams, setCurrentLevel, setLastBuilt, type LevelParams } from '../progress';
 import { addMap } from '../mapArt';
@@ -23,7 +24,7 @@ import { FilmPatch } from '../objects/FilmPatch';
 import { Plaque } from '../objects/Plaque';
 import { Plug } from '../objects/Plug';
 import { cartilageImage, spitBlobImage } from '../objects/chapter3Art';
-import { activeCondition, canSell, conditionRangeMul, conditionRewardMul, conditionSneeze, conditionStartCoins, conditionWaveMul, levelCondition, setActiveCondition, towerLimit } from '../conditions';
+import { activeCondition, canSell, conditionRangeMul, conditionPuddleSecMul, conditionRewardMul, conditionSneeze, conditionStartCoins, conditionWaveMul, levelCondition, setActiveCondition, towerLimit } from '../conditions';
 import { conditionIconImage, toothImage } from '../objects/chapter2Art';
 import { Trap } from '../objects/Trap';
 import { Antibody } from '../objects/Antibody';
@@ -176,6 +177,15 @@ export class GameScene extends Phaser.Scene {
   coinsStolen = 0;
   /** «Чих» (уровень 9): секунд с прошлого чиха и сколько чихов было за партию (для проверок). */
   private sneezeClock = 0;
+  /** Пищевой комок (глава 6): часы до следующего, сам комок (картинка, центр, сдвиг за всё время, сколько секунд висит) и счётчики для проверок. */
+  private bolusClock = 0;
+  private bolus: { img: Phaser.GameObjects.Image; x: number; y: number; x0: number; dx: number; left: number } | null = null;
+  bolusesMade = 0;
+  /** Лужи, стёртые Тараном, Бульдозером и Кислотником; отклеенные Бульдозером; облака Ядовитого облака и Кислотника (глава 6, для проверок). */
+  puddlesErased = 0;
+  trapsFreed = 0;
+  bossClouds = 0;
+  towerClouds = 0;
   sneezes = 0;
   /** Сколько капсул ДНК Носителя и Сундука собрано за партию (глава 5), штук: для проверок. */
   carrierCapsules = 0;
@@ -423,6 +433,13 @@ export class GameScene extends Phaser.Scene {
     this.coinsStolen = 0;
     this.sneezeClock = 0;
     this.sneezes = 0;
+    this.bolusClock = 0;
+    this.bolus = null;
+    this.bolusesMade = 0;
+    this.puddlesErased = 0;
+    this.trapsFreed = 0;
+    this.bossClouds = 0;
+    this.towerClouds = 0;
     this.carrierCapsules = 0;
     this.endButton = null;
     this.upgradesButton = null;
@@ -562,6 +579,12 @@ export class GameScene extends Phaser.Scene {
       const [c, r] = key.split(',').map(Number);
       const at = tileCenter(c, r);
       mapLayer.add(flowTileImage(this, CONFIG.map.tile).setPosition(at.x, at.y));
+    }
+    // Зона «кислота» (глава 6): жёлто-зелёные пятна с пузырьками на клетках дорожки у рёбер кислоты
+    for (const key of ACID_TILES) {
+      const [c, r] = key.split(',').map(Number);
+      const at = tileCenter(c, r);
+      mapLayer.add(acidTileImage(this, CONFIG.map.tile).setPosition(at.x, at.y));
     }
     (LEVEL.plugs ?? []).forEach((spec, i) => {
       if (!PLUG_LOCKED[i]) return;
@@ -732,6 +755,7 @@ export class GameScene extends Phaser.Scene {
     if (this.state !== 'playing') return false;
 
     this.updatePuddles(dt);
+    this.applyErase();
     this.applyHealing(dt);
     this.applyHaste();
     this.applySteals();
@@ -749,6 +773,8 @@ export class GameScene extends Phaser.Scene {
     // защита от глушения спорами — по Витаминам, стоящим сейчас (а не по прошлому шагу): находки аудита MASTER-0061, 0062
     this.refreshImmunity();
     this.applySpores();
+    this.updateBossClouds(dt);
+    this.updateBolus(dt);
     this.updateClouds(dt);
     this.updateParasites();
     this.applyAuras();
@@ -1242,7 +1268,11 @@ export class GameScene extends Phaser.Scene {
   private updateGroundShots(dt: number): void {
     this.groundShots = this.groundShots.filter((shot) => {
       if (!shot.update(dt)) return true;
-      const { radius, seconds, slowFactor, slowSec, poison } = shot.puddle;
+      const { radius, slowFactor, slowSec, poison } = shot.puddle;
+      // «Кислая среда» (уровень 11) и зона «кислота» (глава 6): лужа живёт меньше
+      const cell = ACID_TILES.size > 0 ? worldToCell(shot.tx, shot.ty) : null;
+      const acidMul = cell && ACID_TILES.has(cellKey(cell[0], cell[1])) ? CONFIG.acid.puddleSecMul : 1;
+      const seconds = shot.puddle.seconds * conditionPuddleSecMul() * acidMul;
       this.puddles.push(new Puddle(this, this.puddleLayer, shot.tx, shot.ty, radius, seconds, slowFactor, slowSec, poison));
       this.effects.splat(shot.tx, shot.ty, radius);
       sfx.splash();
@@ -1282,7 +1312,99 @@ export class GameScene extends Phaser.Scene {
         return false;
       });
     }
-    for (const tower of this.towers) tower.setSuppressed(!tower.immune && this.clouds.some((cloud) => cloud.covers(tower.x, tower.y)));
+    const bolus = this.bolus;
+    const r2 = CONFIG.bolus.radiusPx ** 2;
+    const underBolus = (t: Tower): boolean => bolus !== null && (t.x - bolus.x) ** 2 + (t.y - bolus.y) ** 2 <= r2;
+    for (const tower of this.towers) tower.setSuppressed(!tower.immune && (this.clouds.some((cloud) => cloud.covers(tower.x, tower.y)) || underBolus(tower)));
+  }
+
+  /**
+   * Стирание (глава 6): Таран стирает лужу Сиропа, в которую вошёл; Бульдозер и Кислотник — лужи в круге `eraseRadius` вокруг себя; Бульдозер ещё и отклеивает от Пластыря бактерий в том же круге.
+   */
+  private applyErase(): void {
+    if (this.puddles.length === 0 && !this.bacteria.some((b) => b.boss?.freeTraps)) return;
+    for (const b of this.bacteria) {
+      const plan = b.erasePlan;
+      if (!plan) continue;
+      if (this.puddles.length > 0) {
+        this.puddles = this.puddles.filter((puddle) => {
+          if (Math.hypot(puddle.x - b.x, puddle.y - b.y) > puddle.radius + plan.radius) return true;
+          this.effects.flash(puddle.x, puddle.y, puddle.radius * 0.8, CH6_COLORS.acid);
+          puddle.destroy();
+          this.puddlesErased++;
+          return false;
+        });
+      }
+      if (plan.freeTraps) {
+        for (const other of this.bacteria) {
+          if (other === b || !other.trapped || Math.hypot(other.x - b.x, other.y - b.y) > plan.radius) continue;
+          other.unstick();
+          this.trapsFreed++;
+        }
+      }
+    }
+  }
+
+  /** Облака боссов главы 6: Ядовитое облако — раз в `cloudEverySec` под собой; Кислотник в первой фазе — раз в `towerCloudEverySec` под ближайшей башней (не дальше `acidifierRules.towerCloudRangePx`). */
+  private updateBossClouds(dt: number): void {
+    const { cloudRadius, cloudSec } = CONFIG.types.toxin;
+    for (const b of this.bacteria) {
+      if (!b.boss) continue;
+      const plan = b.cloudPlan;
+      if (plan) {
+        b.cloudClock += dt;
+        if (b.cloudClock >= plan.everySec) {
+          b.cloudClock -= plan.everySec;
+          this.clouds.push(new Cloud(this, this.puddleLayer, b.x, b.y, cloudRadius * plan.radiusMul, cloudSec));
+          this.cloudsMade++;
+          this.bossClouds++;
+        }
+      }
+      const towerPlan = b.towerCloudPlan;
+      if (!towerPlan) continue;
+      b.towerCloudClock += dt;
+      if (b.towerCloudClock < towerPlan.everySec) continue;
+      b.towerCloudClock -= towerPlan.everySec;
+      let best: Tower | null = null;
+      let bestD = CONFIG.acidifierRules.towerCloudRangePx;
+      for (const tower of this.towers) {
+        const d = Math.hypot(tower.x - b.x, tower.y - b.y);
+        if (d <= bestD) [best, bestD] = [tower, d];
+      }
+      if (!best) continue;
+      this.clouds.push(new Cloud(this, this.puddleLayer, best.x, best.y, cloudRadius * towerPlan.radiusMul, cloudSec));
+      this.cloudsMade++;
+      this.towerClouds++;
+    }
+  }
+
+  /**
+   * Пищевой комок (глава 6, `MapSpec.bolus`): раз в `bolus.everySec` секунд над случайной башней появляется комок и висит `bolus.sec` секунд, медленно сползая влево;
+   *  башни под ним не стреляют (`updateClouds`). Постройку и тапы не загораживает (картинка не ловит касания).
+   */
+  private updateBolus(dt: number): void {
+    if (!LEVEL.bolus) return;
+    const { everySec, sec, radiusPx, driftPx } = CONFIG.bolus;
+    if (this.bolus) {
+      const b = this.bolus;
+      b.left -= dt;
+      b.x = b.x0 + b.dx * (1 - Math.max(0, b.left) / sec);
+      b.img.setPosition(b.x, b.y).setAlpha(Math.min(1, b.left / 0.4, (sec - b.left) / 0.3 + 0.2));
+      if (b.left <= 0) {
+        b.img.destroy();
+        this.bolus = null;
+      }
+      return;
+    }
+    this.bolusClock += dt;
+    if (this.bolusClock < everySec || this.towers.length === 0) return;
+    this.bolusClock = 0;
+    const tower = this.towers[Math.floor(Math.random() * this.towers.length)];
+    const img = bolusImage(this, radiusPx).setPosition(tower.x, tower.y).setAlpha(0.2);
+    this.fxLayer.add(img);
+    this.bolus = { img, x: tower.x, y: tower.y, x0: tower.x, dx: -driftPx, left: sec };
+    this.bolusesMade++;
+    if (QA_MODE) qaLog(this, 'bolus', { n: this.bolusesMade, x: Math.round(tower.x), y: Math.round(tower.y), wave: this.waveIdx });
   }
 
   /** Аура Витамина: каждая башня получает самый сильный (наименьший) множитель паузы среди работающих Витаминов, в радиусе которых стоит её центр; Витамины не складываются. */

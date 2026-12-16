@@ -12,12 +12,16 @@ import { COLORS, MIN_FONT, TEXT_COLORS, fs } from '../theme';
 
 const { width: W } = CONFIG.screen;
 
-/** Раскладка: пять карточек в ряд, два ряда; сверху заголовок, снизу «Назад». Координаты — экран игры 1280×720. */
+/** Раскладка: пять карточек в ряд, два ряда (страница — 10 уровней); сверху заголовок, снизу «Назад» и стрелки страниц. Координаты — экран игры 1280×720. */
 const CARD = { w: 220, h: 256, gap: 30, cols: 5, left: 30, top: 104, rowGap: 16 };
+/** Уровней на странице выбора (уровней в игре больше 10 — с главы 6). */
+const PER_PAGE = 10;
+/** Открытая страница: запоминается до перезапуска игры; при первом входе — страница самого дальнего открытого уровня. */
+let shownPage: number | null = null;
 
 const levelName = (level: number): string => t(`levelName${level}` as TextKey);
 
-/** Выбор уровня: 10 карточек (номер, название, что нового, звёзды или замок), тап по открытой начинает партию, по закрытой — «нельзя». */
+/** Выбор уровня: по 10 карточек на странице (номер, название, что нового, звёзды или замок), тап по открытой начинает партию, по закрытой — «нельзя»; стрелки внизу листают страницы. */
 export class LevelsScene extends Phaser.Scene {
   private cards: LevelCardInfo[] = [];
   private back!: Rect;
@@ -33,9 +37,30 @@ export class LevelsScene extends Phaser.Scene {
     this.cards = [];
     this.cameras.main.setBackgroundColor(COLORS.background);
     const title = this.add.text(W / 2, 54, t('levelsTitle'), textStyle(50, TEXT_COLORS.accent)).setOrigin(0.5);
-    for (let level = 1; level <= CONFIG.levels.count; level++) this.addCard(level);
+    const pages = Math.ceil(CONFIG.levels.count / PER_PAGE);
+    if (shownPage === null) {
+      let far = 1;
+      for (let level = 1; level <= CONFIG.levels.count; level++) if (isLevelOpen(level)) far = level;
+      shownPage = Math.floor((far - 1) / PER_PAGE);
+    }
+    const page = Math.min(pages - 1, Math.max(0, shownPage));
+    const first = page * PER_PAGE + 1;
+    const last = Math.min(CONFIG.levels.count, first + PER_PAGE - 1);
+    for (let level = first; level <= last; level++) this.addCard(level);
     this.back = addButton(this, { x: 150, y: 668, w: 240, h: 60, label: t('back'), fontSize: 30, fill: 0x2a3550, line: 0x4a5c82, onTap: () => this.scene.start('Menu') });
-    setScreenInfo(() => (this.scene.isActive() ? { scene: 'levels', buttons: { back: this.back }, texts: [title.text], levels: this.cards } : null));
+    const buttons: Record<string, Rect> = { back: this.back };
+    const texts = [title.text];
+    if (pages > 1) {
+      const turn = (to: number): void => {
+        shownPage = to;
+        this.scene.restart();
+      };
+      const pageText = this.add.text(W / 2, 668, t('levelsPage', { a: first, b: last }), textStyle(28, TEXT_COLORS.soft)).setOrigin(0.5);
+      texts.push(pageText.text);
+      if (page > 0) buttons.pagePrev = addButton(this, { x: W / 2 - 230, y: 668, w: 110, h: 60, label: t('pagePrev'), fontSize: 34, fill: 0x2a3550, line: 0x4a5c82, onTap: () => turn(page - 1) });
+      if (page < pages - 1) buttons.pageNext = addButton(this, { x: W / 2 + 230, y: 668, w: 110, h: 60, label: t('pageNext'), fontSize: 34, fill: 0x2a3550, line: 0x4a5c82, onTap: () => turn(page + 1) });
+    }
+    setScreenInfo(() => (this.scene.isActive() ? { scene: 'levels', buttons, texts, levels: this.cards } : null));
     // сохранение изменили в другой вкладке — карточки перерисовываются (находка аудита MASTER-0064)
     const onStorage = (event: StorageEvent): void => {
       if (event.key === META_KEY || event.key === null) this.scene.restart();
@@ -45,7 +70,7 @@ export class LevelsScene extends Phaser.Scene {
   }
 
   private addCard(level: number): void {
-    const i = level - 1;
+    const i = (level - 1) % PER_PAGE;
     const col = i % CARD.cols;
     const row = Math.floor(i / CARD.cols);
     const x0 = CARD.left + col * (CARD.w + CARD.gap);

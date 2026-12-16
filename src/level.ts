@@ -25,6 +25,10 @@ export interface MapSpec {
   dark?: ReadonlyArray<readonly [number, number, number, number]>;
   /** Зона «течение» (глава 5): рёбра (из узла, в узел), на которых бактерии идут быстрее (`flow.speedMul`); зона — клетки дорожки у этих рёбер. */
   flow?: ReadonlyArray<readonly [string, string]>;
+  /** Зона «кислота» (глава 6): рёбра (из узла, в узел), на которых бактерии идут медленнее (`acid.speedMul`), а лужи Сиропа живут меньше (`acid.puddleSecMul`); зона — клетки дорожки у этих рёбер. */
+  acid?: ReadonlyArray<readonly [string, string]>;
+  /** Пищевой комок (глава 6): над картой проплывает комок и на время заслоняет выстрелы башен под собой (`bolus`). */
+  bolus?: boolean;
 }
 /** Пробка на карте: ребро (из узла, в узел), которое она закрывает; dna — в пробке редкая капсула ДНК (`obstacles.plugDna`). */
 export interface PlugSpec {
@@ -102,6 +106,23 @@ const LUNG_BODY: ReadonlyArray<readonly [string, string]> = [['U1', 'U2'], ['D1'
 /** Зона «течение» карты «Лёгкие»: длинные прямые ветви бронхов. */
 const LUNG_FLOW: ReadonlyArray<readonly [string, string]> = [['U1', 'U2'], ['D1', 'D2']];
 
+/**
+ * Узлы карты «Желудок» (глава 6, уровни 11–12; план docs/levels30-enemies-plan-2026-10-26.md, п. 7; состав — docs/chapter6-build-2026-12-15.md): вход сверху справа — пищевод (A),
+ * B — второй вход снизу (уровень 12); мешок: верх (малая кривизна) Q1 → Q2, правая стенка вниз Q1 → R1, дно (большая кривизна) R1 → R2, перемычка через середину Q1 → K → R2;
+ * всё сходится к привратнику P; изгиб у выхода G1–G2 — по правилу карт.
+ */
+const STOMACH_NODES: Record<string, readonly [number, number]> = {
+  A: [18.6, 1.8], B: [18.6, 12.2],
+  Q1: [14.8, 2.8], Q2: [9.6, 2.2], R1: [14.4, 10.8], R2: [9.4, 11.8],
+  K: [11.6, 7.0], P: [5.8, 7.0],
+  G1: [3.3, 4.6], G2: [1.5, 9.4],
+  X: [-1, 7.0],
+};
+/** Общая часть карты «Желудок»: стенки мешка, перемычка, привратник и изгиб у выхода. */
+const STOMACH_BODY: ReadonlyArray<readonly [string, string]> = [['Q1', 'Q2'], ['Q1', 'R1'], ['Q1', 'K'], ['K', 'R2'], ['R1', 'R2'], ['Q2', 'P'], ['R2', 'P'], ['P', 'G1'], ['G1', 'G2'], ['G2', 'X']];
+/** Зона «кислота» карты «Желудок»: дно мешка. */
+const STOMACH_ACID: ReadonlyArray<readonly [string, string]> = [['R1', 'R2'], ['R2', 'P']];
+
 /** Перевод точки макета карт (docs/mockups/maps-levels-1-4.html: колонка и ряд клеток 77,25 px, колонка от края организма) в единицы `map.pathUnit`. */
 const fromMockup = (col: number, row: number): readonly [number, number] => [col * 0.75 - 0.5, (row + 0.5) * 0.75 - 0.5];
 
@@ -112,7 +133,7 @@ const fromMockup = (col: number, row: number): readonly [number, number] => [col
  *  nose — «Нос» уровня 2 (план docs/level2-plan-2026-10-23.md, раздел 2.5; макет `?map=2`): два входа, два канала до организма, перемычка из верхнего канала в нижний; три маршрута, верхний канал получает 25 % бактерий, нижний — 75 %.
  *   У спусков каналов — изгибы (узлы UD и LD; решение владельца 18 ноября 2026, сообщение 1, п. 3): по правилу карт (docs/td-rules.md) для каждого пути есть клетка, где одна бактерия проходит под Таблеткой ≥ 700 px (qa/map-check.mjs).
  */
-export const MAPS: Record<'roots' | 'throat' | 'nose' | 'mouth3' | 'mouth4' | 'ear5' | 'ear6' | 'skin7' | 'skin8' | 'lungs9' | 'lungs10', MapSpec> = {
+export const MAPS: Record<'roots' | 'throat' | 'nose' | 'mouth3' | 'mouth4' | 'ear5' | 'ear6' | 'skin7' | 'skin8' | 'lungs9' | 'lungs10' | 'stomach11' | 'stomach12', MapSpec> = {
   roots: {
     cols: 24,
     rows: 19,
@@ -246,13 +267,33 @@ export const MAPS: Record<'roots' | 'throat' | 'nose' | 'mouth3' | 'mouth4' | 'e
     startCenter: [7.5, 7.0],
     flow: LUNG_FLOW,
   },
+  /** «Желудок» уровня 11 (глава 6): один вход — пищевод сверху справа; мешок с тремя путями (верх, перемычка, дно с кислотой) к привратнику; над картой проплывает пищевой комок. */
+  stomach11: {
+    cols: 24,
+    rows: 19,
+    nodes: STOMACH_NODES,
+    edges: [['A', 'Q1'], ...STOMACH_BODY],
+    startCenter: [7.5, 7.0],
+    acid: STOMACH_ACID,
+    bolus: true,
+  },
+  /** «Желудок» уровня 12: та же карта, второй вход снизу справа — сразу на дно мешка (узел R1). */
+  stomach12: {
+    cols: 24,
+    rows: 19,
+    nodes: STOMACH_NODES,
+    edges: [['A', 'Q1'], ['B', 'R1'], ...STOMACH_BODY],
+    startCenter: [7.5, 7.0],
+    acid: STOMACH_ACID,
+    bolus: true,
+  },
 };
 
 /** Какая карта у уровня: уровень 1 — «Горло», уровень 2 — «Нос», уровни 3–4 — «Рот», остальные пока «корни» (свои карты уровней 3–4 — после макетов, решение владельца 18 октября 2026).
  *  В режиме проверки без `&levelwaves` — всегда «корни»: прежний тестовый уровень, на котором построены проверки механик. */
 export function mapOfLevel(level: number): keyof typeof MAPS {
   if (!LEVEL_WAVES) return 'roots';
-  return level === 1 ? 'throat' : level === 2 ? 'nose' : level === 3 ? 'mouth3' : level === 4 ? 'mouth4' : level === 5 ? 'ear5' : level === 6 ? 'ear6' : level === 7 ? 'skin7' : level === 8 ? 'skin8' : level === 9 ? 'lungs9' : level === 10 ? 'lungs10' : 'roots';
+  return level === 1 ? 'throat' : level === 2 ? 'nose' : level === 3 ? 'mouth3' : level === 4 ? 'mouth4' : level === 5 ? 'ear5' : level === 6 ? 'ear6' : level === 7 ? 'skin7' : level === 8 ? 'skin8' : level === 9 ? 'lungs9' : level === 10 ? 'lungs10' : level === 11 ? 'stomach11' : level === 12 ? 'stomach12' : 'roots';
 }
 
 /** Карта, по которой сейчас идёт партия (меняется `useLevelMap` перед стартом уровня); все таблицы ниже пересчитываются вместе с ней. */
@@ -325,6 +366,10 @@ export let DARK_TILES: ReadonlySet<string> = new Set();
 export let FLOW_TILES: ReadonlySet<string> = new Set();
 /** Номера рёбер течения (в EDGES): бактерия на таком ребре идёт быстрее (клетки FLOW_TILES — рисунок зоны). */
 export let FLOW_EDGES: ReadonlySet<number> = new Set();
+/** Клетки зоны «кислота» (`MapSpec.acid`): клетки дорожки, ближайшее ребро которых — ребро кислоты; лужа Сиропа на такой клетке живёт меньше. */
+export let ACID_TILES: ReadonlySet<string> = new Set();
+/** Номера рёбер кислоты (в EDGES): бактерия на таком ребре идёт медленнее. */
+export let ACID_EDGES: ReadonlySet<number> = new Set();
 /** Ребро каждой пробки карты (номер в EDGES, по порядку `LEVEL.plugs`). */
 export let PLUG_EDGES: number[] = [];
 /** Клетки, которые достают только ветку пробки (по порядку `LEVEL.plugs`): под постройку — после того, как пробка разбита. */
@@ -385,6 +430,8 @@ export function useLevelMap(level: number): void {
   const flowEdges = new Set((LEVEL.flow ?? []).map(([a, b]) => EDGES.find((e) => e.from === a && e.to === b)?.id ?? -1));
   const flowLimit = pathWidth / 2 + 0.2 * tile;
   const flow = new Set<string>();
+  const acidEdges = new Set((LEVEL.acid ?? []).map(([a, b]) => EDGES.find((e) => e.from === a && e.to === b)?.id ?? -1));
+  const acid = new Set<string>();
   for (let col = 0; col < LEVEL.cols; col++) {
     for (let row = 0; row < LEVEL.rows; row++) {
       const center = tileCenter(col, row);
@@ -404,6 +451,7 @@ export function useLevelMap(level: number): void {
       const key = cellKey(col, row);
       if (nearest < limit) path.add(key);
       if (nearest < flowLimit && flowEdges.has(nearestEdge)) flow.add(key);
+      else if (nearest < flowLimit && acidEdges.has(nearestEdge)) acid.add(key);
       else if (nearest > buildMaxDistPx) blocked.add(key);
       // клетка достаёт только закрытую ветку: под постройку — после того, как пробка разбита
       else if (nearestOpen > buildMaxDistPx && nearestClosed >= 0) plugLocked[PLUG_EDGES.indexOf(nearestClosed)]?.push([col, row]);
@@ -412,6 +460,8 @@ export function useLevelMap(level: number): void {
   PATH_TILES = path;
   FLOW_TILES = flow;
   FLOW_EDGES = new Set([...flowEdges].filter((id) => id >= 0));
+  ACID_TILES = acid;
+  ACID_EDGES = new Set([...acidEdges].filter((id) => id >= 0));
   PLUG_LOCKED = plugLocked;
   const obstacles = QA_OBSTACLES && id === 'roots' ? qaObstacles(path, blocked) : { teeth: LEVEL.teeth ?? [], plaque: LEVEL.plaque ?? [] };
   // клетка с препятствием рисуется самим препятствием, а не штриховкой закрытой клетки

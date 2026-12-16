@@ -84,6 +84,8 @@ export const COLORS = {
     thief: { body: 0x93ad74, shell: 0x3f5a2c, crack: 0x23361a },
     /** Носитель (глава 5) — бледно-голубой с прозрачной капсулой ДНК (лист главы 5, `src/objects/chapter5Art.ts`). */
     carrier: { body: 0xcfe6f2, shell: 0x4f7c96, crack: 0x2a4a5e },
+    /** Таран (глава 6) — серо-бурый с пластиной-лбом (лист главы 6, `src/objects/chapter6Art.ts`). */
+    ram: { body: 0xb98d6c, shell: 0x5c3d2a, crack: 0x3a2618 },
   } satisfies Record<Kind, { body: number; shell: number; crack: number }>,
   /** Крест лекаря, аура лекаря, лужа сиропа и луч шприца. */
   cross: 0xe0457a,

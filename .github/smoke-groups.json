@@ -27,7 +27,13 @@
     "group": "Башни и бактерии: Лампа, Витамин, все вместе, виды бактерий, Холод, Пластырь, Сыворотка, Спрей (towers, часть 2; плёнка)",
     "key": "towers-b",
     "scenarios": "towers",
-    "towers_only": "lamp,vitamin,mixed,swarm,runner,healer,regen,commander,brood,giant,leaper,phago,stealth,toxin,frost,patch,serum,spray,probiotic,drip,vaccine,sorbent,mutant,parasite,film,ch2bosses,ch2obstacles,ch3,ch4,ch5"
+    "towers_only": "lamp,vitamin,mixed,swarm,runner,healer,regen,commander,brood,giant,leaper,phago,stealth,toxin,frost,patch,serum,spray,probiotic,drip,vaccine,sorbent,mutant,parasite,film"
+  },
+  {
+    "group": "Главы 2–6: боссы, препятствия, условия, карты (towers, часть 3)",
+    "key": "towers-c",
+    "scenarios": "towers",
+    "towers_only": "ch2bosses,ch2obstacles,ch3,ch4,ch5,ch6"
   },
   {
     "group": "Карточка, слияние, мутации, «Продолжить» в режиме постройки, клавиши (card, merge, mutations, sell, special, strip, sell-gap, resume-tap, keys)",
