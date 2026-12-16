@@ -731,7 +731,7 @@ function starsOf(game) {
 }
 const emptyLevels = () => Object.fromEntries(Object.keys(META.upgrades).map((id) => [id, 0]));
 /** Первые победы над боссами и «без потерь» по уровням — то, что игра хранит в сохранении (бот передаёт улучшения адресом, сохранение не пишется, поэтому ведёт их сам). */
-const emptyProgress = () => ({ bossWins: Array(10).fill(0), flawless: Array(10).fill(0) });
+const emptyProgress = () => ({ bossWins: Array(30).fill(0), flawless: Array(30).fill(0) });
 
 /**
  * Очки ДНК за партию — как `dnaParts` в src/meta.ts (документ дизайна, раздел 6): за волны (2k + 0,1·k(k+1)) × множитель уровня; добавка за первую победу на уровне без босса; перевод остатка монет (только при победе);
@@ -2490,8 +2490,8 @@ async function ladderLane(profile, run) {
   const key = `${profile}:${run}`;
   const saved = STATE_IN ? JSON.parse(fs.readFileSync(path.resolve(STATE_IN), 'utf8')).lanes?.[key] : null;
   const lane = saved
-    ? { ...saved, levels: { ...emptyLevels(), ...saved.levels }, stars: [...saved.stars], best: [...(saved.best ?? Array(10).fill(0))], progress: saved.progress ?? emptyProgress(), perLevel: [...saved.perLevel] }
-    : { profile, strategy: STRATEGY_LABEL, run, dna: 0, levels: startLevels(), stars: Array(10).fill(0), best: Array(10).fill(0), progress: emptyProgress(), nextLevel: 1, stuckAt: null, perLevel: [] };
+    ? { ...saved, levels: { ...emptyLevels(), ...saved.levels }, stars: [...saved.stars], best: [...(saved.best ?? Array(30).fill(0))], progress: saved.progress ?? emptyProgress(), perLevel: [...saved.perLevel] }
+    : { profile, strategy: STRATEGY_LABEL, run, dna: 0, levels: startLevels(), stars: Array(30).fill(0), best: Array(30).fill(0), progress: emptyProgress(), nextLevel: 1, stuckAt: null, perLevel: [] };
   ladderLanes.push(lane);
   ladderState.lanes[key] = lane;
   const tag = `${profileTitle()} дорожка ${run}`;
@@ -2595,8 +2595,10 @@ async function ladderLane(profile, run) {
         return true;
       }
       const stars = starsOf(game);
-      const newStars = Math.max(0, stars - lane.stars[level - 1]);
-      if (stars > lane.stars[level - 1]) lane.stars[level - 1] = stars;
+      // звёзды уровня: в состоянии лестниц до 16 декабря 2026 массив был на 10 уровней — на уровнях 11+ без `?? 0` получалось NaN и счёт ДНК портился
+      const hadStars = lane.stars[level - 1] ?? 0;
+      const newStars = Math.max(0, stars - hadStars);
+      if (stars > hadStars) lane.stars[level - 1] = stars;
       // предел счёта ДНК (вариант Г): после победы на уровне `level` открыты кольца для уровня `level + 1`
       const capNow = dnaCapOf(META, lane.levels, openRingsAt(META, game.result === 'won' ? level + 1 : level), game.result === 'won' ? level + 1 : level);
       const gained = Math.max(0, Math.min(dnaForGame(game, false, lane.progress, level) + newStars * STARS_RULE.dna, capNow - lane.dna));
