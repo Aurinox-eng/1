@@ -7321,7 +7321,7 @@ async function typesCh7(browser, baseUrl) {
     endA.bacteriaMerges >= 2 && mostA >= 2 && mostA <= maxCount && badHp === 0 && badR === 0);
 
   // ---- Б. Ком вбирает бактерий, которых касается
-  const gB = await openGame(context, baseUrl, `${p} Ком`, { query: ALL_TOWERS, speed: 4, cfg: base({ coccus: 8 }, 3, 0, ['types.coccus.hp:50', 'bosses.lump.speedFactor:0.15', 'bosses.lump.hp:1000']) });
+  const gB = await openGame(context, baseUrl, `${p} Ком`, { query: `${ALL_TOWERS}${middleEntranceOnly()}`, speed: 4, cfg: base({ coccus: 8 }, 3, 0, ['types.coccus.hp:50', 'bosses.lump.speedFactor:0.15', 'bosses.lump.hp:1000']) });
   const spawnedB = await gB.page.evaluate(() => window.__pvb.spawnBoss('lump'));
   let lumpB = null;
   const endB = await pollUntil(gB, (st) => {
@@ -7345,8 +7345,10 @@ async function typesCh7(browser, baseUrl) {
   check(`${p} Обжора выпущена (${spawnedV}): ударов ${gl?.hits}, поглощено ${gl?.absorbed} (ждали половину, с точностью до одного)`, spawnedV && gl && gl.hits >= 10 && Math.abs(gl.absorbed - Math.floor(gl.hits / 2)) <= 1);
 
   // ---- Г. Слиток: фазы
-  const gG = await openGame(context, baseUrl, `${p} Слиток`, { query: ALL_TOWERS, speed: 4, cfg: base({ coccus: 4 }, 2, TW.pill.price, ['towers.pill.range:3000', 'towers.pill.damage:40', 'types.coccus.hp:100000', 'bosses.ingot.hp:6000', 'bosses.ingot.speedFactor:0.05']) });
+  const gG = await openGame(context, baseUrl, `${p} Слиток`, { query: `${ALL_TOWERS}${middleEntranceOnly()}`, speed: 4, cfg: base({ coccus: 4 }, 2, TW.pill.price, ['towers.pill.range:3000', 'towers.pill.damage:40', 'types.coccus.hp:100000', 'bosses.ingot.hp:6000', 'bosses.ingot.speedFactor:0.05']) });
   const spawnedG = await gG.page.evaluate(() => window.__pvb.spawnBoss('ingot'));
+  // башня — после первого вбирания: иначе Слиток уходит из фазы 0 раньше, чем его догонят кокки
+  await pollUntil(gG, (st) => st.engulfs >= 1 || st.elapsed > 60, 150000, 30);
   await gG.placeTowersOf('pill', [[FREE.a[0], FREE.a[1]]]);
   const seen = { engulf0: 0, engulfLater: 0, hits1: 0, abs1: 0, speed0: 0, speed2: 0 };
   let prev = null;
@@ -7373,8 +7375,8 @@ async function typesCh7(browser, baseUrl) {
     spawnedG && seen.engulf0 >= 1 && seen.engulfLater === 0 && seen.hits1 >= 3 && Math.abs(seen.abs1 - Math.floor(seen.hits1 / 3)) <= 1 && seen.speed0 > 0 && seen.speed2 / seen.speed0 > 1.4 && seen.speed2 / seen.speed0 < 1.8);
 
   // ---- Д. усиленный Слиток вбирает мини-босса
-  const gD = await openGame(context, baseUrl, `${p} Слиток усиленный`, { query: ALL_TOWERS, speed: 4, cfg: base({}, 900, 0, ['bosses.ingot.speedFactor:0.05', 'bosses.ingot.engulfMiniBosses:1']) });
-  const spawnedD = await gD.page.evaluate(() => window.__pvb.spawnBoss('ingot'));
+  const gD = await openGame(context, baseUrl, `${p} Слиток усиленный`, { query: `${ALL_TOWERS}${middleEntranceOnly()}`, speed: 4, cfg: base({}, 900, 0, ['bosses.ingot.speedFactor:0.05']) });
+  const spawnedD = await gD.page.evaluate(() => window.__pvb.spawnBoss('ingot', { engulfMiniBosses: true }));
   await sleep(1500);
   await gD.page.evaluate(() => window.__pvb.spawnBoss('general'));
   const endD = await pollUntil(gD, (st) => st.engulfs >= 1 || st.elapsed > 40, 150000, 30);
