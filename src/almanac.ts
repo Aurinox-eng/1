@@ -58,4 +58,5 @@ export const ALMANAC_BEATEN_BY: Record<BacteriumKind, TowerId[]> = {
   thief: ['syrup', 'pill', 'frost'],
   carrier: ['pill', 'syringe', 'ampule'],
   ram: ['syringe', 'ampule', 'frost'],
+  merger: ['ampule', 'syringe', 'antibiotic'],
 };

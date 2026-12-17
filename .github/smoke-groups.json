@@ -36,6 +36,12 @@
     "towers_only": "ch2bosses,ch2obstacles,ch3,ch4,ch5,ch6"
   },
   {
+    "group": "Глава 7: Сливающиеся, Ком, Обжора, Слиток, карта «Кишечник», условия (towers, часть 4)",
+    "key": "towers-d",
+    "scenarios": "towers",
+    "towers_only": "ch7"
+  },
+  {
     "group": "Карточка, слияние, мутации, «Продолжить» в режиме постройки, клавиши (card, merge, mutations, sell, special, strip, sell-gap, resume-tap, keys)",
     "key": "card",
     "scenarios": "card merge mutations sell special strip sell-gap resume-tap keys",

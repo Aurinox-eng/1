@@ -6,12 +6,13 @@ import { LEVEL_WAVES, QA_CONDITION } from './debug';
  * Особое условие уровня (план docs/content-plan-2026-10-26.md, раздел 5; числа — `CONFIG.conditions`): «Сладкое» — бактерии быстрее, награда больше; «Без продажи» — башни нельзя продать;
  * «Заложенность» — башни видят ближе, монет за волну больше; «Запас» — башен на поле не больше `reserve.maxTowers`; «Отёк» — постройка дороже, награда больше;
  * «Корка» — броня бактерий больше, стартовых монет больше; «Чих» — раз в `sneeze.everySec` секунд всех бактерий сдувает вперёд по дорожке;
- * «Глубокий вдох» — каждая `breath.every`-я волна больше и приносит больше монет; «Кислая среда» — лужи Сиропа живут меньше; «Голод» — награда меньше, стартовых монет больше.
+ * «Глубокий вдох» — каждая `breath.every`-я волна больше и приносит больше монет; «Кислая среда» — лужи Сиропа живут меньше; «Голод» — награда меньше, стартовых монет больше;
+ * «Флора» — бактерии прочнее, Пробиотик приносит больше; «Перистальтика» — бактерии быстрее.
  * Условие берётся по таблице `conditions.byLevel` (в режиме проверки — только с `&levelwaves`, как карта и волны уровня); `?qa&cond=…` ставит условие на любом уровне.
  */
-export type ConditionId = 'sweet' | 'nosell' | 'congestion' | 'reserve' | 'swelling' | 'crust' | 'sneeze' | 'breath' | 'acidic' | 'hunger';
+export type ConditionId = 'sweet' | 'nosell' | 'congestion' | 'reserve' | 'swelling' | 'crust' | 'sneeze' | 'breath' | 'acidic' | 'hunger' | 'flora' | 'peristalsis';
 
-const IDS: ReadonlyArray<ConditionId> = ['sweet', 'nosell', 'congestion', 'reserve', 'swelling', 'crust', 'sneeze', 'breath', 'acidic', 'hunger'];
+const IDS: ReadonlyArray<ConditionId> = ['sweet', 'nosell', 'congestion', 'reserve', 'swelling', 'crust', 'sneeze', 'breath', 'acidic', 'hunger', 'flora', 'peristalsis'];
 const QA_PICK: ConditionId | null = IDS.find((id) => id === QA_CONDITION) ?? null;
 
 /** Условие уровня `level` (нет — null). */
@@ -33,7 +34,18 @@ export function activeCondition(): ConditionId | null {
 
 /** Множитель скорости бактерий от условия партии. */
 export function conditionSpeedMul(): number {
+  if (active === 'peristalsis') return CONFIG.conditions.peristalsis.speedMul;
   return active === 'sweet' ? CONFIG.conditions.sweet.speedMul : 1;
+}
+
+/** Множитель прочности бактерий и боссов от условия партии («Флора»). */
+export function conditionHpMul(): number {
+  return active === 'flora' ? CONFIG.conditions.flora.hpMul : 1;
+}
+
+/** Множитель дохода Пробиотика от условия партии («Флора»). */
+export function conditionIncomeMul(): number {
+  return active === 'flora' ? CONFIG.conditions.flora.incomeMul : 1;
 }
 
 /** Множитель награды за бактерию от условия партии («Заложенность»: доход волны делится между её бактериями, поэтому «монет за волну» — та же награда за бактерию). */
@@ -112,5 +124,7 @@ export function conditionLine(id: ConditionId): string {
   if (id === 'breath') return t('condBreath', { n: CONFIG.conditions.breath.every, mul: CONFIG.conditions.breath.countMul });
   if (id === 'acidic') return t('condAcidic', { mul: Math.round(1 / CONFIG.conditions.acidic.puddleSecMul) });
   if (id === 'hunger') return t('condHunger', { reward: Math.round((1 - CONFIG.conditions.hunger.rewardMul) * 100), coins: CONFIG.conditions.hunger.startCoins });
+  if (id === 'flora') return t('condFlora', { hp: Math.round((CONFIG.conditions.flora.hpMul - 1) * 100), mul: CONFIG.conditions.flora.incomeMul });
+  if (id === 'peristalsis') return t('condPeristalsis', { speed: Math.round((CONFIG.conditions.peristalsis.speedMul - 1) * 100) });
   return t('condNoSell');
 }

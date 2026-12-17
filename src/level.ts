@@ -29,6 +29,8 @@ export interface MapSpec {
   acid?: ReadonlyArray<readonly [string, string]>;
   /** Пищевой комок (глава 6): над картой проплывает комок и на время заслоняет выстрелы башен под собой (`bolus`). */
   bolus?: boolean;
+  /** Ворсинки (глава 7): клетки `teeth` рисуются ворсинками — то же непроходимое препятствие, что зуб (строить нельзя, луч и свет не проходят). */
+  villi?: boolean;
 }
 /** Пробка на карте: ребро (из узла, в узел), которое она закрывает; dna — в пробке редкая капсула ДНК (`obstacles.plugDna`). */
 export interface PlugSpec {
@@ -123,6 +125,25 @@ const STOMACH_BODY: ReadonlyArray<readonly [string, string]> = [['Q1', 'Q2'], ['
 /** Зона «кислота» карты «Желудок»: дно мешка. */
 const STOMACH_ACID: ReadonlyArray<readonly [string, string]> = [['R1', 'R2'], ['R2', 'P']];
 
+/**
+ * Узлы карты «Кишечник» (глава 7, уровни 13–14; план docs/levels30-enemies-plan-2026-10-26.md, п. 7; состав — docs/chapter7-build-2026-12-16.md): вход сверху справа (A),
+ * B — второй вход снизу справа (уровень 14); длинная извилистая кишка петлями: верхний ход I1 → I2, петля вправо I2 → I3 → I4, нижний ход I4 → I5, подъём I5 → I6;
+ * короткая перемычка I2 → I6 срезает петлю; изгиб у выхода G1–G2 — по правилу карт.
+ */
+const GUT_NODES: Record<string, readonly [number, number]> = {
+  A: [18.6, 1.8], B: [18.6, 12.2],
+  I1: [12.4, 2.0], I2: [10.8, 5.8], I3: [15.8, 6.6], I4: [15.6, 10.6], I5: [10.0, 11.8], I6: [6.8, 7.2],
+  G1: [3.3, 4.6], G2: [1.5, 9.4],
+  X: [-1, 7.0],
+};
+/** Общая часть карты «Кишечник»: петли кишки, перемычка и изгиб у выхода. */
+const GUT_BODY: ReadonlyArray<readonly [string, string]> = [['I1', 'I2'], ['I2', 'I3'], ['I3', 'I4'], ['I4', 'I5'], ['I5', 'I6'], ['I2', 'I6'], ['I6', 'G1'], ['G1', 'G2'], ['G2', 'X']];
+
+/** Ворсинки карты «Кишечник»: клетки (колонка, ряд) сетки под башни внутри петель кишки; строить нельзя, луч и свет не проходят (как зубы главы 2). */
+const GUT_VILLI: ReadonlyArray<readonly [number, number]> = [[18, 5], [14, 11], [7, 11], [2, 7]];
+/** Налёт карты «Кишечник»: внутри нижней петли (3 клетки) и над подъёмом к выходу (2 клетки); башни разбивают его ударами (как в главе 2). */
+const GUT_PLAQUE: ReadonlyArray<PlaqueSpec> = [{ cells: [[16, 10], [17, 10], [18, 10]] }, { cells: [[4, 5], [5, 5]] }];
+
 /** Перевод точки макета карт (docs/mockups/maps-levels-1-4.html: колонка и ряд клеток 77,25 px, колонка от края организма) в единицы `map.pathUnit`. */
 const fromMockup = (col: number, row: number): readonly [number, number] => [col * 0.75 - 0.5, (row + 0.5) * 0.75 - 0.5];
 
@@ -133,7 +154,7 @@ const fromMockup = (col: number, row: number): readonly [number, number] => [col
  *  nose — «Нос» уровня 2 (план docs/level2-plan-2026-10-23.md, раздел 2.5; макет `?map=2`): два входа, два канала до организма, перемычка из верхнего канала в нижний; три маршрута, верхний канал получает 25 % бактерий, нижний — 75 %.
  *   У спусков каналов — изгибы (узлы UD и LD; решение владельца 18 ноября 2026, сообщение 1, п. 3): по правилу карт (docs/td-rules.md) для каждого пути есть клетка, где одна бактерия проходит под Таблеткой ≥ 700 px (qa/map-check.mjs).
  */
-export const MAPS: Record<'roots' | 'throat' | 'nose' | 'mouth3' | 'mouth4' | 'ear5' | 'ear6' | 'skin7' | 'skin8' | 'lungs9' | 'lungs10' | 'stomach11' | 'stomach12', MapSpec> = {
+export const MAPS: Record<'roots' | 'throat' | 'nose' | 'mouth3' | 'mouth4' | 'ear5' | 'ear6' | 'skin7' | 'skin8' | 'lungs9' | 'lungs10' | 'stomach11' | 'stomach12' | 'intestine13' | 'intestine14', MapSpec> = {
   roots: {
     cols: 24,
     rows: 19,
@@ -287,13 +308,35 @@ export const MAPS: Record<'roots' | 'throat' | 'nose' | 'mouth3' | 'mouth4' | 'e
     acid: STOMACH_ACID,
     bolus: true,
   },
+  /** «Кишечник» уровня 13 (глава 7): один вход сверху справа; кишка петлями с перемычкой; ворсинки (непроходимые клетки) и налёт. */
+  intestine13: {
+    cols: 24,
+    rows: 19,
+    nodes: GUT_NODES,
+    edges: [['A', 'I1'], ...GUT_BODY],
+    startCenter: [7.5, 7.0],
+    teeth: GUT_VILLI,
+    villi: true,
+    plaque: GUT_PLAQUE,
+  },
+  /** «Кишечник» уровня 14: та же карта, второй вход снизу справа — сразу в нижний ход (узел I4). */
+  intestine14: {
+    cols: 24,
+    rows: 19,
+    nodes: GUT_NODES,
+    edges: [['A', 'I1'], ['B', 'I4'], ...GUT_BODY],
+    startCenter: [7.5, 7.0],
+    teeth: GUT_VILLI,
+    villi: true,
+    plaque: GUT_PLAQUE,
+  },
 };
 
 /** Какая карта у уровня: уровень 1 — «Горло», уровень 2 — «Нос», уровни 3–4 — «Рот», остальные пока «корни» (свои карты уровней 3–4 — после макетов, решение владельца 18 октября 2026).
  *  В режиме проверки без `&levelwaves` — всегда «корни»: прежний тестовый уровень, на котором построены проверки механик. */
 export function mapOfLevel(level: number): keyof typeof MAPS {
   if (!LEVEL_WAVES) return 'roots';
-  return level === 1 ? 'throat' : level === 2 ? 'nose' : level === 3 ? 'mouth3' : level === 4 ? 'mouth4' : level === 5 ? 'ear5' : level === 6 ? 'ear6' : level === 7 ? 'skin7' : level === 8 ? 'skin8' : level === 9 ? 'lungs9' : level === 10 ? 'lungs10' : level === 11 ? 'stomach11' : level === 12 ? 'stomach12' : 'roots';
+  return level === 1 ? 'throat' : level === 2 ? 'nose' : level === 3 ? 'mouth3' : level === 4 ? 'mouth4' : level === 5 ? 'ear5' : level === 6 ? 'ear6' : level === 7 ? 'skin7' : level === 8 ? 'skin8' : level === 9 ? 'lungs9' : level === 10 ? 'lungs10' : level === 11 ? 'stomach11' : level === 12 ? 'stomach12' : level === 13 ? 'intestine13' : level === 14 ? 'intestine14' : 'roots';
 }
 
 /** Карта, по которой сейчас идёт партия (меняется `useLevelMap` перед стартом уровня); все таблицы ниже пересчитываются вместе с ней. */

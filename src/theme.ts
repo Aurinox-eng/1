@@ -86,6 +86,8 @@ export const COLORS = {
     carrier: { body: 0xcfe6f2, shell: 0x4f7c96, crack: 0x2a4a5e },
     /** Таран (глава 6) — серо-бурый с пластиной-лбом (лист главы 6, `src/objects/chapter6Art.ts`). */
     ram: { body: 0xb98d6c, shell: 0x5c3d2a, crack: 0x3a2618 },
+    /** Сливающаяся (глава 7) — коралловая со светлыми швами слияния (лист главы 7, `src/objects/chapter7Art.ts`). */
+    merger: { body: 0xff8f73, shell: 0x8a3424, crack: 0x5a1f14 },
   } satisfies Record<Kind, { body: number; shell: number; crack: number }>,
   /** Крест лекаря, аура лекаря, лужа сиропа и луч шприца. */
   cross: 0xe0457a,

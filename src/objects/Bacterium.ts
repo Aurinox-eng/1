@@ -1,6 +1,6 @@
 import Phaser from 'phaser';
 import { conditionArmorMul } from '../conditions';
-import { conditionSpeedMul } from '../conditions';
+import { conditionHpMul, conditionSpeedMul } from '../conditions';
 import { CONFIG, type BossId, type BossSpec, type Ward } from '../config';
 import { ACID_EDGES, EDGES_FROM, EDGES_TO, FLOW_EDGES } from '../level';
 import { pointAt, type Edge } from '../pathing';
@@ -9,8 +9,9 @@ import { COLORS, TOWER_MARK } from '../theme';
 import { artDensity, artImage, bakeArt, discImage, ringImage, setArt, squareBox, type ArtBox } from '../art';
 import type { Tower } from './Tower';
 import { bodyHalfSize, crackCount, drawCracks, drawShape, hasRadialCracks, shellWidth, SPLITTER_LOBE_OFFSET } from './bacteriumArt';
-import { BLINK_EVERY_SEC, BLINK_SEC, BREATH_AMP, EYES_DRAWN, BREATH_SEC, BREATH_STEP, type Eyes, styleBodyBox, styleBodyKey, styleCh2BossKey, styleCh3BossKey, styleCh4BossKey, styleCh5BossKey, styleCh6BossKey } from './styleArt';
-import { BOSS_TINT, CH2_BOSS_ART, CH3_BOSS_ART, CH4_BOSS_ART, CH5_BOSS_ART, CH6_BOSS_ART, bossDecorImage } from './bossDecor';
+import { BLINK_EVERY_SEC, BLINK_SEC, BREATH_AMP, EYES_DRAWN, BREATH_SEC, BREATH_STEP, type Eyes, styleBodyBox, styleBodyKey, styleCh2BossKey, styleCh3BossKey, styleCh4BossKey, styleCh5BossKey, styleCh6BossKey, styleCh7BossKey, styleMergedKey } from './styleArt';
+import { BOSS_TINT, CH2_BOSS_ART, CH3_BOSS_ART, CH4_BOSS_ART, CH5_BOSS_ART, CH6_BOSS_ART, CH7_BOSS_ART, bossDecorImage } from './bossDecor';
+import { mergedScale } from './chapter7Art';
 import { shadowHaloImage } from './chapter2Art';
 
 export type BacteriumKind = keyof typeof CONFIG.types;
@@ -119,7 +120,8 @@ export class Bacterium {
   /** Уникальный номер (нужен проверкам: отличать одну бактерию от другой). */
   readonly id = Bacterium.nextId++;
   readonly kind: BacteriumKind;
-  readonly maxHp: number;
+  /** Полная прочность: у слитой Сливающейся и у вобравшего босса (глава 7) растёт. */
+  maxHp: number;
   /** Множитель прочности, с которым бактерия вышла (волны, в которой она родилась): дети делящейся и матки берут его, а не множитель текущей волны. */
   readonly hpMul: number;
   hp: number;
@@ -134,8 +136,8 @@ export class Bacterium {
   dashing = false;
   /** Башни, которые эта бактерия уже заглушила (спора глушит каждую башню один раз). */
   readonly disabledTowers = new Set<unknown>();
-  /** Радиус описанного круга, пикселей. */
-  readonly radius: number;
+  /** Радиус описанного круга, пикселей (слитая Сливающаяся крупнее, глава 7). */
+  radius: number;
   /** Сколько HP снял последний удар (после брони и кислоты): по нему сцена показывает число урона. */
   lastDealt = 0;
   /** Ускорение от командира рядом (1 — нет); сцена выставляет его каждый кадр. */
@@ -181,8 +183,8 @@ export class Bacterium {
   readonly bossId: BossId | null;
   /** Босс-двойник: тело своего цвета и свой отличительный элемент (режим проверки читает в снимке). */
   decorated = false;
-  /** Монет за уничтожение. */
-  readonly reward: number;
+  /** Монет за уничтожение (у слитой Сливающейся — сумма наград слившихся). */
+  reward: number;
   /** Во сколько раз чаще идут рывки (палочка рядом с Вожаком палочек); сцена выставляет каждый кадр. */
   dashRate = 1;
   /** Босс: часы выпуска бактерий, выпустил ли уже бактерий на доле прочности `burstAt`. */
@@ -208,7 +210,7 @@ export class Bacterium {
   /** Тело и трещины лежат в своём контейнере: его масштаб — размер босса и сплющивание при рывке; кольца и полоска — в общем, без масштаба. */
   private readonly shape: Phaser.GameObjects.Container;
 
-  private readonly baseSpeed: number;
+  private baseSpeed: number;
   /** Замедление от «Сиропа»: сколько секунд ещё действует и во сколько раз медленнее идёт (1 — не замедлена). */
   private slowLeft = 0;
   private slowBy = 1;
@@ -288,7 +290,8 @@ export class Bacterium {
     this.armorMul = extra.armorMul ?? 1;
     this.reward = extra.reward ?? cfg.reward;
     this.visual = this.boss ? CONFIG.bossRules.scale : 1;
-    this.maxHp = this.boss ? this.boss.hp : cfg.hp * hpMul;
+    // «Флора» (уровень 13): прочность бактерий и боссов больше
+    this.maxHp = (this.boss ? this.boss.hp : cfg.hp * hpMul) * conditionHpMul();
     this.hp = this.maxHp;
     this.radius = extentOf(kind) * this.visual;
     const spread = this.boss ? 1 : 1 + (Math.random() * 2 - 1) * CONFIG.bacteria.speedSpread;
@@ -494,6 +497,53 @@ export class Bacterium {
     if (this.hp <= 0) return null;
     if (this.boss?.eraseRadius) return { radius: this.boss.eraseRadius, freeTraps: this.boss.freeTraps ?? false };
     return this.kind === 'ram' ? { radius: this.radius * 0.35 + CONFIG.ramRules.eraseExtraPx, freeTraps: false } : null;
+  }
+
+  /** Сливающаяся (глава 7): сколько Сливающихся в этой (1 — одна); сколько бактерий вобрал босс (Ком, Слиток). */
+  merges = 1;
+  engulfed = 0;
+  /** Сливающаяся догоняет другую впереди (`mergerRules.seekMul`; 1 — нет): сцена выставляет каждый кадр. */
+  mergeSeek = 1;
+
+  /** Может ли слиться с другой Сливающейся (не босс, жива, в ней меньше `mergerRules.maxCount`). */
+  get canMerge(): boolean {
+    return this.kind === 'merger' && !this.boss && this.hp > 0 && this.merges < CONFIG.mergerRules.maxCount;
+  }
+
+  /**
+   * Слияние (глава 7): эта Сливающаяся забирает другую — прочность (полная и оставшаяся) и награда складываются, скорость — медленной из двух,
+   *  тело крупнее (`mergedScale`). Другую сцена убирает с поля без награды.
+   */
+  mergeWith(other: Bacterium): void {
+    this.merges += other.merges;
+    this.maxHp += other.maxHp;
+    this.hp += other.hp;
+    this.reward += other.reward;
+    this.baseSpeed = Math.min(this.baseSpeed, other.baseSpeed);
+    const k = mergedScale(this.merges);
+    this.radius = extentOf(this.kind) * this.visual * k;
+    this.shape.setScale(this.visual * k);
+    this.drawnHp = this.hp;
+    this.redraw();
+    this.updateBar();
+  }
+
+  /** Вбирание (глава 7, Ком и Слиток в первой фазе): null — не вбирает; miniBosses — вбирает и мини-боссов (усиленный Слиток). */
+  get engulfPlan(): { miniBosses: boolean } | null {
+    if (!this.boss || this.hp <= 0) return null;
+    const on = this.phase()?.engulf ?? this.boss.engulf ?? false;
+    return on ? { miniBosses: this.boss.engulfMiniBosses ?? false } : null;
+  }
+
+  /** Вобрать бактерию (глава 7): её оставшаяся прочность прибавляется к прочности босса (и к полной тоже). Другую сцена убирает с поля без награды. */
+  engulf(other: Bacterium): void {
+    const add = Math.max(0, other.hp);
+    this.maxHp += add;
+    this.hp += add;
+    this.engulfed++;
+    this.drawnHp = this.hp;
+    this.redraw();
+    this.updateBar();
   }
 
   /** Приклеена ли бактерия. */
@@ -835,6 +885,8 @@ export class Bacterium {
     const phase = this.phase();
     if (phase?.speedMul) factor *= phase.speedMul;
     factor *= this.stealHaste;
+    // Сливающаяся догоняет другую впереди (глава 7)
+    factor *= this.mergeSeek;
     // Зона «течение» (глава 5): на клетке зоны бактерия идёт быстрее
     if (FLOW_EDGES.size > 0 && FLOW_EDGES.has(this.edge.id)) factor *= CONFIG.flow.speedMul;
     // Зона «кислота» (глава 6): на ребре зоны бактерия идёт медленнее
@@ -912,7 +964,11 @@ export class Bacterium {
     const ch5 = this.bossId ? CH5_BOSS_ART[this.bossId] : undefined;
     if (ch5) return styleCh5BossKey(this.scene, this.kind, ch5, sw);
     const ch6 = this.bossId ? CH6_BOSS_ART[this.bossId] : undefined;
-    return ch6 ? styleCh6BossKey(this.scene, this.kind, ch6, sw) : bodyTexture(this.scene, this.kind, sw, false, this.eyes());
+    if (ch6) return styleCh6BossKey(this.scene, this.kind, ch6, sw);
+    const ch7 = this.bossId ? CH7_BOSS_ART[this.bossId] : undefined;
+    if (ch7) return styleCh7BossKey(this.scene, this.kind, ch7, sw);
+    if (this.merges > 1) return styleMergedKey(this.scene, this.merges, sw);
+    return bodyTexture(this.scene, this.kind, sw, false, this.eyes());
   }
 
   /** Ставит на тело картинку по текущей толщине оболочки и состоянию глаз (если она изменилась). */
@@ -929,7 +985,9 @@ export class Bacterium {
    * Под кислотой удар сильнее. Возвращает true, если бактерия уничтожена.
    */
   hit(damage: number, pierce = false): boolean {
-    const { absorbEvery } = CONFIG.types[this.kind];
+    // Обжора и Слиток (глава 7): своё поглощение ударов (у Слитка — по фазе); у остальных — как у вида
+    const kindEvery = CONFIG.types[this.kind].absorbEvery;
+    const absorbEvery = this.boss ? (this.phase()?.absorbEvery ?? this.boss.absorbEvery ?? kindEvery) : kindEvery;
     const armor = this.armor;
     this.sinceHit = 0;
     this.justAbsorbed = false;

@@ -26,6 +26,7 @@
  *   http://localhost:5173/?qa&pilleyes=0 — Таблетки без глаз (снимки пилота этапа 8, qa/art-shots.mjs); по умолчанию глаза есть (theme.PILL_EYES)
  *   http://localhost:5173/?qa&artsheet   — лист образцов: новые и прежние рисунки рядом; &artsheet=b1|b2 — все бактерии, =t1|t2 — все башни, =l — уровни I–VIII (Таблетка, Сироп, Шприц), заклёпки и знаки рангов; =l2 — уровни IV–VIII остальных семи башен; =s7 — Сыворотка и Спрей I–VIII (этап 7, пачка 1); &stress=high — плотная сцена с рисунками I–VIII (только режим проверки; в игровую сборку не попадает)
  */
+import type { BossSpec } from './config';
 import type { PerfReport } from './perf';
 
 /** Разрешён ли режим проверки в этой сборке (в игровой сборке — всегда false). */
@@ -108,7 +109,7 @@ export const TIME_SCALE: number = QA_MODE ? Math.min(10, Math.max(0.1, Number(pa
  * Журнал пишет сама игра в тот кадр, когда событие случилось, поэтому проверкам не нужно «ловить» его опросом состояния, а реальное время (и скорость сервера) на него не влияет.
  */
 export interface QaEvent {
-  type: 'spawn' | 'kill' | 'blast' | 'beam' | 'latch' | 'chip' | 'leak' | 'boss' | 'fever' | 'menuExit' | 'unfinished' | 'adRewarded' | 'adFullscreen' | 'plugBroken' | 'slime' | 'steal' | 'sneeze' | 'capsule' | 'bolus';
+  type: 'spawn' | 'kill' | 'blast' | 'beam' | 'latch' | 'chip' | 'leak' | 'boss' | 'fever' | 'menuExit' | 'unfinished' | 'adRewarded' | 'adFullscreen' | 'plugBroken' | 'slime' | 'steal' | 'sneeze' | 'capsule' | 'bolus' | 'merge' | 'engulf';
   t: number;
   [key: string]: unknown;
 }
@@ -348,6 +349,9 @@ export interface DebugSnapshot {
   trapsFreed: number;
   bossClouds: number;
   towerClouds: number;
+  /** Глава 7: сколько слияний Сливающихся (bacteriaMerges) и сколько бактерий вобрали боссы (Ком, Слиток) за партию. */
+  bacteriaMerges: number;
+  engulfs: number;
   /** Ловушки Пластыря: где приклеена бактерия и сколько секунд ещё держит. */
   traps: { x: number; y: number; left: number }[];
   /** Накопленный, но ещё не списанный урон по жизням от «дробных» бактерий (рой: 0,25 за штуку); при 1 списывается целая жизнь. */
@@ -386,6 +390,9 @@ export interface DebugSnapshot {
     /** Скорость без замедлений и рывков, пикселей в секунду (с условием уровня «Сладкое»). */
     speed: number;
     latchedTo: { col: number; row: number } | null;
+    /** Глава 7: сколько Сливающихся в этой (1 — одна); сколько бактерий вобрал босс. */
+    merges: number;
+    engulfed: number;
   }[];
   /** Снаряды, капли сиропа и очереди луча в полёте. */
   projectiles: number;
@@ -462,7 +469,8 @@ export interface DebugApi {
   /** Опыт башни в клетке — ранг пересчитывается сразу (предел — уровень игры); только режим проверки. */
   setTowerXp: (col: number, row: number, xp: number) => boolean;
   /** Выпустить босса таблицы `bosses` сейчас (режим проверки); false — нет такого. */
-  spawnBoss: (id: string) => boolean;
+  /** Выпустить босса сейчас; tune — поправки строки босса, как `bossTune` волны (например, усиленный Слиток: { engulfMiniBosses: true }). */
+  spawnBoss: (id: string, tune?: Partial<BossSpec>) => boolean;
   /** На каком расстоянии от точки (x, y) по направлению angle луч или свет упирается в зуб (не дальше length), пикселей (глава 2; режим проверки). */
   toothCut: (x: number, y: number, angle: number, length: number) => number;
   upgradeTower: (col: number, row: number, picks: string[]) => boolean;
