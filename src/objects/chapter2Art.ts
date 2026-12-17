@@ -523,7 +523,7 @@ export function plaqueObstacleImage(scene: Phaser.Scene, cells: number, size: nu
   return artImage(scene, key, box);
 }
 
-export type ConditionIcon = 'sweet' | 'nosell' | 'congestion' | 'reserve' | 'swelling' | 'crust' | 'sneeze' | 'breath' | 'acidic' | 'hunger' | 'flora' | 'peristalsis';
+export type ConditionIcon = 'sweet' | 'nosell' | 'congestion' | 'reserve' | 'swelling' | 'crust' | 'sneeze' | 'breath' | 'acidic' | 'hunger' | 'flora' | 'peristalsis' | 'flush' | 'resistance';
 
 /** Значок условия уровня (круглая плашка радиуса r): «Сладкое» — конфета в обёртке; «Без продажи» — монета, перечёркнутая красным кругом;
  *  «Заложенность» (глава 3) — ухо, звуковые дуги у него приглушены; «Запас» (глава 3) — три башни-кружка под чертой предела. */
@@ -793,6 +793,61 @@ export function conditionIconImage(scene: Phaser.Scene, id: ConditionIcon, r: nu
       ctx.ellipse(-k * 0.28, -k * 0.35, k * 0.26, k * 0.12, 0.6, 0, Math.PI * 2);
       ctx.fillStyle = '#8fe07a';
       ctx.fill();
+    } else if (id === 'flush') {
+      // промывание: три плотные пачки кружков-бактерий, подгоняемые волной воды (волны выходят пачками)
+      const k = r * 0.5;
+      for (const gx of [-0.75, 0.05, 0.85]) {
+        for (const [dx, dy] of [[-0.14, -0.12], [0.14, -0.1], [0, 0.14]] as [number, number][]) {
+          circle(ctx, (gx + dx) * k, (dy - 0.2) * k, k * 0.15);
+          ctx.fillStyle = '#ffbf4a';
+          ctx.fill();
+          ctx.lineWidth = Math.max(1, r * 0.04);
+          ctx.strokeStyle = '#8a5410';
+          ctx.stroke();
+        }
+      }
+      ctx.beginPath();
+      for (let i = 0; i <= 24; i++) {
+        const x = -k * 1.15 + (i / 24) * k * 2.3;
+        const y = k * 0.55 + Math.sin((i / 24) * Math.PI * 4) * k * 0.13;
+        if (i === 0) ctx.moveTo(x, y);
+        else ctx.lineTo(x, y);
+      }
+      ctx.lineWidth = Math.max(2, r * 0.1);
+      ctx.strokeStyle = '#7fd3ff';
+      ctx.stroke();
+    } else if (id === 'resistance') {
+      // резистентность: капсула Антибиотика, от которой отскакивает щит (башня бьёт вдвое слабее)
+      const k = r * 0.5;
+      ctx.save();
+      ctx.translate(-k * 0.35, k * 0.1);
+      ctx.rotate(-0.6);
+      ctx.beginPath();
+      ctx.roundRect(-k * 0.28, -k * 0.7, k * 0.56, k * 1.4, k * 0.28);
+      ctx.fillStyle = '#f4f7fb';
+      ctx.fill();
+      ctx.beginPath();
+      ctx.roundRect(-k * 0.28, -k * 0.7, k * 0.56, k * 0.7, [k * 0.28, k * 0.28, 0, 0]);
+      ctx.fillStyle = '#e8574a';
+      ctx.fill();
+      ctx.beginPath();
+      ctx.roundRect(-k * 0.28, -k * 0.7, k * 0.56, k * 1.4, k * 0.28);
+      ctx.lineWidth = Math.max(1.2, r * 0.05);
+      ctx.strokeStyle = '#5b2a26';
+      ctx.stroke();
+      ctx.restore();
+      ctx.beginPath();
+      ctx.moveTo(k * 0.55, -k * 0.75);
+      ctx.quadraticCurveTo(k * 1.05, -k * 0.65, k * 1.05, -k * 0.3);
+      ctx.quadraticCurveTo(k * 1.05, k * 0.35, k * 0.55, k * 0.7);
+      ctx.quadraticCurveTo(k * 0.05, k * 0.35, k * 0.05, -k * 0.3);
+      ctx.quadraticCurveTo(k * 0.05, -k * 0.65, k * 0.55, -k * 0.75);
+      ctx.closePath();
+      ctx.fillStyle = 'rgba(164,96,158,0.9)';
+      ctx.fill();
+      ctx.lineWidth = Math.max(1.5, r * 0.06);
+      ctx.strokeStyle = '#f2c7ec';
+      ctx.stroke();
     } else if (id === 'peristalsis') {
       // перистальтика: волнистая стенка и стрелка вперёд (бактерии быстрее)
       const k = r * 0.5;
