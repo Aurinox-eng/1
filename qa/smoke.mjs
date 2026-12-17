@@ -7305,7 +7305,7 @@ async function typesCh8(browser, baseUrl) {
   const pushPx = readConfigNumber('popperRules', 'pushPx');
 
   // ---- А. Подрывник толкает соседей
-  const gA = await openGame(context, baseUrl, `${p} Подрывник`, { query: `${ALL_TOWERS}${middleEntranceOnly()}`, speed: 4, cfg: base({ coccus: 4, popper: 1 }, 1, TW.pill.price, ['towers.pill.range:3000', 'towers.pill.damage:400', 'types.coccus.hp:100000', 'waves.intervalStartSec:0.3', 'waves.intervalEndSec:0.3']) });
+  const gA = await openGame(context, baseUrl, `${p} Подрывник`, { query: `${ALL_TOWERS}${middleEntranceOnly()}`, speed: 4, cfg: base({ coccus: 4, popper: 1 }, 1, TW.pill.price, ['types.popper.speedFactor:0.8', 'towers.pill.range:3000', 'towers.pill.damage:400', 'types.coccus.hp:100000', 'waves.intervalStartSec:0.3', 'waves.intervalEndSec:0.3']) });
   await pollUntil(gA, (st) => st.spawned >= 5, 60000, 30);
   await gA.placeTowersOf('pill', [[FREE.a[0], FREE.a[1]]]);
   const endA = await pollUntil(gA, (st) => st.pushes >= 1 || st.elapsed > 90, 150000, 30);
@@ -7343,7 +7343,7 @@ async function typesCh8(browser, baseUrl) {
   check(`${p} Пиявка (${spawnedV}) присосалась к ${mostV} башням из ${three.length} рядом (ждали 2), башен с замедлением ${slowV} (ждали 2)`, spawnedV && near.length === 2 && mostV === 2 && slowV === 2);
 
   // ---- Г. Присосок: фазы
-  const gG = await openGame(context, baseUrl, `${p} Присосок`, { query: `${ALL_TOWERS}${middleEntranceOnly()}`, speed: 4, cfg: base({}, 900, TW.pill.price * 3, ['bosses.sucker.hp:4000', 'bosses.sucker.speedFactor:0.05', 'towers.pill.range:3000', 'towers.pill.damage:20', 'types.parasite.hp:1', 'types.popper.hp:1']) });
+  const gG = await openGame(context, baseUrl, `${p} Присосок`, { query: `${ALL_TOWERS}${middleEntranceOnly()}`, speed: 4, cfg: base({}, 900, TW.pill.price * 3, ['bosses.sucker.hp:6000', 'bosses.sucker.speedFactor:0.15', 'towers.pill.range:3000', 'towers.pill.damage:20', 'types.parasite.hp:1', 'types.popper.hp:1']) });
   await panTo(gG, 'right');
   for (const c of three) await placeAt(gG, 'pill', c);
   const spawnedG = await gG.page.evaluate(() => window.__pvb.spawnBoss('sucker'));
@@ -7353,7 +7353,8 @@ async function typesCh8(browser, baseUrl) {
     const a = st.bacteria.find((b) => b.boss === 'sucker');
     if (!a) return true;
     if (a.phase === 0) seen.latch0 = Math.max(seen.latch0, a.latchedCount);
-    else seen.latchLater = Math.max(seen.latchLater, a.latchedCount);
+    // смена фазы и присоски считаются в разных местах одного кадра: первый опрос в новой фазе может ещё показать прежние присоски
+    else if (prev && prev.phase === a.phase) seen.latchLater = Math.max(seen.latchLater, a.latchedCount);
     if (prev) {
       const ds = a.edge === prev.edge ? (a.s - prev.s) / Math.max(1e-6, st.elapsed - prev.t) : 0;
       if (a.phase === 0 && prev.phase === 0 && ds > 0) seen.speed0 = Math.max(seen.speed0, ds);
