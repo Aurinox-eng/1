@@ -7328,7 +7328,8 @@ async function typesCh8(browser, baseUrl) {
   const near = freeCellsNear([host.col, host.row], 130).slice(0, 2);
   const three = [[host.col, host.row], ...near];
   const gV = await openGame(context, baseUrl, `${p} Пиявка`, { query: `${ALL_TOWERS}${middleEntranceOnly()}`, speed: 4, cfg: base({}, 900, TW.pill.price * 3, ['bosses.leech.hp:100000', 'bosses.leech.speedFactor:0.2']) });
-  await gV.placeTowersOf('pill', three);
+  await panTo(gV, 'right'); // клетки у входа — у правого края карты: без сдвига камеры тапы уходят мимо
+  for (const c of three) await placeAt(gV, 'pill', c);
   const spawnedV = await gV.page.evaluate(() => window.__pvb.spawnBoss('leech'));
   let mostV = 0;
   let slowV = 0;
@@ -7343,7 +7344,8 @@ async function typesCh8(browser, baseUrl) {
 
   // ---- Г. Присосок: фазы
   const gG = await openGame(context, baseUrl, `${p} Присосок`, { query: `${ALL_TOWERS}${middleEntranceOnly()}`, speed: 4, cfg: base({}, 900, TW.pill.price * 3, ['bosses.sucker.hp:4000', 'bosses.sucker.speedFactor:0.05', 'towers.pill.range:3000', 'towers.pill.damage:20', 'types.parasite.hp:1', 'types.popper.hp:1']) });
-  await gG.placeTowersOf('pill', three);
+  await panTo(gG, 'right');
+  for (const c of three) await placeAt(gG, 'pill', c);
   const spawnedG = await gG.page.evaluate(() => window.__pvb.spawnBoss('sucker'));
   const seen = { latch0: 0, latchLater: 0, parasites: 0, poppers: 0, speed0: 0, speed2: 0 };
   let prev = null;
@@ -10560,7 +10562,7 @@ async function runProgressSave(browser, baseUrl) {
   // ---- подмена звёзд из адреса (только ?qa): в сохранение ничего не пишется
   m = await reloadWith(JSON.stringify({ v: 2, dna: 5, levels: {}, progress: { stars: [1], best: [3] }, seen: [] }), '&stars=3,2');
   const stored = await page.evaluate(() => JSON.parse(window.localStorage.getItem('pvb.meta5')));
-  check(`${p} &stars=3,2 задаёт звёзды уровней 1 и 2, остальные — 0; сохранённое не затронуто (в хранилище звёзды уровня 1 — 1)`, m.progress.stars.join() === '3,2,0,0,0,0,0,0,0,0,0,0,0,0' && stored.progress.stars[0] === 1, JSON.stringify(m.progress.stars) + ' ' + JSON.stringify(stored.progress));
+  check(`${p} &stars=3,2 задаёт звёзды уровней 1 и 2, остальные — 0; сохранённое не затронуто (в хранилище звёзды уровня 1 — 1)`, m.progress.stars.join() === '3,2,0,0,0,0,0,0,0,0,0,0,0,0,0,0' && stored.progress.stars[0] === 1, JSON.stringify(m.progress.stars) + ' ' + JSON.stringify(stored.progress));
   await context.close();
 
   // ---- уведомления «Новая бактерия» / «Открыта башня»: показанные запоминаются в сохранении (в режиме проверки — только с &persistseen) и после обновления страницы остаются записанными
