@@ -277,6 +277,11 @@ export function qaSnapshot(s: GameSceneInternals): DebugSnapshot {
     // глава 7: слияния и вбирание
     bacteriaMerges: s.mergesMade,
     engulfs: s.engulfsMade,
+    // глава 8: толчки Подрывника и камни
+    pushes: s.pushesMade,
+    pushed: s.pushedTotal,
+    stonesBroken: s.stonesBroken,
+    stoneCoins: s.stoneCoins,
     traps: s.traps.map((tr: any) => ({ x: tr.target.x, y: tr.target.y, left: tr.target.trapLeft })),
     lifePool: s.lifePool,
     bacteria: s.bacteria.map((b: any) => ({
@@ -306,6 +311,7 @@ export function qaSnapshot(s: GameSceneInternals): DebugSnapshot {
       markLeft: b.markLeft,
       memory: b.memory,
       latchedTo: b.latchedTo ? { col: b.latchedTo.col, row: b.latchedTo.row } : null,
+      latchedCount: (b.latchedTo ? 1 : 0) + b.latchedMore.length,
       boss: b.bossId,
       hidden: b.hidden,
       stealth: b.stealth,

@@ -3,6 +3,7 @@ import { CH4_COLORS, darknessTileImage, scarImage } from '../objects/chapter4Art
 import { CH5_COLORS, flowTileImage } from '../objects/chapter5Art';
 import { acidTileImage, bolusImage, CH6_COLORS } from '../objects/chapter6Art';
 import { CH7_COLORS, villiImage } from '../objects/chapter7Art';
+import { CH8_COLORS } from '../objects/chapter8Art';
 import { CameraRig } from '../cameraRig';
 import { CONFIG, type BossId, type BossSpec, type Ward } from '../config';
 import { exposeDebug, QA_ENABLED, QA_ENTRANCE, QA_MODE, QA_NORENDER, QA_START_WAVE, STRESS, STRESS_FIZZ, STRESS_HIGH, TIME_SCALE, type QaEvent } from '../debug';
@@ -25,7 +26,7 @@ import { FilmPatch } from '../objects/FilmPatch';
 import { Plaque } from '../objects/Plaque';
 import { Plug } from '../objects/Plug';
 import { cartilageImage, spitBlobImage } from '../objects/chapter3Art';
-import { activeCondition, canSell, conditionIncomeMul, conditionRangeMul, conditionPuddleSecMul, conditionRewardMul, conditionSneeze, conditionStartCoins, conditionWaveMul, levelCondition, setActiveCondition, towerLimit } from '../conditions';
+import { activeCondition, canSell, conditionFlush, conditionIncomeMul, conditionTowerDamageMul, conditionRangeMul, conditionPuddleSecMul, conditionRewardMul, conditionSneeze, conditionStartCoins, conditionWaveMul, levelCondition, setActiveCondition, towerLimit } from '../conditions';
 import { conditionIconImage, toothImage } from '../objects/chapter2Art';
 import { Trap } from '../objects/Trap';
 import { Antibody } from '../objects/Antibody';
@@ -190,6 +191,11 @@ export class GameScene extends Phaser.Scene {
   /** Глава 7: слияния Сливающихся и вобранные боссами бактерии за партию (для проверок). */
   mergesMade = 0;
   engulfsMade = 0;
+  /** Глава 8: сколько раз лопнул Подрывник (или Фугас) и скольких бактерий толкнуло; сколько камней разбито и монет из них. */
+  pushesMade = 0;
+  pushedTotal = 0;
+  stonesBroken = 0;
+  stoneCoins = 0;
   sneezes = 0;
   /** Сколько капсул ДНК Носителя и Сундука собрано за партию (глава 5), штук: для проверок. */
   carrierCapsules = 0;
@@ -446,6 +452,10 @@ export class GameScene extends Phaser.Scene {
     this.towerClouds = 0;
     this.mergesMade = 0;
     this.engulfsMade = 0;
+    this.pushesMade = 0;
+    this.pushedTotal = 0;
+    this.stonesBroken = 0;
+    this.stoneCoins = 0;
     this.carrierCapsules = 0;
     this.endButton = null;
     this.upgradesButton = null;
@@ -563,7 +573,7 @@ export class GameScene extends Phaser.Scene {
       mapLayer.add((LEVEL.villi ? villiImage(this, CONFIG.map.tile) : toothImage(this, CONFIG.map.tile - 6)).setPosition(at.x, at.y));
     }
     for (const spec of PLAQUES) {
-      const plaque = new Plaque(this, mapLayer, spec.cells);
+      const plaque = new Plaque(this, mapLayer, spec.cells, LEVEL.stones ?? false);
       this.plaques.push(plaque);
       for (const key of plaque.keys) this.plaqueTiles.add(key);
     }
@@ -976,6 +986,16 @@ export class GameScene extends Phaser.Scene {
     if (squeeze < 1) for (const block of blocks) for (const item of block.slice(0, -1)) item.gapSec *= squeeze;
     const gapAfter = Math.max(0, duration - inner * squeeze) / Math.max(1, blocks.length);
     for (const block of blocks) block[block.length - 1].gapSec = gapAfter;
+    // «Промывание» (уровень 15): блоки выходят пачками по `packSize` с промежутком ×`gapMul`; сбережённое время — после пачки (длительность волны та же)
+    const flush = conditionFlush();
+    if (flush && blocks.length > 1) {
+      for (let i = 0; i < blocks.length; i += flush.packSize) {
+        const pack = blocks.slice(i, i + flush.packSize);
+        for (const block of pack.slice(0, -1)) block[block.length - 1].gapSec = gapAfter * flush.gapMul;
+        const last = pack[pack.length - 1];
+        last[last.length - 1].gapSec = gapAfter * (pack.length - (pack.length - 1) * flush.gapMul);
+      }
+    }
     const queue = blocks.flat();
     const income = (plan.incomeBase + plan.incomePerWave * n) * breath.coins;
     const share = income / Math.max(1, queue.length);
@@ -1503,46 +1523,52 @@ export class GameScene extends Phaser.Scene {
   }
 
   /** Паразиты: подойдя ближе latchRadius к башне, паразит присасывается к ближайшей и держится, пока жив и не дошёл до организма (исчезнувшую башню меняет на другую); пауза присосанной башни ×latchMul
-   *  (несколько паразитов на одной башне не складываются — берётся наибольший множитель). Множитель выставляется заново каждый кадр; нить паразит — башня рисуется здесь же. */
+   *  (несколько паразитов на одной башне не складываются — берётся наибольший множитель). Пиявка и Присосок (глава 8) присасываются сразу к нескольким ближайшим башням (`latchPlan.targets`),
+   *  каждая присоска — к своей башне; Присосок во второй фазе отпускает все. Множитель выставляется заново каждый кадр; нити паразит — башня рисуются здесь же. */
   private updateParasites(): void {
     for (const tower of this.towers) tower.latchMul = 1;
     const g = this.threads;
     g.clear();
     for (const b of this.bacteria) {
-      const { latchRadius, latchMul } = CONFIG.types[b.kind];
-      if (latchRadius <= 0 || b.hp <= 0) continue;
-      if (b.latchedTo && !this.towers.includes(b.latchedTo)) b.latchedTo = null;
-      if (!b.latchedTo) {
-        let bestDist = latchRadius;
-        for (const tower of this.towers) {
-          const d = Math.hypot(tower.x - b.x, tower.y - b.y);
-          if (d <= bestDist) {
-            bestDist = d;
-            b.latchedTo = tower;
-          }
-        }
-        if (b.latchedTo) {
+      const plan = b.latchPlan;
+      if (!plan) {
+        b.latchedTo = null;
+        b.latchedMore = [];
+        continue;
+      }
+      const held = [b.latchedTo, ...b.latchedMore].filter((t): t is Tower => t !== null && this.towers.includes(t));
+      if (held.length < plan.targets) {
+        const free = this.towers
+          .filter((tower) => !held.includes(tower))
+          .map((tower) => ({ tower, d: Math.hypot(tower.x - b.x, tower.y - b.y) }))
+          .filter((x) => x.d <= plan.radius)
+          .sort((x, y) => x.d - y.d);
+        for (const { tower, d } of free.slice(0, plan.targets - held.length)) {
+          held.push(tower);
           this.latches++;
-          if (QA_MODE) qaLog(this, 'latch', { id: b.id, col: b.latchedTo.col, row: b.latchedTo.row, dist: bestDist });
+          if (QA_MODE) qaLog(this, 'latch', { id: b.id, col: tower.col, row: tower.row, dist: d });
         }
       }
-      const host = b.latchedTo;
-      if (!host) continue;
-      host.latchMul = Math.max(host.latchMul, latchMul);
-      // Нить: слегка провисающая линия от бактерии к башне, на башне — присоска
-      const dx = host.x - b.x;
-      const dy = host.y - b.y;
-      const len = Math.max(1, Math.hypot(dx, dy));
-      const sag = Math.min(36, len * 0.12);
-      g.lineStyle(3.5, COLORS.thread, 0.9);
-      g.beginPath();
-      g.moveTo(b.x, b.y);
-      for (let i = 1; i <= 10; i++) {
-        const u = i / 10;
-        g.lineTo(b.x + dx * u - (dy / len) * sag * Math.sin(Math.PI * u), b.y + dy * u + (dx / len) * sag * Math.sin(Math.PI * u));
+      held.length = Math.min(held.length, plan.targets);
+      b.latchedTo = held[0] ?? null;
+      b.latchedMore = held.slice(1);
+      for (const host of held) {
+        host.latchMul = Math.max(host.latchMul, plan.mul);
+        // Нить: слегка провисающая линия от бактерии к башне, на башне — присоска
+        const dx = host.x - b.x;
+        const dy = host.y - b.y;
+        const len = Math.max(1, Math.hypot(dx, dy));
+        const sag = Math.min(36, len * 0.12);
+        g.lineStyle(3.5, COLORS.thread, 0.9);
+        g.beginPath();
+        g.moveTo(b.x, b.y);
+        for (let i = 1; i <= 10; i++) {
+          const u = i / 10;
+          g.lineTo(b.x + dx * u - (dy / len) * sag * Math.sin(Math.PI * u), b.y + dy * u + (dx / len) * sag * Math.sin(Math.PI * u));
+        }
+        g.strokePath();
+        g.fillStyle(COLORS.thread, 1).fillCircle(host.x, host.y, 7);
       }
-      g.strokePath();
-      g.fillStyle(COLORS.thread, 1).fillCircle(host.x, host.y, 7);
     }
     // Карточка выбранной башни показывает паузу с множителем паразита: перерисовать, когда он изменился
     if (this.selectedTower && this.selectedTower.latchMul !== this.cardLatch) this.refreshCard();
@@ -1706,7 +1732,8 @@ export class GameScene extends Phaser.Scene {
   /** Яд Антибиотика: снаряд ничего не ломает, а накладывает яд (сила и время — из чисел башни на момент выстрела). */
   private poisonBacterium(bacterium: Bacterium, st: TowerStats): void {
     if (bacterium.hp <= 0) return;
-    bacterium.poison(st.dotPerSec, st.dotSec, st.epidemic);
+    // «Резистентность» (уровень 16): яд Антибиотика тоже слабее
+    bacterium.poison(st.dotPerSec * conditionTowerDamageMul(st.towerId), st.dotSec, st.epidemic);
     this.poisons++;
     this.effects.flash(bacterium.x, bacterium.y, bacterium.radius * 0.7, COLORS.poison);
   }
@@ -1926,6 +1953,16 @@ export class GameScene extends Phaser.Scene {
     }
     this.plaquesBroken++;
     for (const key of plaque.keys) this.plaqueTiles.delete(key);
+    // камень (глава 8): разбит — монетный приз
+    if (plaque.stone) {
+      const prize = CONFIG.obstacles.stonePrize;
+      this.stonesBroken++;
+      this.stoneCoins += prize;
+      this.coins += prize;
+      this.panel.setCoins(this.coins);
+      this.effects.popup(plaque.x, plaque.y - 20, t('coinsPopup', { n: prize }));
+      if (QA_MODE) qaLog(this, 'stone', { x: plaque.x, y: plaque.y, prize, coins: this.coins });
+    }
   }
 
   /**
@@ -2071,6 +2108,8 @@ export class GameScene extends Phaser.Scene {
     if (st.bossMul !== 1 && bacterium.bossId) damage *= st.bossMul;
     // Вакцина «сильнее против вида»: набрано убитых этого вида за попытку — все башни бьют его сильнее
     if (this.vaccineMemory(bacterium.kind)) damage *= CONFIG.vaccine.memoryMul;
+    // «Резистентность» (уровень 16): удар одной башни (Антибиотика) слабее
+    damage *= conditionTowerDamageMul(st.towerId);
     // плёнка на дорожке (глава 2): снаряд Таблетки, Ампулы и Антибиотика по бактерии на плёнке слабее; взрыв, луч и конус — полностью
     if (this.films.length > 0 && CONFIG.film.towers.includes(st.towerId) && this.onFilm(bacterium)) damage *= CONFIG.film.damageMul;
     // Мутант помнит вид башни, ударившей последней: удар башни того же вида слабее; удар другого вида штрафа не получает и запоминается
@@ -2254,6 +2293,7 @@ export class GameScene extends Phaser.Scene {
     this.removeBacterium(bacterium);
     this.splitIntoChildren(bacterium);
     this.leaveCloud(bacterium);
+    this.popPush(bacterium);
     if (bacterium.boss) {
       sfx.bossDown();
       this.bossDefeated(bacterium);
@@ -2263,6 +2303,23 @@ export class GameScene extends Phaser.Scene {
     // Ключ «Эпидемия» Антибиотика: яд погибшей переходит на ближайшую
     if (bacterium.poisoned) this.spreadPoison(bacterium);
     this.panel.setCoins(this.coins);
+  }
+
+  /** Подрывник и Фугас (глава 8) погибли: бактерии ближе `pushPlan.radius` (по центрам) сдвигаются вперёд по дорожке на `pushPlan.px`; боссов и мини-боссов не толкает. */
+  private popPush(dead: Bacterium): void {
+    const plan = dead.pushPlan;
+    if (!plan) return;
+    let n = 0;
+    for (const b of this.bacteria) {
+      if (b === dead || b.hp <= 0 || b.boss) continue;
+      if (Math.hypot(b.x - dead.x, b.y - dead.y) > plan.radius) continue;
+      b.moveForward(plan.px);
+      n++;
+    }
+    this.pushesMade++;
+    this.pushedTotal += n;
+    this.effects.flash(dead.x, dead.y, plan.radius, CH8_COLORS.blast);
+    if (QA_MODE) qaLog(this, 'push', { id: dead.id, boss: dead.bossId ?? null, pushed: n, px: plan.px });
   }
 
   /** Босс побеждён: бит в записи побед партии; Колония при гибели выпускает бактерий. */
