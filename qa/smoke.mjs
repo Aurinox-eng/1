@@ -7304,9 +7304,9 @@ async function typesCh8(browser, baseUrl) {
   const base = (counts, delay, coins, cfg) => [...wavesOnly(counts), `waves.firstDelaySec:${delay}`, 'waves.intervalStartSec:1.2', 'waves.intervalEndSec:1.2', ...FIXED_NO_TOWERS, 'bacteria.baseSpeed:85', `economy.startCoins:${coins}`, NO_LIFE_LOSS, ...cfg].join(',');
   const pushPx = readConfigNumber('popperRules', 'pushPx');
 
-  // ---- А. Подрывник толкает соседей
-  const gA = await openGame(context, baseUrl, `${p} Подрывник`, { query: `${ALL_TOWERS}${middleEntranceOnly()}`, speed: 4, cfg: base({ coccus: 4, popper: 1 }, 1, TW.pill.price, ['types.popper.speedFactor:0.8', 'towers.pill.range:3000', 'towers.pill.damage:400', 'types.coccus.hp:100000', 'waves.intervalStartSec:0.3', 'waves.intervalEndSec:0.3']) });
-  await pollUntil(gA, (st) => st.spawned >= 5, 60000, 30);
+  // ---- А. Подрывник толкает соседей. Таблетка бьёт первую бактерию на дорожке; Подрывник (выходит последним) быстрее кокков-«стен» и становится первым,
+  // только когда обгоняет их, — Таблетка стоит заранее и убивает его в этот момент, пока кокки рядом (ближе radiusPx)
+  const gA = await openGame(context, baseUrl, `${p} Подрывник`, { query: `${ALL_TOWERS}${middleEntranceOnly()}`, speed: 4, cfg: base({ coccus: 4, popper: 1 }, 8, TW.pill.price, ['types.popper.speedFactor:1', 'towers.pill.range:3000', 'towers.pill.damage:400', 'towers.pill.cooldownMs:200', 'types.coccus.hp:100000', 'waves.intervalStartSec:0.3', 'waves.intervalEndSec:0.3']) });
   await gA.placeTowersOf('pill', [[FREE.a[0], FREE.a[1]]]);
   const endA = await pollUntil(gA, (st) => st.pushes >= 1 || st.elapsed > 90, 150000, 30);
   const evA = (await gA.events('push')).filter((e) => e.boss === null);
@@ -7343,7 +7343,7 @@ async function typesCh8(browser, baseUrl) {
   check(`${p} Пиявка (${spawnedV}) присосалась к ${mostV} башням из ${three.length} рядом (ждали 2), башен с замедлением ${slowV} (ждали 2)`, spawnedV && near.length === 2 && mostV === 2 && slowV === 2);
 
   // ---- Г. Присосок: фазы
-  const gG = await openGame(context, baseUrl, `${p} Присосок`, { query: `${ALL_TOWERS}${middleEntranceOnly()}`, speed: 4, cfg: base({}, 900, TW.pill.price * 3, ['bosses.sucker.hp:6000', 'bosses.sucker.speedFactor:0.15', 'towers.pill.range:3000', 'towers.pill.damage:20', 'types.parasite.hp:1', 'types.popper.hp:1']) });
+  const gG = await openGame(context, baseUrl, `${p} Присосок`, { query: `${ALL_TOWERS}${middleEntranceOnly()}`, speed: 4, cfg: base({}, 900, TW.pill.price * 3, ['bosses.sucker.hp:6000', 'bosses.sucker.speedFactor:0.1', 'towers.pill.range:3000', 'towers.pill.damage:20', 'types.parasite.hp:1', 'types.popper.hp:1']) });
   await panTo(gG, 'right');
   for (const c of three) await placeAt(gG, 'pill', c);
   const spawnedG = await gG.page.evaluate(() => window.__pvb.spawnBoss('sucker'));
