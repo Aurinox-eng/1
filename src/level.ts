@@ -31,6 +31,8 @@ export interface MapSpec {
   bolus?: boolean;
   /** Ворсинки (глава 7): клетки `teeth` рисуются ворсинками — то же непроходимое препятствие, что зуб (строить нельзя, луч и свет не проходят). */
   villi?: boolean;
+  /** Камни (глава 8): налёт карты (`plaque`) рисуется камнями; разбитый камень даёт монетный приз (`obstacles.stonePrize`). */
+  stones?: boolean;
 }
 /** Пробка на карте: ребро (из узла, в узел), которое она закрывает; dna — в пробке редкая капсула ДНК (`obstacles.plugDna`). */
 export interface PlugSpec {
@@ -144,6 +146,24 @@ const GUT_VILLI: ReadonlyArray<readonly [number, number]> = [[18, 5], [14, 11], 
 /** Налёт карты «Кишечник»: внутри нижней петли (3 клетки) и над подъёмом к выходу (2 клетки); башни разбивают его ударами (как в главе 2). */
 const GUT_PLAQUE: ReadonlyArray<PlaqueSpec> = [{ cells: [[16, 10], [17, 10], [18, 10]] }, { cells: [[4, 5], [5, 5]] }];
 
+/**
+ * Узлы карты «Мочевой пузырь» (глава 8, уровни 15–16; план docs/levels30-enemies-plan-2026-10-26.md, п. 7; состав — docs/chapter8-build-2026-12-17.md): вход сверху справа (A),
+ * B — второй вход снизу справа (уровень 16); у T1 дорожка расходится и огибает пузырь двумя дугами: верхняя T1 → U1 → U2, нижняя T1 → L1 → L2 → L3; дуги сходятся в шейке N;
+ * изгиб у выхода G1–G2 — по правилу карт.
+ */
+const BLADDER_NODES: Record<string, readonly [number, number]> = {
+  A: [18.6, 2.0], B: [18.6, 12.0],
+  T1: [14.6, 2.6], U1: [10.0, 1.6], U2: [7.4, 3.4], L1: [15.4, 7.2], L2: [12.2, 10.8], L3: [8.2, 10.6],
+  N: [6.0, 7.0], G1: [3.3, 4.4], G2: [1.5, 9.6],
+  X: [-1, 7.0],
+};
+/** Общая часть карты «Мочевой пузырь»: две дуги вокруг пузыря, шейка и изгиб у выхода. */
+const BLADDER_BODY: ReadonlyArray<readonly [string, string]> = [['T1', 'U1'], ['U1', 'U2'], ['U2', 'N'], ['T1', 'L1'], ['L1', 'L2'], ['L2', 'L3'], ['L3', 'N'], ['N', 'G1'], ['G1', 'G2'], ['G2', 'X']];
+/** Зона «течение» карты «Мочевой пузырь»: начало обеих дуг. */
+const BLADDER_FLOW: ReadonlyArray<readonly [string, string]> = [['T1', 'L1'], ['U1', 'U2']];
+/** Камни карты «Мочевой пузырь»: два камня по 2 клетки внутри пузыря; башни разбивают их ударами, разбитый даёт монеты. */
+const BLADDER_STONES: ReadonlyArray<PlaqueSpec> = [{ cells: [[10, 6], [11, 6]] }, { cells: [[12, 8], [13, 8]] }];
+
 /** Перевод точки макета карт (docs/mockups/maps-levels-1-4.html: колонка и ряд клеток 77,25 px, колонка от края организма) в единицы `map.pathUnit`. */
 const fromMockup = (col: number, row: number): readonly [number, number] => [col * 0.75 - 0.5, (row + 0.5) * 0.75 - 0.5];
 
@@ -154,7 +174,7 @@ const fromMockup = (col: number, row: number): readonly [number, number] => [col
  *  nose — «Нос» уровня 2 (план docs/level2-plan-2026-10-23.md, раздел 2.5; макет `?map=2`): два входа, два канала до организма, перемычка из верхнего канала в нижний; три маршрута, верхний канал получает 25 % бактерий, нижний — 75 %.
  *   У спусков каналов — изгибы (узлы UD и LD; решение владельца 18 ноября 2026, сообщение 1, п. 3): по правилу карт (docs/td-rules.md) для каждого пути есть клетка, где одна бактерия проходит под Таблеткой ≥ 700 px (qa/map-check.mjs).
  */
-export const MAPS: Record<'roots' | 'throat' | 'nose' | 'mouth3' | 'mouth4' | 'ear5' | 'ear6' | 'skin7' | 'skin8' | 'lungs9' | 'lungs10' | 'stomach11' | 'stomach12' | 'intestine13' | 'intestine14', MapSpec> = {
+export const MAPS: Record<'roots' | 'throat' | 'nose' | 'mouth3' | 'mouth4' | 'ear5' | 'ear6' | 'skin7' | 'skin8' | 'lungs9' | 'lungs10' | 'stomach11' | 'stomach12' | 'intestine13' | 'intestine14' | 'bladder15' | 'bladder16', MapSpec> = {
   roots: {
     cols: 24,
     rows: 19,
@@ -330,13 +350,35 @@ export const MAPS: Record<'roots' | 'throat' | 'nose' | 'mouth3' | 'mouth4' | 'e
     villi: true,
     plaque: GUT_PLAQUE,
   },
+  /** «Мочевой пузырь» уровня 15 (глава 8): один вход сверху справа; две дуги вокруг пузыря; течение в начале дуг, камни внутри. */
+  bladder15: {
+    cols: 24,
+    rows: 19,
+    nodes: BLADDER_NODES,
+    edges: [['A', 'T1'], ...BLADDER_BODY],
+    startCenter: [9.0, 6.5],
+    flow: BLADDER_FLOW,
+    plaque: BLADDER_STONES,
+    stones: true,
+  },
+  /** «Мочевой пузырь» уровня 16: та же карта, второй вход снизу справа — сразу в нижнюю дугу (узел L2). */
+  bladder16: {
+    cols: 24,
+    rows: 19,
+    nodes: BLADDER_NODES,
+    edges: [['A', 'T1'], ['B', 'L2'], ...BLADDER_BODY],
+    startCenter: [9.0, 6.5],
+    flow: BLADDER_FLOW,
+    plaque: BLADDER_STONES,
+    stones: true,
+  },
 };
 
 /** Какая карта у уровня: уровень 1 — «Горло», уровень 2 — «Нос», уровни 3–4 — «Рот», остальные пока «корни» (свои карты уровней 3–4 — после макетов, решение владельца 18 октября 2026).
  *  В режиме проверки без `&levelwaves` — всегда «корни»: прежний тестовый уровень, на котором построены проверки механик. */
 export function mapOfLevel(level: number): keyof typeof MAPS {
   if (!LEVEL_WAVES) return 'roots';
-  return level === 1 ? 'throat' : level === 2 ? 'nose' : level === 3 ? 'mouth3' : level === 4 ? 'mouth4' : level === 5 ? 'ear5' : level === 6 ? 'ear6' : level === 7 ? 'skin7' : level === 8 ? 'skin8' : level === 9 ? 'lungs9' : level === 10 ? 'lungs10' : level === 11 ? 'stomach11' : level === 12 ? 'stomach12' : level === 13 ? 'intestine13' : level === 14 ? 'intestine14' : 'roots';
+  return level === 1 ? 'throat' : level === 2 ? 'nose' : level === 3 ? 'mouth3' : level === 4 ? 'mouth4' : level === 5 ? 'ear5' : level === 6 ? 'ear6' : level === 7 ? 'skin7' : level === 8 ? 'skin8' : level === 9 ? 'lungs9' : level === 10 ? 'lungs10' : level === 11 ? 'stomach11' : level === 12 ? 'stomach12' : level === 13 ? 'intestine13' : level === 14 ? 'intestine14' : level === 15 ? 'bladder15' : level === 16 ? 'bladder16' : 'roots';
 }
 
 /** Карта, по которой сейчас идёт партия (меняется `useLevelMap` перед стартом уровня); все таблицы ниже пересчитываются вместе с ней. */

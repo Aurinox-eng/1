@@ -9,8 +9,8 @@ import { COLORS, TOWER_MARK } from '../theme';
 import { artDensity, artImage, bakeArt, discImage, ringImage, setArt, squareBox, type ArtBox } from '../art';
 import type { Tower } from './Tower';
 import { bodyHalfSize, crackCount, drawCracks, drawShape, hasRadialCracks, shellWidth, SPLITTER_LOBE_OFFSET } from './bacteriumArt';
-import { BLINK_EVERY_SEC, BLINK_SEC, BREATH_AMP, EYES_DRAWN, BREATH_SEC, BREATH_STEP, type Eyes, styleBodyBox, styleBodyKey, styleCh2BossKey, styleCh3BossKey, styleCh4BossKey, styleCh5BossKey, styleCh6BossKey, styleCh7BossKey, styleMergedKey } from './styleArt';
-import { BOSS_TINT, CH2_BOSS_ART, CH3_BOSS_ART, CH4_BOSS_ART, CH5_BOSS_ART, CH6_BOSS_ART, CH7_BOSS_ART, bossDecorImage } from './bossDecor';
+import { BLINK_EVERY_SEC, BLINK_SEC, BREATH_AMP, EYES_DRAWN, BREATH_SEC, BREATH_STEP, type Eyes, styleBodyBox, styleBodyKey, styleCh2BossKey, styleCh3BossKey, styleCh4BossKey, styleCh5BossKey, styleCh6BossKey, styleCh7BossKey, styleCh8BossKey, styleMergedKey } from './styleArt';
+import { BOSS_TINT, CH2_BOSS_ART, CH3_BOSS_ART, CH4_BOSS_ART, CH5_BOSS_ART, CH6_BOSS_ART, CH7_BOSS_ART, CH8_BOSS_ART, bossDecorImage } from './bossDecor';
 import { mergedScale } from './chapter7Art';
 import { shadowHaloImage } from './chapter2Art';
 
@@ -178,6 +178,8 @@ export class Bacterium {
   private markRing: Phaser.GameObjects.Image | null = null;
   /** Паразит: башня, к которой присосался (null — пока ни к какой или башня исчезла); выставляет сцена. */
   latchedTo: Tower | null = null;
+  /** Присоски сверх первой (глава 8, Пиявка и Присосок): ещё башни, к которым присосался босс. */
+  latchedMore: Tower[] = [];
   /** Босс (строка таблицы `bosses`) и его id; у обычной бактерии — null. */
   readonly boss: BossSpec | null;
   readonly bossId: BossId | null;
@@ -529,6 +531,22 @@ export class Bacterium {
   }
 
   /** Вбирание (глава 7, Ком и Слиток в первой фазе): null — не вбирает; miniBosses — вбирает и мини-боссов (усиленный Слиток). */
+  /** Присоска (Паразит; глава 8 — Пиявка и Присосок с учётом фазы): к скольким башням ближе radius присасывается, пауза каждой ×mul; null — не присасывается. */
+  get latchPlan(): { targets: number; radius: number; mul: number } | null {
+    if (this.hp <= 0) return null;
+    const type = CONFIG.types[this.kind];
+    if (!this.boss) return type.latchRadius > 0 ? { targets: 1, radius: type.latchRadius, mul: type.latchMul } : null;
+    const targets = this.phase()?.latchTargets ?? this.boss.latchTargets ?? (type.latchRadius > 0 ? 1 : 0);
+    if (targets <= 0) return null;
+    return { targets, radius: this.boss.latchRadius ?? type.latchRadius, mul: this.boss.latchMul ?? type.latchMul };
+  }
+
+  /** Толчок при гибели (Подрывник; глава 8 — Фугас): радиус и сдвиг вперёд по дорожке, пикселей; null — не толкает. */
+  get pushPlan(): { radius: number; px: number } | null {
+    if (this.boss) return this.boss.pushPx ? { radius: this.boss.pushRadius ?? CONFIG.popperRules.radiusPx, px: this.boss.pushPx } : null;
+    return this.kind === 'popper' ? { radius: CONFIG.popperRules.radiusPx, px: CONFIG.popperRules.pushPx } : null;
+  }
+
   get engulfPlan(): { miniBosses: boolean } | null {
     if (!this.boss || this.hp <= 0) return null;
     const on = this.phase()?.engulf ?? this.boss.engulf ?? false;
@@ -967,6 +985,8 @@ export class Bacterium {
     if (ch6) return styleCh6BossKey(this.scene, this.kind, ch6, sw);
     const ch7 = this.bossId ? CH7_BOSS_ART[this.bossId] : undefined;
     if (ch7) return styleCh7BossKey(this.scene, this.kind, ch7, sw);
+    const ch8 = this.bossId ? CH8_BOSS_ART[this.bossId] : undefined;
+    if (ch8) return styleCh8BossKey(this.scene, this.kind, ch8, sw);
     if (this.merges > 1) return styleMergedKey(this.scene, this.merges, sw);
     return bodyTexture(this.scene, this.kind, sw, false, this.eyes());
   }

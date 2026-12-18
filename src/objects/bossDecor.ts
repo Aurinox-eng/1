@@ -19,6 +19,8 @@ export const CH5_BOSS_ART: Partial<Record<BossId, 'chest' | 'cavity'>> = { chest
 export const CH6_BOSS_ART: Partial<Record<BossId, 'bulldozer' | 'toxicCloud' | 'acidifier'>> = { bulldozer: 'bulldozer', toxicCloud: 'toxicCloud', acidifier: 'acidifier' };
 /** Боссы главы 7 со своим рисунком тела по листу главы (`chapter7Art.ts`). */
 export const CH7_BOSS_ART: Partial<Record<BossId, 'lump' | 'glutton' | 'ingot'>> = { lump: 'lump', glutton: 'glutton', ingot: 'ingot' };
+/** Боссы главы 8 со своим рисунком тела по листу главы (`chapter8Art.ts`). */
+export const CH8_BOSS_ART: Partial<Record<BossId, 'fougasse' | 'leech' | 'sucker'>> = { fougasse: 'fougasse', leech: 'leech', sucker: 'sucker' };
 
 export const BOSS_TINT: Partial<Record<BossId, number>> = {
   swarmQueen: 0xb8f4ec,

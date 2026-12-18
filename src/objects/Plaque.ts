@@ -3,6 +3,7 @@ import { CONFIG } from '../config';
 import { cellKey } from '../level';
 import { tileCenter } from '../pathing';
 import { plaqueObstacleImage } from './chapter2Art';
+import { stoneImage } from './chapter8Art';
 
 /**
  * Налёт на карте (глава 2 «Рот и зубы», план docs/content-plan-2026-10-26.md, раздел 4): закрывает 2–3 клетки под постройку; башни, у которых в зоне нет бактерий, бьют его,
@@ -23,6 +24,8 @@ export class Plaque {
     private readonly scene: Phaser.Scene,
     private readonly layer: Phaser.GameObjects.Container,
     readonly cells: ReadonlyArray<readonly [number, number]>,
+    /** Камень (глава 8): тот же разрушаемый налёт, свой рисунок; разбит — монетный приз (`obstacles.stonePrize`, выдаёт сцена). */
+    readonly stone = false,
   ) {
     this.keys = cells.map(([c, r]) => cellKey(c, r));
     const pts = cells.map(([c, r]) => tileCenter(c, r));
@@ -69,7 +72,7 @@ export class Plaque {
   private draw(): Phaser.GameObjects.Image {
     const { tile } = CONFIG.map;
     const vertical = this.halfH > this.halfW;
-    const img = plaqueObstacleImage(this.scene, this.cells.length, tile - 6, tile, this.stage).setPosition(this.x, this.y);
+    const img = (this.stone ? stoneImage : plaqueObstacleImage)(this.scene, this.cells.length, tile - 6, tile, this.stage).setPosition(this.x, this.y);
     if (vertical) img.setRotation(Math.PI / 2);
     this.layer.add(img);
     return img;

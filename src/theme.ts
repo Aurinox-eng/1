@@ -88,6 +88,8 @@ export const COLORS = {
     ram: { body: 0xb98d6c, shell: 0x5c3d2a, crack: 0x3a2618 },
     /** Сливающаяся (глава 7) — коралловая со светлыми швами слияния (лист главы 7, `src/objects/chapter7Art.ts`). */
     merger: { body: 0xff8f73, shell: 0x8a3424, crack: 0x5a1f14 },
+    /** Подрывник (глава 8) — янтарный со вздутиями (лист главы 8, `src/objects/chapter8Art.ts`). */
+    popper: { body: 0xffbf4a, shell: 0x8a5410, crack: 0x5a360a },
   } satisfies Record<Kind, { body: number; shell: number; crack: number }>,
   /** Крест лекаря, аура лекаря, лужа сиропа и луч шприца. */
   cross: 0xe0457a,

@@ -7,12 +7,12 @@ import { LEVEL_WAVES, QA_CONDITION } from './debug';
  * «Заложенность» — башни видят ближе, монет за волну больше; «Запас» — башен на поле не больше `reserve.maxTowers`; «Отёк» — постройка дороже, награда больше;
  * «Корка» — броня бактерий больше, стартовых монет больше; «Чих» — раз в `sneeze.everySec` секунд всех бактерий сдувает вперёд по дорожке;
  * «Глубокий вдох» — каждая `breath.every`-я волна больше и приносит больше монет; «Кислая среда» — лужи Сиропа живут меньше; «Голод» — награда меньше, стартовых монет больше;
- * «Флора» — бактерии прочнее, Пробиотик приносит больше; «Перистальтика» — бактерии быстрее.
+ * «Флора» — бактерии прочнее, Пробиотик приносит больше; «Перистальтика» — бактерии быстрее; «Промывание» — волны выходят плотными пачками; «Резистентность» — одна башня бьёт слабее.
  * Условие берётся по таблице `conditions.byLevel` (в режиме проверки — только с `&levelwaves`, как карта и волны уровня); `?qa&cond=…` ставит условие на любом уровне.
  */
-export type ConditionId = 'sweet' | 'nosell' | 'congestion' | 'reserve' | 'swelling' | 'crust' | 'sneeze' | 'breath' | 'acidic' | 'hunger' | 'flora' | 'peristalsis';
+export type ConditionId = 'sweet' | 'nosell' | 'congestion' | 'reserve' | 'swelling' | 'crust' | 'sneeze' | 'breath' | 'acidic' | 'hunger' | 'flora' | 'peristalsis' | 'flush' | 'resistance';
 
-const IDS: ReadonlyArray<ConditionId> = ['sweet', 'nosell', 'congestion', 'reserve', 'swelling', 'crust', 'sneeze', 'breath', 'acidic', 'hunger', 'flora', 'peristalsis'];
+const IDS: ReadonlyArray<ConditionId> = ['sweet', 'nosell', 'congestion', 'reserve', 'swelling', 'crust', 'sneeze', 'breath', 'acidic', 'hunger', 'flora', 'peristalsis', 'flush', 'resistance'];
 const QA_PICK: ConditionId | null = IDS.find((id) => id === QA_CONDITION) ?? null;
 
 /** Условие уровня `level` (нет — null). */
@@ -41,6 +41,16 @@ export function conditionSpeedMul(): number {
 /** Множитель прочности бактерий и боссов от условия партии («Флора»). */
 export function conditionHpMul(): number {
   return active === 'flora' ? CONFIG.conditions.flora.hpMul : 1;
+}
+
+/** «Резистентность» (уровень 16): множитель урона башни вида `towerId` (удар и яд); у остальных башен и без условия — 1. */
+export function conditionTowerDamageMul(towerId: string): number {
+  return active === 'resistance' && towerId === CONFIG.conditions.resistance.tower ? CONFIG.conditions.resistance.damageMul : 1;
+}
+
+/** «Промывание» (уровень 15): по сколько блоков волны выходят пачкой и множитель промежутка внутри пачки; null — условия нет. */
+export function conditionFlush(): { packSize: number; gapMul: number } | null {
+  return active === 'flush' ? CONFIG.conditions.flush : null;
 }
 
 /** Множитель дохода Пробиотика от условия партии («Флора»). */
@@ -126,5 +136,7 @@ export function conditionLine(id: ConditionId): string {
   if (id === 'hunger') return t('condHunger', { reward: Math.round((1 - CONFIG.conditions.hunger.rewardMul) * 100), coins: CONFIG.conditions.hunger.startCoins });
   if (id === 'flora') return t('condFlora', { hp: Math.round((CONFIG.conditions.flora.hpMul - 1) * 100), mul: CONFIG.conditions.flora.incomeMul });
   if (id === 'peristalsis') return t('condPeristalsis', { speed: Math.round((CONFIG.conditions.peristalsis.speedMul - 1) * 100) });
+  if (id === 'flush') return t('condFlush');
+  if (id === 'resistance') return t('condResistance', { mul: Math.round(1 / CONFIG.conditions.resistance.damageMul) });
   return t('condNoSell');
 }
