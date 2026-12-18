@@ -15,6 +15,7 @@ import { CARRIER_RADIUS, CH5_COLORS, ch5BodyImage, dnaDropImage, flowTileImage, 
 import { acidTileImage, bolusImage, CH6_COLORS, ch6BodyImage, RAM_RADIUS, type Ch6Body } from './objects/chapter6Art';
 import { CH7_COLORS, ch7BodyImage, MERGER_RADIUS, mergedScale, villiImage } from './objects/chapter7Art';
 import { blastRingImage, CH8_COLORS, ch8BodyImage, POPPER_RADIUS, stoneImage } from './objects/chapter8Art';
+import { CH9_COLORS, ch9BodyImage, septumImage, trailImage, TRACKER_RADIUS } from './objects/chapter9Art';
 import { CH2_COLORS, ch2BodyImage, conditionIconImage, filmPatchImage, FILM_RADIUS, plaqueObstacleImage, shadowHaloImage, toothImage } from './objects/chapter2Art';
 
 const KINDS = Object.keys(CONFIG.types) as BacteriumKind[];
@@ -132,6 +133,14 @@ export class ArtSheetScene extends Phaser.Scene {
     }
     if (ART_SHEET_PAGE === 'c8s') {
       this.chapter8Scene();
+      return;
+    }
+    if (ART_SHEET_PAGE === 'c9') {
+      this.chapter9Page();
+      return;
+    }
+    if (ART_SHEET_PAGE === 'c9s') {
+      this.chapter9Scene();
       return;
     }
     if (ART_SHEET_PAGE === 't1' || ART_SHEET_PAGE === 't2') {
@@ -1449,5 +1458,159 @@ export class ArtSheetScene extends Phaser.Scene {
     this.ch8Boss(880, laneY[0], 'leech', 0.8);
     this.ch8Boss(1060, laneY[1], 'sucker', 0.8);
     conditionIconImage(this, 'flush', 22).setPosition(W - 40, 36);
+  }
+
+  /** Босс главы 9 для листа: Проводник — Следопыт ×`bossRules.scale`, Лабиринт — от Следопыта, крупнее в 1,25 раза; кольцо цвета босса. */
+  private ch9Boss(x: number, y: number, which: 'guide' | 'labyrinth', fit: number): Phaser.GameObjects.Container {
+    const r = this.ch9BossRadius(which);
+    const holder = this.add.container(x, y);
+    holder.add(ch9BodyImage(this, which, r));
+    holder.add(ringImage(this, 0, 0, r + 10, 6, which === 'guide' ? CH9_COLORS.guideRing : CH9_COLORS.labyrinthRing, 0.95));
+    holder.setScale(fit);
+    return holder;
+  }
+
+  /** Радиус босса главы 9 на листе (до масштаба). */
+  private ch9BossRadius(which: 'guide' | 'labyrinth'): number {
+    const base = TRACKER_RADIUS * CONFIG.bossRules.scale;
+    return which === 'guide' ? base : base * 1.25;
+  }
+
+  /** Развилка для листа главы 9: ствол слева, две ветки вправо (верхняя и нижняя); w — ширина дорожки. */
+  private ch9Fork(x0: number, y0: number, len: number, spread: number, w: number): void {
+    const g = this.add.graphics();
+    for (const [color, width] of [[Phaser.Display.Color.HexStringToColor(MAP_COLORS.laneOuter).color, w + 8], [Phaser.Display.Color.HexStringToColor(MAP_COLORS.lane).color, w]] as [number, number][]) {
+      g.lineStyle(width, color, 1);
+      g.beginPath();
+      g.moveTo(x0, y0);
+      g.lineTo(x0 + len * 0.45, y0);
+      g.lineTo(x0 + len, y0 - spread);
+      g.moveTo(x0 + len * 0.45, y0);
+      g.lineTo(x0 + len, y0 + spread);
+      g.strokePath();
+    }
+  }
+
+  /**
+   * Лист главы 9 «Почки» (`?qa&artsheet=c9`; состав — `docs/chapter9-build-2026-12-18.md`): вид «Следопыт» (полный, 1 HP); на развилке выбирает ветку без башен,
+   * соседи идут за ним (пунктир); мини-босс «Проводник», босс «Лабиринт»; перегородка и темнота; значки условий уровней 17 и 18. Без глаз и черт лица.
+   */
+  private chapter9Page(): void {
+    this.facesHeader('ГЛАВА 9 «ПОЧКИ»: лист образцов');
+    const W = CONFIG.screen.width;
+    const cellW = W / 5;
+    const rowY = 175;
+    for (let i = 0; i < 3; i++) this.add.rectangle(i * cellW + cellW / 2, rowY, cellW - 8, 250, 0x1d3a6a, 0.45);
+    // 1. Следопыт: полный и 1 HP
+    this.ch2Label(cellW / 2, rowY - 108, 'Следопыт (новый вид)');
+    ch9BodyImage(this, 'tracker', TRACKER_RADIUS).setPosition(cellW / 2 - 54, rowY);
+    ch9BodyImage(this, 'tracker', TRACKER_RADIUS, TRACKER_RADIUS * 0.08).setPosition(cellW / 2 + 54, rowY);
+    this.ch2Label(cellW / 2 - 54, rowY + 62, 'полный', 12, '#9fb4d8');
+    this.ch2Label(cellW / 2 + 54, rowY + 62, '1 HP', 12, '#9fb4d8');
+    // 2. развилка: ветка с башней и ветка без; Следопыт уводит соседей на пустую
+    const x0 = cellW + 14;
+    this.ch2Label(cellW * 1.5, rowY - 108, 'Развилка: уводит на ветку без башен');
+    this.ch9Fork(x0, rowY + 10, cellW - 30, 62, 26);
+    const holder = this.add.container(x0 + cellW - 52, rowY - 72);
+    createTowerArtSample(this, holder, 'pill', 3, false, false);
+    holder.setScale(0.5);
+    const tx = x0 + (cellW - 30) * 0.68;
+    const ty = rowY + 10 + 62 * 0.42;
+    ch9BodyImage(this, 'tracker', TRACKER_RADIUS).setPosition(tx, ty).setScale(0.8);
+    for (const [dx, dy, kind] of [[-46, -14, 'coccus'], [-78, -18, 'rod'], [-44, 18, 'swarm']] as [number, number, BacteriumKind][]) {
+      const b = bacteriumSample(this, kind, CONFIG.types[kind].hp, CONFIG.types[kind].hp, false, false, 'signs').setPosition(tx + dx, ty + dy).setScale(0.6);
+      if (kind === 'rod') b.setRotation(Math.PI / 2);
+      const len = Math.hypot(dx, dy) - 22;
+      trailImage(this, len).setPosition(tx + dx, ty + dy).setRotation(Math.atan2(-dy, -dx));
+    }
+    this.ch2Label(cellW * 1.5, rowY + 96, 'соседи в 120 px идут за ним', 12, '#9fb4d8');
+    // 3. Проводник, 4–5. Лабиринт
+    const fit = (which: 'guide' | 'labyrinth'): number => Math.min(1, 92 / (this.ch9BossRadius(which) * 1.7 + 10));
+    this.ch9Boss(cellW * 2.5, rowY + 10, 'guide', fit('guide'));
+    this.ch2Label(cellW * 2.5, rowY - 108, 'Проводник (мини-босс Следопыта)');
+    this.ch2Label(cellW * 2.5, rowY + 96, 'ведёт всех в 200 px', 12, '#9fb4d8');
+    this.add.rectangle(cellW * 4, rowY, cellW * 2 - 8, 250, 0x1d3a6a, 0.45);
+    this.ch9Boss(cellW * 4, rowY + 10, 'labyrinth', fit('labyrinth'));
+    this.ch2Label(cellW * 4, rowY - 108, 'Лабиринт (босс главы 9)');
+    this.ch2Label(cellW * 4, rowY + 96, 'ветка без башен → ведёт всех в 200 px → ускорение', 12, '#9fb4d8');
+
+    // препятствия: перегородка и темнота
+    const obY = 418;
+    this.add.rectangle(W / 2, obY + 8, W - 8, 170, 0x14264a, 1).setStrokeStyle(1, 0x33578f, 0.6);
+    const tile = CONFIG.map.tile;
+    this.ch2Label(W * 0.3, obY - 64, 'Перегородка: непроходимая, режет карту на отсеки');
+    septumImage(this, 4, tile - 8, tile).setPosition(W * 0.22, obY + 6);
+    septumImage(this, 2, tile - 8, tile, true).setPosition(W * 0.47, obY + 6);
+    this.ch2Label(W * 0.78, obY - 64, 'Темнота (как в главе 4): башни видят ближе');
+    for (let c = 0; c < 5; c++) darknessTileImage(this, tile).setPosition(W * 0.78 - 2 * tile + c * tile, obY + 6);
+    ch9BodyImage(this, 'tracker', TRACKER_RADIUS).setPosition(W * 0.78 - tile, obY + 6);
+    bacteriumSample(this, 'coccus', CONFIG.types.coccus.hp, CONFIG.types.coccus.hp, false, false, 'signs').setPosition(W * 0.78 + tile, obY + 6);
+
+    // условия уровней 17 и 18
+    const cy = 620;
+    this.add.rectangle(W / 2, cy, W - 8, 150, 0x1d3a6a, 0.45);
+    this.ch2Label(W / 2, cy - 56, 'экран выбора уровня (значок и строка условия)');
+    conditionIconImage(this, 'filter', 22).setPosition(190, cy - 14);
+    this.add.text(220, cy - 14, 'Уровень 17 · «Фильтр»: рой и споры не отнимают жизни, крупные — на 1 больше', { fontFamily: 'Arial', fontSize: '18px', color: '#e8f0ff' }).setOrigin(0, 0.5);
+    conditionIconImage(this, 'dehydration', 22).setPosition(190, cy + 38);
+    this.add.text(220, cy + 38, 'Уровень 18 · «Обезвоживание»: паузы между волнами короче на 30 %', { fontFamily: 'Arial', fontSize: '18px', color: '#e8f0ff' }).setOrigin(0, 0.5);
+  }
+
+  /**
+   * Плотная поздняя сцена главы 9 (`?qa&artsheet=c9s`): две дорожки, перегородки и темнота, башни V–VIII, толпа видов со Следопытами,
+   * мини-босс Проводник, босс Лабиринт — читаются ли новые рисунки в толпе.
+   */
+  private chapter9Scene(): void {
+    const W = CONFIG.screen.width;
+    const H = CONFIG.screen.height;
+    this.add.rectangle(W / 2, H / 2, W, H, Phaser.Display.Color.HexStringToColor(MAP_COLORS.background).color);
+    const tile = CONFIG.map.tile * 0.8;
+    const size = tile - 5;
+    const laneRows = [3, 7];
+    const laneY = laneRows.map((r) => (r + 0.5) * tile);
+    const at = (c: number, r: number): [number, number] => [(c + 0.5) * tile, (r + 0.5) * tile];
+    const g = this.add.graphics();
+    const cols = Math.ceil(W / tile);
+    const rows = Math.ceil(H / tile);
+    const walls = new Set(['9,5', '10,5', '11,5', '18,0', '18,1']);
+    for (let c = 0; c < cols; c++) {
+      for (let r = 0; r < rows; r++) {
+        if (laneRows.includes(r) || walls.has(`${c},${r}`)) continue;
+        const [x, y] = at(c, r);
+        g.fillStyle(0x24457a, 1).fillRoundedRect(x - size / 2, y - size / 2, size, size, 10);
+        g.lineStyle(1.5, 0x33578f, 1).strokeRoundedRect(x - size / 2, y - size / 2, size, size, 10);
+      }
+    }
+    for (const ly of laneY) {
+      this.add.rectangle(W / 2, ly, W, CONFIG.map.pathWidth * 0.8 + 10, Phaser.Display.Color.HexStringToColor(MAP_COLORS.laneOuter).color);
+      this.add.rectangle(W / 2, ly, W, CONFIG.map.pathWidth * 0.8, Phaser.Display.Color.HexStringToColor(MAP_COLORS.lane).color);
+    }
+    for (const [c0, r0] of [[2, 6], [13, 2]]) for (let c = c0; c < c0 + 4; c++) for (let r = r0; r < r0 + 3; r++) darknessTileImage(this, tile).setPosition(...at(c, r));
+    septumImage(this, 3, size, tile).setPosition(at(10, 5)[0], at(10, 5)[1]);
+    septumImage(this, 2, size, tile, true).setPosition(at(18, 0)[0], at(18, 0)[1] + tile / 2);
+    const towers: [number, number, TowerId, number][] = [
+      [1, 2, 'pill', 6], [12, 2, 'lamp', 5], [5, 4, 'syringe', 5], [14, 4, 'fizz', 7], [2, 6, 'ampule', 4], [6, 6, 'pill', 8], [11, 8, 'syrup', 5], [19, 8, 'pill', 6], [17, 4, 'antibiotic', 5], [16, 2, 'probiotic', 4],
+    ];
+    for (const [c, r, id, lv] of towers) {
+      const holder = this.add.container(...at(c, r));
+      createTowerArtSample(this, holder, id, lv, false, false);
+      holder.setScale(0.8);
+    }
+    let seed = 29;
+    const rnd = (): number => ((seed = (seed * 16807) % 2147483647) / 2147483647);
+    const crowd: BacteriumKind[] = ['coccus', 'parasite', 'rod', 'swarm', 'swarm', 'armored', 'film', 'stealth', 'parasite', 'coccus', 'swarm', 'splitter', 'regen', 'commander', 'coccus', 'toxin', 'rod', 'swarm'];
+    crowd.forEach((kind, i) => {
+      const lane = laneY[i % 2];
+      const x = 60 + (i / crowd.length) * (W - 120) + (rnd() - 0.5) * 30;
+      const y = lane + (rnd() - 0.5) * 34;
+      const s = bacteriumSample(this, kind, CONFIG.types[kind].hp, CONFIG.types[kind].hp, false, false, 'signs').setPosition(x, y).setScale(0.8);
+      if (kind === 'rod') s.setRotation(Math.PI / 2);
+      if (kind === 'stealth') s.setAlpha(0.62);
+    });
+    for (const [x, y] of [[250, laneY[0] - 4], [700, laneY[1] + 8], [1170, laneY[0] + 4]]) ch9BodyImage(this, 'tracker', TRACKER_RADIUS).setPosition(x, y).setScale(0.8);
+    ch8BodyImage(this, 'popper', POPPER_RADIUS).setPosition(560, laneY[0] + 6).setScale(0.8);
+    this.ch9Boss(470, laneY[1], 'guide', 0.8);
+    this.ch9Boss(960, laneY[1], 'labyrinth', 0.8);
+    conditionIconImage(this, 'filter', 22).setPosition(W - 40, 36);
   }
 }
