@@ -9,7 +9,7 @@ import Phaser from 'phaser';
 import { CONFIG } from './config';
 import { QA_EVENTS_MAX, QA_MODE, STRESS_FIZZ, STRESS_HIGH, type DebugSnapshot, type QaEvent } from './debug';
 import { refundBonus } from './meta';
-import { ACID_EDGES, ACID_TILES, BLOCKED_TILES, CARTILAGE_TILES, CLOSED_EDGES, DARK_TILES, EDGES, FLOW_EDGES, FLOW_TILES, LEVEL, MAP_ID, PATH_TILES, SCAR_TILES, TOOTH_TILES, WORLD, cellKey } from './level';
+import { ACID_EDGES, ACID_TILES, BLOCKED_TILES, CARTILAGE_TILES, CLOSED_EDGES, DARK_TILES, EDGES, FLOW_EDGES, FLOW_TILES, LEVEL, MAP_ID, PATH_TILES, SCAR_TILES, SEPTUM_TILES, TOOTH_TILES, WORLD, cellKey } from './level';
 import { activeCondition, towerLimit } from './conditions';
 import { Bacterium, type BacteriumKind } from './objects/Bacterium';
 import { Tower, type TowerId } from './objects/Tower';
@@ -279,6 +279,8 @@ export function qaSnapshot(s: GameSceneInternals): DebugSnapshot {
     engulfs: s.engulfsMade,
     // глава 8: толчки Подрывника и камни
     pushes: s.pushesMade,
+    branchPicks: s.branchPicks,
+    branchFollows: s.branchFollows,
     pushed: s.pushedTotal,
     stonesBroken: s.stonesBroken,
     stoneCoins: s.stoneCoins,
@@ -312,6 +314,7 @@ export function qaSnapshot(s: GameSceneInternals): DebugSnapshot {
       memory: b.memory,
       latchedTo: b.latchedTo ? { col: b.latchedTo.col, row: b.latchedTo.row } : null,
       latchedCount: (b.latchedTo ? 1 : 0) + b.latchedMore.length,
+      lead: b.leadPlan?.radius ?? 0,
       boss: b.bossId,
       hidden: b.hidden,
       stealth: b.stealth,
@@ -327,6 +330,7 @@ export function qaSnapshot(s: GameSceneInternals): DebugSnapshot {
     })),
     plan: s.params.plan ? { waves: s.params.plan.waves.length, startCoins: s.params.plan.startCoins, pauseSec: s.params.plan.pauseSec, firstWave: firstWaveOf(s.params.plan.waves) } : null,
     mapId: MAP_ID,
+    septumCells: [...SEPTUM_TILES],
     bossBits: s.bossBits,
     fever: { owned: s.feverGfx !== null, left: s.feverLeft, wait: s.feverWait, uses: s.feverUses },
     needLine: s.needLine,

@@ -9,8 +9,8 @@ import { COLORS, TOWER_MARK } from '../theme';
 import { artDensity, artImage, bakeArt, discImage, ringImage, setArt, squareBox, type ArtBox } from '../art';
 import type { Tower } from './Tower';
 import { bodyHalfSize, crackCount, drawCracks, drawShape, hasRadialCracks, shellWidth, SPLITTER_LOBE_OFFSET } from './bacteriumArt';
-import { BLINK_EVERY_SEC, BLINK_SEC, BREATH_AMP, EYES_DRAWN, BREATH_SEC, BREATH_STEP, type Eyes, styleBodyBox, styleBodyKey, styleCh2BossKey, styleCh3BossKey, styleCh4BossKey, styleCh5BossKey, styleCh6BossKey, styleCh7BossKey, styleCh8BossKey, styleMergedKey } from './styleArt';
-import { BOSS_TINT, CH2_BOSS_ART, CH3_BOSS_ART, CH4_BOSS_ART, CH5_BOSS_ART, CH6_BOSS_ART, CH7_BOSS_ART, CH8_BOSS_ART, bossDecorImage } from './bossDecor';
+import { BLINK_EVERY_SEC, BLINK_SEC, BREATH_AMP, EYES_DRAWN, BREATH_SEC, BREATH_STEP, type Eyes, styleBodyBox, styleBodyKey, styleCh2BossKey, styleCh3BossKey, styleCh4BossKey, styleCh5BossKey, styleCh6BossKey, styleCh7BossKey, styleCh8BossKey, styleCh9BossKey, styleMergedKey } from './styleArt';
+import { BOSS_TINT, CH2_BOSS_ART, CH3_BOSS_ART, CH4_BOSS_ART, CH5_BOSS_ART, CH6_BOSS_ART, CH7_BOSS_ART, CH8_BOSS_ART, CH9_BOSS_ART, bossDecorImage } from './bossDecor';
 import { mergedScale } from './chapter7Art';
 import { shadowHaloImage } from './chapter2Art';
 
@@ -109,6 +109,13 @@ export function extentOf(kind: BacteriumKind): number {
   return radius;
 }
 
+/** Выбор ветки на развилке (глава 9): сцена ставит функцию; null от функции или без функции — ветка случайная. */
+export type BranchPicker = (b: Bacterium, node: string, options: ReadonlyArray<Edge>) => Edge | null;
+let branchPicker: BranchPicker | null = null;
+export function setBranchPicker(picker: BranchPicker | null): void {
+  branchPicker = picker;
+}
+
 /**
  * Бактерия: идёт по дорожкам от входа к организму; на каждой развилке выбирает путь случайно. Тип задаётся таблицей `types`
  * в config.ts: кокк — без особенностей; палочка делает рывки; делящаяся при гибели распадается на кокков (это делает сцена);
@@ -180,6 +187,10 @@ export class Bacterium {
   latchedTo: Tower | null = null;
   /** Присоски сверх первой (глава 8, Пиявка и Присосок): ещё башни, к которым присосался босс. */
   latchedMore: Tower[] = [];
+  /** Глава 9: ветка, выбранная (или заранее назначенная) на развилке `node`, — по ней же идут ведомые; null — ещё не выбирал. */
+  forkChoice: { node: string; edge: Edge } | null = null;
+  /** Глава 9, Лабиринт (`pickBranch: 'spawn'`): башни на поле в момент выхода босса — по ним он выбирает ветки (x, y, дальность, пикселей); null — по башням в момент развилки. */
+  routeTowers: ReadonlyArray<{ x: number; y: number; reach: number }> | null = null;
   /** Босс (строка таблицы `bosses`) и его id; у обычной бактерии — null. */
   readonly boss: BossSpec | null;
   readonly bossId: BossId | null;
@@ -542,6 +553,22 @@ export class Bacterium {
   }
 
   /** Толчок при гибели (Подрывник; глава 8 — Фугас): радиус и сдвиг вперёд по дорожке, пикселей; null — не толкает. */
+  /** Выбор ветки по башням (глава 9: Следопыт, Проводник, Лабиринт): 'live' — по башням в момент развилки, 'spawn' — по башням в момент выхода; null — ветку выбирает случай или ведущий. */
+  get pickMode(): 'spawn' | 'live' | null {
+    if (this.kind !== 'tracker') return null;
+    return this.boss ? (this.boss.pickBranch ?? 'live') : 'live';
+  }
+
+  /** Ведение (глава 9: Следопыт, Проводник, Лабиринт с учётом фазы): радиус, пикселей, и ведёт ли мини-боссов; null — не ведёт. */
+  get leadPlan(): { radius: number; miniBosses: boolean } | null {
+    if (this.hp <= 0) return null;
+    if (this.boss) {
+      const radius = this.phase()?.leadRadius ?? this.boss.leadRadius ?? 0;
+      return radius > 0 ? { radius, miniBosses: this.boss.leadMiniBosses ?? false } : null;
+    }
+    return this.kind === 'tracker' ? { radius: CONFIG.trackerRules.followRadiusPx, miniBosses: false } : null;
+  }
+
   get pushPlan(): { radius: number; px: number } | null {
     if (this.boss) return this.boss.pushPx ? { radius: this.boss.pushRadius ?? CONFIG.popperRules.radiusPx, px: this.boss.pushPx } : null;
     return this.kind === 'popper' ? { radius: CONFIG.popperRules.radiusPx, px: CONFIG.popperRules.pushPx } : null;
@@ -987,6 +1014,8 @@ export class Bacterium {
     if (ch7) return styleCh7BossKey(this.scene, this.kind, ch7, sw);
     const ch8 = this.bossId ? CH8_BOSS_ART[this.bossId] : undefined;
     if (ch8) return styleCh8BossKey(this.scene, this.kind, ch8, sw);
+    const ch9 = this.bossId ? CH9_BOSS_ART[this.bossId] : undefined;
+    if (ch9) return styleCh9BossKey(this.scene, this.kind, ch9, sw);
     if (this.merges > 1) return styleMergedKey(this.scene, this.merges, sw);
     return bodyTexture(this.scene, this.kind, sw, false, this.eyes());
   }
@@ -1169,7 +1198,7 @@ export class Bacterium {
     this.advance(distance);
   }
 
-  /** Двигает вперёд на distance пикселей; в конце ребра выбирает следующее случайно (развилка). */
+  /** Двигает вперёд на distance пикселей; в конце ребра на развилке ветку выбирает сцена (Следопыт и идущие за ним, глава 9), иначе — случайно. */
   private advance(distance: number): void {
     this.s += distance;
     this.travel += distance;
@@ -1180,7 +1209,8 @@ export class Bacterium {
         break;
       }
       this.s -= this.edge.length;
-      this.edge = next[Math.floor(Math.random() * next.length)];
+      const picked = next.length > 1 && branchPicker ? branchPicker(this, this.edge.to, next) : null;
+      this.edge = picked ?? next[Math.floor(Math.random() * next.length)];
     }
     this.place();
   }

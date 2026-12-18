@@ -13,12 +13,12 @@ import { drawStar, setScreenInfo } from '../screens';
 import { attemptNumber, autoWaveOwned, awardDna, boughtSinceLast, dnaParts, coinsBonus, exposeMetaDebug, feverOwned, finishAttempt, HIDDEN_SCREEN, isLevelBeaten, isLevelOpen, livesBonus, markSeen, wasMet, metaDna, metaLevels, nextBigNode, recordResult, refundBonus, replaceAttempt, rewardMul, shieldCharges, starsForLoss, waveCoinsBonus, type DnaInput, type DnaParts } from '../meta';
 import { attemptLine, copyText, type AttemptRecord } from '../attempt';
 import { num, t, type TextKey } from '../i18n';
-import { ACID_TILES, aimAngle, BLOCKED_TILES, CARTILAGE_TILES, DARK_TILES, FLOW_TILES, SCAR_TILES, CLOSED_EDGES, closePlugs, EDGES, ENTRANCE_EDGES, LEVEL, openPlug, PATH_TILES, PLAQUES, PLUG_LOCKED, TOOTH_TILES, WORLD, cellKey, toothCut, useLevelMap, worldToCell } from '../level';
+import { ACID_TILES, aimAngle, BLOCKED_TILES, CARTILAGE_TILES, DARK_TILES, SEPTUM_TILES, FLOW_TILES, SCAR_TILES, CLOSED_EDGES, closePlugs, EDGES, ENTRANCE_EDGES, LEVEL, openPlug, PATH_TILES, PLAQUES, PLUG_LOCKED, TOOTH_TILES, WORLD, cellKey, toothCut, useLevelMap, worldToCell } from '../level';
 import { isPortraitPhone } from '../orientation';
 import { currentLevel, isTowerOpen, levelParams, setCurrentLevel, setLastBuilt, type LevelParams } from '../progress';
 import { addMap } from '../mapArt';
 import { MapGestures } from '../mapGestures';
-import { Bacterium, type BacteriumExtra, type BacteriumKind } from '../objects/Bacterium';
+import { Bacterium, setBranchPicker, type BacteriumExtra, type BacteriumKind } from '../objects/Bacterium';
 import { GroundShot } from '../objects/GroundShot';
 import { Projectile } from '../objects/Projectile';
 import { Cloud } from '../objects/Cloud';
@@ -26,7 +26,8 @@ import { FilmPatch } from '../objects/FilmPatch';
 import { Plaque } from '../objects/Plaque';
 import { Plug } from '../objects/Plug';
 import { cartilageImage, spitBlobImage } from '../objects/chapter3Art';
-import { activeCondition, canSell, conditionFlush, conditionIncomeMul, conditionTowerDamageMul, conditionRangeMul, conditionPuddleSecMul, conditionRewardMul, conditionSneeze, conditionStartCoins, conditionWaveMul, levelCondition, setActiveCondition, towerLimit } from '../conditions';
+import { septumImage } from '../objects/chapter9Art';
+import { activeCondition, canSell, conditionFlush, conditionIncomeMul, conditionLifeDamage, conditionPauseMul, conditionTowerDamageMul, conditionRangeMul, conditionPuddleSecMul, conditionRewardMul, conditionSneeze, conditionStartCoins, conditionWaveMul, levelCondition, setActiveCondition, towerLimit } from '../conditions';
 import { conditionIconImage, toothImage } from '../objects/chapter2Art';
 import { Trap } from '../objects/Trap';
 import { Antibody } from '../objects/Antibody';
@@ -196,6 +197,9 @@ export class GameScene extends Phaser.Scene {
   pushedTotal = 0;
   stonesBroken = 0;
   stoneCoins = 0;
+  /** Глава 9: сколько развилок выбрали Следопыты и боссы по башням (branchPicks) и сколько раз бактерия пошла за ведущим (branchFollows). */
+  branchPicks = 0;
+  branchFollows = 0;
   sneezes = 0;
   /** Сколько капсул ДНК Носителя и Сундука собрано за партию (глава 5), штук: для проверок. */
   carrierCapsules = 0;
@@ -454,6 +458,9 @@ export class GameScene extends Phaser.Scene {
     this.engulfsMade = 0;
     this.pushesMade = 0;
     this.pushedTotal = 0;
+    this.branchPicks = 0;
+    this.branchFollows = 0;
+    setBranchPicker((b, node, options) => this.pickBranch(b, node, options));
     this.stonesBroken = 0;
     this.stoneCoins = 0;
     this.carrierCapsules = 0;
@@ -579,10 +586,18 @@ export class GameScene extends Phaser.Scene {
     }
     // Препятствия главы 3: хрящ и пробки на коротких ветках (клетки у закрытой ветки — под постройку после того, как пробка разбита)
     for (const key of CARTILAGE_TILES) {
+      if (SEPTUM_TILES.has(key)) continue;
       const [c, r] = key.split(',').map(Number);
       const at = tileCenter(c, r);
       // рубец (глава 4) — тоже непроходимая клетка, но свой рисунок
       mapLayer.add((SCAR_TILES.has(key) ? scarImage : cartilageImage)(this, CONFIG.map.tile - 6).setPosition(at.x, at.y));
+    }
+    // Перегородки (глава 9): одна перегородка — полоса через свои клетки (в ряд или в столбец)
+    for (const septum of LEVEL.septa ?? []) {
+      const first = tileCenter(septum.cells[0][0], septum.cells[0][1]);
+      const last = tileCenter(septum.cells[septum.cells.length - 1][0], septum.cells[septum.cells.length - 1][1]);
+      const vertical = septum.cells[0][0] === septum.cells[septum.cells.length - 1][0] && septum.cells.length > 1;
+      mapLayer.add(septumImage(this, septum.cells.length, CONFIG.map.tile - 8, CONFIG.map.tile, vertical).setPosition((first.x + last.x) / 2, (first.y + last.y) / 2));
     }
     // Зона «темнота» (глава 4): затенение клеток поверх карты, под башнями
     for (const key of DARK_TILES) {
@@ -855,7 +870,7 @@ export class GameScene extends Phaser.Scene {
         this.phase = 'done';
       } else {
         this.phase = 'pause';
-        this.phaseTimer = this.params.plan ? this.params.plan.pauseSec : CONFIG.waves.pauseSec;
+        this.phaseTimer = (this.params.plan ? this.params.plan.pauseSec : CONFIG.waves.pauseSec) * conditionPauseMul();
         this.extendPauseForNewKinds(this.waveIdx);
         this.announceBoss(this.waveIdx);
       }
@@ -1080,11 +1095,73 @@ export class GameScene extends Phaser.Scene {
   }
 
   /** Бактерия выходит справа; на какой из входов — случайно. Дальше на каждой развилке она сама выберет путь. */
+  /** Глава 9: башни, которые бьют по дорожке (без Пробиотика и ауры), — центр и дальность (у луча — длина луча), пикселей. */
+  private towerReach(): Array<{ x: number; y: number; reach: number }> {
+    const out: Array<{ x: number; y: number; reach: number }> = [];
+    for (const tower of this.towers) {
+      if (tower.isIncome || tower.isAura) continue;
+      out.push({ x: tower.x, y: tower.y, reach: tower.isBeam ? tower.stats.beamLengthPx : tower.stats.range });
+    }
+    return out;
+  }
+
+  /** Глава 9: ветка, до которой достаёт меньше башен (башня достаёт, если хоть одна точка ветки до следующего узла — в её дальности); поровну — случайная из них. */
+  private leastGuarded(options: ReadonlyArray<Edge>, towers: ReadonlyArray<{ x: number; y: number; reach: number }>): Edge {
+    let best: Edge[] = [];
+    let bestCount = Infinity;
+    for (const edge of options) {
+      let count = 0;
+      for (const t of towers) if (edge.pts.some((p) => Math.hypot(p.x - t.x, p.y - t.y) <= t.reach)) count++;
+      if (count < bestCount) [best, bestCount] = [[edge], count];
+      else if (count === bestCount) best.push(edge);
+    }
+    return best[Math.floor(Math.random() * best.length)];
+  }
+
+  /**
+   * Развилка (глава 9): Следопыт, Проводник и Лабиринт выбирают ветку, где меньше башен; бактерия ближе радиуса ведения от такого ведущего, который подходит к той же развилке
+   * или только что прошёл её, идёт туда же (Следопыт ведёт обычных, Проводник и Лабиринт — и мини-боссов; финального босса не ведёт никто). null — ветка случайная.
+   */
+  private pickBranch(b: Bacterium, node: string, options: ReadonlyArray<Edge>): Edge | null {
+    if (b.pickMode) {
+      const edge = b.forkChoice?.node === node && options.includes(b.forkChoice.edge) ? b.forkChoice.edge : this.leastGuarded(options, b.routeTowers ?? this.towerReach());
+      b.forkChoice = { node, edge };
+      this.branchPicks++;
+      if (QA_MODE) qaLog(this, 'branch', { id: b.id, kind: b.kind, boss: b.bossId ?? null, node, edge: edge.id });
+      return edge;
+    }
+    if (b.boss && b.lifeDamage < 0) return null;
+    let leader: Bacterium | null = null;
+    let nearest = Infinity;
+    for (const other of this.bacteria) {
+      if (other === b) continue;
+      const lead = other.leadPlan;
+      if (!lead || (b.boss && !lead.miniBosses)) continue;
+      const d = Math.hypot(other.x - b.x, other.y - b.y);
+      if (d > lead.radius || d >= nearest) continue;
+      const approaching = other.edge.to === node;
+      const passed = other.forkChoice?.node === node && other.edge === other.forkChoice.edge;
+      if (!approaching && !passed) continue;
+      leader = other;
+      nearest = d;
+    }
+    if (!leader) return null;
+    if (leader.forkChoice?.node !== node || !options.includes(leader.forkChoice.edge)) {
+      // ведущий ещё не дошёл до развилки: выбирает ветку сейчас, сам пойдёт туда же
+      leader.forkChoice = { node, edge: this.leastGuarded(options, leader.routeTowers ?? this.towerReach()) };
+    }
+    this.branchFollows++;
+    if (QA_MODE) qaLog(this, 'branch', { id: b.id, kind: b.kind, boss: b.bossId ?? null, node, edge: leader.forkChoice.edge.id, leader: leader.id });
+    return leader.forkChoice.edge;
+  }
+
   private spawnBacterium(item: SpawnItem): void {
     const { kind } = item;
     const edge = item.edge ?? this.pickEntrance();
     const born = new Bacterium(this, this.bacteriaLayer, kind, edge, 0, this.waveHpMul(), { armorMul: this.waveArmorMul(), boss: item.boss, bossTune: item.bossTune, reward: item.reward });
     born.ward = this.wardFor(kind, item.boss);
+    // Лабиринт (глава 9): путь выбирает по башням на поле в момент выхода
+    if (born.pickMode === 'spawn') born.routeTowers = this.towerReach();
     this.bacteria.push(born);
     this.spawned++;
     if (QA_MODE) qaLog(this, 'spawn', { id: born.id, kind, edge: edge.id, boss: item.boss ?? null });
@@ -2481,16 +2558,23 @@ export class GameScene extends Phaser.Scene {
         this.removeBacterium(bacterium);
         continue;
       }
-      if (QA_MODE) qaLog(this, 'leak', { id: bacterium.id, kind: bacterium.kind, wave: this.waveIdx, damage: bacterium.lifeDamage, absorbed: this.shieldLeft > 0 });
+      // «Фильтр» (уровень 17): рой и споры жизней не отнимают и щит не тратят, остальные обычные бактерии отнимают больше
+      const lifeDamage = bacterium.boss ? bacterium.lifeDamage : conditionLifeDamage(bacterium.kind, bacterium.lifeDamage);
+      if (lifeDamage <= 0) {
+        if (QA_MODE) qaLog(this, 'leak', { id: bacterium.id, kind: bacterium.kind, wave: this.waveIdx, damage: 0, absorbed: false });
+        this.removeBacterium(bacterium);
+        continue;
+      }
+      if (QA_MODE) qaLog(this, 'leak', { id: bacterium.id, kind: bacterium.kind, wave: this.waveIdx, damage: lifeDamage, absorbed: this.shieldLeft > 0 });
       if (this.shieldLeft > 0) {
         // «Щит у линии»: бактерия гасится, жизни не отнимаются (для звёзд она считается потерянной жизнью)
         this.shieldLeft--;
-        this.shieldAbsorbed += bacterium.lifeDamage;
+        this.shieldAbsorbed += lifeDamage;
         this.effects.flash(CONFIG.map.orgW, bacterium.y, 44, COLORS.shield);
         sfx.place();
       } else {
-        damage += bacterium.lifeDamage;
-        this.livesLostByKind[bacterium.kind] = (this.livesLostByKind[bacterium.kind] ?? 0) + bacterium.lifeDamage;
+        damage += lifeDamage;
+        this.livesLostByKind[bacterium.kind] = (this.livesLostByKind[bacterium.kind] ?? 0) + lifeDamage;
       }
       this.removeBacterium(bacterium);
     }
