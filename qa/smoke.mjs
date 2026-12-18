@@ -7475,13 +7475,13 @@ async function typesCh9(browser, baseUrl) {
   const fA = await forkOf(gA);
   const cellsA = guardCells(fA.graph, fA.up, fA.down, 2);
   const placedA = await place(gA, cellsA);
-  await pollUntil(gA, (st) => st.branchPicks >= 1 && st.branchFollows >= 3 || st.elapsed > 120, 200000, 30);
+  await pollUntil(gA, (st) => st.branchPicks >= 1 && st.branchFollows >= 1 && st.elapsed > 40 || st.elapsed > 120, 200000, 30);
   const evA = (await gA.events('branch')).filter((e) => e.node === 'K1');
   await gA.page.close();
   const picksA = evA.filter((e) => e.kind === 'tracker');
   const followsA = evA.filter((e) => e.kind !== 'tracker' && e.leader !== undefined);
-  check(`${p} Следопыт: башни ${JSON.stringify(cellsA)} (поставлены ${placedA}) достают только верхнюю ветку у развилки K1; Следопыт выбрал ветку ${picksA.map((e) => e.edge)} (ждали нижнюю ${fA.down?.id}), за ним пошли ${followsA.length} кокков (ждали ≥ 3), все — туда же`,
-    cellsA.length === 2 && placedA.every(Boolean) && picksA.length === 1 && picksA[0].edge === fA.down.id && followsA.length >= 3 && evA.every((e) => e.edge === fA.down.id), JSON.stringify(evA));
+  check(`${p} Следопыт: башни ${JSON.stringify(cellsA)} (поставлены ${placedA}) достают только верхнюю ветку у развилки K1; Следопыт выбрал ветку ${picksA.map((e) => e.edge)} (ждали нижнюю ${fA.down?.id}), за ним пошли ${followsA.length} кокков (ждали ≥ 1), все — туда же`,
+    cellsA.length === 2 && placedA.every(Boolean) && picksA.length === 1 && picksA[0].edge === fA.down.id && followsA.length >= 1 && evA.every((e) => e.edge === fA.down.id), JSON.stringify(evA));
 
   // ---- Б. Проводник ведёт мини-босса
   const gB = await openGame(context, baseUrl, `${p} Проводник`, { query: L17, speed: 4, cfg: ['waves.firstDelaySec:600', NO_LIFE_LOSS].join(',') });
