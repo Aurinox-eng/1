@@ -109,7 +109,7 @@ export const TIME_SCALE: number = QA_MODE ? Math.min(10, Math.max(0.1, Number(pa
  * Журнал пишет сама игра в тот кадр, когда событие случилось, поэтому проверкам не нужно «ловить» его опросом состояния, а реальное время (и скорость сервера) на него не влияет.
  */
 export interface QaEvent {
-  type: 'spawn' | 'kill' | 'blast' | 'beam' | 'latch' | 'chip' | 'leak' | 'boss' | 'fever' | 'menuExit' | 'unfinished' | 'adRewarded' | 'adFullscreen' | 'plugBroken' | 'slime' | 'steal' | 'sneeze' | 'capsule' | 'bolus' | 'merge' | 'engulf' | 'push' | 'stone';
+  type: 'spawn' | 'kill' | 'blast' | 'beam' | 'latch' | 'chip' | 'leak' | 'boss' | 'fever' | 'menuExit' | 'unfinished' | 'adRewarded' | 'adFullscreen' | 'plugBroken' | 'slime' | 'steal' | 'sneeze' | 'capsule' | 'bolus' | 'merge' | 'engulf' | 'push' | 'stone' | 'branch';
   t: number;
   [key: string]: unknown;
 }
@@ -249,6 +249,8 @@ export interface DebugSnapshot {
   /** План волн уровня нового формата: число волн, монеты, пауза; `firstWave` — первая волна каждого вида (`runner: 15`). */
   plan: { waves: number; startCoins: number; pauseSec: number; firstWave: Record<string, number> } | null;
   mapId: string;
+  /** Глава 9: клетки перегородок карты (колонка,ряд). */
+  septumCells: string[];
   bossBits: number;
   fever: { owned: boolean; left: number; wait: number; uses: number };
   needLine: string;
@@ -355,6 +357,9 @@ export interface DebugSnapshot {
   /** Глава 8: сколько раз лопнул Подрывник или Фугас (pushes), скольких бактерий толкнуло всего (pushed); камней разбито (stonesBroken) и монет из них (stoneCoins). */
   pushes: number;
   pushed: number;
+  /** Глава 9: развилок, выбранных Следопытами и боссами по башням (branchPicks), и сколько раз бактерия пошла за ведущим (branchFollows). */
+  branchPicks: number;
+  branchFollows: number;
   stonesBroken: number;
   stoneCoins: number;
   /** Ловушки Пластыря: где приклеена бактерия и сколько секунд ещё держит. */
@@ -397,6 +402,8 @@ export interface DebugSnapshot {
     latchedTo: { col: number; row: number } | null;
     /** К скольким башням присосалась (глава 8: Пиявка — до 2, Присосок — до 3; Паразит — 0 или 1). */
     latchedCount: number;
+    /** Глава 9: радиус ведения на развилке, пикселей (Следопыт 120, Проводник 200, Лабиринт по фазе; 0 — не ведёт). */
+    lead: number;
     /** Глава 7: сколько Сливающихся в этой (1 — одна); сколько бактерий вобрал босс. */
     merges: number;
     engulfed: number;

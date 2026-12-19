@@ -523,7 +523,7 @@ export function plaqueObstacleImage(scene: Phaser.Scene, cells: number, size: nu
   return artImage(scene, key, box);
 }
 
-export type ConditionIcon = 'sweet' | 'nosell' | 'congestion' | 'reserve' | 'swelling' | 'crust' | 'sneeze' | 'breath' | 'acidic' | 'hunger' | 'flora' | 'peristalsis' | 'flush' | 'resistance';
+export type ConditionIcon = 'sweet' | 'nosell' | 'congestion' | 'reserve' | 'swelling' | 'crust' | 'sneeze' | 'breath' | 'acidic' | 'hunger' | 'flora' | 'peristalsis' | 'flush' | 'resistance' | 'filter' | 'dehydration';
 
 /** Значок условия уровня (круглая плашка радиуса r): «Сладкое» — конфета в обёртке; «Без продажи» — монета, перечёркнутая красным кругом;
  *  «Заложенность» (глава 3) — ухо, звуковые дуги у него приглушены; «Запас» (глава 3) — три башни-кружка под чертой предела. */
@@ -847,6 +847,73 @@ export function conditionIconImage(scene: Phaser.Scene, id: ConditionIcon, r: nu
       ctx.fill();
       ctx.lineWidth = Math.max(1.5, r * 0.06);
       ctx.strokeStyle = '#f2c7ec';
+      ctx.stroke();
+    } else if (id === 'filter') {
+      // фильтр: воронка-сито; мелкие кружки (рой, споры) проходят сквозь, крупная бактерия задержана сверху
+      const k = r * 0.5;
+      ctx.beginPath();
+      ctx.moveTo(-k * 0.95, -k * 0.2);
+      ctx.lineTo(k * 0.95, -k * 0.2);
+      ctx.lineTo(k * 0.2, k * 0.55);
+      ctx.lineTo(-k * 0.2, k * 0.55);
+      ctx.closePath();
+      ctx.fillStyle = '#d99aa0';
+      ctx.fill();
+      ctx.lineWidth = Math.max(1.2, r * 0.05);
+      ctx.strokeStyle = '#5c2a30';
+      ctx.stroke();
+      for (const x of [-0.55, -0.2, 0.15, 0.5]) {
+        circle(ctx, x * k, k * 0.05, k * 0.07);
+        ctx.fillStyle = '#5c2a30';
+        ctx.fill();
+      }
+      circle(ctx, k * 0.05, -k * 0.6, k * 0.32);
+      ctx.fillStyle = '#9fd36a';
+      ctx.fill();
+      ctx.lineWidth = Math.max(1.2, r * 0.05);
+      ctx.strokeStyle = '#2f5a1a';
+      ctx.stroke();
+      for (const [x, y] of [[-0.1, 0.8], [0.15, 0.95]] as [number, number][]) {
+        circle(ctx, x * k, y * k, k * 0.1);
+        ctx.fillStyle = '#ffd27a';
+        ctx.fill();
+      }
+    } else if (id === 'dehydration') {
+      // обезвоживание: капля, наполовину пустая, и стрелка часов (паузы между волнами короче)
+      const k = r * 0.5;
+      const drop = (): void => {
+        ctx.beginPath();
+        ctx.moveTo(-k * 0.25, -k * 0.95);
+        ctx.quadraticCurveTo(k * 0.35, -k * 0.2, k * 0.35, k * 0.25);
+        ctx.arc(-k * 0.25, k * 0.25, k * 0.6, 0, Math.PI);
+        ctx.quadraticCurveTo(-k * 0.85, -k * 0.2, -k * 0.25, -k * 0.95);
+        ctx.closePath();
+      };
+      drop();
+      ctx.fillStyle = 'rgba(127,211,255,0.18)';
+      ctx.fill();
+      ctx.save();
+      drop();
+      ctx.clip();
+      ctx.fillStyle = '#7fd3ff';
+      ctx.fillRect(-k, k * 0.3, k * 2, k);
+      ctx.restore();
+      drop();
+      ctx.lineWidth = Math.max(1.5, r * 0.06);
+      ctx.strokeStyle = '#2a6fa0';
+      ctx.stroke();
+      circle(ctx, k * 0.62, -k * 0.45, k * 0.36);
+      ctx.fillStyle = '#f4f7fb';
+      ctx.fill();
+      ctx.lineWidth = Math.max(1.2, r * 0.05);
+      ctx.strokeStyle = '#4a5a78';
+      ctx.stroke();
+      ctx.beginPath();
+      ctx.moveTo(k * 0.62, -k * 0.45);
+      ctx.lineTo(k * 0.62, -k * 0.7);
+      ctx.moveTo(k * 0.62, -k * 0.45);
+      ctx.lineTo(k * 0.8, -k * 0.38);
+      ctx.lineCap = 'round';
       ctx.stroke();
     } else if (id === 'peristalsis') {
       // перистальтика: волнистая стенка и стрелка вперёд (бактерии быстрее)

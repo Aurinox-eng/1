@@ -90,6 +90,8 @@ export const COLORS = {
     merger: { body: 0xff8f73, shell: 0x8a3424, crack: 0x5a1f14 },
     /** Подрывник (глава 8) — янтарный со вздутиями (лист главы 8, `src/objects/chapter8Art.ts`). */
     popper: { body: 0xffbf4a, shell: 0x8a5410, crack: 0x5a360a },
+    /** Следопыт (глава 9) — зелёный с антенной и стрелкой (лист главы 9, `src/objects/chapter9Art.ts`). */
+    tracker: { body: 0x7fd39c, shell: 0x1f5a3a, crack: 0x1f5a3a },
   } satisfies Record<Kind, { body: number; shell: number; crack: number }>,
   /** Крест лекаря, аура лекаря, лужа сиропа и луч шприца. */
   cross: 0xe0457a,

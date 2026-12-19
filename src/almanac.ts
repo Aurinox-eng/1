@@ -60,4 +60,5 @@ export const ALMANAC_BEATEN_BY: Record<BacteriumKind, TowerId[]> = {
   ram: ['syringe', 'ampule', 'frost'],
   merger: ['ampule', 'syringe', 'antibiotic'],
   popper: ['ampule', 'spray', 'syringe'],
+  tracker: ['pill', 'ampule', 'syringe'],
 };

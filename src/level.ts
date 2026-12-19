@@ -33,6 +33,8 @@ export interface MapSpec {
   villi?: boolean;
   /** Камни (глава 8): налёт карты (`plaque`) рисуется камнями; разбитый камень даёт монетный приз (`obstacles.stonePrize`). */
   stones?: boolean;
+  /** Перегородки (глава 9) — непроходимое препятствие, как хрящ: строить нельзя, выстрелы проходят; одна перегородка — клетки (колонка, ряд) подряд в ряд или в столбец. */
+  septa?: ReadonlyArray<PlaqueSpec>;
 }
 /** Пробка на карте: ребро (из узла, в узел), которое она закрывает; dna — в пробке редкая капсула ДНК (`obstacles.plugDna`). */
 export interface PlugSpec {
@@ -165,6 +167,26 @@ const BLADDER_FLOW: ReadonlyArray<readonly [string, string]> = [['T1', 'L1'], ['
 const BLADDER_STONES: ReadonlyArray<PlaqueSpec> = [{ cells: [[10, 6], [11, 6]] }, { cells: [[12, 8], [13, 8]] }];
 
 /** Перевод точки макета карт (docs/mockups/maps-levels-1-4.html: колонка и ряд клеток 77,25 px, колонка от края организма) в единицы `map.pathUnit`. */
+/**
+ * Узлы карты «Почки» (глава 9, уровни 17–18; план docs/levels30-enemies-plan-2026-10-26.md, п. 7; состав — docs/chapter9-build-2026-12-18.md): вход сверху справа (A),
+ * B — второй вход снизу справа (уровень 18, сразу к нижней доле). Много развилок (для Следопыта): у K1 — верхняя и нижняя доли, в каждой доле ещё по развилке на две ветки
+ * (U1 → Ua | Ub → M1, D1 → Da | Db → M2); доли сходятся в лоханке P; изгиб у выхода G1–G2 — по правилу карт.
+ */
+const KIDNEY_NODES: Record<string, readonly [number, number]> = {
+  A: [18.6, 2.0], B: [18.6, 12.0],
+  K1: [15.6, 6.5], U1: [13.0, 3.0], D1: [13.0, 10.2], Ua: [10.4, 1.4], Ub: [10.0, 4.8], M1: [7.6, 3.2], Da: [10.0, 8.6], Db: [10.4, 12.0], M2: [7.6, 10.4],
+  P: [5.4, 6.8], G1: [3.3, 4.4], G2: [1.5, 9.6],
+  X: [-1, 7.0],
+};
+/** Общая часть карты «Почки»: две доли с развилками, лоханка и изгиб у выхода. */
+const KIDNEY_BODY: ReadonlyArray<readonly [string, string]> = [
+  ['K1', 'U1'], ['K1', 'D1'], ['U1', 'Ua'], ['U1', 'Ub'], ['Ua', 'M1'], ['Ub', 'M1'], ['D1', 'Da'], ['D1', 'Db'], ['Da', 'M2'], ['Db', 'M2'], ['M1', 'P'], ['M2', 'P'], ['P', 'G1'], ['G1', 'G2'], ['G2', 'X'],
+];
+/** Перегородки карты «Почки»: между долями (ряд) и внутри верхней доли (столбец). */
+const KIDNEY_SEPTA: ReadonlyArray<PlaqueSpec> = [{ cells: [[11, 9], [12, 9], [13, 9], [14, 9]] }, { cells: [[14, 3], [14, 4]] }];
+/** Темнота карты «Почки»: нижняя доля. */
+const KIDNEY_DARK: ReadonlyArray<readonly [number, number, number, number]> = [[11, 11, 15, 15]];
+
 const fromMockup = (col: number, row: number): readonly [number, number] => [col * 0.75 - 0.5, (row + 0.5) * 0.75 - 0.5];
 
 /**
@@ -174,7 +196,7 @@ const fromMockup = (col: number, row: number): readonly [number, number] => [col
  *  nose — «Нос» уровня 2 (план docs/level2-plan-2026-10-23.md, раздел 2.5; макет `?map=2`): два входа, два канала до организма, перемычка из верхнего канала в нижний; три маршрута, верхний канал получает 25 % бактерий, нижний — 75 %.
  *   У спусков каналов — изгибы (узлы UD и LD; решение владельца 18 ноября 2026, сообщение 1, п. 3): по правилу карт (docs/td-rules.md) для каждого пути есть клетка, где одна бактерия проходит под Таблеткой ≥ 700 px (qa/map-check.mjs).
  */
-export const MAPS: Record<'roots' | 'throat' | 'nose' | 'mouth3' | 'mouth4' | 'ear5' | 'ear6' | 'skin7' | 'skin8' | 'lungs9' | 'lungs10' | 'stomach11' | 'stomach12' | 'intestine13' | 'intestine14' | 'bladder15' | 'bladder16', MapSpec> = {
+export const MAPS: Record<'roots' | 'throat' | 'nose' | 'mouth3' | 'mouth4' | 'ear5' | 'ear6' | 'skin7' | 'skin8' | 'lungs9' | 'lungs10' | 'stomach11' | 'stomach12' | 'intestine13' | 'intestine14' | 'bladder15' | 'bladder16' | 'kidney17' | 'kidney18', MapSpec> = {
   roots: {
     cols: 24,
     rows: 19,
@@ -372,13 +394,33 @@ export const MAPS: Record<'roots' | 'throat' | 'nose' | 'mouth3' | 'mouth4' | 'e
     plaque: BLADDER_STONES,
     stones: true,
   },
+  /** «Почки» уровня 17 (глава 9): один вход сверху справа; доли с развилками, перегородки, темнота в нижней доле. */
+  kidney17: {
+    cols: 24,
+    rows: 19,
+    nodes: KIDNEY_NODES,
+    edges: [['A', 'K1'], ...KIDNEY_BODY],
+    startCenter: [9.0, 6.5],
+    septa: KIDNEY_SEPTA,
+    dark: KIDNEY_DARK,
+  },
+  /** «Почки» уровня 18: та же карта, второй вход снизу справа — сразу к развилке нижней доли (узел D1). */
+  kidney18: {
+    cols: 24,
+    rows: 19,
+    nodes: KIDNEY_NODES,
+    edges: [['A', 'K1'], ['B', 'D1'], ...KIDNEY_BODY],
+    startCenter: [9.0, 6.5],
+    septa: KIDNEY_SEPTA,
+    dark: KIDNEY_DARK,
+  },
 };
 
 /** Какая карта у уровня: уровень 1 — «Горло», уровень 2 — «Нос», уровни 3–4 — «Рот», остальные пока «корни» (свои карты уровней 3–4 — после макетов, решение владельца 18 октября 2026).
  *  В режиме проверки без `&levelwaves` — всегда «корни»: прежний тестовый уровень, на котором построены проверки механик. */
 export function mapOfLevel(level: number): keyof typeof MAPS {
   if (!LEVEL_WAVES) return 'roots';
-  return level === 1 ? 'throat' : level === 2 ? 'nose' : level === 3 ? 'mouth3' : level === 4 ? 'mouth4' : level === 5 ? 'ear5' : level === 6 ? 'ear6' : level === 7 ? 'skin7' : level === 8 ? 'skin8' : level === 9 ? 'lungs9' : level === 10 ? 'lungs10' : level === 11 ? 'stomach11' : level === 12 ? 'stomach12' : level === 13 ? 'intestine13' : level === 14 ? 'intestine14' : level === 15 ? 'bladder15' : level === 16 ? 'bladder16' : 'roots';
+  return level === 1 ? 'throat' : level === 2 ? 'nose' : level === 3 ? 'mouth3' : level === 4 ? 'mouth4' : level === 5 ? 'ear5' : level === 6 ? 'ear6' : level === 7 ? 'skin7' : level === 8 ? 'skin8' : level === 9 ? 'lungs9' : level === 10 ? 'lungs10' : level === 11 ? 'stomach11' : level === 12 ? 'stomach12' : level === 13 ? 'intestine13' : level === 14 ? 'intestine14' : level === 15 ? 'bladder15' : level === 16 ? 'bladder16' : level === 17 ? 'kidney17' : level === 18 ? 'kidney18' : 'roots';
 }
 
 /** Карта, по которой сейчас идёт партия (меняется `useLevelMap` перед стартом уровня); все таблицы ниже пересчитываются вместе с ней. */
@@ -445,6 +487,12 @@ export let PLAQUES: ReadonlyArray<PlaqueSpec> = [];
 export let CARTILAGE_TILES: ReadonlySet<string> = new Set();
 /** Клетки с рубцом (`MapSpec.scars`, глава 4): входят и в CARTILAGE_TILES (строить нельзя), рисуются рубцом. */
 export let SCAR_TILES: ReadonlySet<string> = new Set();
+/** Клетки перегородок (глава 9): входят в CARTILAGE_TILES (строить нельзя), рисуются перегородкой. */
+export let SEPTUM_TILES: ReadonlySet<string> = new Set();
+/** Все клетки перегородок текущей карты. */
+function septumCells(): ReadonlyArray<readonly [number, number]> {
+  return (LEVEL.septa ?? []).flatMap((p) => p.cells);
+}
 /** Клетки зоны «темнота» (`MapSpec.dark`): башня в такой клетке видит ближе. */
 export let DARK_TILES: ReadonlySet<string> = new Set();
 /** Клетки зоны «течение» (`MapSpec.flow`): клетки дорожки, ближайшее ребро которых — ребро течения; бактерия на такой клетке идёт быстрее. */
@@ -550,8 +598,9 @@ export function useLevelMap(level: number): void {
   PLUG_LOCKED = plugLocked;
   const obstacles = QA_OBSTACLES && id === 'roots' ? qaObstacles(path, blocked) : { teeth: LEVEL.teeth ?? [], plaque: LEVEL.plaque ?? [] };
   // клетка с препятствием рисуется самим препятствием, а не штриховкой закрытой клетки
-  for (const [c, r] of [...obstacles.teeth, ...obstacles.plaque.flatMap((p) => p.cells), ...(LEVEL.cartilage ?? []), ...(LEVEL.scars ?? [])]) blocked.delete(cellKey(c, r));
-  CARTILAGE_TILES = new Set([...(LEVEL.cartilage ?? []), ...(LEVEL.scars ?? [])].map(([c, r]) => cellKey(c, r)));
+  for (const [c, r] of [...obstacles.teeth, ...obstacles.plaque.flatMap((p) => p.cells), ...(LEVEL.cartilage ?? []), ...(LEVEL.scars ?? []), ...septumCells()]) blocked.delete(cellKey(c, r));
+  CARTILAGE_TILES = new Set([...(LEVEL.cartilage ?? []), ...(LEVEL.scars ?? []), ...septumCells()].map(([c, r]) => cellKey(c, r)));
+  SEPTUM_TILES = new Set(septumCells().map(([c, r]) => cellKey(c, r)));
   SCAR_TILES = new Set((LEVEL.scars ?? []).map(([c, r]) => cellKey(c, r)));
   const dark = new Set<string>();
   for (const [c0, r0, c1, r1] of LEVEL.dark ?? []) for (let c = c0; c <= c1; c++) for (let r = r0; r <= r1; r++) dark.add(cellKey(c, r));
