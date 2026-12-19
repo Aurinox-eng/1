@@ -523,7 +523,7 @@ export function plaqueObstacleImage(scene: Phaser.Scene, cells: number, size: nu
   return artImage(scene, key, box);
 }
 
-export type ConditionIcon = 'sweet' | 'nosell' | 'congestion' | 'reserve' | 'swelling' | 'crust' | 'sneeze' | 'breath' | 'acidic' | 'hunger' | 'flora' | 'peristalsis' | 'flush' | 'resistance' | 'filter' | 'dehydration';
+export type ConditionIcon = 'sweet' | 'nosell' | 'congestion' | 'reserve' | 'swelling' | 'crust' | 'sneeze' | 'breath' | 'acidic' | 'hunger' | 'flora' | 'peristalsis' | 'flush' | 'resistance' | 'filter' | 'dehydration' | 'detox' | 'exacerbation';
 
 /** Значок условия уровня (круглая плашка радиуса r): «Сладкое» — конфета в обёртке; «Без продажи» — монета, перечёркнутая красным кругом;
  *  «Заложенность» (глава 3) — ухо, звуковые дуги у него приглушены; «Запас» (глава 3) — три башни-кружка под чертой предела. */
@@ -914,6 +914,78 @@ export function conditionIconImage(scene: Phaser.Scene, id: ConditionIcon, r: nu
       ctx.moveTo(k * 0.62, -k * 0.45);
       ctx.lineTo(k * 0.8, -k * 0.38);
       ctx.lineCap = 'round';
+      ctx.stroke();
+    } else if (id === 'detox') {
+      // детокс: капсула Антибиотика (яд сильнее) и зелёный крест лечения рядом (бактерии лечатся)
+      const k = r * 0.5;
+      ctx.save();
+      ctx.translate(-k * 0.3, k * 0.1);
+      ctx.rotate(-0.7);
+      ctx.beginPath();
+      ctx.roundRect(-k * 0.75, -k * 0.3, k * 1.5, k * 0.6, k * 0.3);
+      ctx.fillStyle = '#f4f7fb';
+      ctx.fill();
+      ctx.save();
+      ctx.beginPath();
+      ctx.roundRect(-k * 0.75, -k * 0.3, k * 1.5, k * 0.6, k * 0.3);
+      ctx.clip();
+      ctx.fillStyle = '#7ad04a';
+      ctx.fillRect(0, -k * 0.3, k * 0.75, k * 0.6);
+      ctx.restore();
+      ctx.lineWidth = Math.max(1.5, r * 0.06);
+      ctx.strokeStyle = '#2f4a6a';
+      ctx.beginPath();
+      ctx.roundRect(-k * 0.75, -k * 0.3, k * 1.5, k * 0.6, k * 0.3);
+      ctx.stroke();
+      ctx.restore();
+      // яд вдвое: две капли под капсулой
+      for (const [x, y] of [[-k * 0.75, k * 0.72], [-k * 0.35, k * 0.85]] as [number, number][]) {
+        ctx.beginPath();
+        ctx.moveTo(x, y - k * 0.22);
+        ctx.quadraticCurveTo(x + k * 0.14, y, x, y + k * 0.08);
+        ctx.quadraticCurveTo(x - k * 0.14, y, x, y - k * 0.22);
+        ctx.fillStyle = '#9be36a';
+        ctx.fill();
+      }
+      // крест лечения
+      const cx = k * 0.6;
+      const cy = -k * 0.45;
+      const a = k * 0.16;
+      const b = k * 0.42;
+      ctx.beginPath();
+      ctx.rect(cx - a, cy - b, a * 2, b * 2);
+      ctx.rect(cx - b, cy - a, b * 2, a * 2);
+      ctx.fillStyle = '#ff8a8a';
+      ctx.fill();
+      ctx.lineWidth = Math.max(1.2, r * 0.05);
+      ctx.strokeStyle = '#7a2030';
+      ctx.stroke();
+    } else if (id === 'exacerbation') {
+      // обострение: две стрелки вперёд (волны чаще) и язычок пламени над ними
+      const k = r * 0.5;
+      ctx.lineCap = 'round';
+      ctx.lineJoin = 'round';
+      for (const dx of [-0.45, 0.2]) {
+        ctx.beginPath();
+        ctx.moveTo((dx - 0.25) * k, k * 0.05);
+        ctx.lineTo((dx + 0.25) * k, k * 0.45);
+        ctx.lineTo((dx - 0.25) * k, k * 0.85);
+        ctx.lineWidth = Math.max(2.5, r * 0.12);
+        ctx.strokeStyle = '#ffb070';
+        ctx.stroke();
+      }
+      ctx.beginPath();
+      ctx.moveTo(k * 0.1, -k * 0.95);
+      ctx.quadraticCurveTo(k * 0.55, -k * 0.45, k * 0.3, -k * 0.1);
+      ctx.quadraticCurveTo(k * 0.05, -k * 0.02, -k * 0.2, -k * 0.1);
+      ctx.quadraticCurveTo(-k * 0.45, -k * 0.4, -k * 0.15, -k * 0.65);
+      ctx.quadraticCurveTo(-k * 0.05, -k * 0.45, k * 0.02, -k * 0.5);
+      ctx.quadraticCurveTo(-k * 0.05, -k * 0.75, k * 0.1, -k * 0.95);
+      ctx.closePath();
+      ctx.fillStyle = '#ff6a3a';
+      ctx.fill();
+      ctx.lineWidth = Math.max(1.2, r * 0.05);
+      ctx.strokeStyle = '#7a1e0a';
       ctx.stroke();
     } else if (id === 'peristalsis') {
       // перистальтика: волнистая стенка и стрелка вперёд (бактерии быстрее)
