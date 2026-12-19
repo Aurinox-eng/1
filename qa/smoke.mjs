@@ -2149,7 +2149,7 @@ async function runProduction(browser, prodUrl, qaUrl) {
   // уровни 2–12 готовы (levels.ready 12 = levels.count: уровень 2 — с 23 ноября 2026, уровни 3–4 — с 4 декабря 2026, уровень 5 — с 6 декабря 2026, уровни 6–7 — с 9 декабря 2026, уровень 8 — с 10 декабря 2026, уровень 9 — с 14 декабря 2026, уровни 10–11 — с 15 декабря 2026, уровень 12 — с 16 декабря 2026): после победы на уровне 11 уровень 12 открывается боем
   const elevenWon = JSON.stringify({ v: 5, progress: { stars: [1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1], best: [50, 50, 50, 50, 50, 50, 50, 50, 50, 50, 50] } });
   const openGrid = await shotAt(`${prodUrl}?level=12`, elevenWon);
-  // уровни 13–16 готовы (levels.ready 16: уровни 13 и 14 — с 17 декабря 2026, уровни 15 и 16 — с 18 декабря 2026), уровень 17 — нет (уровней 18)
+  // уровни 13–16 готовы (levels.ready 16: уровни 13 и 14 — с 17 декабря 2026, уровни 15 и 16 — с 18 декабря 2026, уровень 17 — с 19 декабря 2026), уровень 18 — нет (уровней 18)
   const twelveWon = JSON.stringify({ v: 5, progress: { stars: [1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1], best: [50, 50, 50, 50, 50, 50, 50, 50, 50, 50, 50, 50] } });
   const open13Grid = await shotAt(`${prodUrl}?level=13`, twelveWon);
   const thirteenWon = JSON.stringify({ v: 5, progress: { stars: [1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1], best: [50, 50, 50, 50, 50, 50, 50, 50, 50, 50, 50, 50, 50] } });
@@ -2159,7 +2159,9 @@ async function runProduction(browser, prodUrl, qaUrl) {
   const fifteenWon = JSON.stringify({ v: 5, progress: { stars: Array(15).fill(1), best: Array(15).fill(50) } });
   const open16Grid = await shotAt(`${prodUrl}?level=16`, fifteenWon);
   const sixteenWon = JSON.stringify({ v: 5, progress: { stars: Array(16).fill(1), best: Array(16).fill(50) } });
-  const notReadyGrid = await shotAt(`${prodUrl}?level=17`, sixteenWon);
+  const open17Grid = await shotAt(`${prodUrl}?level=17`, sixteenWon);
+  const seventeenWon = JSON.stringify({ v: 5, progress: { stars: Array(17).fill(1), best: Array(17).fill(50) } });
+  const notReadyGrid = await shotAt(`${prodUrl}?level=18`, seventeenWon);
   const cells = menuGrid.length;
   check(`${p} эталоны различимы: меню и бой совпадают по цвету не более чем в ${Math.floor(cells * 0.6)} из ${cells} точек`, same(menuGrid, battleGrid) <= cells * 0.6, `совпало ${same(menuGrid, battleGrid)} из ${cells}`);
   check(`${p} блокировка уровней: ?level=10 при пустом хранилище открывает главное меню, а не бой уровня 10`, same(lockedGrid, menuGrid) >= cells * 0.8 && same(lockedGrid, battleGrid) <= cells * 0.6, `с меню совпало ${same(lockedGrid, menuGrid)}, с боем ${same(lockedGrid, battleGrid)} из ${cells}`);
@@ -2169,7 +2171,8 @@ async function runProduction(browser, prodUrl, qaUrl) {
   check(`${p} уровень 14 готов (levels.ready 14): ?level=14 при пройденных уровнях 1–13 открывает бой, а не главное меню`, same(open14Grid, menuGrid) <= cells * 0.6, `с меню совпало ${same(open14Grid, menuGrid)} из ${cells}`);
   check(`${p} уровень 15 готов (levels.ready 15): ?level=15 при пройденных уровнях 1–14 открывает бой, а не главное меню`, same(open15Grid, menuGrid) <= cells * 0.6, `с меню совпало ${same(open15Grid, menuGrid)} из ${cells}`);
   check(`${p} уровень 16 готов (levels.ready 16): ?level=16 при пройденных уровнях 1–15 открывает бой, а не главное меню`, same(open16Grid, menuGrid) <= cells * 0.6, `с меню совпало ${same(open16Grid, menuGrid)} из ${cells}`);
-  check(`${p} уровень 17 не готов (levels.ready 16, уровней 18): ?level=17 при пройденных уровнях 1–16 открывает главное меню, а не бой`, same(notReadyGrid, menuGrid) >= cells * 0.8, `с меню совпало ${same(notReadyGrid, menuGrid)} из ${cells}`);
+  check(`${p} уровень 17 готов (levels.ready 17): ?level=17 при пройденных уровнях 1–16 открывает бой, а не главное меню`, same(open17Grid, menuGrid) <= cells * 0.6, `с меню совпало ${same(open17Grid, menuGrid)} из ${cells}`);
+  check(`${p} уровень 18 не готов (levels.ready 17, уровней 18): ?level=18 при пройденных уровнях 1–17 открывает главное меню, а не бой`, same(notReadyGrid, menuGrid) >= cells * 0.8, `с меню совпало ${same(notReadyGrid, menuGrid)} из ${cells}`);
 
   // Подсказка «Поверните телефон» есть и в игровой сборке
   const portrait = await context.newPage();
