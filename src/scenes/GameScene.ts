@@ -2,6 +2,7 @@ import Phaser from 'phaser';
 import { CH4_COLORS, darknessTileImage, scarImage } from '../objects/chapter4Art';
 import { CH5_COLORS, flowTileImage } from '../objects/chapter5Art';
 import { acidTileImage, bolusImage, CH6_COLORS } from '../objects/chapter6Art';
+import { bileTileImage } from '../objects/chapter10Art';
 import { CH7_COLORS, villiImage } from '../objects/chapter7Art';
 import { CH8_COLORS } from '../objects/chapter8Art';
 import { CameraRig } from '../cameraRig';
@@ -27,7 +28,7 @@ import { Plaque } from '../objects/Plaque';
 import { Plug } from '../objects/Plug';
 import { cartilageImage, spitBlobImage } from '../objects/chapter3Art';
 import { septumImage } from '../objects/chapter9Art';
-import { activeCondition, canSell, conditionFlush, conditionIncomeMul, conditionLifeDamage, conditionPauseMul, conditionTowerDamageMul, conditionRangeMul, conditionPuddleSecMul, conditionRewardMul, conditionSneeze, conditionStartCoins, conditionWaveMul, levelCondition, setActiveCondition, towerLimit } from '../conditions';
+import { activeCondition, canSell, conditionFlush, conditionIncomeMul, conditionHealShare, conditionLifeDamage, conditionPauseMul, conditionPoisonMul, conditionTowerDamageMul, conditionRangeMul, conditionPuddleSecMul, conditionRewardMul, conditionSneeze, conditionSpawnGapMul, conditionStartCoins, conditionWaveMul, levelCondition, setActiveCondition, towerLimit } from '../conditions';
 import { conditionIconImage, toothImage } from '../objects/chapter2Art';
 import { Trap } from '../objects/Trap';
 import { Antibody } from '../objects/Antibody';
@@ -199,6 +200,11 @@ export class GameScene extends Phaser.Scene {
   stoneCoins = 0;
   /** Глава 9: сколько развилок выбрали Следопыты и боссы по башням (branchPicks) и сколько раз бактерия пошла за ведущим (branchFollows). */
   branchPicks = 0;
+  /** Глава 10, Резистентная: шаги привыкания по видам башен (id башни → шагов, 0…`resistRules.maxSteps`), убитые Резистентные по видам башен с прошлого привыкания,
+   *  волна, в которой привыкание уже было (−1 — не было). Режим проверки читает в снимке. */
+  resistSteps = new Map<string, number>();
+  private resistKills = new Map<string, number>();
+  private resistWave = -1;
   branchFollows = 0;
   sneezes = 0;
   /** Сколько капсул ДНК Носителя и Сундука собрано за партию (глава 5), штук: для проверок. */
@@ -460,6 +466,9 @@ export class GameScene extends Phaser.Scene {
     this.pushedTotal = 0;
     this.branchPicks = 0;
     this.branchFollows = 0;
+    this.resistSteps = new Map();
+    this.resistKills = new Map();
+    this.resistWave = -1;
     setBranchPicker((b, node, options) => this.pickBranch(b, node, options));
     this.stonesBroken = 0;
     this.stoneCoins = 0;
@@ -615,7 +624,7 @@ export class GameScene extends Phaser.Scene {
     for (const key of ACID_TILES) {
       const [c, r] = key.split(',').map(Number);
       const at = tileCenter(c, r);
-      mapLayer.add(acidTileImage(this, CONFIG.map.tile).setPosition(at.x, at.y));
+      mapLayer.add((LEVEL.bile ? bileTileImage : acidTileImage)(this, CONFIG.map.tile).setPosition(at.x, at.y));
     }
     (LEVEL.plugs ?? []).forEach((spec, i) => {
       if (!PLUG_LOCKED[i]) return;
@@ -788,6 +797,7 @@ export class GameScene extends Phaser.Scene {
     this.updatePuddles(dt);
     this.applyErase();
     this.applyHealing(dt);
+    this.applyDetoxHealing(dt);
     this.applyHaste();
     this.applySteals();
     this.applySneeze(dt);
@@ -862,7 +872,8 @@ export class GameScene extends Phaser.Scene {
       const item = this.waveQueue[this.waveSpawned];
       this.spawnBacterium(item);
       this.waveSpawned++;
-      this.spawnTimer += item.gapSec;
+      // «Обострение» (уровень 20): с волны `exacerbation.fromWave` бактерии волны выходят чаще
+      this.spawnTimer += item.gapSec * conditionSpawnGapMul(this.waveIdx);
       count++;
     }
     if (this.waveSpawned >= this.waveCount) {
@@ -870,7 +881,7 @@ export class GameScene extends Phaser.Scene {
         this.phase = 'done';
       } else {
         this.phase = 'pause';
-        this.phaseTimer = (this.params.plan ? this.params.plan.pauseSec : CONFIG.waves.pauseSec) * conditionPauseMul();
+        this.phaseTimer = (this.params.plan ? this.params.plan.pauseSec : CONFIG.waves.pauseSec) * conditionPauseMul(this.waveIdx + 1);
         this.extendPauseForNewKinds(this.waveIdx);
         this.announceBoss(this.waveIdx);
       }
@@ -1160,6 +1171,11 @@ export class GameScene extends Phaser.Scene {
     const edge = item.edge ?? this.pickEntrance();
     const born = new Bacterium(this, this.bacteriaLayer, kind, edge, 0, this.waveHpMul(), { armorMul: this.waveArmorMul(), boss: item.boss, bossTune: item.bossTune, reward: item.reward });
     born.ward = this.wardFor(kind, item.boss);
+    // Резистентная (глава 10): первая в волне — привыкание к виду башни, убившему их больше всего; слоёв на рисунке — сколько шагов набрано
+    if (kind === 'resistant') {
+      if (this.resistWave !== this.waveIdx) this.adaptResistance();
+      born.setResistLayers(Math.max(0, ...this.resistSteps.values()));
+    }
     // Лабиринт (глава 9): путь выбирает по башням на поле в момент выхода
     if (born.pickMode === 'spawn') born.routeTowers = this.towerReach();
     this.bacteria.push(born);
@@ -1173,6 +1189,27 @@ export class GameScene extends Phaser.Scene {
     }
     if (!this.introduced.includes(kind)) this.introduced.push(kind);
     this.meet(kind);
+  }
+
+  /** Привыкание Резистентных (глава 10, `resistRules`): вид башни, убивший больше всего Резистентных с прошлого привыкания, получает шаг (не больше maxSteps); счёт убитых — заново. */
+  private adaptResistance(): void {
+    this.resistWave = this.waveIdx;
+    let top: string | null = null;
+    let most = 0;
+    for (const [id, n] of this.resistKills) if (n > most) [top, most] = [id, n];
+    this.resistKills.clear();
+    if (!top) return;
+    this.resistSteps.set(top, Math.min(CONFIG.resistRules.maxSteps, (this.resistSteps.get(top) ?? 0) + 1));
+    if (QA_MODE) qaLog(this, 'resist', { wave: this.waveIdx, tower: top, kills: most, steps: this.resistSteps.get(top) });
+  }
+
+  /** Множитель удара и яда башни вида `towerId` по бактерии (Резистентная и Панцирь — по привыканию; Панцирь — в степени `resistPow`); остальным — 1. */
+  private resistMul(bacterium: Bacterium, towerId: string): number {
+    if (bacterium.kind !== 'resistant') return 1;
+    const steps = this.resistSteps.get(towerId) ?? 0;
+    if (steps <= 0) return 1;
+    const { stepMul, floor } = CONFIG.resistRules;
+    return Math.max(floor, Math.pow(stepMul, steps * (bacterium.boss?.resistPow ?? 1)));
   }
 
   /**
@@ -1810,7 +1847,8 @@ export class GameScene extends Phaser.Scene {
   private poisonBacterium(bacterium: Bacterium, st: TowerStats): void {
     if (bacterium.hp <= 0) return;
     // «Резистентность» (уровень 16): яд Антибиотика тоже слабее
-    bacterium.poison(st.dotPerSec * conditionTowerDamageMul(st.towerId), st.dotSec, st.epidemic);
+    // «Детокс» (уровень 19): яд сильнее; Резистентная, привыкшая к Антибиотику, — слабее
+    bacterium.poison(st.dotPerSec * conditionTowerDamageMul(st.towerId) * conditionPoisonMul() * this.resistMul(bacterium, st.towerId), st.dotSec, st.epidemic);
     this.poisons++;
     this.effects.flash(bacterium.x, bacterium.y, bacterium.radius * 0.7, COLORS.poison);
   }
@@ -1837,6 +1875,13 @@ export class GameScene extends Phaser.Scene {
       if (bacterium.poisonLeft > 0 && bacterium.tickPoison(dt)) (died ??= []).push(bacterium);
     }
     if (died) for (const bacterium of died) this.killBacterium(bacterium);
+  }
+
+  /** «Детокс» (уровень 19): все бактерии и боссы лечатся `conditions.detox.healShare` полной прочности в секунду (яд лечение запрещает — `Bacterium.heal`). */
+  private applyDetoxHealing(dt: number): void {
+    const share = conditionHealShare();
+    if (share <= 0) return;
+    for (const bacterium of this.bacteria) bacterium.heal(share * bacterium.maxHp * dt);
   }
 
   /** Лекарь: пока жив, лечит всех остальных бактерий в радиусе healRadius на долю healShare их полной прочности в секунду. */
@@ -2190,9 +2235,16 @@ export class GameScene extends Phaser.Scene {
     // плёнка на дорожке (глава 2): снаряд Таблетки, Ампулы и Антибиотика по бактерии на плёнке слабее; взрыв, луч и конус — полностью
     if (this.films.length > 0 && CONFIG.film.towers.includes(st.towerId) && this.onFilm(bacterium)) damage *= CONFIG.film.damageMul;
     // Мутант помнит вид башни, ударившей последней: удар башни того же вида слабее; удар другого вида штрафа не получает и запоминается
-    const memoryMul = CONFIG.types[bacterium.kind].memoryMul;
-    const resisted = memoryMul > 0 && bacterium.memory === st.towerId;
-    if (resisted) damage *= memoryMul;
+    // (глава 10: Хамелеон — сильнее, Перевёртыш во второй фазе — два последних вида)
+    const memoryMul = bacterium.memoryMul;
+    const remembered = bacterium.memoryResists(st.towerId);
+    if (remembered) damage *= memoryMul;
+    // Резистентная (глава 10): удар вида башни, к которому она привыкла, слабее
+    const adapted = this.resistMul(bacterium, st.towerId);
+    damage *= adapted;
+    const resisted = remembered || adapted < 1;
+    // режим проверки (глава 10): удары по тем, у кого память вида или привыкание, — с множителями
+    if (QA_MODE && (memoryMul > 0 || bacterium.kind === 'resistant')) qaLog(this, 'hit', { id: bacterium.id, boss: bacterium.bossId, tower: st.towerId, damage, remembered, adapted, phase: bacterium.phaseIndex });
     const color = resisted ? RESIST_COLOR : DAMAGE_COLORS[st.targeting];
     const killed = bacterium.hit(damage, st.armorPierce);
     if (memoryMul > 0 && !killed && !bacterium.justAbsorbed) bacterium.remember(st.towerId);
@@ -2356,6 +2408,11 @@ export class GameScene extends Phaser.Scene {
     this.awardXp(bacterium);
     this.kills++;
     this.countVaccineKill(bacterium.kind);
+    // Резистентная (глава 10): кто её убил — в счёт привыкания (яд без башни-убийцы — Антибиотик)
+    if (bacterium.kind === 'resistant') {
+      const killer = by?.towerId ?? (bacterium.poisoned ? 'antibiotic' : null);
+      if (killer) this.resistKills.set(killer, (this.resistKills.get(killer) ?? 0) + 1);
+    }
     // «Дефляция»: уровень нового формата — доля дохода волны (уже в награде бактерии); прежний — номинал × economy.rewardMul × множитель волны из economy.rewardCurve; дробная часть копится до целой монеты
     const curve = this.params.plan ? 1 : CONFIG.economy.rewardMul * this.rewardFactor();
     this.rewardPool += bacterium.reward * curve * rewardMul() * conditionRewardMul();

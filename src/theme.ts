@@ -92,6 +92,7 @@ export const COLORS = {
     popper: { body: 0xffbf4a, shell: 0x8a5410, crack: 0x5a360a },
     /** Следопыт (глава 9) — зелёный с антенной и стрелкой (лист главы 9, `src/objects/chapter9Art.ts`). */
     tracker: { body: 0x7fd39c, shell: 0x1f5a3a, crack: 0x1f5a3a },
+    resistant: { body: 0x9fb4c8, shell: 0x3e5468, crack: 0x3e5468 },
   } satisfies Record<Kind, { body: number; shell: number; crack: number }>,
   /** Крест лекаря, аура лекаря, лужа сиропа и луч шприца. */
   cross: 0xe0457a,

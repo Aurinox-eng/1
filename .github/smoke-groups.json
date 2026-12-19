@@ -42,6 +42,12 @@
     "towers_only": "ch7,ch8,ch9"
   },
   {
+    "group": "Глава 10: Резистентная, Панцирь, Хамелеон, Перевёртыш, карта «Печень», условия «Детокс» и «Обострение» (towers, часть 5)",
+    "key": "towers-e",
+    "scenarios": "towers",
+    "towers_only": "ch10"
+  },
+  {
     "group": "Карточка, слияние, мутации, «Продолжить» в режиме постройки, клавиши (card, merge, mutations, sell, special, strip, sell-gap, resume-tap, keys)",
     "key": "card",
     "scenarios": "card merge mutations sell special strip sell-gap resume-tap keys",

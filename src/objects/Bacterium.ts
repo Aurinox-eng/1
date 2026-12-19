@@ -9,8 +9,8 @@ import { COLORS, TOWER_MARK } from '../theme';
 import { artDensity, artImage, bakeArt, discImage, ringImage, setArt, squareBox, type ArtBox } from '../art';
 import type { Tower } from './Tower';
 import { bodyHalfSize, crackCount, drawCracks, drawShape, hasRadialCracks, shellWidth, SPLITTER_LOBE_OFFSET } from './bacteriumArt';
-import { BLINK_EVERY_SEC, BLINK_SEC, BREATH_AMP, EYES_DRAWN, BREATH_SEC, BREATH_STEP, type Eyes, styleBodyBox, styleBodyKey, styleCh2BossKey, styleCh3BossKey, styleCh4BossKey, styleCh5BossKey, styleCh6BossKey, styleCh7BossKey, styleCh8BossKey, styleCh9BossKey, styleMergedKey } from './styleArt';
-import { BOSS_TINT, CH2_BOSS_ART, CH3_BOSS_ART, CH4_BOSS_ART, CH5_BOSS_ART, CH6_BOSS_ART, CH7_BOSS_ART, CH8_BOSS_ART, CH9_BOSS_ART, bossDecorImage } from './bossDecor';
+import { BLINK_EVERY_SEC, BLINK_SEC, BREATH_AMP, EYES_DRAWN, BREATH_SEC, BREATH_STEP, type Eyes, styleBodyBox, styleBodyKey, styleCh2BossKey, styleCh3BossKey, styleCh4BossKey, styleCh5BossKey, styleCh6BossKey, styleCh7BossKey, styleCh8BossKey, styleCh9BossKey, styleCh10Key, styleMergedKey } from './styleArt';
+import { BOSS_TINT, CH2_BOSS_ART, CH3_BOSS_ART, CH4_BOSS_ART, CH5_BOSS_ART, CH6_BOSS_ART, CH7_BOSS_ART, CH8_BOSS_ART, CH9_BOSS_ART, CH10_BOSS_ART, bossDecorImage } from './bossDecor';
 import { mergedScale } from './chapter7Art';
 import { shadowHaloImage } from './chapter2Art';
 
@@ -169,6 +169,10 @@ export class Bacterium {
   numAt = -1;
   /** Мутант: вид (id) башни, ударившей по бактерии последней; null — ещё не били. Удар башни того же вида слабее (`types.mutant.memoryMul`), смена вида штрафа не даёт. */
   memory: string | null = null;
+  /** Глава 10, Перевёртыш: вид башни, ударившей перед последней (другой, чем `memory`); null — не было. */
+  memory2: string | null = null;
+  /** Глава 10, Резистентная: сколько слоёв оболочки на рисунке (сколько раз её вид привык к башне к её выходу, 0…`resistRules.maxSteps`); выставляет сцена. */
+  private resistLayers = 0;
   /** Жёсткое свойство на этом уровне (`HardWalls`, выставляет сцена при выходе): чем бактерию не ранить; null — нет. Пока свойство действует, вокруг тела серое кольцо. */
   ward: Ward | null = null;
   private wardRing: Phaser.GameObjects.Image | null = null;
@@ -667,6 +671,7 @@ export class Bacterium {
 
   /** Мутант запомнил, что по нему ударила башня вида `towerId`: рядом с полоской прочности загорается цветная метка этого вида. */
   remember(towerId: string): void {
+    if (towerId !== this.memory) this.memory2 = this.memory;
     this.memory = towerId;
     if (!this.markBack || !this.markDot) {
       const dotKey = bakeArt(this.scene, 'mark-dot', squareBox(9), (g) => g.fillStyle(0xffffff, 1).fillCircle(0, 0, 9));
@@ -679,6 +684,26 @@ export class Bacterium {
       this.container.add([this.markBack, this.markDot]);
     }
     this.markDot.setTint(TOWER_MARK[towerId] ?? 0xffffff);
+  }
+
+  /** Память вида (Мутант; глава 10 — Хамелеон, Перевёртыш): множитель удара башни запомненного вида (0 — памяти нет). */
+  get memoryMul(): number {
+    return this.boss?.memoryMul ?? CONFIG.types[this.kind].memoryMul;
+  }
+
+  /** Ослаблен ли удар башни вида `towerId` памятью вида: последний вид, у Перевёртыша во второй фазе — два последних. */
+  memoryResists(towerId: string): boolean {
+    if (this.memoryMul <= 0) return false;
+    if (this.memory === towerId) return true;
+    const kinds = this.boss ? (this.phase()?.memoryKinds ?? this.boss.memoryKinds ?? 1) : 1;
+    return kinds >= 2 && this.memory2 === towerId;
+  }
+
+  /** Глава 10: слои оболочки Резистентной (рисунок меняется сразу). */
+  setResistLayers(n: number): void {
+    if (n === this.resistLayers) return;
+    this.resistLayers = n;
+    this.applyBody();
   }
 
   /** Числа текущей фазы босса (последняя фаза, до доли прочности которой он опустился); у обычной бактерии и босса без фаз — null. */
@@ -1016,6 +1041,9 @@ export class Bacterium {
     if (ch8) return styleCh8BossKey(this.scene, this.kind, ch8, sw);
     const ch9 = this.bossId ? CH9_BOSS_ART[this.bossId] : undefined;
     if (ch9) return styleCh9BossKey(this.scene, this.kind, ch9, sw);
+    const ch10 = this.bossId ? CH10_BOSS_ART[this.bossId] : undefined;
+    if (ch10) return styleCh10Key(this.scene, this.kind, ch10, sw, ch10 === 'shell' ? 1 : 0);
+    if (this.kind === 'resistant' && this.resistLayers > 0) return styleCh10Key(this.scene, this.kind, 'resistant', sw, this.resistLayers);
     if (this.merges > 1) return styleMergedKey(this.scene, this.merges, sw);
     return bodyTexture(this.scene, this.kind, sw, false, this.eyes());
   }

@@ -35,6 +35,8 @@ export interface MapSpec {
   stones?: boolean;
   /** Перегородки (глава 9) — непроходимое препятствие, как хрящ: строить нельзя, выстрелы проходят; одна перегородка — клетки (колонка, ряд) подряд в ряд или в столбец. */
   septa?: ReadonlyArray<PlaqueSpec>;
+  /** Желчный проток (глава 10): зона `acid` рисуется потёками желчи — действует так же, как кислота. */
+  bile?: boolean;
 }
 /** Пробка на карте: ребро (из узла, в узел), которое она закрывает; dna — в пробке редкая капсула ДНК (`obstacles.plugDna`). */
 export interface PlugSpec {
@@ -187,6 +189,24 @@ const KIDNEY_SEPTA: ReadonlyArray<PlaqueSpec> = [{ cells: [[11, 9], [12, 9], [13
 /** Темнота карты «Почки»: нижняя доля. */
 const KIDNEY_DARK: ReadonlyArray<readonly [number, number, number, number]> = [[11, 11, 15, 15]];
 
+/**
+ * Узлы карты «Печень» (глава 10, уровни 19–20; план docs/levels30-enemies-plan-2026-10-26.md, п. 7; состав — docs/chapter10-build-2026-12-20.md): вход сверху справа (A),
+ * B — второй вход снизу справа (уровень 20, сразу в нижний путь). У H1 три пути: верхняя доля H1 → R1 → R2, нижний путь вдоль желчного протока H1 → L1 → L2 → L3
+ * и короткий средний H1 → M, закрытый пробкой; все сходятся в воротах печени P; изгиб у выхода G1–G2 — по правилу карт.
+ */
+const LIVER_NODES: Record<string, readonly [number, number]> = {
+  A: [18.6, 2.0], B: [18.6, 12.0],
+  H1: [15.4, 3.2], R1: [11.6, 1.6], R2: [7.8, 3.0], M: [10.8, 6.2], L1: [14.4, 7.8], L2: [10.8, 10.0], L3: [7.4, 10.8],
+  P: [5.4, 6.8], G1: [3.3, 4.4], G2: [1.5, 9.6],
+  X: [-1, 7.0],
+};
+/** Общая часть карты «Печень»: три пути, ворота и изгиб у выхода. */
+const LIVER_BODY: ReadonlyArray<readonly [string, string]> = [
+  ['H1', 'R1'], ['R1', 'R2'], ['R2', 'P'], ['H1', 'L1'], ['L1', 'L2'], ['L2', 'L3'], ['L3', 'P'], ['H1', 'M'], ['M', 'P'], ['P', 'G1'], ['G1', 'G2'], ['G2', 'X'],
+];
+/** Желчный проток (зона «кислота») карты «Печень»: конец нижнего пути. */
+const LIVER_BILE: ReadonlyArray<readonly [string, string]> = [['L2', 'L3'], ['L3', 'P']];
+
 const fromMockup = (col: number, row: number): readonly [number, number] => [col * 0.75 - 0.5, (row + 0.5) * 0.75 - 0.5];
 
 /**
@@ -196,7 +216,7 @@ const fromMockup = (col: number, row: number): readonly [number, number] => [col
  *  nose — «Нос» уровня 2 (план docs/level2-plan-2026-10-23.md, раздел 2.5; макет `?map=2`): два входа, два канала до организма, перемычка из верхнего канала в нижний; три маршрута, верхний канал получает 25 % бактерий, нижний — 75 %.
  *   У спусков каналов — изгибы (узлы UD и LD; решение владельца 18 ноября 2026, сообщение 1, п. 3): по правилу карт (docs/td-rules.md) для каждого пути есть клетка, где одна бактерия проходит под Таблеткой ≥ 700 px (qa/map-check.mjs).
  */
-export const MAPS: Record<'roots' | 'throat' | 'nose' | 'mouth3' | 'mouth4' | 'ear5' | 'ear6' | 'skin7' | 'skin8' | 'lungs9' | 'lungs10' | 'stomach11' | 'stomach12' | 'intestine13' | 'intestine14' | 'bladder15' | 'bladder16' | 'kidney17' | 'kidney18', MapSpec> = {
+export const MAPS: Record<'roots' | 'throat' | 'nose' | 'mouth3' | 'mouth4' | 'ear5' | 'ear6' | 'skin7' | 'skin8' | 'lungs9' | 'lungs10' | 'stomach11' | 'stomach12' | 'intestine13' | 'intestine14' | 'bladder15' | 'bladder16' | 'kidney17' | 'kidney18' | 'liver19' | 'liver20', MapSpec> = {
   roots: {
     cols: 24,
     rows: 19,
@@ -414,13 +434,35 @@ export const MAPS: Record<'roots' | 'throat' | 'nose' | 'mouth3' | 'mouth4' | 'e
     septa: KIDNEY_SEPTA,
     dark: KIDNEY_DARK,
   },
+  /** «Печень» уровня 19 (глава 10): один вход сверху справа; три пути — верхняя доля, нижний вдоль желчного протока и короткий средний под пробкой (в ней — капсула ДНК). */
+  liver19: {
+    cols: 24,
+    rows: 19,
+    nodes: LIVER_NODES,
+    edges: [['A', 'H1'], ...LIVER_BODY],
+    startCenter: [9.0, 6.5],
+    acid: LIVER_BILE,
+    bile: true,
+    plugs: [{ edge: ['H1', 'M'], dna: true }],
+  },
+  /** «Печень» уровня 20: та же карта, второй вход снизу справа — сразу в нижний путь (узел L1). */
+  liver20: {
+    cols: 24,
+    rows: 19,
+    nodes: LIVER_NODES,
+    edges: [['A', 'H1'], ['B', 'L1'], ...LIVER_BODY],
+    startCenter: [9.0, 6.5],
+    acid: LIVER_BILE,
+    bile: true,
+    plugs: [{ edge: ['H1', 'M'], dna: true }],
+  },
 };
 
 /** Какая карта у уровня: уровень 1 — «Горло», уровень 2 — «Нос», уровни 3–4 — «Рот», остальные пока «корни» (свои карты уровней 3–4 — после макетов, решение владельца 18 октября 2026).
  *  В режиме проверки без `&levelwaves` — всегда «корни»: прежний тестовый уровень, на котором построены проверки механик. */
 export function mapOfLevel(level: number): keyof typeof MAPS {
   if (!LEVEL_WAVES) return 'roots';
-  return level === 1 ? 'throat' : level === 2 ? 'nose' : level === 3 ? 'mouth3' : level === 4 ? 'mouth4' : level === 5 ? 'ear5' : level === 6 ? 'ear6' : level === 7 ? 'skin7' : level === 8 ? 'skin8' : level === 9 ? 'lungs9' : level === 10 ? 'lungs10' : level === 11 ? 'stomach11' : level === 12 ? 'stomach12' : level === 13 ? 'intestine13' : level === 14 ? 'intestine14' : level === 15 ? 'bladder15' : level === 16 ? 'bladder16' : level === 17 ? 'kidney17' : level === 18 ? 'kidney18' : 'roots';
+  return level === 1 ? 'throat' : level === 2 ? 'nose' : level === 3 ? 'mouth3' : level === 4 ? 'mouth4' : level === 5 ? 'ear5' : level === 6 ? 'ear6' : level === 7 ? 'skin7' : level === 8 ? 'skin8' : level === 9 ? 'lungs9' : level === 10 ? 'lungs10' : level === 11 ? 'stomach11' : level === 12 ? 'stomach12' : level === 13 ? 'intestine13' : level === 14 ? 'intestine14' : level === 15 ? 'bladder15' : level === 16 ? 'bladder16' : level === 17 ? 'kidney17' : level === 18 ? 'kidney18' : level === 19 ? 'liver19' : level === 20 ? 'liver20' : 'roots';
 }
 
 /** Карта, по которой сейчас идёт партия (меняется `useLevelMap` перед стартом уровня); все таблицы ниже пересчитываются вместе с ней. */
