@@ -11,6 +11,7 @@ import { drawCh6Body, type Ch6Body } from './chapter6Art';
 import { drawCh7Body, MERGER_RADIUS, type Ch7Body } from './chapter7Art';
 import { drawCh8Body, type Ch8Body } from './chapter8Art';
 import { drawCh10Body, type Ch10Body } from './chapter10Art';
+import { drawCh11Body, type Ch11Body } from './chapter11Art';
 import { drawCh9Body, type Ch9Body } from './chapter9Art';
 
 /**
@@ -516,10 +517,11 @@ export function styleBodyKey(scene: Phaser.Scene, kind: StyleKind, sw: number, e
     else if (kind === 'popper') drawCh8Body(ctx, d, 'popper', CONFIG.types.popper.radius, q);
     else if (kind === 'tracker') drawCh9Body(ctx, d, 'tracker', CONFIG.types.tracker.radius, q);
     else if (kind === 'resistant') drawCh10Body(ctx, d, 'resistant', CONFIG.types.resistant.radius, q);
+    else if (kind === 'diver') drawCh11Body(ctx, d, 'diver', CONFIG.types.diver.radius, q);
     else if (isCoreKind(kind)) drawBodyCanvas(ctx, d, kind, q);
     else drawBodyStyle(ctx, d, kind, q);
     ctx.restore();
-    if (eyes === 'none' || kind === 'film' || kind === 'spitter' || kind === 'thief' || kind === 'carrier' || kind === 'ram' || kind === 'merger' || kind === 'popper' || kind === 'tracker' || kind === 'resistant') return;
+    if (eyes === 'none' || kind === 'film' || kind === 'spitter' || kind === 'thief' || kind === 'carrier' || kind === 'ram' || kind === 'merger' || kind === 'popper' || kind === 'tracker' || kind === 'resistant' || kind === 'diver') return;
     ctx.save();
     if (eyes === 'signs') drawKindSigns(ctx, kind);
     else if (isCoreKind(kind)) drawFaceCore(ctx, kind, eyes === 'shut', small);
@@ -604,6 +606,16 @@ export function styleCh10Key(scene: Phaser.Scene, kind: StyleKind, which: Ch10Bo
   return bakeCanvasArt(scene, `style-ch10-${which}-${q}-${layers}`, styleBodyBox(kind), (ctx, d) => {
     ctx.save();
     drawCh10Body(ctx, d, which, CONFIG.types[kind].radius, q, layers);
+    ctx.restore();
+  });
+}
+
+/** Тело главы 11 по листу главы: боссы Глубинная и Сгусток (масштабируются вместе с телом). */
+export function styleCh11Key(scene: Phaser.Scene, kind: StyleKind, which: Ch11Body, sw: number): string {
+  const q = shellQuant(kind, sw);
+  return bakeCanvasArt(scene, `style-ch11-${which}-${q}`, styleBodyBox(kind), (ctx, d) => {
+    ctx.save();
+    drawCh11Body(ctx, d, which, CONFIG.types[kind].radius, q);
     ctx.restore();
   });
 }
@@ -1217,6 +1229,7 @@ export const BREATH_SEC: Record<StyleKind, [number, number]> = {
   popper: [1.6, 2.4],
   tracker: [1.4, 2.0],
   resistant: [1.4, 2.0],
+  diver: [1.4, 2.0],
 };
 /** Моргание: случайно раз в 2–5 секунд, около 120 мс. */
 export const BLINK_EVERY_SEC: [number, number] = [2, 5];
