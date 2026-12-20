@@ -523,7 +523,7 @@ export function plaqueObstacleImage(scene: Phaser.Scene, cells: number, size: nu
   return artImage(scene, key, box);
 }
 
-export type ConditionIcon = 'sweet' | 'nosell' | 'congestion' | 'reserve' | 'swelling' | 'crust' | 'sneeze' | 'breath' | 'acidic' | 'hunger' | 'flora' | 'peristalsis' | 'flush' | 'resistance' | 'filter' | 'dehydration' | 'detox' | 'exacerbation';
+export type ConditionIcon = 'sweet' | 'nosell' | 'congestion' | 'reserve' | 'swelling' | 'crust' | 'sneeze' | 'breath' | 'acidic' | 'hunger' | 'flora' | 'peristalsis' | 'flush' | 'resistance' | 'filter' | 'dehydration' | 'detox' | 'exacerbation' | 'heat' | 'thrombus';
 
 /** Значок условия уровня (круглая плашка радиуса r): «Сладкое» — конфета в обёртке; «Без продажи» — монета, перечёркнутая красным кругом;
  *  «Заложенность» (глава 3) — ухо, звуковые дуги у него приглушены; «Запас» (глава 3) — три башни-кружка под чертой предела. */
@@ -959,6 +959,70 @@ export function conditionIconImage(scene: Phaser.Scene, id: ConditionIcon, r: nu
       ctx.fill();
       ctx.lineWidth = Math.max(1.2, r * 0.05);
       ctx.strokeStyle = '#7a2030';
+      ctx.stroke();
+    } else if (id === 'heat') {
+      // жар: градусник со столбиком до верха и три волны тепла справа (бактерии и башни быстрее)
+      const k = r * 0.5;
+      ctx.lineCap = 'round';
+      ctx.lineJoin = 'round';
+      ctx.beginPath();
+      ctx.moveTo(-k * 0.55, -k * 0.85);
+      ctx.lineTo(-k * 0.55, k * 0.35);
+      ctx.lineWidth = Math.max(5, r * 0.26);
+      ctx.strokeStyle = '#7a1e0a';
+      ctx.stroke();
+      ctx.lineWidth = Math.max(3.5, r * 0.18);
+      ctx.strokeStyle = '#f4f0ea';
+      ctx.stroke();
+      ctx.beginPath();
+      ctx.arc(-k * 0.55, k * 0.55, k * 0.32, 0, Math.PI * 2);
+      ctx.fillStyle = '#ff4a3a';
+      ctx.fill();
+      ctx.lineWidth = Math.max(1.2, r * 0.05);
+      ctx.strokeStyle = '#7a1e0a';
+      ctx.stroke();
+      ctx.beginPath();
+      ctx.moveTo(-k * 0.55, k * 0.4);
+      ctx.lineTo(-k * 0.55, -k * 0.75);
+      ctx.lineWidth = Math.max(2, r * 0.1);
+      ctx.strokeStyle = '#ff4a3a';
+      ctx.stroke();
+      for (const dy of [-0.55, -0.05, 0.45]) {
+        ctx.beginPath();
+        ctx.moveTo(k * 0.1, dy * k);
+        ctx.bezierCurveTo(k * 0.35, (dy - 0.2) * k, k * 0.6, (dy + 0.2) * k, k * 0.95, dy * k);
+        ctx.lineWidth = Math.max(2, r * 0.1);
+        ctx.strokeStyle = '#ffb070';
+        ctx.stroke();
+      }
+    } else if (id === 'thrombus') {
+      // тромб: развилка, одна ветка перекрыта красным сгустком, по сгустку — бледные нити
+      const k = r * 0.5;
+      ctx.lineCap = 'round';
+      ctx.lineJoin = 'round';
+      ctx.beginPath();
+      ctx.moveTo(-k * 0.95, 0);
+      ctx.lineTo(-k * 0.2, 0);
+      ctx.lineTo(k * 0.85, -k * 0.6);
+      ctx.moveTo(-k * 0.2, 0);
+      ctx.lineTo(k * 0.85, k * 0.6);
+      ctx.lineWidth = Math.max(4, r * 0.22);
+      ctx.strokeStyle = '#e7909f';
+      ctx.stroke();
+      ctx.beginPath();
+      ctx.arc(k * 0.45, k * 0.37, k * 0.36, 0, Math.PI * 2);
+      ctx.fillStyle = '#a01c2c';
+      ctx.fill();
+      ctx.lineWidth = Math.max(1.2, r * 0.05);
+      ctx.strokeStyle = '#4a0810';
+      ctx.stroke();
+      ctx.beginPath();
+      ctx.moveTo(k * 0.2, k * 0.2);
+      ctx.lineTo(k * 0.7, k * 0.55);
+      ctx.moveTo(k * 0.2, k * 0.55);
+      ctx.lineTo(k * 0.7, k * 0.2);
+      ctx.lineWidth = Math.max(1.2, r * 0.05);
+      ctx.strokeStyle = '#f4d8dc';
       ctx.stroke();
     } else if (id === 'exacerbation') {
       // обострение: две стрелки вперёд (волны чаще) и язычок пламени над ними
