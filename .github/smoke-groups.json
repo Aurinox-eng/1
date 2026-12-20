@@ -48,6 +48,12 @@
     "towers_only": "ch10"
   },
   {
+    "group": "Глава 11: Ныряльщица, Глубинная, Сгусток, карта «Кровь», эритроциты, условия «Жар» и «Тромб» (towers, часть 6)",
+    "key": "towers-f",
+    "scenarios": "towers",
+    "towers_only": "ch11"
+  },
+  {
     "group": "Карточка, слияние, мутации, «Продолжить» в режиме постройки, клавиши (card, merge, mutations, sell, special, strip, sell-gap, resume-tap, keys)",
     "key": "card",
     "scenarios": "card merge mutations sell special strip sell-gap resume-tap keys",

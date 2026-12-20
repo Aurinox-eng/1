@@ -35,7 +35,7 @@ on:
         type: string
         default: '8'
       to_level:
-        description: 'До какого уровня идти (1–20; для проверки цепочки — 2)'
+        description: 'До какого уровня идти (1–22; для проверки цепочки — 2)'
         type: string
         default: '10'
       speed:
@@ -618,9 +618,57 @@ jobs:
       max_parallel: ${{ needs.plan.outputs.max_parallel }}
       norender: ${{ inputs.norender || '1' }}
 
+  l21:
+    name: Уровень 21
+    needs: [plan, l20]
+    if: ${{ !cancelled() && needs.plan.result == 'success' && (needs.l20.result == 'success' || needs.l20.result == 'skipped') && fromJSON(needs.plan.outputs.to_level) >= 21 && fromJSON(needs.plan.outputs.from_level) <= 21 }}
+    uses: ./.github/workflows/ladder-level.yml
+    with:
+      level: 21
+      state_run: ${{ needs.plan.outputs.from_level == '21' && needs.plan.outputs.state_run || '' }}
+      prev: 20
+      sha: ${{ needs.plan.outputs.sha }}
+      profile: ${{ needs.plan.outputs.profile }}
+      mut: ${{ needs.plan.outputs.mut }}
+      lanes_json: ${{ needs.plan.outputs.lanes }}
+      k: ${{ needs.plan.outputs.k }}
+      speed: ${{ needs.plan.outputs.speed }}
+      cfg: ${{ needs.plan.outputs.cfg }}
+      farm: ${{ needs.plan.outputs.farm }}
+      max_real_sec: ${{ needs.plan.outputs.max_real_sec }}
+      k_total: ${{ needs.plan.outputs.k_total }}
+      chunked: ${{ needs.plan.outputs.chunked }}
+      budget_sec: ${{ inputs.budget_sec || '19800' }}
+      max_parallel: ${{ needs.plan.outputs.max_parallel }}
+      norender: ${{ inputs.norender || '1' }}
+
+  l22:
+    name: Уровень 22
+    needs: [plan, l21]
+    if: ${{ !cancelled() && needs.plan.result == 'success' && (needs.l21.result == 'success' || needs.l21.result == 'skipped') && fromJSON(needs.plan.outputs.to_level) >= 22 && fromJSON(needs.plan.outputs.from_level) <= 22 }}
+    uses: ./.github/workflows/ladder-level.yml
+    with:
+      level: 22
+      state_run: ${{ needs.plan.outputs.from_level == '22' && needs.plan.outputs.state_run || '' }}
+      prev: 21
+      sha: ${{ needs.plan.outputs.sha }}
+      profile: ${{ needs.plan.outputs.profile }}
+      mut: ${{ needs.plan.outputs.mut }}
+      lanes_json: ${{ needs.plan.outputs.lanes }}
+      k: ${{ needs.plan.outputs.k }}
+      speed: ${{ needs.plan.outputs.speed }}
+      cfg: ${{ needs.plan.outputs.cfg }}
+      farm: ${{ needs.plan.outputs.farm }}
+      max_real_sec: ${{ needs.plan.outputs.max_real_sec }}
+      k_total: ${{ needs.plan.outputs.k_total }}
+      chunked: ${{ needs.plan.outputs.chunked }}
+      budget_sec: ${{ inputs.budget_sec || '19800' }}
+      max_parallel: ${{ needs.plan.outputs.max_parallel }}
+      norender: ${{ inputs.norender || '1' }}
+
   report:
     name: Итоговая таблица
-    needs: [plan, l01, l02, l03, l04, l05, l06, l07, l08, l09, l10, l11, l12, l13, l14, l15, l16, l17, l18, l19, l20]
+    needs: [plan, l01, l02, l03, l04, l05, l06, l07, l08, l09, l10, l11, l12, l13, l14, l15, l16, l17, l18, l19, l20, l21, l22]
     # Таблица собирается, даже если часть уровней упала или пропущена
     if: ${{ always() && needs.plan.result == 'success' }}
     runs-on: ubuntu-latest

@@ -36,7 +36,7 @@ const lanes = integer('LANES', 6, 1, 10);
 const k = integer('K', 8, 1, 20);
 const kTotal = (env.K_TOTAL ?? '').trim() ? integer('K_TOTAL', k, k, 40) : k; // всего партий на уровне (по умолчанию k): больше k — уровень играется несколькими задачами подряд (предел задачи 5 ч 50 мин)
 const chunked = kTotal > k ? 'true' : 'false';
-const toLevel = integer('TO_LEVEL', 10, 1, 20);
+const toLevel = integer('TO_LEVEL', 10, 1, 22);
 const speed = (env.SPEED ?? '').trim() || '2';
 if (!/^\d+(\.\d+)?$/.test(speed) || Number(speed) <= 0 || Number(speed) > 5) fail(`SPEED=«${speed}»: нужно число от 0 до 5`);
 const cfg = (env.CFG ?? '').trim();
