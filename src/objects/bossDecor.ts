@@ -23,6 +23,8 @@ export const CH7_BOSS_ART: Partial<Record<BossId, 'lump' | 'glutton' | 'ingot'>>
 export const CH8_BOSS_ART: Partial<Record<BossId, 'fougasse' | 'leech' | 'sucker'>> = { fougasse: 'fougasse', leech: 'leech', sucker: 'sucker' };
 /** Боссы главы 9 со своим рисунком тела по листу главы (`chapter9Art.ts`). */
 export const CH9_BOSS_ART: Partial<Record<BossId, 'guide' | 'labyrinth'>> = { guide: 'guide', labyrinth: 'labyrinth' };
+/** Боссы главы 10 со своим рисунком тела по листу главы (`chapter10Art.ts`). */
+export const CH10_BOSS_ART: Partial<Record<BossId, 'shell' | 'chameleon' | 'turncoat'>> = { shell: 'shell', chameleon: 'chameleon', turncoat: 'turncoat' };
 
 export const BOSS_TINT: Partial<Record<BossId, number>> = {
   swarmQueen: 0xb8f4ec,

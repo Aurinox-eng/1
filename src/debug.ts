@@ -109,7 +109,7 @@ export const TIME_SCALE: number = QA_MODE ? Math.min(10, Math.max(0.1, Number(pa
  * Журнал пишет сама игра в тот кадр, когда событие случилось, поэтому проверкам не нужно «ловить» его опросом состояния, а реальное время (и скорость сервера) на него не влияет.
  */
 export interface QaEvent {
-  type: 'spawn' | 'kill' | 'blast' | 'beam' | 'latch' | 'chip' | 'leak' | 'boss' | 'fever' | 'menuExit' | 'unfinished' | 'adRewarded' | 'adFullscreen' | 'plugBroken' | 'slime' | 'steal' | 'sneeze' | 'capsule' | 'bolus' | 'merge' | 'engulf' | 'push' | 'stone' | 'branch';
+  type: 'spawn' | 'kill' | 'blast' | 'beam' | 'latch' | 'chip' | 'leak' | 'boss' | 'fever' | 'menuExit' | 'unfinished' | 'adRewarded' | 'adFullscreen' | 'plugBroken' | 'slime' | 'steal' | 'sneeze' | 'capsule' | 'bolus' | 'merge' | 'engulf' | 'push' | 'stone' | 'branch' | 'resist' | 'hit';
   t: number;
   [key: string]: unknown;
 }
@@ -360,6 +360,8 @@ export interface DebugSnapshot {
   /** Глава 9: развилок, выбранных Следопытами и боссами по башням (branchPicks), и сколько раз бактерия пошла за ведущим (branchFollows). */
   branchPicks: number;
   branchFollows: number;
+  /** Глава 10: шаги привыкания Резистентных по видам башен (id башни → шагов). */
+  resistSteps: Record<string, number>;
   stonesBroken: number;
   stoneCoins: number;
   /** Ловушки Пластыря: где приклеена бактерия и сколько секунд ещё держит. */
@@ -397,6 +399,8 @@ export interface DebugSnapshot {
     holdLeft: number;
     markLeft: number;
     memory: string | null;
+    /** Глава 10, Перевёртыш: вид башни, ударившей перед последней. */
+    memory2: string | null;
     /** Скорость без замедлений и рывков, пикселей в секунду (с условием уровня «Сладкое»). */
     speed: number;
     latchedTo: { col: number; row: number } | null;
