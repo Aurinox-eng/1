@@ -7365,8 +7365,8 @@ async function typesCh8(browser, baseUrl) {
     const a = st.bacteria.find((b) => b.boss === 'sucker');
     if (!a) return true;
     if (a.phase === 0) seen.latch0 = Math.max(seen.latch0, a.latchedCount);
-    // смена фазы и присоски считаются в разных местах одного кадра: первый опрос в новой фазе может ещё показать прежние присоски
-    else if (prev && prev.phase === a.phase) seen.latchLater = Math.max(seen.latchLater, a.latchedCount);
+    // смена фазы и присоски считаются в разных местах одного кадра: опросы в новой фазе до следующего шага расчёта (время боя то же) могут ещё показать прежние присоски
+    else if (prev && prev.phase === a.phase && st.elapsed > prev.t) seen.latchLater = Math.max(seen.latchLater, a.latchedCount);
     if (prev) {
       const ds = a.edge === prev.edge ? (a.s - prev.s) / Math.max(1e-6, st.elapsed - prev.t) : 0;
       if (a.phase === 0 && prev.phase === 0 && ds > 0) seen.speed0 = Math.max(seen.speed0, ds);
