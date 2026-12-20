@@ -7612,12 +7612,15 @@ async function typesCh10(browser, baseUrl) {
   await pollUntil(gA, async () => (await gA.events('hit')).filter((e) => e.boss === 'shell').length >= 3, 200000, 30).catch(() => {});
   const hitsA = await gA.events('hit');
   const resistA = await gA.events('resist');
+  const spawnsA = await gA.events('spawn');
   await gA.page.close();
   const tA = resistA[0]?.t ?? Infinity;
   const before = hitsA.filter((e) => !e.boss && e.t < tA);
   const after = hitsA.filter((e) => !e.boss && e.t > tA);
   const shellHits = hitsA.filter((e) => e.boss === 'shell');
-  const layered = sA.bacteria.filter((b) => b.kind === 'resistant' && !b.boss);
+  // рисунок — у вышедших после привыкания (первая волна могла ещё не погибнуть: у неё слоёв нет)
+  const lateIds = new Set(spawnsA.filter((e) => e.t >= tA && e.kind === 'resistant').map((e) => e.id));
+  const layered = sA.bacteria.filter((b) => b.kind === 'resistant' && !b.boss && lateIds.has(b.id));
   check(`${p} Резистентная: после первой волны (убиты Таблеткой) привыкание ${JSON.stringify(sA.resistSteps)} (ждали pill: 1, событие ${JSON.stringify(resistA[0] ?? null)}); удары до — ×${[...new Set(before.map((e) => e.adapted))]} (ждали 1), после — ×${[...new Set(after.map((e) => f1(e.adapted * 100) / 100))]} (ждали ${stepMul}); слои на рисунке второй волны: ${layered.map((b) => b.bodyKey).join(', ')}`,
     sA.resistSteps?.pill === 1 && resistA.length === 1 && resistA[0].tower === 'pill' && before.length > 0 && before.every((e) => e.adapted === 1) && after.length > 0 && after.every((e) => near(e.adapted, stepMul)) && layered.length > 0 && layered.every((b) => /ch10-resistant-.*-1$/.test(b.bodyKey)),
     JSON.stringify({ resistA, n: hitsA.length }));
