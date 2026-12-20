@@ -11162,7 +11162,7 @@ async function runMenuFlow(browser, baseUrl) {
       await app.tapRect(u.buttons.pageNext);
       await sleep(400);
       const u2 = await app.waitUi('levels', 'выбор уровня, страница 2');
-      check(`${p} стрелка «›» открывает вторую страницу: уровни ${u2.levels.map((c) => c.level).join(', ')} (ждали 11–20), все закрыты, есть «‹», нет «›»`, u2.levels.map((c) => c.level).join() === '11,12,13,14,15,16,17,18,19,20' && u2.levels.every((c) => !c.open) && !!u2.buttons.pagePrev && !u2.buttons.pageNext, JSON.stringify(u2.levels.map((c) => [c.level, c.open])));
+      check(`${p} стрелка «›» открывает вторую страницу: уровни ${u2.levels.map((c) => c.level).join(', ')} (ждали 11–20), все закрыты, есть «‹» и «›» (уровней 22 — три страницы)`, u2.levels.map((c) => c.level).join() === '11,12,13,14,15,16,17,18,19,20' && u2.levels.every((c) => !c.open) && !!u2.buttons.pagePrev && !!u2.buttons.pageNext, JSON.stringify(u2.levels.map((c) => [c.level, c.open])));
       await app.tapRect(u2.buttons.pagePrev);
       await sleep(400);
       u = await app.waitUi('levels', 'выбор уровня, страница 1');
@@ -11311,9 +11311,9 @@ async function runLevelsLock(browser, baseUrl) {
   }
 
   // ---- победа на последнем уровне: «Следующего уровня» нет, «В меню» по центру
-  const last = await openGame(context, baseUrl, p, { speed: 4, cfg: winCfg, query: '&level=20' });
+  const last = await openGame(context, baseUrl, p, { speed: 4, cfg: winCfg, query: '&level=22' });
   for (const cell of [FREE.a, FREE.b]) await placeSure(last, 'pill', cell);
-  s = await waitFor(last.page, (x) => x.state === 'won', WAIT_MS, 'победа на уровне 20');
+  s = await waitFor(last.page, (x) => x.state === 'won', WAIT_MS, 'победа на уровне 22');
   check(`${p} на последнем уровне после победы кнопки «Следующий уровень» нет, «В меню» стоит по центру`, s.nextButton === null && s.menuButton !== null && Math.abs(s.menuButton.x - W / 2) < 1, JSON.stringify([s.nextButton, s.menuButton]));
   await last.page.close();
 
