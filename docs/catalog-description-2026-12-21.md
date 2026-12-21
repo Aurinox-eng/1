@@ -2,6 +2,8 @@
 
 Заменяют `docs/catalog-description-draft-2026-11-23.md`. Состав игры – на выкладку: 30 уровней, 15 глав, 16 башен.
 
+Состояние: принято владельцем как черновик 22 декабря 2026. После уровня 30 сверить с игрой числа уровней, глав и башен (в том числе в описании для поисковиков) и прислать владельцу на окончательное утверждение.
+
 ## Русский
 
 **Название** (не больше 50 знаков):
@@ -14,7 +16,7 @@
 
 **Описание для поисковиков** (50–160):
 
-Защита башнями: таблетки против бактерий на дорожках к организму. Ставьте и сливайте башни, копите ДНК на улучшения.
+Защита башнями от бактерий: стройте и сливайте лекарства, копите ДНК на улучшения и пройдите 30 уровней от горла до мозга!
 
 **Описание** (100–1000):
 
@@ -50,7 +52,7 @@ Defend the body from bacteria: place and merge pill towers
 
 **SEO description:**
 
-Tower defense: pills against bacteria crawling toward the body. Place and merge towers, earn DNA for upgrades.
+Tower defense against bacteria: build and merge medicine towers, earn DNA for upgrades and clear 30 levels from the throat to the brain!
 
 **Description:**
 
