@@ -69,6 +69,9 @@ jobs:
 
       - name: Собрать игровую версию
         run: npm run build
+        env:
+          # Кнопки копирования итога попытки — только в проверочных сборках (src/debug.ts, COPY_ENABLED)
+          VITE_COPY: '1'
 
       - name: Записать версию
         env:
@@ -113,7 +116,7 @@ jobs:
           PLAYWRIGHT_SKIP_BROWSER_DOWNLOAD: '1'
         run: |
           npm ci
-          npm run build
+          VITE_COPY=1 npm run build
           {
             echo "commit: $(git rev-parse HEAD)"
             echo "branch: main"
