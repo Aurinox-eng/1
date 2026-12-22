@@ -1,84 +1,7 @@
 {
- "stateRun": "51040435811",
- "maxParallelJobs": 12,
+ "stateRun": "50900588523",
+ "maxParallelJobs": 8,
  "jobs": [
-  {
-   "id": "x75-L5",
-   "level": 5,
-   "prev": 4,
-   "lanes": "1 2 3",
-   "procs": 3,
-   "extra": "--step --cfg=levels.specs.4.plan.hpScale:4.875,levels.specs.4.plan.waves.9.bossTune.hp:407,levels.specs.4.plan.waves.19.bossTune.hp:611,levels.specs.4.plan.waves.29.bossTune.hp:3375,levels.specs.4.plan.waves.39.bossTune.hp:10125,levels.specs.4.plan.waves.49.bossTune.hp:13500,levels.specs.3.plan.hpScale:1.575,levels.specs.3.plan.waves.19.bossTune.hp:197,levels.specs.3.plan.waves.29.bossTune.hp:1094,levels.specs.3.plan.waves.39.bossTune.hp:3281",
-   "games": 10,
-   "replays": 3,
-   "run": "51040435811"
-  },
-  {
-   "id": "x75-L6",
-   "level": 6,
-   "prev": 5,
-   "lanes": "1 2 3",
-   "procs": 3,
-   "extra": "--step --cfg=levels.specs.5.plan.hpScale:2.625,levels.specs.5.plan.waves.9.bossTune.hp:219,levels.specs.5.plan.waves.19.bossTune.hp:332,levels.specs.5.plan.waves.29.bossTune.hp:1838,levels.specs.5.plan.waves.39.bossTune.hp:5513,levels.specs.5.plan.waves.49.bossTune.hp:7350,levels.specs.4.plan.hpScale:4.875,levels.specs.4.plan.waves.9.bossTune.hp:407,levels.specs.4.plan.waves.19.bossTune.hp:611,levels.specs.4.plan.waves.29.bossTune.hp:3375,levels.specs.4.plan.waves.39.bossTune.hp:10125,levels.specs.4.plan.waves.49.bossTune.hp:13500",
-   "games": 10,
-   "replays": 3,
-   "run": "51040435811"
-  },
-  {
-   "id": "x75-L7",
-   "level": 7,
-   "prev": 6,
-   "lanes": "1 2 3",
-   "procs": 3,
-   "extra": "--step --cfg=levels.specs.6.plan.hpScale:5.25,levels.specs.6.plan.waves.9.bossTune.hp:438,levels.specs.6.plan.waves.19.bossTune.hp:665,levels.specs.6.plan.waves.29.bossTune.hp:3675,levels.specs.6.plan.waves.39.bossTune.hp:11025,levels.specs.6.plan.waves.49.bossTune.hp:14700,levels.specs.5.plan.hpScale:2.625,levels.specs.5.plan.waves.9.bossTune.hp:219,levels.specs.5.plan.waves.19.bossTune.hp:332,levels.specs.5.plan.waves.29.bossTune.hp:1838,levels.specs.5.plan.waves.39.bossTune.hp:5513,levels.specs.5.plan.waves.49.bossTune.hp:7350",
-   "games": 10,
-   "replays": 3,
-   "run": "51040435811"
-  },
-  {
-   "id": "x75-L8",
-   "level": 8,
-   "prev": 7,
-   "lanes": "1 2 3",
-   "procs": 3,
-   "extra": "--step --cfg=levels.specs.7.plan.hpScale:6.188,levels.specs.7.plan.waves.9.bossTune.hp:516,levels.specs.7.plan.waves.19.bossTune.hp:783,levels.specs.7.plan.waves.29.bossTune.hp:4331,levels.specs.7.plan.waves.39.bossTune.hp:12994,levels.specs.7.plan.waves.49.bossTune.hp:17325,levels.specs.6.plan.hpScale:5.25,levels.specs.6.plan.waves.9.bossTune.hp:438,levels.specs.6.plan.waves.19.bossTune.hp:665,levels.specs.6.plan.waves.29.bossTune.hp:3675,levels.specs.6.plan.waves.39.bossTune.hp:11025,levels.specs.6.plan.waves.49.bossTune.hp:14700",
-   "games": 10,
-   "replays": 3,
-   "run": "51040435811"
-  },
-  {
-   "id": "x75-L9",
-   "level": 9,
-   "prev": 8,
-   "lanes": "1 2 3",
-   "procs": 3,
-   "extra": "--step --cfg=levels.specs.8.plan.hpScale:5.25,levels.specs.8.plan.waves.9.bossTune.hp:438,levels.specs.8.plan.waves.19.bossTune.hp:665,levels.specs.8.plan.waves.29.bossTune.hp:3675,levels.specs.8.plan.waves.39.bossTune.hp:11025,levels.specs.8.plan.waves.49.bossTune.hp:14700,levels.specs.7.plan.hpScale:6.188,levels.specs.7.plan.waves.9.bossTune.hp:516,levels.specs.7.plan.waves.19.bossTune.hp:783,levels.specs.7.plan.waves.29.bossTune.hp:4331,levels.specs.7.plan.waves.39.bossTune.hp:12994,levels.specs.7.plan.waves.49.bossTune.hp:17325",
-   "games": 10,
-   "replays": 3,
-   "run": "50900634352"
-  },
-  {
-   "id": "x75-L10",
-   "level": 10,
-   "prev": 9,
-   "lanes": "1 2 3",
-   "procs": 3,
-   "extra": "--step --cfg=levels.specs.9.plan.hpScale:5.438,levels.specs.9.plan.waves.9.bossTune.hp:454,levels.specs.9.plan.waves.19.bossTune.hp:689,levels.specs.9.plan.waves.29.bossTune.hp:3806,levels.specs.9.plan.waves.39.bossTune.hp:11419,levels.specs.9.plan.waves.49.bossTune.hp:15225,levels.specs.8.plan.hpScale:5.25,levels.specs.8.plan.waves.9.bossTune.hp:438,levels.specs.8.plan.waves.19.bossTune.hp:665,levels.specs.8.plan.waves.29.bossTune.hp:3675,levels.specs.8.plan.waves.39.bossTune.hp:11025,levels.specs.8.plan.waves.49.bossTune.hp:14700",
-   "games": 10,
-   "replays": 3,
-   "run": "50900588523"
-  },
-  {
-   "id": "x75-L11",
-   "level": 11,
-   "prev": 10,
-   "lanes": "1 2 3",
-   "procs": 3,
-   "extra": "--step --cfg=levels.specs.10.plan.hpScale:6.563,levels.specs.10.plan.waves.9.bossTune.hp:548,levels.specs.10.plan.waves.19.bossTune.hp:831,levels.specs.10.plan.waves.29.bossTune.hp:4594,levels.specs.10.plan.waves.39.bossTune.hp:13781,levels.specs.10.plan.waves.49.bossTune.hp:18375,levels.specs.9.plan.hpScale:5.438,levels.specs.9.plan.waves.9.bossTune.hp:454,levels.specs.9.plan.waves.19.bossTune.hp:689,levels.specs.9.plan.waves.29.bossTune.hp:3806,levels.specs.9.plan.waves.39.bossTune.hp:11419,levels.specs.9.plan.waves.49.bossTune.hp:15225",
-   "games": 10,
-   "replays": 3,
-   "run": "51013559178"
-  },
   {
    "id": "x75-L12",
    "level": 12,
@@ -86,119 +9,9 @@
    "lanes": "1 2 3",
    "procs": 3,
    "extra": "--step --cfg=levels.specs.11.plan.hpScale:6,levels.specs.11.plan.waves.9.bossTune.hp:500,levels.specs.11.plan.waves.19.bossTune.hp:760,levels.specs.11.plan.waves.29.bossTune.hp:4200,levels.specs.11.plan.waves.39.bossTune.hp:12600,levels.specs.11.plan.waves.49.bossTune.hp:16800,levels.specs.10.plan.hpScale:6.563,levels.specs.10.plan.waves.9.bossTune.hp:548,levels.specs.10.plan.waves.19.bossTune.hp:831,levels.specs.10.plan.waves.29.bossTune.hp:4594,levels.specs.10.plan.waves.39.bossTune.hp:13781,levels.specs.10.plan.waves.49.bossTune.hp:18375",
-   "games": 10,
+   "games": 8,
    "replays": 3,
    "run": "50900588523"
-  },
-  {
-   "id": "x75-L13",
-   "level": 13,
-   "prev": 12,
-   "lanes": "1 2 3",
-   "procs": 3,
-   "extra": "--step --cfg=levels.specs.12.plan.hpScale:3.675,levels.specs.12.plan.waves.9.bossTune.hp:307,levels.specs.12.plan.waves.19.bossTune.hp:465,levels.specs.12.plan.waves.29.bossTune.hp:2573,levels.specs.12.plan.waves.39.bossTune.hp:7718,levels.specs.12.plan.waves.49.bossTune.hp:10290,levels.specs.11.plan.hpScale:6,levels.specs.11.plan.waves.9.bossTune.hp:500,levels.specs.11.plan.waves.19.bossTune.hp:760,levels.specs.11.plan.waves.29.bossTune.hp:4200,levels.specs.11.plan.waves.39.bossTune.hp:12600,levels.specs.11.plan.waves.49.bossTune.hp:16800",
-   "games": 10,
-   "replays": 3,
-   "run": "50900588523"
-  },
-  {
-   "id": "x75-L14",
-   "level": 14,
-   "prev": 13,
-   "lanes": "1 2 3",
-   "procs": 3,
-   "extra": "--step --cfg=levels.specs.13.plan.hpScale:5.438,levels.specs.13.plan.waves.9.bossTune.hp:454,levels.specs.13.plan.waves.19.bossTune.hp:689,levels.specs.13.plan.waves.29.bossTune.hp:3806,levels.specs.13.plan.waves.39.bossTune.hp:11419,levels.specs.13.plan.waves.49.bossTune.hp:15225,levels.specs.12.plan.hpScale:3.675,levels.specs.12.plan.waves.9.bossTune.hp:307,levels.specs.12.plan.waves.19.bossTune.hp:465,levels.specs.12.plan.waves.29.bossTune.hp:2573,levels.specs.12.plan.waves.39.bossTune.hp:7718,levels.specs.12.plan.waves.49.bossTune.hp:10290",
-   "games": 10,
-   "replays": 3,
-   "run": "50900588523"
-  },
-  {
-   "id": "x75-L15",
-   "level": 15,
-   "prev": 14,
-   "lanes": "1 2 3",
-   "procs": 3,
-   "extra": "--step --cfg=levels.specs.14.plan.hpScale:6.563,levels.specs.14.plan.waves.9.bossTune.hp:548,levels.specs.14.plan.waves.19.bossTune.hp:831,levels.specs.14.plan.waves.29.bossTune.hp:4594,levels.specs.14.plan.waves.39.bossTune.hp:13781,levels.specs.14.plan.waves.49.bossTune.hp:18375,levels.specs.13.plan.hpScale:5.438,levels.specs.13.plan.waves.9.bossTune.hp:454,levels.specs.13.plan.waves.19.bossTune.hp:689,levels.specs.13.plan.waves.29.bossTune.hp:3806,levels.specs.13.plan.waves.39.bossTune.hp:11419,levels.specs.13.plan.waves.49.bossTune.hp:15225",
-   "games": 10,
-   "replays": 3,
-   "run": "50900588523"
-  },
-  {
-   "id": "x75-L16",
-   "level": 16,
-   "prev": 15,
-   "lanes": "1 2 3",
-   "procs": 3,
-   "extra": "--step --cfg=levels.specs.15.plan.hpScale:7.313,levels.specs.15.plan.waves.9.bossTune.hp:610,levels.specs.15.plan.waves.19.bossTune.hp:926,levels.specs.15.plan.waves.29.bossTune.hp:5119,levels.specs.15.plan.waves.39.bossTune.hp:15356,levels.specs.15.plan.waves.49.bossTune.hp:20475,levels.specs.14.plan.hpScale:6.563,levels.specs.14.plan.waves.9.bossTune.hp:548,levels.specs.14.plan.waves.19.bossTune.hp:831,levels.specs.14.plan.waves.29.bossTune.hp:4594,levels.specs.14.plan.waves.39.bossTune.hp:13781,levels.specs.14.plan.waves.49.bossTune.hp:18375",
-   "games": 10,
-   "replays": 3,
-   "run": "50900588523"
-  },
-  {
-   "id": "x75-L17",
-   "level": 17,
-   "prev": 16,
-   "lanes": "1 2 3",
-   "procs": 3,
-   "extra": "--step --cfg=levels.specs.16.plan.hpScale:5.813,levels.specs.16.plan.waves.9.bossTune.hp:485,levels.specs.16.plan.waves.19.bossTune.hp:736,levels.specs.16.plan.waves.29.bossTune.hp:4069,levels.specs.16.plan.waves.39.bossTune.hp:12206,levels.specs.16.plan.waves.49.bossTune.hp:16275,levels.specs.15.plan.hpScale:7.313,levels.specs.15.plan.waves.9.bossTune.hp:610,levels.specs.15.plan.waves.19.bossTune.hp:926,levels.specs.15.plan.waves.29.bossTune.hp:5119,levels.specs.15.plan.waves.39.bossTune.hp:15356,levels.specs.15.plan.waves.49.bossTune.hp:20475",
-   "games": 10,
-   "replays": 3,
-   "run": "50900588523"
-  },
-  {
-   "id": "x75-L18",
-   "level": 18,
-   "prev": 17,
-   "lanes": "1 2 3",
-   "procs": 3,
-   "extra": "--step --cfg=levels.specs.17.plan.hpScale:6.9,levels.specs.17.plan.waves.9.bossTune.hp:576,levels.specs.17.plan.waves.19.bossTune.hp:873,levels.specs.17.plan.waves.29.bossTune.hp:4830,levels.specs.17.plan.waves.39.bossTune.hp:14490,levels.specs.17.plan.waves.49.bossTune.hp:19320,levels.specs.16.plan.hpScale:5.813,levels.specs.16.plan.waves.9.bossTune.hp:485,levels.specs.16.plan.waves.19.bossTune.hp:736,levels.specs.16.plan.waves.29.bossTune.hp:4069,levels.specs.16.plan.waves.39.bossTune.hp:12206,levels.specs.16.plan.waves.49.bossTune.hp:16275",
-   "games": 10,
-   "replays": 3,
-   "run": "50900588523"
-  },
-  {
-   "id": "x75-L19",
-   "level": 19,
-   "prev": 18,
-   "lanes": "1 2 3",
-   "procs": 3,
-   "extra": "--step --cfg=levels.specs.18.plan.hpScale:5.063,levels.specs.18.plan.waves.9.bossTune.hp:422,levels.specs.18.plan.waves.19.bossTune.hp:641,levels.specs.18.plan.waves.29.bossTune.hp:3544,levels.specs.18.plan.waves.39.bossTune.hp:10631,levels.specs.18.plan.waves.49.bossTune.hp:14175,levels.specs.17.plan.hpScale:6.9,levels.specs.17.plan.waves.9.bossTune.hp:576,levels.specs.17.plan.waves.19.bossTune.hp:873,levels.specs.17.plan.waves.29.bossTune.hp:4830,levels.specs.17.plan.waves.39.bossTune.hp:14490,levels.specs.17.plan.waves.49.bossTune.hp:19320",
-   "games": 10,
-   "replays": 3,
-   "run": "51016684888"
-  },
-  {
-   "id": "x75-L20",
-   "level": 20,
-   "prev": 19,
-   "lanes": "1 2 3",
-   "procs": 3,
-   "extra": "--step --cfg=levels.specs.19.plan.hpScale:5.813,levels.specs.19.plan.waves.9.bossTune.hp:485,levels.specs.19.plan.waves.19.bossTune.hp:736,levels.specs.19.plan.waves.29.bossTune.hp:4069,levels.specs.19.plan.waves.39.bossTune.hp:12206,levels.specs.19.plan.waves.49.bossTune.hp:16275,levels.specs.18.plan.hpScale:5.063,levels.specs.18.plan.waves.9.bossTune.hp:422,levels.specs.18.plan.waves.19.bossTune.hp:641,levels.specs.18.plan.waves.29.bossTune.hp:3544,levels.specs.18.plan.waves.39.bossTune.hp:10631,levels.specs.18.plan.waves.49.bossTune.hp:14175",
-   "games": 10,
-   "replays": 3,
-   "run": "51016684888"
-  },
-  {
-   "id": "x75-L21",
-   "level": 21,
-   "prev": 20,
-   "lanes": "1 2 3",
-   "procs": 3,
-   "extra": "--step --cfg=levels.specs.20.plan.hpScale:6.75,levels.specs.20.plan.waves.9.bossTune.hp:563,levels.specs.20.plan.waves.19.bossTune.hp:854,levels.specs.20.plan.waves.29.bossTune.hp:4725,levels.specs.20.plan.waves.39.bossTune.hp:14175,levels.specs.20.plan.waves.49.bossTune.hp:18900,levels.specs.19.plan.hpScale:5.813,levels.specs.19.plan.waves.9.bossTune.hp:485,levels.specs.19.plan.waves.19.bossTune.hp:736,levels.specs.19.plan.waves.29.bossTune.hp:4069,levels.specs.19.plan.waves.39.bossTune.hp:12206,levels.specs.19.plan.waves.49.bossTune.hp:16275",
-   "games": 10,
-   "replays": 3,
-   "run": "51016684888"
-  },
-  {
-   "id": "x75-L22",
-   "level": 22,
-   "prev": 21,
-   "lanes": "1 2 3",
-   "procs": 3,
-   "extra": "--step --cfg=levels.specs.21.plan.hpScale:6.75,levels.specs.21.plan.waves.9.bossTune.hp:563,levels.specs.21.plan.waves.19.bossTune.hp:854,levels.specs.21.plan.waves.29.bossTune.hp:4725,levels.specs.21.plan.waves.39.bossTune.hp:14175,levels.specs.21.plan.waves.49.bossTune.hp:18900,levels.specs.20.plan.hpScale:6.75,levels.specs.20.plan.waves.9.bossTune.hp:563,levels.specs.20.plan.waves.19.bossTune.hp:854,levels.specs.20.plan.waves.29.bossTune.hp:4725,levels.specs.20.plan.waves.39.bossTune.hp:14175,levels.specs.20.plan.waves.49.bossTune.hp:18900",
-   "games": 10,
-   "replays": 3,
-   "run": "51037199209"
   },
   {
    "id": "x75-L23",
@@ -207,7 +20,7 @@
    "lanes": "1 2 3",
    "procs": 3,
    "extra": "--step --cfg=levels.specs.22.plan.hpScale:5.625,levels.specs.22.plan.waves.9.bossTune.hp:470,levels.specs.22.plan.waves.19.bossTune.hp:712,levels.specs.22.plan.waves.29.bossTune.hp:3938,levels.specs.22.plan.waves.39.bossTune.hp:11813,levels.specs.22.plan.waves.49.bossTune.hp:15750,levels.specs.21.plan.hpScale:6.75,levels.specs.21.plan.waves.9.bossTune.hp:563,levels.specs.21.plan.waves.19.bossTune.hp:854,levels.specs.21.plan.waves.29.bossTune.hp:4725,levels.specs.21.plan.waves.39.bossTune.hp:14175,levels.specs.21.plan.waves.49.bossTune.hp:18900",
-   "games": 10,
+   "games": 8,
    "replays": 3,
    "run": "51037199209"
   },
@@ -218,53 +31,9 @@
    "lanes": "1 2 3",
    "procs": 3,
    "extra": "--step --cfg=levels.specs.23.plan.hpScale:6.188,levels.specs.23.plan.waves.9.bossTune.hp:516,levels.specs.23.plan.waves.19.bossTune.hp:783,levels.specs.23.plan.waves.29.bossTune.hp:4331,levels.specs.23.plan.waves.39.bossTune.hp:12994,levels.specs.23.plan.waves.49.bossTune.hp:17325,levels.specs.22.plan.hpScale:5.625,levels.specs.22.plan.waves.9.bossTune.hp:470,levels.specs.22.plan.waves.19.bossTune.hp:712,levels.specs.22.plan.waves.29.bossTune.hp:3938,levels.specs.22.plan.waves.39.bossTune.hp:11813,levels.specs.22.plan.waves.49.bossTune.hp:15750",
-   "games": 10,
+   "games": 8,
    "replays": 3,
    "run": "51063494402"
-  },
-  {
-   "id": "x75-L25",
-   "level": 25,
-   "prev": 24,
-   "lanes": "1 2 3",
-   "procs": 3,
-   "extra": "--step --cfg=levels.specs.24.plan.hpScale:6.75,levels.specs.24.plan.waves.9.bossTune.hp:563,levels.specs.24.plan.waves.19.bossTune.hp:854,levels.specs.24.plan.waves.29.bossTune.hp:4725,levels.specs.24.plan.waves.39.bossTune.hp:14175,levels.specs.24.plan.waves.49.bossTune.hp:18900,levels.specs.23.plan.hpScale:6.188,levels.specs.23.plan.waves.9.bossTune.hp:516,levels.specs.23.plan.waves.19.bossTune.hp:783,levels.specs.23.plan.waves.29.bossTune.hp:4331,levels.specs.23.plan.waves.39.bossTune.hp:12994,levels.specs.23.plan.waves.49.bossTune.hp:17325",
-   "games": 10,
-   "replays": 3,
-   "run": "51071336401"
-  },
-  {
-   "id": "x75-L26",
-   "level": 26,
-   "prev": 25,
-   "lanes": "1 2 3",
-   "procs": 3,
-   "extra": "--step --cfg=levels.specs.25.plan.hpScale:5.625,levels.specs.25.plan.waves.9.bossTune.hp:470,levels.specs.25.plan.waves.19.bossTune.hp:712,levels.specs.25.plan.waves.29.bossTune.hp:3938,levels.specs.25.plan.waves.39.bossTune.hp:11813,levels.specs.25.plan.waves.49.bossTune.hp:15750,levels.specs.24.plan.hpScale:6.75,levels.specs.24.plan.waves.9.bossTune.hp:563,levels.specs.24.plan.waves.19.bossTune.hp:854,levels.specs.24.plan.waves.29.bossTune.hp:4725,levels.specs.24.plan.waves.39.bossTune.hp:14175,levels.specs.24.plan.waves.49.bossTune.hp:18900",
-   "games": 10,
-   "replays": 3,
-   "run": "51078860727"
-  },
-  {
-   "id": "x75-L27",
-   "level": 27,
-   "prev": 26,
-   "lanes": "1 2 3",
-   "procs": 3,
-   "extra": "--step --cfg=levels.specs.26.plan.hpScale:6.75,levels.specs.26.plan.waves.9.bossTune.hp:563,levels.specs.26.plan.waves.19.bossTune.hp:854,levels.specs.26.plan.waves.29.bossTune.hp:4725,levels.specs.26.plan.waves.39.bossTune.hp:14175,levels.specs.26.plan.waves.49.bossTune.hp:18900,levels.specs.25.plan.hpScale:5.625,levels.specs.25.plan.waves.9.bossTune.hp:470,levels.specs.25.plan.waves.19.bossTune.hp:712,levels.specs.25.plan.waves.29.bossTune.hp:3938,levels.specs.25.plan.waves.39.bossTune.hp:11813,levels.specs.25.plan.waves.49.bossTune.hp:15750",
-   "games": 10,
-   "replays": 3,
-   "run": "51078860727"
-  },
-  {
-   "id": "x75-L28",
-   "level": 28,
-   "prev": 27,
-   "lanes": "1 2 3",
-   "procs": 3,
-   "extra": "--step --cfg=levels.specs.27.plan.hpScale:6.75,levels.specs.27.plan.waves.9.bossTune.hp:563,levels.specs.27.plan.waves.19.bossTune.hp:854,levels.specs.27.plan.waves.29.bossTune.hp:4725,levels.specs.27.plan.waves.39.bossTune.hp:14175,levels.specs.27.plan.waves.49.bossTune.hp:18900,levels.specs.26.plan.hpScale:6.75,levels.specs.26.plan.waves.9.bossTune.hp:563,levels.specs.26.plan.waves.19.bossTune.hp:854,levels.specs.26.plan.waves.29.bossTune.hp:4725,levels.specs.26.plan.waves.39.bossTune.hp:14175,levels.specs.26.plan.waves.49.bossTune.hp:18900",
-   "games": 10,
-   "replays": 3,
-   "run": "51082698383"
   },
   {
    "id": "x75-L29",
@@ -273,7 +42,7 @@
    "lanes": "1 2 3",
    "procs": 3,
    "extra": "--step --cfg=levels.specs.28.plan.hpScale:4.5,levels.specs.28.plan.waves.9.bossTune.hp:376,levels.specs.28.plan.waves.19.bossTune.hp:569,levels.specs.28.plan.waves.29.bossTune.hp:3150,levels.specs.28.plan.waves.39.bossTune.hp:9450,levels.specs.28.plan.waves.49.bossTune.hp:12600,levels.specs.27.plan.hpScale:6.75,levels.specs.27.plan.waves.9.bossTune.hp:563,levels.specs.27.plan.waves.19.bossTune.hp:854,levels.specs.27.plan.waves.29.bossTune.hp:4725,levels.specs.27.plan.waves.39.bossTune.hp:14175,levels.specs.27.plan.waves.49.bossTune.hp:18900",
-   "games": 10,
+   "games": 8,
    "replays": 3,
    "run": "51082698383"
   },
@@ -284,7 +53,7 @@
    "lanes": "1 2 3",
    "procs": 3,
    "extra": "--step --cfg=levels.specs.29.plan.hpScale:6.75,levels.specs.29.plan.waves.9.bossTune.hp:282,levels.specs.29.plan.waves.19.bossTune.hp:854,levels.specs.29.plan.waves.29.bossTune.hp:4725,levels.specs.29.plan.waves.39.bossTune.hp:14175,levels.specs.29.plan.waves.49.bossTune.hp:18900,levels.specs.28.plan.hpScale:4.5,levels.specs.28.plan.waves.9.bossTune.hp:376,levels.specs.28.plan.waves.19.bossTune.hp:569,levels.specs.28.plan.waves.29.bossTune.hp:3150,levels.specs.28.plan.waves.39.bossTune.hp:9450,levels.specs.28.plan.waves.49.bossTune.hp:12600",
-   "games": 10,
+   "games": 8,
    "replays": 3,
    "run": "51102945961"
   }

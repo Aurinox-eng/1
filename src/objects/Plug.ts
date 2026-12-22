@@ -1,7 +1,6 @@
 import Phaser from 'phaser';
 import { CONFIG } from '../config';
-import { cellKey, EDGES, LEVEL, PLUG_EDGES, PLUG_LOCKED } from '../level';
-import { organShade } from '../organs';
+import { cellKey, EDGES, PLUG_EDGES, PLUG_LOCKED } from '../level';
 import { pointAt, tileCenter } from '../pathing';
 import { lockedCellImage, plugImage } from './chapter3Art';
 import { ch11BodyImage } from './chapter11Art';
@@ -45,8 +44,7 @@ export class Plug {
     readonly lymph = false,
   ) {
     const edge = EDGES[PLUG_EDGES[index]];
-    const share = LEVEL.plugs?.[index].at;
-    const at = pointAt(edge, share === undefined ? Math.min(PLUG_AT_PX, edge.length * PLUG_AT_SHARE) : edge.length * share);
+    const at = pointAt(edge, Math.min(PLUG_AT_PX, edge.length * PLUG_AT_SHARE));
     this.x = at.x;
     this.y = at.y;
     this.radius = ((CONFIG.map.pathWidth * PLUG_SIZE_MUL) / 2) * (lymph ? LYMPH_SIZE_MUL : 1);
@@ -55,7 +53,7 @@ export class Plug {
     const { tile } = CONFIG.map;
     this.locks = cells.map(([c, r]) => {
       const p = tileCenter(c, r);
-      const img = lockedCellImage(scene, tile - 6, organShade()).setPosition(p.x, p.y);
+      const img = lockedCellImage(scene, tile - 6).setPosition(p.x, p.y);
       layer.add(img);
       return img;
     });

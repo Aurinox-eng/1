@@ -463,11 +463,11 @@ export function toothImage(scene: Phaser.Scene, size: number): Phaser.GameObject
  * Налёт — разрушаемое препятствие на cells клеток в ряд (2–3): бугристая жёлто-серая корка; stage 0 — целый, 1 — треть разбита (трещины, откололся край),
  * 2 — две трети разбиты (крошится, сквозь корку видны клетки). size — сторона клетки, tile — шаг клеток.
  */
-export function plaqueObstacleImage(scene: Phaser.Scene, cells: number, size: number, tile: number, stage: 0 | 1 | 2, base = true): Phaser.GameObjects.Image {
+export function plaqueObstacleImage(scene: Phaser.Scene, cells: number, size: number, tile: number, stage: 0 | 1 | 2): Phaser.GameObjects.Image {
   const total = (cells - 1) * tile + size;
   const box: ArtBox = { x: -total / 2 - 6, y: -size / 2 - 6, w: total + 12, h: size + 12 };
-  const key = bakeCanvasArt(scene, `ch2-plaque-${cells}-${Math.round(size)}-${stage}${base ? '' : '-n'}`, box, (ctx, d) => {
-    if (base) for (let i = 0; i < cells; i++) {
+  const key = bakeCanvasArt(scene, `ch2-plaque-${cells}-${Math.round(size)}-${stage}`, box, (ctx, d) => {
+    for (let i = 0; i < cells; i++) {
       ctx.save();
       ctx.translate(-total / 2 + size / 2 + i * tile, 0);
       cellBase(ctx, size);

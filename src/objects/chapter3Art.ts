@@ -153,10 +153,10 @@ export function ch3BodyImage(scene: Phaser.Scene, which: Ch3Body, r: number, sw 
 }
 
 /** Хрящ — непроходимое препятствие на одну клетку: светлая упругая пластина в форме завитка уха с волокнами. size — сторона клетки. */
-export function cartilageImage(scene: Phaser.Scene, size: number, base = true): Phaser.GameObjects.Image {
+export function cartilageImage(scene: Phaser.Scene, size: number): Phaser.GameObjects.Image {
   const box = squareBox(size / 2 + 4);
-  const key = bakeCanvasArt(scene, `ch3-cartilage-${Math.round(size)}${base ? '' : '-n'}`, box, (ctx, d) => {
-    if (base) cellBase(ctx, size);
+  const key = bakeCanvasArt(scene, `ch3-cartilage-${Math.round(size)}`, box, (ctx, d) => {
+    cellBase(ctx, size);
     const R = size * 0.36;
     const shape = (): void => {
       // завиток: толстая дуга (как край ушной раковины)
@@ -365,15 +365,15 @@ export function slimeMarkImage(scene: Phaser.Scene, r: number): Phaser.GameObjec
 }
 
 /** Клетка у закрытой ветки (под постройку — после того, как пробка разбита): как закрытая клетка карты — тёмная со штриховкой. size — сторона клетки. */
-export function lockedCellImage(scene: Phaser.Scene, size: number, shade?: string): Phaser.GameObjects.Image {
+export function lockedCellImage(scene: Phaser.Scene, size: number): Phaser.GameObjects.Image {
   const box = squareBox(size / 2 + 2);
-  const key = bakeCanvasArt(scene, `ch3-locked-${Math.round(size)}${shade ? `-${shade}` : ''}`, box, (ctx) => {
-    rr(ctx, -size / 2, -size / 2, size, size, shade ? 26 : 12);
-    ctx.fillStyle = shade ? `rgba(${shade},0.62)` : '#0d1830';
+  const key = bakeCanvasArt(scene, `ch3-locked-${Math.round(size)}`, box, (ctx) => {
+    rr(ctx, -size / 2, -size / 2, size, size, 12);
+    ctx.fillStyle = '#0d1830';
     ctx.fill();
     ctx.save();
     ctx.clip();
-    ctx.strokeStyle = shade ? 'rgba(255,255,255,0.13)' : 'rgba(70,105,165,0.22)';
+    ctx.strokeStyle = 'rgba(70,105,165,0.22)';
     ctx.lineWidth = 3;
     for (let k = -size; k < size * 2; k += 16) {
       ctx.beginPath();
@@ -382,8 +382,8 @@ export function lockedCellImage(scene: Phaser.Scene, size: number, shade?: strin
       ctx.stroke();
     }
     ctx.restore();
-    rr(ctx, -size / 2, -size / 2, size, size, shade ? 26 : 12);
-    ctx.strokeStyle = shade ? 'rgba(255,255,255,0.2)' : 'rgba(40,70,125,0.7)';
+    rr(ctx, -size / 2, -size / 2, size, size, 12);
+    ctx.strokeStyle = 'rgba(40,70,125,0.7)';
     ctx.lineWidth = 1.5;
     ctx.stroke();
   });
