@@ -7242,10 +7242,12 @@ async function typesCh5(browser, baseUrl) {
   // бактерии волн уровня 9 (без башен): каждая сравнивается сама с собой — скорость на рёбрах течения и вне их (путь по развилкам случайный, поэтому замер — по всем бактериям волны)
   const gD = await openGame(context, baseUrl, `${p} течение и «Чих»`, { query: '&levelwaves&ready=10&level=9&towers=all', speed: 2, cfg: ['waves.firstDelaySec:1', 'lives.start:5000'].join(',') });
   const frames = [];
+  const onFlow = new Map(); // id → снимков на течении; развилки случайны, поэтому партия идёт, пока по течению не пройдут три бактерии (не дольше 120 с)
   const endD = await pollUntil(gD, (st) => {
     frames.push({ t: st.elapsed, sneezes: st.sneezes, bs: new Map(st.bacteria.map((b) => [b.id, { edge: b.edge, s: b.s }])) });
-    return st.sneezes >= 2 || st.elapsed > 60;
-  }, 150000, 20);
+    for (const b of st.bacteria) if (st.flowEdges.includes(b.edge)) onFlow.set(b.id, (onFlow.get(b.id) ?? 0) + 1);
+    return (st.sneezes >= 2 && [...onFlow.values()].filter((n) => n >= 4).length >= 3) || st.elapsed > 120;
+  }, 240000, 20);
   await gD.page.close();
   const flowEdges = endD.flowEdges;
   const per = new Map(); // id → { flow: [], plain: [] }
@@ -7259,7 +7261,7 @@ async function typesCh5(browser, baseUrl) {
     for (const [id, nb] of b.bs) {
       const ob = a.bs.get(id);
       if (!ob || ob.edge !== nb.edge) continue;
-      if (b.sneezes !== a.sneezes) { jumps.push({ drop: nb.s - ob.s, dt }); continue; }
+      if (b.sneezes !== a.sneezes) { if (b.sneezes <= 2) jumps.push({ drop: nb.s - ob.s, dt }); continue; } // первые два чиха: дальше выходят виды, которые двигаются иначе
       const rate = (nb.s - ob.s) / dt;
       maxRate = Math.max(maxRate, rate);
       const rec = per.get(id) ?? { flow: [], plain: [] };
