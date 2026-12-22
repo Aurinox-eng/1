@@ -61,6 +61,7 @@
  * «дёргаются» крупнее, а бот тратит больше игрового времени на каждый тап). Для итоговых чисел баланса — speed 2; для проб — 4.
  * Боты запускать по одному, не параллельно.
  */
+import { SUPPORT_TOWERS, supportValue } from './support-value.mjs';
 import fs from 'node:fs';
 import { graphLayout } from './graph-layout.mjs';
 import path from 'node:path';
@@ -780,6 +781,9 @@ function treeLeft(levels) {
 
 /** Покупка очков ДНК между партиями в лучшем найденном порядке (`buyBest` в qa/lib.mjs: крупные узлы первыми, затем наибольший прирост силы на очко ДНК). */
 /** Доли башен с уроном в обороне — по составу поля прошлой попытки (башен вида на конец партии ÷ всех башен с уроном); Сироп, Витамин, Холод, Пластырь урона не наносят — их доля остаётся постоянной (BRANCH_SHARE). null — данных нет. */
+/** Ценность башен поддержки на поле каждой партии: счёт башен партии (`game.towers`) → `supportValue`. */
+const SUPPORT_OF = new WeakMap();
+const AURA_EXCLUDED = [.../auraExcluded:\s*\[([^\]]*)\]/.exec(fs.readFileSync(path.join(ROOT, 'src', 'config.ts'), 'utf8').replace(/\/\*[\s\S]*?\*\//g, ''))[1].matchAll(/'(\w+)'/g)].map((m) => m[1]);
 function fieldShares(towers) {
   if (!towers) return null;
   const hits = Object.entries(towers).filter(([id, n]) => n > 0 && id !== 'syrup' && TABLE[id] && (TABLE[id].damage > 0 || TABLE[id].dotPerSec > 0));
@@ -789,6 +793,12 @@ function fieldShares(towers) {
   // (ошибка до 21 декабря 2026: docs/remeasure-9-20-2026-12-21.md)
   const out = Object.fromEntries(KNOWN_TOWERS.filter((id) => id !== 'syrup' && TABLE[id] && (TABLE[id].damage > 0 || TABLE[id].dotPerSec > 0)).map((id) => [id, 0]));
   for (const [id, n] of hits) out[id] = n / total;
+  // Сироп, Витамин, Холод, Пластырь: доля добавленного ими урона на поле прошлой попытки (qa/support-value.mjs)
+  const support = SUPPORT_OF.get(towers);
+  if (support) {
+    out.support = support;
+    for (const id of SUPPORT_TOWERS) out[id] = support[id].share;
+  }
   return out;
 }
 /** Уровень, который играется сейчас (в лестнице меняется от уровня к уровню): от него зависит круг покупок эксперта (`L2_EXTRA`) и открытые кольца сети древа. */
@@ -1960,6 +1970,9 @@ async function playGame(browser, baseUrl, run, metaLevels = null, salt = '', lev
     let lastLives = s.lives;
     let minLives = s.lives;
     let maxOnMap = 0;
+    let aliveSum = 0; // бактерий на поле в среднем за опросы, где они есть (для ценности Пластыря)
+    let alivePolls = 0;
+    const puddlePolls = new Float64Array(WORLD.segs.length); // сколько опросов отрезок дороги был в луже (для ценности Сиропа)
     let nextDecisionAt = 0;
     let lastElapsed = -1;
     let lastProgressReal = now();
@@ -2050,6 +2063,11 @@ async function playGame(browser, baseUrl, run, metaLevels = null, salt = '', lev
       }
       minLives = Math.min(minLives, s.lives);
       maxOnMap = Math.max(maxOnMap, s.bacteria.length);
+      if (s.bacteria.length) {
+        aliveSum += s.bacteria.length;
+        alivePolls++;
+        if (s.puddles?.length) WORLD.segs.forEach((sg, i) => { if (s.puddles.some((p) => Math.hypot(p.x - sg.x, p.y - sg.y) <= p.r)) puddlePolls[i]++; });
+      }
 
       // «Лихорадка» (раздел 10.1, п. 3): готова и куплена — эксперт включает её на волне босса или мини-босса, когда босс вошёл в радиус башни с уроном
       if (s.state === 'playing' && s.fever?.owned && s.fever.wait === 0 && s.fever.left === 0) {
@@ -2146,6 +2164,8 @@ async function playGame(browser, baseUrl, run, metaLevels = null, salt = '', lev
     xpByWave.end = xpSnapshot(last);
     const counts = {};
     for (const id of KNOWN_TOWERS) counts[id] = last.towers.filter((tw) => tw.id === id).length;
+    const support = supportValue({ towers: last.towers, segs: WORLD.segs, puddled: Array.from(puddlePolls, (n) => (alivePolls ? n / alivePolls : 0)), alive: alivePolls ? aliveSum / alivePolls : 1, prices: Object.fromEntries(KNOWN_TOWERS.map((id) => [id, TABLE[id].price])), auraExcluded: AURA_EXCLUDED });
+    if (support) SUPPORT_OF.set(counts, support);
     const startCoins = (last.plan?.startCoins ?? cfgGet('economy.startCoins') ?? readConfigNumber('economy', 'startCoins')) + (metaLevels ? (metaLevels.coins ?? 0) * META.upgrades.coins.perLevel : 0); // уровень нового формата — монеты плана (200)
     return {
       profile,
@@ -2182,6 +2202,7 @@ async function playGame(browser, baseUrl, run, metaLevels = null, salt = '', lev
       earned: last.coins + record.spent - startCoins,
       spent: record.spent,
       towers: counts,
+      support, // ценность башен поддержки на поле (для покупок и разбора)
       towerTotal: last.towers.length,
       maxOnMap,
       gameSec: Math.round(last.elapsed * 10) / 10,
@@ -2631,6 +2652,7 @@ async function ladderLane(profile, run) {
       rec.dnaGained.push(gained);
       console.log(`[${tag}, уровень ${level}, партия ${n}] ${RESULT_RU[game.result]} · волна ${game.wave}/${game.waveTotal} · жизни ${game.lives}/${game.maxLives}${stars ? ` · звёзд ${stars}` : ''}${game.fevers?.length ? ` · «Лихорадка» на волнах ${game.fevers.join(', ')}` : ''} · очков ДНК +${gained} (остаток ${lane.dna}) · куплено ${buy.bought.length ? buy.bought.join(', ') : '—'} · древа не куплено ${rec.treeLeftAfter.at(-1).all} (в открытых ветках ${rec.treeLeftAfter.at(-1).open}) · слияний ${game.merges} (мимо ${game.mergeMisses}) · игра ${game.gameSec} с, реал. ${game.realSec} с`);
       if (game.attemptLine) console.log(`    итог: ${game.attemptLine}`);
+      if (game.support) console.log(`    поддержка: ${SUPPORT_TOWERS.map((id) => `${id} ${game.support[id].n} — ${Math.round(game.support[id].share * 1000) / 10} % урона`).join(' · ')}`);
       for (const a of game.anomalies ?? []) console.log(`      ⚠ ${a}`);
       saveResults();
       if (game.result === 'won') {

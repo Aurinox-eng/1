@@ -3,6 +3,7 @@
  * данные уровня (дорожки) и снятие цвета пикселей со скриншота.
  * Используются скриптами smoke.mjs (проверка + скриншоты) и bot.mjs (бот-замерщик баланса).
  */
+import { SUPPORT_TOWERS, supportGain } from './support-value.mjs';
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -682,6 +683,11 @@ const BIG_GAIN = {
 const BEAM_BAND_PX = 33;
 function nodeGain(upgrades, id, level, shares = null) {
   const u = upgrades[id];
+  // башни поддержки: по тому, сколько их стояло на поле и сколько урона они добавили остальным (qa/support-value.mjs; решение владельца 22 декабря 2026, 12:04 UTC)
+  if (shares?.support && SUPPORT_TOWERS.includes(u.branch)) {
+    const gain = supportGain(id, u, level, shares.support[u.branch]);
+    if (gain !== null) return gain;
+  }
   if (BIG_GAIN[id] !== undefined) return BIG_GAIN[id];
   // доля башни в уроне обороны: по составу поля прошлой попытки (shares; решение владельца 20 октября 2026, сообщение 5, п. 3.1), иначе — постоянная BRANCH_SHARE
   const share = shares?.[u.branch] ?? BRANCH_SHARE[u.branch] ?? 1;
@@ -747,10 +753,12 @@ export function buyBest({ upgrades, levels, dna, towers = null, saveFor = null, 
       return u.prices[next[id] ?? 0] !== undefined && gateLevel(upgrades, id) <= playLevel && !foreign(id) && branchOpen(u.branch, next) && nextRing(u, next[id] ?? 0) <= openRing && (!u.requires || (next[u.requires.id] ?? 0) >= u.requires.level);
     };
     const affordable = (id) => upgrades[id].prices[next[id] ?? 0] <= left;
-    const useful = Object.keys(upgrades).filter((id) => reachable(id) && (BIG_GAIN[id] !== undefined || nodeGain(upgrades, id, (next[id] ?? 0) + 1, shares) > 1));
+    // ключевые узлы башен поддержки — не «крупные»: соперничают с остальными по своей пользе на поле
+    const isBig = (id) => BIG_GAIN[id] !== undefined && !(shares?.support && SUPPORT_TOWERS.includes(upgrades[id].branch));
+    const useful = Object.keys(upgrades).filter((id) => reachable(id) && (isBig(id) || nodeGain(upgrades, id, (next[id] ?? 0) + 1, shares) > 1));
     const opts = useful.filter(affordable);
     if (!opts.length && spare && !useful.length) {
-      const id = Object.keys(upgrades).filter((x) => SPARE_EFFECTS.includes(upgrades[x].effect) && reachable(x) && affordable(x)).sort((a, b) => upgrades[a].prices[next[a] ?? 0] - upgrades[b].prices[next[b] ?? 0])[0];
+      const id = Object.keys(upgrades).filter((x) => (SPARE_EFFECTS.includes(upgrades[x].effect) || (x === 'vitaminKey' && shares?.support?.vitamin.n > 0)) && reachable(x) && affordable(x)).sort((a, b) => upgrades[a].prices[next[a] ?? 0] - upgrades[b].prices[next[b] ?? 0])[0];
       if (!id) break;
       left -= upgrades[id].prices[next[id] ?? 0];
       next[id] = (next[id] ?? 0) + 1;
@@ -758,7 +766,7 @@ export function buyBest({ upgrades, levels, dna, towers = null, saveFor = null, 
       continue;
     }
     if (!opts.length) break;
-    const big = opts.filter((id) => BIG_GAIN[id] !== undefined);
+    const big = opts.filter(isBig);
     const from = big.length ? big : opts;
     const score = (id) => Math.log(nodeGain(upgrades, id, (next[id] ?? 0) + 1, shares)) / upgrades[id].prices[next[id] ?? 0];
     from.sort((a, b) => score(b) - score(a));
