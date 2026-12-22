@@ -1,11 +1,11 @@
 {
  "stateRun": "51040435811",
- "maxParallelJobs": 9,
+ "maxParallelJobs": 4,
  "jobs": [
   {
-   "id": "x100-L7",
-   "level": 7,
-   "prev": 6,
+   "id": "x100-L5",
+   "level": 5,
+   "prev": 4,
    "lanes": "1 2 3",
    "procs": 3,
    "extra": "--step",
@@ -14,257 +14,15 @@
    "run": "51040435811"
   },
   {
-   "id": "x100-L8",
-   "level": 8,
-   "prev": 7,
+   "id": "x100-L6",
+   "level": 6,
+   "prev": 5,
    "lanes": "1 2 3",
    "procs": 3,
    "extra": "--step",
    "games": 8,
    "replays": 3,
    "run": "51040435811"
-  },
-  {
-   "id": "x100-L9",
-   "level": 9,
-   "prev": 8,
-   "lanes": "1 2 3",
-   "procs": 3,
-   "extra": "--step",
-   "games": 8,
-   "replays": 3,
-   "run": "50900634352"
-  },
-  {
-   "id": "x100-L10",
-   "level": 10,
-   "prev": 9,
-   "lanes": "1 2 3",
-   "procs": 3,
-   "extra": "--step",
-   "games": 8,
-   "replays": 3,
-   "run": "50900588523"
-  },
-  {
-   "id": "x100-L11",
-   "level": 11,
-   "prev": 10,
-   "lanes": "1 2 3",
-   "procs": 3,
-   "extra": "--step",
-   "games": 8,
-   "replays": 3,
-   "run": "51013559178"
-  },
-  {
-   "id": "x100-L12",
-   "level": 12,
-   "prev": 11,
-   "lanes": "1 2 3",
-   "procs": 3,
-   "extra": "--step",
-   "games": 8,
-   "replays": 3,
-   "run": "50900588523"
-  },
-  {
-   "id": "x100-L13",
-   "level": 13,
-   "prev": 12,
-   "lanes": "1 2 3",
-   "procs": 3,
-   "extra": "--step",
-   "games": 8,
-   "replays": 3,
-   "run": "50900588523"
-  },
-  {
-   "id": "x100-L14",
-   "level": 14,
-   "prev": 13,
-   "lanes": "1 2 3",
-   "procs": 3,
-   "extra": "--step",
-   "games": 8,
-   "replays": 3,
-   "run": "50900588523"
-  },
-  {
-   "id": "x100-L15",
-   "level": 15,
-   "prev": 14,
-   "lanes": "1 2 3",
-   "procs": 3,
-   "extra": "--step",
-   "games": 8,
-   "replays": 3,
-   "run": "50900588523"
-  },
-  {
-   "id": "x100-L16",
-   "level": 16,
-   "prev": 15,
-   "lanes": "1 2 3",
-   "procs": 3,
-   "extra": "--step",
-   "games": 8,
-   "replays": 3,
-   "run": "50900588523"
-  },
-  {
-   "id": "x100-L17",
-   "level": 17,
-   "prev": 16,
-   "lanes": "1 2 3",
-   "procs": 3,
-   "extra": "--step",
-   "games": 8,
-   "replays": 3,
-   "run": "50900588523"
-  },
-  {
-   "id": "x100-L18",
-   "level": 18,
-   "prev": 17,
-   "lanes": "1 2 3",
-   "procs": 3,
-   "extra": "--step",
-   "games": 8,
-   "replays": 3,
-   "run": "50900588523"
-  },
-  {
-   "id": "x100-L19",
-   "level": 19,
-   "prev": 18,
-   "lanes": "1 2 3",
-   "procs": 3,
-   "extra": "--step",
-   "games": 8,
-   "replays": 3,
-   "run": "51016684888"
-  },
-  {
-   "id": "x100-L20",
-   "level": 20,
-   "prev": 19,
-   "lanes": "1 2 3",
-   "procs": 3,
-   "extra": "--step",
-   "games": 8,
-   "replays": 3,
-   "run": "51016684888"
-  },
-  {
-   "id": "x100-L21",
-   "level": 21,
-   "prev": 20,
-   "lanes": "1 2 3",
-   "procs": 3,
-   "extra": "--step",
-   "games": 8,
-   "replays": 3,
-   "run": "51016684888"
-  },
-  {
-   "id": "x100-L22",
-   "level": 22,
-   "prev": 21,
-   "lanes": "1 2 3",
-   "procs": 3,
-   "extra": "--step",
-   "games": 8,
-   "replays": 3,
-   "run": "51037199209"
-  },
-  {
-   "id": "x100-L23",
-   "level": 23,
-   "prev": 22,
-   "lanes": "1 2 3",
-   "procs": 3,
-   "extra": "--step",
-   "games": 8,
-   "replays": 3,
-   "run": "51037199209"
-  },
-  {
-   "id": "x100-L24",
-   "level": 24,
-   "prev": 23,
-   "lanes": "1 2 3",
-   "procs": 3,
-   "extra": "--step",
-   "games": 8,
-   "replays": 3,
-   "run": "51063494402"
-  },
-  {
-   "id": "x100-L25",
-   "level": 25,
-   "prev": 24,
-   "lanes": "1 2 3",
-   "procs": 3,
-   "extra": "--step",
-   "games": 8,
-   "replays": 3,
-   "run": "51071336401"
-  },
-  {
-   "id": "x100-L26",
-   "level": 26,
-   "prev": 25,
-   "lanes": "1 2 3",
-   "procs": 3,
-   "extra": "--step",
-   "games": 8,
-   "replays": 3,
-   "run": "51078860727"
-  },
-  {
-   "id": "x100-L27",
-   "level": 27,
-   "prev": 26,
-   "lanes": "1 2 3",
-   "procs": 3,
-   "extra": "--step",
-   "games": 8,
-   "replays": 3,
-   "run": "51078860727"
-  },
-  {
-   "id": "x100-L28",
-   "level": 28,
-   "prev": 27,
-   "lanes": "1 2 3",
-   "procs": 3,
-   "extra": "--step",
-   "games": 8,
-   "replays": 3,
-   "run": "51082698383"
-  },
-  {
-   "id": "x100-L29",
-   "level": 29,
-   "prev": 28,
-   "lanes": "1 2 3",
-   "procs": 3,
-   "extra": "--step",
-   "games": 8,
-   "replays": 3,
-   "run": "51082698383"
-  },
-  {
-   "id": "x100-L30",
-   "level": 30,
-   "prev": 29,
-   "lanes": "1 2 3",
-   "procs": 3,
-   "extra": "--step",
-   "games": 8,
-   "replays": 3,
-   "run": "51102945961"
   }
  ]
 }
