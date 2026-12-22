@@ -238,6 +238,7 @@ const HELP = `Бот-замерщик баланса: играет целые п
   --lamps[=1|veteran|first]             Лампы против скрытных (как раньше)
   --farm                                (лестница) контроль «фарма»: повтор пройденного уровня после первой победы
   --norender, --canvas                  не рисовать сцену / рисовать через canvas
+  --step                                пошаговый режим: без ожидания настоящих часов (только с --norender; qa/step-clock.mjs)
   --help                                эта справка
 
 Сначала соберите тестовую игру: npm run build:qa.`;
@@ -251,7 +252,7 @@ if (args.help || args.h) {
   console.log(HELP);
   process.exit(0);
 }
-const KNOWN = new Set(['profile', 'strategy', 'pair', 'focus', 'core', 'mut', 'runs', 'speed', 'exclude', 'cfg', 'tag', 'seed', 'max-game-sec', 'max-real-sec', 'verbose', 'shots', 'canvas', 'norender', 'level', 'meta', 'campaign', 'ladder', 'ladder-total', 'ladder-budget-sec', 'ladder-last', 'from-level', 'to-level', 'state-in', 'state-out', 'run-offset', 'solo', 'lamps', 'farm', 'help']);
+const KNOWN = new Set(['profile', 'strategy', 'pair', 'focus', 'core', 'mut', 'runs', 'speed', 'exclude', 'cfg', 'tag', 'seed', 'max-game-sec', 'max-real-sec', 'verbose', 'shots', 'canvas', 'norender', 'step', 'level', 'meta', 'campaign', 'ladder', 'ladder-total', 'ladder-budget-sec', 'ladder-last', 'from-level', 'to-level', 'state-in', 'state-out', 'run-offset', 'solo', 'lamps', 'farm', 'help']);
 for (const key of Object.keys(args)) if (!KNOWN.has(key)) die(`Неизвестный параметр --${key}. Справка: node qa/bot.mjs --help`);
 
 function numArg(name, fallback, { min = -Infinity, max = Infinity, int = false } = {}) {

@@ -2,8 +2,30 @@
   "stateRun": "50900588523",
   "maxParallelJobs": 3,
   "jobs": [
-    { "id": "a", "level": 12, "prev": 11, "lanes": "1", "procs": 1, "extra": "--step" },
-    { "id": "b", "level": 12, "prev": 11, "lanes": "2 3 4", "procs": 3, "extra": "--step" },
-    { "id": "c", "level": 16, "prev": 15, "lanes": "1 2 3", "procs": 3, "extra": "--step" }
-  ]
+    {
+      "id": "a",
+      "level": 12,
+      "prev": 11,
+      "lanes": "1",
+      "procs": 1,
+      "extra": "--step"
+    },
+    {
+      "id": "b",
+      "level": 12,
+      "prev": 11,
+      "lanes": "2 3 4",
+      "procs": 3,
+      "extra": "--step"
+    },
+    {
+      "id": "c",
+      "level": 16,
+      "prev": 15,
+      "lanes": "1 2 3",
+      "procs": 3,
+      "extra": "--step"
+    }
+  ],
+  "note": "2: ключ --step добавлен в список известных боту"
 }
