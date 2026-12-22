@@ -318,6 +318,8 @@ export function qaSnapshot(s: GameSceneInternals): DebugSnapshot {
       dives: b.dives,
       armorGift: b.armorGift,
       shieldGives: b.shieldGives,
+      inTunnel: b.tunnel !== null,
+      tunnelsDug: b.tunnelsDug,
       latchedTo: b.latchedTo ? { col: b.latchedTo.col, row: b.latchedTo.row } : null,
       latchedCount: (b.latchedTo ? 1 : 0) + b.latchedMore.length,
       lead: b.leadPlan?.radius ?? 0,

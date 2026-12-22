@@ -11,12 +11,13 @@ import { LEVEL_WAVES, QA_CONDITION } from './debug';
  * «Фильтр» — рой и споры не отнимают жизни, остальные отнимают больше; «Обезвоживание» — паузы между волнами короче;
  * «Детокс» — яд Антибиотика сильнее, бактерии лечатся; «Обострение» — с волны `exacerbation.fromWave` паузы между волнами короче;
  * «Жар» — бактерии и башни быстрее; «Тромб» — ветка с тромбом закрыта до волны `thrombus.untilWave`;
- * «Лимфоузлы» — мини-боссы прочнее, ДНК за первую победу над ними больше; «Иммунный ответ» — жизней больше, награда меньше.
+ * «Лимфоузлы» — мини-боссы прочнее, ДНК за первую победу над ними больше; «Иммунный ответ» — жизней больше, награда меньше;
+ * «Ломкость» — Холод держит дольше, бактерии быстрее; «Перелом» — стартовых монет меньше.
  * Условие берётся по таблице `conditions.byLevel` (в режиме проверки — только с `&levelwaves`, как карта и волны уровня); `?qa&cond=…` ставит условие на любом уровне.
  */
-export type ConditionId = 'sweet' | 'nosell' | 'congestion' | 'reserve' | 'swelling' | 'crust' | 'sneeze' | 'breath' | 'acidic' | 'hunger' | 'flora' | 'peristalsis' | 'flush' | 'resistance' | 'filter' | 'dehydration' | 'detox' | 'exacerbation' | 'heat' | 'thrombus' | 'lymphnodes' | 'immune';
+export type ConditionId = 'sweet' | 'nosell' | 'congestion' | 'reserve' | 'swelling' | 'crust' | 'sneeze' | 'breath' | 'acidic' | 'hunger' | 'flora' | 'peristalsis' | 'flush' | 'resistance' | 'filter' | 'dehydration' | 'detox' | 'exacerbation' | 'heat' | 'thrombus' | 'lymphnodes' | 'immune' | 'fragility' | 'fracture';
 
-const IDS: ReadonlyArray<ConditionId> = ['sweet', 'nosell', 'congestion', 'reserve', 'swelling', 'crust', 'sneeze', 'breath', 'acidic', 'hunger', 'flora', 'peristalsis', 'flush', 'resistance', 'filter', 'dehydration', 'detox', 'exacerbation', 'heat', 'thrombus', 'lymphnodes', 'immune'];
+const IDS: ReadonlyArray<ConditionId> = ['sweet', 'nosell', 'congestion', 'reserve', 'swelling', 'crust', 'sneeze', 'breath', 'acidic', 'hunger', 'flora', 'peristalsis', 'flush', 'resistance', 'filter', 'dehydration', 'detox', 'exacerbation', 'heat', 'thrombus', 'lymphnodes', 'immune', 'fragility', 'fracture'];
 const QA_PICK: ConditionId | null = IDS.find((id) => id === QA_CONDITION) ?? null;
 
 /** Условие уровня `level` (нет — null). */
@@ -40,12 +41,23 @@ export function activeCondition(): ConditionId | null {
 export function conditionSpeedMul(): number {
   if (active === 'peristalsis') return CONFIG.conditions.peristalsis.speedMul;
   if (active === 'heat') return CONFIG.conditions.heat.speedMul;
+  if (active === 'fragility') return CONFIG.conditions.fragility.speedMul;
   return active === 'sweet' ? CONFIG.conditions.sweet.speedMul : 1;
 }
 
 /** «Жар» (уровень 21): множитель хода часов башен (паузы между выстрелами, конус, лучи); без условия — 1. */
 export function conditionTowerSpeedMul(): number {
   return active === 'heat' ? CONFIG.conditions.heat.towerMul : 1;
+}
+
+/** «Ломкость» (уровень 25): множитель времени заморозки башни Холод; без условия — 1. */
+export function conditionFreezeMul(): number {
+  return active === 'fragility' ? CONFIG.conditions.fragility.freezeMul : 1;
+}
+
+/** «Перелом» (уровень 26): множитель стартовых монет партии с условием `id`: берётся при старте, до `setActiveCondition`. */
+export function conditionStartCoinsMul(id: ConditionId | null): number {
+  return id === 'fracture' ? CONFIG.conditions.fracture.startCoinsMul : 1;
 }
 
 /** «Тромб» (уровень 22): до какой волны (номер с 1) ветка с тромбом закрыта; без условия — 0 (тромба нет). */
@@ -205,5 +217,7 @@ export function conditionLine(id: ConditionId): string {
   if (id === 'thrombus') return t('condThrombus', { n: CONFIG.conditions.thrombus.untilWave });
   if (id === 'lymphnodes') return t('condLymphnodes', { pct: Math.round((CONFIG.conditions.lymphnodes.miniBossHpMul - 1) * 100), mul: CONFIG.conditions.lymphnodes.miniBossDnaMul });
   if (id === 'immune') return t('condImmune', { n: CONFIG.conditions.immune.lives, pct: Math.round((1 - CONFIG.conditions.immune.rewardMul) * 100) });
+  if (id === 'fragility') return t('condFragility', { mul: CONFIG.conditions.fragility.freezeMul, pct: Math.round((CONFIG.conditions.fragility.speedMul - 1) * 100) });
+  if (id === 'fracture') return t('condFracture', { pct: Math.round((1 - CONFIG.conditions.fracture.startCoinsMul) * 100) });
   return t('condNoSell');
 }

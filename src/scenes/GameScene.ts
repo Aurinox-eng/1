@@ -15,12 +15,12 @@ import { drawStar, setScreenInfo } from '../screens';
 import { attemptNumber, autoWaveOwned, awardDna, boughtSinceLast, dnaParts, coinsBonus, exposeMetaDebug, feverOwned, finishAttempt, HIDDEN_SCREEN, isLevelBeaten, isLevelOpen, livesBonus, markSeen, wasMet, metaDna, metaLevels, nextBigNode, recordResult, refundBonus, replaceAttempt, rewardMul, shieldCharges, starsForLoss, waveCoinsBonus, type DnaInput, type DnaParts } from '../meta';
 import { attemptLine, copyText, type AttemptRecord } from '../attempt';
 import { num, t, type TextKey } from '../i18n';
-import { ACID_TILES, aimAngle, BLOCKED_TILES, CARTILAGE_TILES, DARK_TILES, SEPTUM_TILES, FLOW_TILES, SCAR_TILES, CLOSED_EDGES, closePlugs, EDGES, ENTRANCE_EDGES, LEVEL, openPlug, PATH_TILES, PLAQUES, PLUG_LOCKED, TOOTH_TILES, WORLD, cellKey, toothCut, useLevelMap, worldToCell } from '../level';
+import { ACID_TILES, aimAngle, BLOCKED_TILES, CARTILAGE_TILES, DARK_TILES, SEPTUM_TILES, BONE_TILES, tunnelExit, FLOW_TILES, SCAR_TILES, CLOSED_EDGES, closePlugs, EDGES, ENTRANCE_EDGES, LEVEL, openPlug, PATH_TILES, PLAQUES, PLUG_LOCKED, TOOTH_TILES, WORLD, cellKey, toothCut, useLevelMap, worldToCell } from '../level';
 import { isPortraitPhone } from '../orientation';
 import { currentLevel, isTowerOpen, levelParams, setCurrentLevel, setLastBuilt, type LevelParams } from '../progress';
 import { addMap } from '../mapArt';
 import { MapGestures } from '../mapGestures';
-import { Bacterium, setBranchPicker, type BacteriumExtra, type BacteriumKind } from '../objects/Bacterium';
+import { Bacterium, setBranchPicker, setTunnelPicker, type BacteriumExtra, type BacteriumKind } from '../objects/Bacterium';
 import { GroundShot } from '../objects/GroundShot';
 import { Projectile } from '../objects/Projectile';
 import { Cloud } from '../objects/Cloud';
@@ -29,7 +29,8 @@ import { Plaque } from '../objects/Plaque';
 import { Plug } from '../objects/Plug';
 import { cartilageImage, spitBlobImage } from '../objects/chapter3Art';
 import { septumImage } from '../objects/chapter9Art';
-import { activeCondition, canSell, conditionFlush, conditionIncomeMul, conditionHealShare, conditionLifeDamage, conditionLives, conditionPauseMul, conditionPoisonMul, conditionTowerDamageMul, conditionRangeMul, conditionPuddleSecMul, conditionRewardMul, conditionSneeze, conditionSpawnGapMul, conditionStartCoins, conditionThrombusUntil, conditionTowerSpeedMul, conditionWaveMul, levelCondition, setActiveCondition, towerLimit } from '../conditions';
+import { boneImage, tunnelMoundImage, tunnelMouthImage } from '../objects/chapter13Art';
+import { activeCondition, canSell, conditionFlush, conditionIncomeMul, conditionHealShare, conditionLifeDamage, conditionLives, conditionFreezeMul, conditionStartCoinsMul, conditionPauseMul, conditionPoisonMul, conditionTowerDamageMul, conditionRangeMul, conditionPuddleSecMul, conditionRewardMul, conditionSneeze, conditionSpawnGapMul, conditionStartCoins, conditionThrombusUntil, conditionTowerSpeedMul, conditionWaveMul, levelCondition, setActiveCondition, towerLimit } from '../conditions';
 import { conditionIconImage, toothImage } from '../objects/chapter2Art';
 import { Trap } from '../objects/Trap';
 import { Antibody } from '../objects/Antibody';
@@ -403,7 +404,7 @@ export class GameScene extends Phaser.Scene {
     this.qaChip = '';
     // награда за рекламу с прошлого экрана конца попытки (раздел 2.1 плана этапа 9) — прибавка к стартовым монетам этой попытки
     this.adStartCoins = takeAdCoins();
-    this.coins = (this.params.plan ? this.params.plan.startCoins : CONFIG.economy.startCoins) + coinsBonus() + this.adStartCoins + conditionStartCoins(activeCondition());
+    this.coins = Math.floor(((this.params.plan ? this.params.plan.startCoins : CONFIG.economy.startCoins) + coinsBonus() + this.adStartCoins + conditionStartCoins(activeCondition())) * conditionStartCoinsMul(activeCondition()));
     this.rewardButton = null;
     this.adReward = 'idle';
     this.adLeaving = false;
@@ -471,6 +472,8 @@ export class GameScene extends Phaser.Scene {
     this.resistKills = new Map();
     this.resistWave = -1;
     setBranchPicker((b, node, options) => this.pickBranch(b, node, options));
+    this.tunnels = [];
+    setTunnelPicker((b, node) => this.digTunnel(b, node));
     this.stonesBroken = 0;
     this.stoneCoins = 0;
     this.carrierCapsules = 0;
@@ -585,6 +588,7 @@ export class GameScene extends Phaser.Scene {
     addMap(this, mapLayer);
     // Препятствия главы 2: зубы (рисунок один на размер) и налёт; на карте главы 7 те же клетки — ворсинки
     for (const key of TOOTH_TILES) {
+      if (BONE_TILES.has(key)) continue;
       const [c, r] = key.split(',').map(Number);
       const at = tileCenter(c, r);
       mapLayer.add((LEVEL.villi ? villiImage(this, CONFIG.map.tile) : toothImage(this, CONFIG.map.tile - 6)).setPosition(at.x, at.y));
@@ -601,6 +605,13 @@ export class GameScene extends Phaser.Scene {
       const at = tileCenter(c, r);
       // рубец (глава 4) — тоже непроходимая клетка, но свой рисунок
       mapLayer.add((SCAR_TILES.has(key) ? scarImage : cartilageImage)(this, CONFIG.map.tile - 6).setPosition(at.x, at.y));
+    }
+    // Кости (глава 13): одна кость — на все свои клетки
+    for (const bone of LEVEL.bones ?? []) {
+      const first = tileCenter(bone.cells[0][0], bone.cells[0][1]);
+      const last = tileCenter(bone.cells[bone.cells.length - 1][0], bone.cells[bone.cells.length - 1][1]);
+      const vertical = bone.cells.length > 1 && bone.cells[0][0] === bone.cells[1][0];
+      mapLayer.add(boneImage(this, bone.cells.length, CONFIG.map.tile - 8, CONFIG.map.tile, vertical).setPosition((first.x + last.x) / 2, (first.y + last.y) / 2));
     }
     // Перегородки (глава 9): одна перегородка — полоса через свои клетки (в ряд или в столбец)
     for (const septum of LEVEL.septa ?? []) {
@@ -804,6 +815,7 @@ export class GameScene extends Phaser.Scene {
     this.applyErase();
     this.applyHealing(dt);
     this.applyDetoxHealing(dt);
+    this.updateTunnels(dt);
     this.applyHaste();
     this.applyShields(dt);
     this.applySteals();
@@ -1269,7 +1281,7 @@ export class GameScene extends Phaser.Scene {
       // Холод: замерзают все в радиусе, кто может (вид замерзает, не заморожен, окно после оттаивания прошло); с ключом «Хрупкость» по замёрзшим удары сильнее
       const frozen = tower.inRange(this.bacteria).filter((b) => b.freezable);
       if (frozen.length === 0) return false;
-      for (const bacterium of frozen) bacterium.freeze(st.freezeSec, st.brittle, st.thawSlowSec, st.thawSlowFactor, st.noHealFrozen);
+      for (const bacterium of frozen) bacterium.freeze(st.freezeSec * conditionFreezeMul(), st.brittle, st.thawSlowSec, st.thawSlowFactor, st.noHealFrozen);
       this.freezes++;
       this.effects.frost(tower.x, tower.y, st.range);
     } else if (st.targeting === 'trap') {
@@ -1985,6 +1997,39 @@ export class GameScene extends Phaser.Scene {
         bacterium.haste = Math.max(bacterium.haste, hasteFactor);
       }
     }
+  }
+
+  /** Ходы Бурильщиков на поле (глава 13): чей ход, рисунок и сколько секунд он ещё виден после выхода. */
+  private tunnels: Array<{ owner: Bacterium; art: Phaser.GameObjects.Container; left: number }> = [];
+
+  /** Развилка для Бурильщика, Крота и Костолома: куда рыть ход; ход рисуется под бактериями — устья на концах и кочки между ними. */
+  private digTunnel(b: Bacterium, node: string): { edge: Edge; s: number } | null {
+    const exit = tunnelExit(node, CONFIG.drillRules);
+    if (!exit) return null;
+    const from = pointAt(b.edge, b.edge.length);
+    const to = pointAt(exit.edge, exit.s);
+    const art = this.add.container(0, 0);
+    const n = Math.max(2, Math.round(Math.hypot(to.x - from.x, to.y - from.y) / 30));
+    for (let i = 1; i < n; i++) art.add(tunnelMoundImage(this, 11).setPosition(from.x + ((to.x - from.x) * i) / n, from.y + ((to.y - from.y) * i) / n));
+    art.add(tunnelMouthImage(this, 22).setPosition(from.x, from.y));
+    art.add(tunnelMouthImage(this, 22).setPosition(to.x, to.y));
+    this.puddleLayer.add(art);
+    this.tunnels.push({ owner: b, art, left: CONFIG.drillRules.showSec });
+    if (QA_MODE) qaLog(this, 'tunnel', { id: b.id, kind: b.kind, boss: b.bossId ?? null, node, edge: exit.edge.id });
+    return exit;
+  }
+
+  /** Ход бледнеет и исчезает, когда хозяин из него вышел или погиб. */
+  private updateTunnels(dt: number): void {
+    if (this.tunnels.length === 0) return;
+    this.tunnels = this.tunnels.filter((t) => {
+      if (t.owner.tunnel && t.owner.hp > 0) return true;
+      t.left -= dt;
+      t.art.setAlpha(Math.max(0, t.left / CONFIG.drillRules.showSec));
+      if (t.left > 0) return true;
+      t.art.destroy();
+      return false;
+    });
   }
 
   /** Щит соседям (глава 12): бактерии в кольце Щитоносца, Бастиона или Цитадели получают прибавку к броне (сильнейшую; себе не даёт); выставляется заново каждый кадр. */

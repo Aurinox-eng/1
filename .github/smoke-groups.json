@@ -60,6 +60,12 @@
     "towers_only": "ch12"
   },
   {
+    "group": "Глава 13: Бурильщик, Крот, Костолом, ходы, карта «Кости и суставы», условия «Ломкость» и «Перелом» (towers, часть 8)",
+    "key": "towers-h",
+    "scenarios": "towers",
+    "towers_only": "ch13"
+  },
+  {
     "group": "Карточка, слияние, мутации, «Продолжить» в режиме постройки, клавиши (card, merge, mutations, sell, special, strip, sell-gap, resume-tap, keys)",
     "key": "card",
     "scenarios": "card merge mutations sell special strip sell-gap resume-tap keys",

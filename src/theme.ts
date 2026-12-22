@@ -96,6 +96,8 @@ export const COLORS = {
     diver: { body: 0x4cc4b8, shell: 0x135a56, crack: 0x135a56 },
     /** Щитоносец (глава 12) — золотистый с тёмно-синим щитом (лист главы 12, `src/objects/chapter12Art.ts`). */
     shielder: { body: 0xe8c860, shell: 0x2c3a72, crack: 0x1a2148 },
+    /** Бурильщик (глава 13) — землисто-бурый с буром (лист главы 13, `src/objects/chapter13Art.ts`). */
+    driller: { body: 0xb98a5c, shell: 0x4c3018, crack: 0x2a1808 },
   } satisfies Record<Kind, { body: number; shell: number; crack: number }>,
   /** Крест лекаря, аура лекаря, лужа сиропа и луч шприца. */
   cross: 0xe0457a,

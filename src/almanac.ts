@@ -64,4 +64,5 @@ export const ALMANAC_BEATEN_BY: Record<BacteriumKind, TowerId[]> = {
   resistant: ['vitamin', 'pill', 'ampule'],
   diver: ['frost', 'patch', 'syrup'],
   shielder: ['antibiotic', 'ampule', 'spray'],
+  driller: ['sorbent', 'patch', 'frost'],
 };

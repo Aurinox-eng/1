@@ -1,6 +1,6 @@
 import { CONFIG } from './config';
 import { LEVEL_WAVES, QA_OBSTACLES } from './debug';
-import { buildEdge, tileCenter, unitCenter, type Edge } from './pathing';
+import { buildEdge, tileCenter, unitCenter, type Edge, pointAt } from './pathing';
 
 /** Сеть дорожек карты: узлы — точки (колонка, ряд) в единицах `map.pathUnit` (103 px), не в клетках под башню; колонка ≈ 18 — за правым краем (вход), около −1 — уже в организме (выход).
  *  Ребро — плавная кривая от узла к узлу; бактерии идут по рёбрам только влево, а на каждой развилке (узле, из которого выходит несколько рёбер) выбирают ребро случайно и поровну.
@@ -35,6 +35,8 @@ export interface MapSpec {
   stones?: boolean;
   /** Перегородки (глава 9) — непроходимое препятствие, как хрящ: строить нельзя, выстрелы проходят; одна перегородка — клетки (колонка, ряд) подряд в ряд или в столбец. */
   septa?: ReadonlyArray<PlaqueSpec>;
+  /** Кости (глава 13): каждая — клетки подряд в ряд или в столбец; строить нельзя, луч и свет не проходят (как зуб), рисуется одной костью. */
+  bones?: ReadonlyArray<PlaqueSpec>;
   /** Желчный проток (глава 10): зона `acid` рисуется потёками желчи — действует так же, как кислота. */
   bile?: boolean;
   /** Кровь (глава 11): зона `flow` рисуется красными струями — действует так же, как течение главы 5. */
@@ -251,6 +253,26 @@ const LYMPH_BODY: ReadonlyArray<readonly [string, string]> = [
 /** Темнота карты «Лимфа»: изгиб нижнего протока. */
 const LYMPH_DARK: ReadonlyArray<readonly [number, number, number, number]> = [[11, 12, 15, 14]];
 
+/**
+ * Узлы карты «Кости и суставы» (глава 13, уровни 25–26; план docs/levels30-enemies-plan-2026-10-26.md, п. 7; состав — docs/chapter13-build-2026-12-22.md): вход справа (A),
+ * B — второй вход снизу справа (уровень 26, сразу в нижнюю ветку). Две развилки: S1 — верхняя ветка U1 → U2 → K и нижняя L1; у L1 — средняя ветка L1 → M → K и нижняя L1 → L2 → J.
+ * Ветки сходятся в K и J; изгиб у выхода G1–G2 — по правилу карт. Между ветками стоят кости: ход Бурильщика идёт под ними.
+ */
+const BONES_NODES: Record<string, readonly [number, number]> = {
+  A: [18.6, 6.6], B: [18.6, 12.4],
+  S1: [16.2, 6.0], U1: [13.4, 2.2], U2: [9.2, 2.4], L1: [13.8, 9.4], M: [9.8, 6.8], L2: [10.4, 11.8],
+  K: [6.4, 4.4], J: [5.0, 8.8], G1: [3.2, 11.8], G2: [1.6, 6.8],
+  X: [-1, 6.8],
+};
+/** Общая часть карты «Кости и суставы»: три ветки, два слияния и изгиб у выхода. */
+const BONES_BODY: ReadonlyArray<readonly [string, string]> = [
+  ['A', 'S1'], ['S1', 'U1'], ['U1', 'U2'], ['U2', 'K'], ['S1', 'L1'], ['L1', 'M'], ['M', 'K'], ['L1', 'L2'], ['L2', 'J'], ['K', 'J'], ['J', 'G1'], ['G1', 'G2'], ['G2', 'X'],
+];
+/** Кости карты: лежачая между верхней и средней ветками, стоячая внутри петли у входа (клетки поля). */
+const BONES_BONES: ReadonlyArray<PlaqueSpec> = [{ cells: [[13, 6], [14, 6], [15, 6]] }, { cells: [[17, 8], [17, 9]] }];
+/** Хрящ карты «Кости и суставы». */
+const BONES_CARTILAGE: ReadonlyArray<readonly [number, number]> = [[10, 10], [14, 14]];
+
 const fromMockup = (col: number, row: number): readonly [number, number] => [col * 0.75 - 0.5, (row + 0.5) * 0.75 - 0.5];
 
 /**
@@ -260,7 +282,7 @@ const fromMockup = (col: number, row: number): readonly [number, number] => [col
  *  nose — «Нос» уровня 2 (план docs/level2-plan-2026-10-23.md, раздел 2.5; макет `?map=2`): два входа, два канала до организма, перемычка из верхнего канала в нижний; три маршрута, верхний канал получает 25 % бактерий, нижний — 75 %.
  *   У спусков каналов — изгибы (узлы UD и LD; решение владельца 18 ноября 2026, сообщение 1, п. 3): по правилу карт (docs/td-rules.md) для каждого пути есть клетка, где одна бактерия проходит под Таблеткой ≥ 700 px (qa/map-check.mjs).
  */
-export const MAPS: Record<'roots' | 'throat' | 'nose' | 'mouth3' | 'mouth4' | 'ear5' | 'ear6' | 'skin7' | 'skin8' | 'lungs9' | 'lungs10' | 'stomach11' | 'stomach12' | 'intestine13' | 'intestine14' | 'bladder15' | 'bladder16' | 'kidney17' | 'kidney18' | 'liver19' | 'liver20' | 'blood21' | 'blood22' | 'lymph23' | 'lymph24', MapSpec> = {
+export const MAPS: Record<'roots' | 'throat' | 'nose' | 'mouth3' | 'mouth4' | 'ear5' | 'ear6' | 'skin7' | 'skin8' | 'lungs9' | 'lungs10' | 'stomach11' | 'stomach12' | 'intestine13' | 'intestine14' | 'bladder15' | 'bladder16' | 'kidney17' | 'kidney18' | 'liver19' | 'liver20' | 'blood21' | 'blood22' | 'lymph23' | 'lymph24' | 'bones25' | 'bones26', MapSpec> = {
   roots: {
     cols: 24,
     rows: 19,
@@ -543,13 +565,33 @@ export const MAPS: Record<'roots' | 'throat' | 'nose' | 'mouth3' | 'mouth4' | 'e
     dark: LYMPH_DARK,
     plugs: [{ edge: ['D1', 'C'], dna: true, lymph: true }],
   },
+  /** «Кости и суставы» уровня 25 (глава 13): один вход справа, две развилки, кости между ветками. */
+  bones25: {
+    cols: 24,
+    rows: 19,
+    nodes: BONES_NODES,
+    edges: BONES_BODY,
+    startCenter: [9.0, 7.0],
+    bones: BONES_BONES,
+    cartilage: BONES_CARTILAGE,
+  },
+  /** «Кости и суставы» уровня 26: та же карта, второй вход снизу справа — сразу в нижнюю ветку (узел L2). */
+  bones26: {
+    cols: 24,
+    rows: 19,
+    nodes: BONES_NODES,
+    edges: [['B', 'L2'], ...BONES_BODY],
+    startCenter: [9.0, 7.0],
+    bones: BONES_BONES,
+    cartilage: BONES_CARTILAGE,
+  },
 };
 
 /** Какая карта у уровня: уровень 1 — «Горло», уровень 2 — «Нос», уровни 3–4 — «Рот», остальные пока «корни» (свои карты уровней 3–4 — после макетов, решение владельца 18 октября 2026).
  *  В режиме проверки без `&levelwaves` — всегда «корни»: прежний тестовый уровень, на котором построены проверки механик. */
 export function mapOfLevel(level: number): keyof typeof MAPS {
   if (!LEVEL_WAVES) return 'roots';
-  return level === 1 ? 'throat' : level === 2 ? 'nose' : level === 3 ? 'mouth3' : level === 4 ? 'mouth4' : level === 5 ? 'ear5' : level === 6 ? 'ear6' : level === 7 ? 'skin7' : level === 8 ? 'skin8' : level === 9 ? 'lungs9' : level === 10 ? 'lungs10' : level === 11 ? 'stomach11' : level === 12 ? 'stomach12' : level === 13 ? 'intestine13' : level === 14 ? 'intestine14' : level === 15 ? 'bladder15' : level === 16 ? 'bladder16' : level === 17 ? 'kidney17' : level === 18 ? 'kidney18' : level === 19 ? 'liver19' : level === 20 ? 'liver20' : level === 21 ? 'blood21' : level === 22 ? 'blood22' : level === 23 ? 'lymph23' : level === 24 ? 'lymph24' : 'roots';
+  return level === 1 ? 'throat' : level === 2 ? 'nose' : level === 3 ? 'mouth3' : level === 4 ? 'mouth4' : level === 5 ? 'ear5' : level === 6 ? 'ear6' : level === 7 ? 'skin7' : level === 8 ? 'skin8' : level === 9 ? 'lungs9' : level === 10 ? 'lungs10' : level === 11 ? 'stomach11' : level === 12 ? 'stomach12' : level === 13 ? 'intestine13' : level === 14 ? 'intestine14' : level === 15 ? 'bladder15' : level === 16 ? 'bladder16' : level === 17 ? 'kidney17' : level === 18 ? 'kidney18' : level === 19 ? 'liver19' : level === 20 ? 'liver20' : level === 21 ? 'blood21' : level === 22 ? 'blood22' : level === 23 ? 'lymph23' : level === 24 ? 'lymph24' : level === 25 ? 'bones25' : level === 26 ? 'bones26' : 'roots';
 }
 
 /** Карта, по которой сейчас идёт партия (меняется `useLevelMap` перед стартом уровня); все таблицы ниже пересчитываются вместе с ней. */
@@ -618,6 +660,8 @@ export let CARTILAGE_TILES: ReadonlySet<string> = new Set();
 export let SCAR_TILES: ReadonlySet<string> = new Set();
 /** Клетки перегородок (глава 9): входят в CARTILAGE_TILES (строить нельзя), рисуются перегородкой. */
 export let SEPTUM_TILES: ReadonlySet<string> = new Set();
+/** Клетки костей (глава 13): входят в TOOTH_TILES (строить нельзя, луч и свет не проходят), рисуются костью. */
+export let BONE_TILES: ReadonlySet<string> = new Set();
 /** Все клетки перегородок текущей карты. */
 function septumCells(): ReadonlyArray<readonly [number, number]> {
   return (LEVEL.septa ?? []).flatMap((p) => p.cells);
@@ -660,6 +704,50 @@ function linkEdges(closed: ReadonlySet<number>): void {
     return value;
   };
   for (const edge of EDGES) edge.remainingAtEnd = nodeRemaining(edge.to);
+}
+
+/**
+ * Ход Бурильщика (глава 13) от развилки `node`: точка на ветке ниже по течению, где до организма остаётся меньше на долю `share` (доли — по порядку, первая подходящая).
+ * Сначала — ветки не с самого короткого пути (соседние), среди них — ближайшая к развилке по прямой; длиннее maxPx и с выигрышем меньше minGainPx (срезанный путь минус время хода, в пикселях дорожки) — не подходит. null — рыть некуда.
+ */
+export function tunnelExit(node: string, rules: { cutShares: readonly number[]; maxPx: number; minGainPx: number; speedMul: number }): { edge: Edge; s: number } | null {
+  const first = EDGES_FROM[node];
+  if (!first || first.length === 0) return null;
+  const from = first[0].pts[0];
+  const reach = new Set<Edge>();
+  const shortest = new Set<Edge>();
+  const walk = (at: string): void => {
+    for (const edge of EDGES_FROM[at] ?? []) {
+      if (reach.has(edge)) continue;
+      reach.add(edge);
+      walk(edge.to);
+    }
+  };
+  walk(node);
+  const rest = (edge: Edge): number => edge.length + edge.remainingAtEnd;
+  for (let next = EDGES_FROM[node]; next && next.length > 0; ) {
+    const best = next.reduce((a, b) => (rest(b) < rest(a) ? b : a));
+    if (shortest.has(best)) break;
+    shortest.add(best);
+    next = EDGES_FROM[best.to];
+  }
+  const total = Math.min(...first.map(rest));
+  for (const share of rules.cutShares) {
+    const target = total * (1 - share);
+    let found: { edge: Edge; s: number } | null = null;
+    let score = Infinity;
+    for (const edge of reach) {
+      const s = rest(edge) - target;
+      if (s < 0 || s > edge.length) continue;
+      const p = pointAt(edge, s);
+      const straight = Math.hypot(p.x - from.x, p.y - from.y);
+      if (straight > rules.maxPx || total - target - straight / rules.speedMul < rules.minGainPx) continue;
+      const value = straight + (shortest.has(edge) ? 1e6 : 0);
+      if (value < score) [found, score] = [{ edge, s }, value];
+    }
+    if (found) return found;
+  }
+  return null;
 }
 
 /** Пробка `index` разбита: её ветка открыта для бактерий (расстояния до организма пересчитываются). */
@@ -725,10 +813,11 @@ export function useLevelMap(level: number): void {
   ACID_TILES = acid;
   ACID_EDGES = new Set([...acidEdges].filter((id) => id >= 0));
   PLUG_LOCKED = plugLocked;
-  const obstacles = QA_OBSTACLES && id === 'roots' ? qaObstacles(path, blocked) : { teeth: LEVEL.teeth ?? [], plaque: LEVEL.plaque ?? [] };
+  const obstacles = QA_OBSTACLES && id === 'roots' ? qaObstacles(path, blocked) : { teeth: [...(LEVEL.teeth ?? []), ...(LEVEL.bones ?? []).flatMap((p) => p.cells)], plaque: LEVEL.plaque ?? [] };
   // клетка с препятствием рисуется самим препятствием, а не штриховкой закрытой клетки
   for (const [c, r] of [...obstacles.teeth, ...obstacles.plaque.flatMap((p) => p.cells), ...(LEVEL.cartilage ?? []), ...(LEVEL.scars ?? []), ...septumCells()]) blocked.delete(cellKey(c, r));
   CARTILAGE_TILES = new Set([...(LEVEL.cartilage ?? []), ...(LEVEL.scars ?? []), ...septumCells()].map(([c, r]) => cellKey(c, r)));
+  BONE_TILES = new Set((LEVEL.bones ?? []).flatMap((p) => p.cells).map(([c, r]) => cellKey(c, r)));
   SEPTUM_TILES = new Set(septumCells().map(([c, r]) => cellKey(c, r)));
   SCAR_TILES = new Set((LEVEL.scars ?? []).map(([c, r]) => cellKey(c, r)));
   const dark = new Set<string>();
