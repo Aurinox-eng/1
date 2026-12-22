@@ -1,28 +1,83 @@
 {
- "stateRun": "50900588523",
- "maxParallelJobs": 4,
+ "stateRun": "51040435811",
+ "maxParallelJobs": 7,
  "jobs": [
   {
-   "id": "x75-L14",
-   "level": 14,
-   "prev": 13,
+   "id": "rot-L26",
+   "level": 26,
+   "prev": 25,
    "lanes": "1 2 3",
    "procs": 3,
-   "extra": "--step --cfg=levels.specs.13.plan.hpScale:5.438,levels.specs.13.plan.waves.9.bossTune.hp:454,levels.specs.13.plan.waves.19.bossTune.hp:689,levels.specs.13.plan.waves.29.bossTune.hp:3806,levels.specs.13.plan.waves.39.bossTune.hp:11419,levels.specs.13.plan.waves.49.bossTune.hp:15225,levels.specs.12.plan.hpScale:3.675,levels.specs.12.plan.waves.9.bossTune.hp:307,levels.specs.12.plan.waves.19.bossTune.hp:465,levels.specs.12.plan.waves.29.bossTune.hp:2573,levels.specs.12.plan.waves.39.bossTune.hp:7718,levels.specs.12.plan.waves.49.bossTune.hp:10290",
-   "games": 8,
+   "extra": "--step",
+   "games": 12,
+   "replays": 3,
+   "run": "51078860727"
+  },
+  {
+   "id": "rot-L24",
+   "level": 24,
+   "prev": 23,
+   "lanes": "1 2 3",
+   "procs": 3,
+   "extra": "--step",
+   "games": 12,
+   "replays": 3,
+   "run": "51063494402"
+  },
+  {
+   "id": "rot-L12",
+   "level": 12,
+   "prev": 11,
+   "lanes": "1 2 3",
+   "procs": 3,
+   "extra": "--step",
+   "games": 12,
    "replays": 3,
    "run": "50900588523"
   },
   {
-   "id": "x100-L14",
-   "level": 14,
-   "prev": 13,
+   "id": "rot-L11",
+   "level": 11,
+   "prev": 10,
    "lanes": "1 2 3",
    "procs": 3,
    "extra": "--step",
-   "games": 8,
+   "games": 12,
+   "replays": 3,
+   "run": "51013559178"
+  },
+  {
+   "id": "rot-L16",
+   "level": 16,
+   "prev": 15,
+   "lanes": "1 2 3",
+   "procs": 3,
+   "extra": "--step",
+   "games": 12,
    "replays": 3,
    "run": "50900588523"
+  },
+  {
+   "id": "rot-L21",
+   "level": 21,
+   "prev": 20,
+   "lanes": "1 2 3",
+   "procs": 3,
+   "extra": "--step",
+   "games": 12,
+   "replays": 3,
+   "run": "51016684888"
+  },
+  {
+   "id": "rot-L22",
+   "level": 22,
+   "prev": 21,
+   "lanes": "1 2 3",
+   "procs": 3,
+   "extra": "--step",
+   "games": 12,
+   "replays": 3,
+   "run": "51037199209"
   }
  ]
 }
