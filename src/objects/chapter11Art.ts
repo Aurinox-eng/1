@@ -168,7 +168,7 @@ export function rbcSchoolImage(scene: Phaser.Scene, r: number): Phaser.GameObjec
   return artImage(scene, key, box);
 }
 
-/** Клетка зоны «течение» в крови (поверх дорожки, под бактериями): красноватая заливка и три светлые струи-стрелки по ходу. size — сторона клетки. */
+/** Клетка зоны «течение» в крови (поверх дорожки, под бактериями): красноватая заливка и три светлые струи-стрелки влево, к организму. size — сторона клетки. */
 export function bloodCurrentTileImage(scene: Phaser.Scene, size: number): Phaser.GameObjects.Image {
   const box = squareBox(size / 2 + 2);
   const key = bakeCanvasArt(scene, `ch11-current-${Math.round(size)}`, box, (ctx) => {
@@ -177,13 +177,13 @@ export function bloodCurrentTileImage(scene: Phaser.Scene, size: number): Phaser
     ctx.fillRect(-h, -h, size, size);
     ctx.lineCap = 'round';
     ctx.lineJoin = 'round';
-    for (const [y, x0] of [[-0.26, -0.1], [0.02, 0.1], [0.28, -0.05]] as [number, number][]) {
+    for (const [y, x0] of [[-0.26, 0.1], [0.02, -0.1], [0.28, 0.05]] as [number, number][]) {
       ctx.beginPath();
-      ctx.moveTo((x0 - 0.35) * size, y * size);
-      ctx.lineTo((x0 + 0.25) * size, y * size);
-      ctx.moveTo((x0 + 0.13) * size, (y - 0.07) * size);
-      ctx.lineTo((x0 + 0.25) * size, y * size);
-      ctx.lineTo((x0 + 0.13) * size, (y + 0.07) * size);
+      ctx.moveTo((x0 + 0.35) * size, y * size);
+      ctx.lineTo((x0 - 0.25) * size, y * size);
+      ctx.moveTo((x0 - 0.13) * size, (y - 0.07) * size);
+      ctx.lineTo((x0 - 0.25) * size, y * size);
+      ctx.lineTo((x0 - 0.13) * size, (y + 0.07) * size);
       ctx.lineWidth = Math.max(2, size * 0.05);
       ctx.strokeStyle = css(CH11_COLORS.currentArrow, 0.8);
       ctx.stroke();

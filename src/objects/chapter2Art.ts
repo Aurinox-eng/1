@@ -1,5 +1,6 @@
 import Phaser from 'phaser';
 import { artImage, bakeCanvasArt, squareBox, type ArtBox } from '../art';
+import { currentOrgan, organPalette } from '../organTheme';
 
 /**
  * Рисунки главы 2 «Рот и зубы» для листа образцов (`?qa&artsheet=c2`, `c2s`; план `docs/content-plan-2026-10-26.md`, пп. 1, 2, 4, 5; `docs/levels30-enemies-plan-2026-10-26.md`, п. 8.4):
@@ -388,12 +389,13 @@ export function rr(ctx: Ctx, x: number, y: number, w: number, h: number, r: numb
   ctx.closePath();
 }
 
-/** Клетка-основа препятствия (как закрытая клетка карты: тёмная, со скруглением). */
-export function cellBase(ctx: Ctx, size: number, fill = '#0d1830', line = 'rgba(40,70,125,0.7)'): void {
+/** Клетка-основа препятствия (как закрытая клетка карты: тёмная, цвета органа, со скруглением). Ключ картинки с ней содержит орган. */
+export function cellBase(ctx: Ctx, size: number): void {
+  const look = organPalette();
   rr(ctx, -size / 2, -size / 2, size, size, 12);
-  ctx.fillStyle = fill;
+  ctx.fillStyle = look.blocked;
   ctx.fill();
-  ctx.strokeStyle = line;
+  ctx.strokeStyle = look.blockedLine;
   ctx.lineWidth = 1.5;
   ctx.stroke();
 }
@@ -401,7 +403,7 @@ export function cellBase(ctx: Ctx, size: number, fill = '#0d1830', line = 'rgba(
 /** Зуб — непроходимое препятствие на одну клетку: коронка коренного зуба (эмаль, два бугра сверху), десна у основания. size — сторона клетки. */
 export function toothImage(scene: Phaser.Scene, size: number): Phaser.GameObjects.Image {
   const box = squareBox(size / 2 + 4);
-  const key = bakeCanvasArt(scene, `ch2-tooth-${Math.round(size)}`, box, (ctx, d) => {
+  const key = bakeCanvasArt(scene, `ch2-tooth-${currentOrgan()}-${Math.round(size)}`, box, (ctx, d) => {
     cellBase(ctx, size);
     const w = size * 0.74;
     const h = size * 0.7;
@@ -466,7 +468,7 @@ export function toothImage(scene: Phaser.Scene, size: number): Phaser.GameObject
 export function plaqueObstacleImage(scene: Phaser.Scene, cells: number, size: number, tile: number, stage: 0 | 1 | 2): Phaser.GameObjects.Image {
   const total = (cells - 1) * tile + size;
   const box: ArtBox = { x: -total / 2 - 6, y: -size / 2 - 6, w: total + 12, h: size + 12 };
-  const key = bakeCanvasArt(scene, `ch2-plaque-${cells}-${Math.round(size)}-${stage}`, box, (ctx, d) => {
+  const key = bakeCanvasArt(scene, `ch2-plaque-${currentOrgan()}-${cells}-${Math.round(size)}-${stage}`, box, (ctx, d) => {
     for (let i = 0; i < cells; i++) {
       ctx.save();
       ctx.translate(-total / 2 + size / 2 + i * tile, 0);

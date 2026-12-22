@@ -155,10 +155,9 @@ export function ch3BodyImage(scene: Phaser.Scene, which: Ch3Body, r: number, sw 
 
 /** Хрящ — непроходимое препятствие на одну клетку: светлая упругая пластина в форме завитка уха с волокнами. size — сторона клетки. */
 export function cartilageImage(scene: Phaser.Scene, size: number): Phaser.GameObjects.Image {
-  const look = organPalette();
   const box = squareBox(size / 2 + 4);
   const key = bakeCanvasArt(scene, `ch3-cartilage-${currentOrgan()}-${Math.round(size)}`, box, (ctx, d) => {
-    cellBase(ctx, size, look.blocked, look.blockedLine);
+    cellBase(ctx, size);
     const R = size * 0.36;
     const shape = (): void => {
       // завиток: толстая дуга (как край ушной раковины)
