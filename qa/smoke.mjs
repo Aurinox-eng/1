@@ -6424,8 +6424,9 @@ async function towersLamp(browser, baseUrl) {
 
   // ---- Б. узкий конус: цель бьётся всегда, под углом — нет
   const narrowDeg = 12;
-  // скорость ×2 и 16 кокков: при ×4 на медленной машине бактерия между кадрами проходит больше 60 px, и замеров «вне конуса» не остаётся
-  const N12 = await coneRun(context, baseUrl, `${p} ${narrowDeg}°`, { counts: { coccus: 16 }, speed: 2, cfg: [hp, `towers.lamp.coneDeg:${narrowDeg}`] });
+  // 24 кокка вдвое плотнее: развилки случайны, и при редкой цепочке в круге иногда не оказывалось второй бактерии под большим углом к цели. Скорость ×4: на меньшей
+  // соседние снимки ближе 0,1 с, и разбор их отбрасывает
+  const N12 = await coneRun(context, baseUrl, `${p} ${narrowDeg}°`, { counts: { coccus: 24 }, interval: 0.35, cfg: [hp, `towers.lamp.coneDeg:${narrowDeg}`] });
   const b = analyzeCone(N12.log, N12.tower);
   const ratioT = b.target.exp > 0 ? b.target.got / b.target.exp : NaN;
   check(`${p} конус ${narrowDeg}° (в игре ${N12.tower?.stats.coneDeg}°): цель, на которую смотрит Лампа, теряет полный тик: по ${b.target.n} замерам потеряно ${f1(b.target.got)} HP при ожидаемых ${f1(b.target.exp)} (отношение ${f2(ratioT)}, допуск 0,75…1,25)`, N12.tower?.stats.coneDeg === narrowDeg && b.target.n >= 8 && ratioT >= 0.75 && ratioT <= 1.25, `замеров ${b.target.n}, отношение ${f2(ratioT)}`);
