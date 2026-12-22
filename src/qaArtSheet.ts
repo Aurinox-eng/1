@@ -19,6 +19,7 @@ import { CH9_COLORS, ch9BodyImage, septumImage, trailImage, TRACKER_RADIUS } fro
 import { bileTileImage, CH10_COLORS, ch10BodyImage, RESISTANT_RADIUS } from './objects/chapter10Art';
 import { bloodCurrentTileImage, CH11_COLORS, ch11BodyImage, DIVER_RADIUS, rbcSchoolImage } from './objects/chapter11Art';
 import { armorAuraImage, CH12_COLORS, ch12BodyImage, lymphNodeImage, SHIELDER_RADIUS } from './objects/chapter12Art';
+import { boneImage, CH13_COLORS, ch13BodyImage, ch13Reach, DRILLER_RADIUS, tunnelMoundImage, tunnelMouthImage, type Ch13Body } from './objects/chapter13Art';
 import { CH2_COLORS, ch2BodyImage, conditionIconImage, filmPatchImage, FILM_RADIUS, plaqueObstacleImage, shadowHaloImage, toothImage } from './objects/chapter2Art';
 
 const KINDS = Object.keys(CONFIG.types) as BacteriumKind[];
@@ -152,6 +153,14 @@ export class ArtSheetScene extends Phaser.Scene {
     }
     if (ART_SHEET_PAGE === 'c10s') {
       this.chapter10Scene();
+      return;
+    }
+    if (ART_SHEET_PAGE === 'c13') {
+      this.chapter13Page();
+      return;
+    }
+    if (ART_SHEET_PAGE === 'c13s') {
+      this.chapter13Scene();
       return;
     }
     if (ART_SHEET_PAGE === 'c12') {
@@ -2031,4 +2040,125 @@ export class ArtSheetScene extends Phaser.Scene {
     conditionIconImage(this, 'lymphnodes', 22).setPosition(W - 40, 36);
   }
 
+  /** Радиус босса главы 13 на листе (до масштаба): Крот — вид × bossRules.scale, Костолом — ещё ×1,25. */
+  private ch13BossRadius(which: Exclude<Ch13Body, 'driller'>): number {
+    return DRILLER_RADIUS * CONFIG.bossRules.scale * (which === 'mole' ? 1 : 1.25);
+  }
+
+  /** Босс главы 13 на листе: тело и кольцо босса; fit — масштаб. */
+  private ch13Boss(x: number, y: number, which: Exclude<Ch13Body, 'driller'>, fit: number): Phaser.GameObjects.Container {
+    const r = this.ch13BossRadius(which);
+    const holder = this.add.container(x, y);
+    holder.add(ringImage(this, 0, 0, r * 1.2 + 8, 6, which === 'mole' ? CH13_COLORS.moleRing : CH13_COLORS.bonebreakerRing, 0.95));
+    holder.add(ch13BodyImage(this, which, r, r * 0.2));
+    holder.setScale(fit);
+    return holder;
+  }
+
+  /** Ход главы 13: устья на концах и кочки между ними; k — масштаб. */
+  private ch13Tunnel(x1: number, y1: number, x2: number, y2: number, k = 1): void {
+    const n = Math.max(2, Math.round(Math.hypot(x2 - x1, y2 - y1) / (30 * k)));
+    for (let i = 1; i < n; i++) tunnelMoundImage(this, 11).setPosition(x1 + ((x2 - x1) * i) / n, y1 + ((y2 - y1) * i) / n).setScale(k);
+    tunnelMouthImage(this, 22).setPosition(x1, y1).setScale(k);
+    tunnelMouthImage(this, 22).setPosition(x2, y2).setScale(k);
+  }
+
+  /**
+   * Лист главы 13 «Кости и суставы» (`?qa&artsheet=c13`; состав — `docs/chapter13-build-2026-12-22.md`): вид «Бурильщик», мини-босс «Крот»,
+   * босс «Костолом» (обычный и в костном панцире), ход, кость; значки условий уровней 25 и 26. Без глаз и черт лица.
+   */
+  private chapter13Page(): void {
+    this.facesHeader('ГЛАВА 13 «КОСТИ И СУСТАВЫ»: лист образцов');
+    const W = CONFIG.screen.width;
+    const cellW = W / 5;
+    const rowY = 175;
+    for (let i = 0; i < 2; i++) this.add.rectangle(i * cellW + cellW / 2, rowY, cellW - 8, 250, 0x1d3a6a, 0.45);
+    this.add.rectangle(cellW * 3.5, rowY, cellW * 3 - 8, 250, 0x1d3a6a, 0.45);
+    this.ch2Label(cellW / 2, rowY - 108, 'Бурильщик (новый вид)');
+    ch13BodyImage(this, 'driller', DRILLER_RADIUS).setPosition(cellW / 2 + 48, rowY).setScale(1.7);
+    ch13BodyImage(this, 'driller', DRILLER_RADIUS).setPosition(cellW / 2 - 62, rowY - 26);
+    ch13BodyImage(this, 'driller', DRILLER_RADIUS, DRILLER_RADIUS * 0.08).setPosition(cellW / 2 - 62, rowY + 34);
+    this.ch2Label(cellW / 2 - 62, rowY + 70, '1 HP', 11, '#9fb4d8');
+    this.ch2Label(cellW / 2, rowY + 104, 'на развилке прорывает ход и срезает путь', 11, '#9fb4d8');
+    this.ch2Label(cellW * 1.5, rowY - 108, 'Крот (мини-босс)');
+    this.ch13Boss(cellW * 1.5 + 8, rowY, 'mole', Math.min(1, 92 / (this.ch13BossRadius('mole') * ch13Reach('mole'))));
+    this.ch2Label(cellW * 1.5, rowY + 104, 'прорывает ход на каждой развилке', 12, '#9fb4d8');
+    const fitB = Math.min(1, 98 / (this.ch13BossRadius('bonebreaker') * ch13Reach('bonebreaker')));
+    this.ch13Boss(cellW * 2.9, rowY, 'bonebreaker', fitB);
+    this.ch13Boss(cellW * 4.1, rowY, 'bonebreakerArmored', fitB);
+    this.ch2Label(cellW * 3.5, rowY - 108, 'Костолом (босс главы 13): обычный и в костном панцире');
+    this.ch2Label(cellW * 3.5, rowY + 108, 'прорывает ходы → броня 10 → выпускает Бурильщиков и ускоряется', 12, '#9fb4d8');
+
+    const obY = 418;
+    this.add.rectangle(W / 2, obY + 8, W - 8, 170, 0x14264a, 1).setStrokeStyle(1, 0x33578f, 0.6);
+    const tile = CONFIG.map.tile;
+    this.ch2Label(W * 0.25, obY - 64, 'Кость: строить нельзя, луч и свет не проходят');
+    boneImage(this, 3, tile - 8, tile).setPosition(W * 0.17, obY + 16);
+    boneImage(this, 2, tile - 8, tile, true).setPosition(W * 0.36, obY + 20).setScale(0.62);
+    this.ch2Label(W * 0.72, obY - 64, 'Ход: закрывается за Бурильщиком, другие бактерии им не идут');
+    this.ch13Tunnel(W * 0.54, obY + 46, W * 0.88, obY - 10);
+    ch13BodyImage(this, 'driller', DRILLER_RADIUS).setPosition(W * 0.54 - 34, obY + 51).setRotation(-0.16);
+
+    const cy = 620;
+    this.add.rectangle(W / 2, cy, W - 8, 150, 0x1d3a6a, 0.45);
+    this.ch2Label(W / 2, cy - 56, 'экран выбора уровня (значок и строка условия)');
+    conditionIconImage(this, 'fragility', 22).setPosition(190, cy - 14);
+    this.add.text(220, cy - 14, 'Уровень 25 · «Ломкость»: Холод держит вдвое дольше, бактерии быстрее на 10 %', { fontFamily: 'Arial', fontSize: '18px', color: '#e8f0ff' }).setOrigin(0, 0.5);
+    conditionIconImage(this, 'fracture', 22).setPosition(190, cy + 38);
+    this.add.text(220, cy + 38, 'Уровень 26 · «Перелом»: стартовых монет вдвое меньше', { fontFamily: 'Arial', fontSize: '18px', color: '#e8f0ff' }).setOrigin(0, 0.5);
+  }
+
+  /** Плотная поздняя сцена главы 13 (`?qa&artsheet=c13s`): кости, ход между дорожками, башни V–VIII, толпа с Бурильщиками, Крот и Костолом. */
+  private chapter13Scene(): void {
+    const W = CONFIG.screen.width;
+    const H = CONFIG.screen.height;
+    this.add.rectangle(W / 2, H / 2, W, H, Phaser.Display.Color.HexStringToColor(MAP_COLORS.background).color);
+    const tile = CONFIG.map.tile * 0.8;
+    const size = tile - 5;
+    const laneRows = [3, 7];
+    const laneY = laneRows.map((r) => (r + 0.5) * tile);
+    const at = (c: number, r: number): [number, number] => [(c + 0.5) * tile, (r + 0.5) * tile];
+    const g = this.add.graphics();
+    const cols = Math.ceil(W / tile);
+    const rows = Math.ceil(H / tile);
+    for (let c = 0; c < cols; c++) {
+      for (let r = 0; r < rows; r++) {
+        if (laneRows.includes(r)) continue;
+        const [x, y] = at(c, r);
+        g.fillStyle(0x24457a, 1).fillRoundedRect(x - size / 2, y - size / 2, size, size, 10);
+        g.lineStyle(1.5, 0x33578f, 1).strokeRoundedRect(x - size / 2, y - size / 2, size, size, 10);
+      }
+    }
+    for (const ly of laneY) {
+      this.add.rectangle(W / 2, ly, W, CONFIG.map.pathWidth * 0.8 + 10, Phaser.Display.Color.HexStringToColor(MAP_COLORS.laneOuter).color);
+      this.add.rectangle(W / 2, ly, W, CONFIG.map.pathWidth * 0.8, Phaser.Display.Color.HexStringToColor(MAP_COLORS.lane).color);
+    }
+    boneImage(this, 3, tile - 6, tile).setPosition(...at(9, 9));
+    boneImage(this, 2, tile - 6, tile, true).setPosition((3 + 0.5) * tile, 6 * tile);
+    this.ch13Tunnel(870, laneY[0], 640, laneY[1], 0.8);
+    const towers: [number, number, TowerId, number][] = [
+      [1, 2, 'pill', 6], [12, 2, 'lamp', 5], [5, 4, 'syringe', 5], [14, 4, 'fizz', 7], [2, 6, 'ampule', 4], [6, 6, 'vitamin', 6], [11, 8, 'syrup', 5], [19, 8, 'pill', 6], [17, 4, 'antibiotic', 5], [16, 2, 'drip', 4], [9, 5, 'frost', 6],
+    ];
+    for (const [c, r, id, lv] of towers) {
+      const holder = this.add.container(...at(c, r));
+      createTowerArtSample(this, holder, id, lv, false, false);
+      holder.setScale(0.8);
+    }
+    let seed = 53;
+    const rnd = (): number => ((seed = (seed * 16807) % 2147483647) / 2147483647);
+    const crowd: BacteriumKind[] = ['coccus', 'mutant', 'rod', 'swarm', 'swarm', 'armored', 'tracker', 'stealth', 'parasite', 'coccus', 'swarm', 'mutant', 'regen', 'commander', 'coccus', 'toxin', 'rod', 'swarm'];
+    crowd.forEach((kind, i) => {
+      const lane = laneY[i % 2];
+      const x = 60 + (i / crowd.length) * (W - 120) + (rnd() - 0.5) * 30;
+      const y = lane + (rnd() - 0.5) * 34;
+      const s = bacteriumSample(this, kind, CONFIG.types[kind].hp, CONFIG.types[kind].hp, false, false, 'signs').setPosition(x, y).setScale(0.8);
+      if (kind === 'rod') s.setRotation(Math.PI / 2);
+      if (kind === 'stealth') s.setAlpha(0.62);
+    });
+    for (const [x, y] of [[300, laneY[0] - 4], [600, laneY[1] + 4], [1190, laneY[0] + 4]]) ch13BodyImage(this, 'driller', DRILLER_RADIUS).setPosition(x, y).setScale(0.8);
+    ch12BodyImage(this, 'shielder', SHIELDER_RADIUS).setPosition(760, laneY[1] - 4).setScale(0.8);
+    this.ch13Boss(500, laneY[0], 'mole', 0.8);
+    this.ch13Boss(1020, laneY[1], 'bonebreaker', 0.8);
+    conditionIconImage(this, 'fragility', 22).setPosition(W - 40, 36);
+  }
 }
