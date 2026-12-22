@@ -339,7 +339,7 @@ function nextFirstBeam(rec, waveTotal = 50) {
   const cur = beams.at(-1);
   const at = (k) => rec.waves.filter((_, i) => beams[i] === k);
   const last = at(cur).slice(-2);
-  if (last.length < 2 || last.some((w) => w > waveTotal / 4)) return cur;
+  if (last.length < 2 || last.some((w) => w > waveTotal / 2)) return cur;
   const tried = new Set(beams);
   for (let k = 0; k < (rec.beamPlaces ?? 1); k++) if (!tried.has(k)) return k;
   const mean = (k) => at(k).reduce((a, w) => a + w, 0) / at(k).length;
