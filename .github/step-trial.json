@@ -1,5 +1,5 @@
 {
-  "note": "4: полная сверка — уровни 10–16, все 6 дорожек, те же состояния, что у прогона 50900588523",
+  "note": "5: полная сверка с кадром той же длины, что у нынешнего бота (8 мс) — уровни 10–16, все 6 дорожек, состояния прогона 50900588523",
   "stateRun": "50900588523",
   "maxParallelJobs": 5,
   "jobs": [
@@ -9,7 +9,7 @@
       "prev": 11,
       "lanes": "1 2 3 4 5 6",
       "procs": 3,
-      "extra": "--step=16",
+      "extra": "--step",
       "games": 12,
       "replays": 3
     },
@@ -19,7 +19,7 @@
       "prev": 12,
       "lanes": "1 2 3 4 5 6",
       "procs": 3,
-      "extra": "--step=16",
+      "extra": "--step",
       "games": 12,
       "replays": 3
     },
@@ -29,7 +29,7 @@
       "prev": 9,
       "lanes": "1 2 3 4 5 6",
       "procs": 3,
-      "extra": "--step=16",
+      "extra": "--step",
       "games": 12,
       "replays": 3
     },
@@ -39,7 +39,7 @@
       "prev": 10,
       "lanes": "1 2 3 4 5 6",
       "procs": 3,
-      "extra": "--step=16",
+      "extra": "--step",
       "games": 12,
       "replays": 3
     },
@@ -49,7 +49,7 @@
       "prev": 13,
       "lanes": "1 2 3 4 5 6",
       "procs": 3,
-      "extra": "--step=16",
+      "extra": "--step",
       "games": 12,
       "replays": 3
     },
@@ -59,7 +59,7 @@
       "prev": 14,
       "lanes": "1 2 3 4 5 6",
       "procs": 3,
-      "extra": "--step=16",
+      "extra": "--step",
       "games": 12,
       "replays": 3
     },
@@ -69,7 +69,7 @@
       "prev": 15,
       "lanes": "1 2 3 4 5 6",
       "procs": 3,
-      "extra": "--step=16",
+      "extra": "--step",
       "games": 12,
       "replays": 3
     }
