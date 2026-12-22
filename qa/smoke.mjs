@@ -1663,8 +1663,8 @@ async function runDanger(browser, baseUrl) {
     // запас 100 px на шаг кадра: плашка считается в начале кадра, бактерии в опросе — уже после движения
     const nearest = Math.min(...s.bacteria.map((b) => b.remaining)); // по дорожке, как в игре
     if (nearest > danger + 100) {
-      calm.push(s.chip);
-      if (!s.chip.visible || s.chip.danger || red(s.chip.fill) > 120) calmBad.push(`на ${f2(s.elapsed)} с до организма ${f1(nearest)} px, бактерий на карте ${s.bacteria.length}, дошло до организма ${s.leaked}: ${JSON.stringify(s.chip)}`);
+      calm.push({ t: s.elapsed, chip: s.chip });
+      if (!s.chip.visible || s.chip.danger || red(s.chip.fill) > 120) calmBad.push({ t: s.elapsed, text: `на ${f2(s.elapsed)} с до организма ${f1(nearest)} px, бактерий на карте ${s.bacteria.length}, дошло до организма ${s.leaked}: ${JSON.stringify(s.chip)}` });
     } else if (nearest < danger - 100 && nearest > 60) {
       alarmSamples++;
       if (!s.chip.visible || !s.chip.danger || red(s.chip.fill) < 150) alarmBad.push(`на ${f2(s.elapsed)} с до организма ${f1(nearest)} px: ${JSON.stringify(s.chip)}`);
@@ -1675,10 +1675,14 @@ async function runDanger(browser, baseUrl) {
   await waitFor(game.page, (st) => !st.chip.danger, 30000, 'снятие тревоги', 20).catch(() => null);
   const chipEvents = await game.events('chip');
   await game.page.close();
+  // Ближняя бактерия погибла в кадре опроса: плашка снимет тревогу в начале следующего кадра (событие «спокойно» — в тот же игровой момент). Такой замер — не нарушение
+  const settling = (t) => chipEvents.some((e) => e.danger === false && e.t >= t - 0.05 && e.t - t <= 0.4);
+  const calmLate = calmBad.filter((c) => !settling(c.t)).map((c) => c.text);
   const firstAlarm = chipEvents.find((e) => e.danger === true);
   const calmBefore = firstAlarm ? chipEvents.slice(0, chipEvents.indexOf(firstAlarm)).some((e) => e.visible === true && e.danger === false) : false;
-  const calmMax = Math.max(0, ...calm.map((c) => red(c.fill)));
-  check(`${p} подсказка «◀ Организм» спокойная, пока бактерия далеко (замеров дальше ${danger + 100} px: ${calm.length} (≥ 1), нарушений ${calmBad.length}; наибольшая красная составляющая заливки ${calmMax} ≤ 120, прозрачность ${calm.length ? f2(calm[0].alpha) : '—'})`, calm.length >= 1 && calmBad.length === 0 && calm.every((c) => Math.abs(c.alpha - 0.92) < 1e-9), calmBad.slice(0, 2).join('; ') || `замеров ${calm.length}`);
+  const calmChips = calm.filter((c) => !c.chip.danger || !settling(c.t)).map((c) => c.chip);
+  const calmMax = Math.max(0, ...calmChips.map((c) => red(c.fill)));
+  check(`${p} подсказка «◀ Организм» спокойная, пока бактерия далеко (замеров дальше ${danger + 100} px: ${calmChips.length} (≥ 1), нарушений ${calmLate.length}; наибольшая красная составляющая заливки ${calmMax} ≤ 120, прозрачность ${calmChips.length ? f2(calmChips[0].alpha) : '—'})`, calmChips.length >= 1 && calmLate.length === 0 && calmChips.every((c) => Math.abs(c.alpha - 0.92) < 1e-9), calmLate.slice(0, 2).join('; ') || `замеров ${calmChips.length}`);
   check(`${p} подсказка «◀ Организм» загорается красным, когда бактерия ближе ${danger} px к организму: по журналу игры плашка перешла в тревогу в игровой момент ${firstAlarm ? f2(firstAlarm.t) : '—'} с, до организма от ближайшей бактерии ${firstAlarm ? f1(firstAlarm.nearest) : '—'} px (< ${danger}; до этого плашка была спокойной: ${calmBefore}); потом тревога снялась (справочно, не условие: после гибели бактерии партия кончается, и плашка не обновляется): ${chipEvents.some((e, i) => e.danger === false && firstAlarm && i > chipEvents.indexOf(firstAlarm))}; замеров в тревоге опросом ${alarmSamples}, расхождений ${alarmBad.length}`, firstAlarm !== undefined && firstAlarm.nearest < danger && firstAlarm.nearest > danger - 150 && calmBefore && alarmBad.length === 0, alarmBad.slice(0, 2).join('; ') || `события: ${chipEvents.map((e) => `${f2(e.t)} с ${e.danger ? 'тревога' : 'спокойно'} (${e.nearest === null ? '—' : f1(e.nearest)})`).join(', ')}`);
 
   // ---- B. тревога на всё время партии (расстояние тревоги больше карты): плашка красная и мигает — прозрачность меняется со временем
