@@ -38,15 +38,20 @@ export function unitCenter(u: number, v: number): Vec {
 }
 
 /**
- * Строит ребро между двумя узлами (их координаты — в единицах `map.pathUnit`). Кривая — кубическая Безье с горизонтальными касательными на
- * концах: поэтому в узле все рёбра стыкуются гладко, а между разными рядами получается плавная S-образная дорожка.
+ * Строит ребро между двумя узлами (их координаты — в единицах `map.pathUnit`): кубическая Безье. Третье число узла — куда в нём идёт дорожка, градусы; ends — то же для этого ребра (важнее узла).
+ * Без направления концы горизонтальны: в узле все рёбра стыкуются гладко, а между разными рядами получается плавная S-образная дорожка («корни» и «Горло»).
+ * bend — какую долю расстояния между узлами дорожка идёт прямо по направлению узла (0 — прямой отрезок от узла к узлу).
  */
-export function buildEdge(id: number, from: string, to: string, a: readonly [number, number], b: readonly [number, number]): Edge {
+export function buildEdge(id: number, from: string, to: string, a: readonly [number, number, number?], b: readonly [number, number, number?], ends?: readonly [number | null, number | null], bend = 0.4): Edge {
   const [x1, y1] = a;
   const [x2, y2] = b;
   const dx = x1 - x2;
-  const c1 = [x1 - dx * 0.5, y1];
-  const c2 = [x2 + dx * 0.5, y2];
+  const reach = Math.hypot(dx, y1 - y2) * bend;
+  const da = ends?.[0] ?? a[2];
+  const db = ends?.[1] ?? b[2];
+  const rad = Math.PI / 180;
+  const c1 = bend === 0 ? [x1, y1] : da === undefined ? [x1 - dx * 0.5, y1] : [x1 + Math.cos(da * rad) * reach, y1 + Math.sin(da * rad) * reach];
+  const c2 = bend === 0 ? [x2, y2] : db === undefined ? [x2 + dx * 0.5, y2] : [x2 - Math.cos(db * rad) * reach, y2 - Math.sin(db * rad) * reach];
   const pts: Vec[] = [];
   for (let i = 0; i <= SAMPLES; i++) {
     const u = i / SAMPLES;

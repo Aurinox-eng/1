@@ -39,6 +39,7 @@ import { Antibody } from '../objects/Antibody';
 import { Puddle } from '../objects/Puddle';
 import { beamReach, createTowerArt, defaultAim, drawAimLine, Tower, type TowerId } from '../objects/Tower';
 import { artStats } from '../art';
+import { hasOrganArt, hasOwnBlocks } from '../organs';
 import { pointAt, tileCenter, unitCenter, type Edge } from '../pathing';
 import { adsAvailable, gameplay, showFullscreenAd, showRewardedAd } from '../sdk';
 import { grantAdCoins, takeAdCoins } from '../adReward';
@@ -594,9 +595,10 @@ export class GameScene extends Phaser.Scene {
     this.fxLayer = this.add.container(0, 0);
     this.world.add([mapLayer, this.puddleLayer, this.ghostLayer, this.towerLayer, this.bacteriaLayer, this.projectileLayer, this.fxLayer]);
     addMap(this, mapLayer);
+    const own = hasOrganArt(); // карта со своим рисунком: зоны (темнота, течение, кислота) уже на ней
     // Препятствия главы 2: зубы (рисунок один на размер) и налёт; на карте главы 7 те же клетки — ворсинки
     for (const key of TOOTH_TILES) {
-      if (BONE_TILES.has(key)) continue;
+      if (BONE_TILES.has(key) || hasOwnBlocks()) continue;
       const [c, r] = key.split(',').map(Number);
       const at = tileCenter(c, r);
       mapLayer.add((LEVEL.villi ? villiImage(this, CONFIG.map.tile) : toothImage(this, CONFIG.map.tile - 6)).setPosition(at.x, at.y));
@@ -612,7 +614,7 @@ export class GameScene extends Phaser.Scene {
       const [c, r] = key.split(',').map(Number);
       const at = tileCenter(c, r);
       // рубец (глава 4) — тоже непроходимая клетка, но свой рисунок
-      mapLayer.add((SCAR_TILES.has(key) ? scarImage : cartilageImage)(this, CONFIG.map.tile - 6).setPosition(at.x, at.y));
+      mapLayer.add((SCAR_TILES.has(key) ? scarImage : cartilageImage)(this, CONFIG.map.tile - 6, !own).setPosition(at.x, at.y));
     }
     // Кости (глава 13): одна кость — на все свои клетки
     for (const bone of LEVEL.bones ?? []) {
@@ -636,19 +638,19 @@ export class GameScene extends Phaser.Scene {
       mapLayer.add(septumImage(this, septum.cells.length, CONFIG.map.tile - 8, CONFIG.map.tile, vertical).setPosition((first.x + last.x) / 2, (first.y + last.y) / 2));
     }
     // Зона «темнота» (глава 4): затенение клеток поверх карты, под башнями
-    for (const key of DARK_TILES) {
+    if (!own) for (const key of DARK_TILES) {
       const [c, r] = key.split(',').map(Number);
       const at = tileCenter(c, r);
       mapLayer.add(darknessTileImage(this, CONFIG.map.tile).setPosition(at.x, at.y));
     }
     // Зона «течение» (глава 5): струи и стрелки на клетках дорожки у рёбер течения, поверх дорожки, под бактериями
-    for (const key of FLOW_TILES) {
+    if (!own) for (const key of FLOW_TILES) {
       const [c, r] = key.split(',').map(Number);
       const at = tileCenter(c, r);
       mapLayer.add((LEVEL.blood ? bloodCurrentTileImage : flowTileImage)(this, CONFIG.map.tile).setPosition(at.x, at.y));
     }
     // Зона «кислота» (глава 6): жёлто-зелёные пятна с пузырьками на клетках дорожки у рёбер кислоты
-    for (const key of ACID_TILES) {
+    if (!own) for (const key of ACID_TILES) {
       const [c, r] = key.split(',').map(Number);
       const at = tileCenter(c, r);
       mapLayer.add((LEVEL.bile ? bileTileImage : acidTileImage)(this, CONFIG.map.tile).setPosition(at.x, at.y));
@@ -3971,17 +3973,17 @@ export class GameScene extends Phaser.Scene {
     this.panel.setWaveButton(next !== null, next === null ? 0 : this.skipBonus());
   }
 
-  /** Подсказка «◀ Организм»: показываем, когда организм за краем экрана; мигает, если бактерия близко к нему. */
+  /** Подсказка «◀ Организм»: показываем, когда организм за краем экрана; мигает, если бактерии осталось до него меньше `ui.dangerDistancePx` по дорожке (по прямой нельзя: на части карт дорожка идёт вдоль организма задолго до выхода). */
   private updateChip(timeSec: number): void {
     const leftEdge = this.rig.cx - VIEW.w / 2 / this.rig.zoom;
     const visible = leftEdge > CONFIG.map.orgW;
-    const danger = visible && this.bacteria.some((b) => b.x - CONFIG.map.orgW < CONFIG.ui.dangerDistancePx);
+    const danger = visible && this.bacteria.some((b) => b.remaining < CONFIG.ui.dangerDistancePx);
     this.panel.setChip(visible, danger, timeSec);
     if (QA_MODE) {
       const key = `${visible}|${danger}`;
       if (key !== this.qaChip) {
         this.qaChip = key;
-        qaLog(this, 'chip', { visible, danger, nearest: this.bacteria.length ? Math.min(...this.bacteria.map((b) => b.x - CONFIG.map.orgW)) : null });
+        qaLog(this, 'chip', { visible, danger, nearest: this.bacteria.length ? Math.min(...this.bacteria.map((b) => b.remaining)) : null });
       }
     }
   }

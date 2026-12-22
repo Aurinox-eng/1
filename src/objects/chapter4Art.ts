@@ -217,10 +217,10 @@ export function ch4BodyImage(scene: Phaser.Scene, which: Ch4Body, r: number, sw 
 }
 
 /** Рубец — непроходимое препятствие на одну клетку: выпуклая розовато-бежевая полоса рубцовой ткани по диагонали со стежками. size — сторона клетки. */
-export function scarImage(scene: Phaser.Scene, size: number): Phaser.GameObjects.Image {
+export function scarImage(scene: Phaser.Scene, size: number, base = true): Phaser.GameObjects.Image {
   const box = squareBox(size / 2 + 4);
-  const key = bakeCanvasArt(scene, `ch4-scar-${Math.round(size)}`, box, (ctx, d) => {
-    cellBase(ctx, size);
+  const key = bakeCanvasArt(scene, `ch4-scar-${Math.round(size)}${base ? '' : '-n'}`, box, (ctx, d) => {
+    if (base) cellBase(ctx, size);
     const L = size * 0.4;
     const w = size * 0.2;
     const shape = (): void => {
