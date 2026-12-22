@@ -59,13 +59,13 @@ try {
     await page.waitForTimeout(1200);
     const pts = await page.evaluate((list) => list.map((c) => ({ ...c, pos: window.__pvb.cellToClient(c.col, c.row) })), cells);
     const one = await page.evaluate(() => window.__pvb.cellToClient(1, 0).x - window.__pvb.cellToClient(0, 0).x);
-    await page.evaluate(({ pts, one, COLOR }) => {
+    await page.evaluate(({ pts, one, COLOR, AIM_STEPS }) => {
       const layer = document.createElement('div');
       layer.style.cssText = 'position:fixed;left:0;top:0;width:100%;height:100%;pointer-events:none;z-index:9999';
       for (const c of pts) {
         if (c.aim === undefined) continue;
         const a = document.createElement('div');
-        a.style.cssText = `position:absolute;left:${c.pos.x}px;top:${c.pos.y - 3}px;width:${one * 12}px;height:6px;background:repeating-linear-gradient(90deg,#7cff6a 0 14px,transparent 14px 22px);transform-origin:0 50%;transform:rotate(${(c.aim / 8) * 360}deg)`;
+        a.style.cssText = `position:absolute;left:${c.pos.x}px;top:${c.pos.y - 3}px;width:${one * 12}px;height:6px;background:repeating-linear-gradient(90deg,#7cff6a 0 14px,transparent 14px 22px);transform-origin:0 50%;transform:rotate(${(c.aim / AIM_STEPS) * 360}deg)`;
         layer.appendChild(a);
       }
       for (const c of pts) {
@@ -76,7 +76,7 @@ try {
         layer.appendChild(d);
       }
       document.body.appendChild(layer);
-    }, { pts, one, COLOR });
+    }, { pts, one, COLOR, AIM_STEPS });
     await page.waitForTimeout(300);
     const png = path.join(outDir, `bot-cells-L${level}.png`);
     await page.screenshot({ path: png });

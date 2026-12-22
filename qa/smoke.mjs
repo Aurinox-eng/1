@@ -2565,6 +2565,8 @@ async function runSound(browser, baseUrl) {
   // ---- звук включён: стресс-сценарий
   let context = await newDeviceContext(browser, VIEWPORTS.desktop, 'ru');
   await context.addInitScript(OSC_SPY);
+  // музыка выключена: ограничитель тонов действует на звуки игры, ноты музыки он не считает
+  await context.addInitScript(() => window.localStorage.setItem('pvb.settings', JSON.stringify({ volume: 70, music: 0, calm: false })));
   let game = await openGame(context, baseUrl, p, { query: '&stress', speed: 1 });
   await game.input.tap(game.g(640, 300)); // касание запускает звук
   await sleep(1500);
@@ -5458,7 +5460,8 @@ function beamSpot(state, mode) {
 const BEAM_GAME_SEC = 300;
 const BEAM_REAL_CAP_MS = 1800000;
 async function beamBurst(context, baseUrl, p, { wave, mode, needOn, extraCfg = [], shotName = null }) {
-  const cfg = [...wave, 'waves.intervalStartSec:0.3', 'waves.intervalEndSec:0.3', 'waves.firstDelaySec:2', ...FIXED_NO_TOWERS, 'bacteria.baseSpeed:20', 'towers.syringe.cooldownMs:60000', `economy.startCoins:${TW.syringe.price}`, NO_LIFE_LOSS, ...extraCfg].join(',');
+  const gap = mode === 'far' ? 0.12 : 0.3; // дальний участок под лучом короткий: цепочка плотнее, чтобы на нём разом было нужное число бактерий
+  const cfg = [...wave, `waves.intervalStartSec:${gap}`, `waves.intervalEndSec:${gap}`, 'waves.firstDelaySec:2', ...FIXED_NO_TOWERS, 'bacteria.baseSpeed:20', 'towers.syringe.cooldownMs:60000', `economy.startCoins:${TW.syringe.price}`, NO_LIFE_LOSS, ...extraCfg].join(',');
   const game = await openGame(context, baseUrl, p, { query: ALL_TOWERS, speed: 2, cfg });
   let spot;
   if (mode === 'entrance') {
@@ -5494,7 +5497,9 @@ async function beamBurst(context, baseUrl, p, { wave, mode, needOn, extraCfg = [
       lastTrace = Date.now();
       console.log(`   · ${p}: игровое время ${f1(st.elapsed)}, волна ${st.wave}, вышло ${st.spawned}, бактерий ${st.bacteria.length}, на луче ${st.bacteria.filter((b) => onBeam(b, twPos, spot.k, 4)).length}, башня (${f1(twPos.x)};${f1(twPos.y)}) направление ${spot.k}, первая бактерия ${st.bacteria[0] ? `(${f1(st.bacteria[0].x)};${f1(st.bacteria[0].y)}) ${st.bacteria[0].kind}` : '—'}`);
     }
-    if (st.bacteria.filter((b) => onBeam(b, twPos, spot.k, 4)).length >= needOn) {
+    // 'far': среди бактерий на луче должна быть и дальняя (≥ 620 px) — иначе очередь уходит, когда на луче только ближний участок дорожки
+    const on = st.bacteria.filter((b) => onBeam(b, twPos, spot.k, 4));
+    if (on.length >= needOn && (mode !== 'far' || on.some((b) => Math.hypot(b.x - twPos.x, b.y - twPos.y) >= 620))) {
       pre = st;
       break;
     }
@@ -5652,8 +5657,8 @@ async function towersSyringe(browser, baseUrl) {
   };
 
   // ---- A. вдоль прямого входа, издалека (клетка, где луч, выбранный игрой, идёт вдоль входа): бьёт на 1000 px, радиус не нужен
-  const far = await beamBurst(context, baseUrl, `${p} вдоль входа`, { wave: coccusWave, mode: 'far', needOn: 8, extraCfg: ['types.coccus.hp:99'], shotName: 'towers-06-syringe-beam' });
-  burstChecks(`${p} вдоль входа`, far, damage, { needOn: 8, needOff: 8, far: true });
+  const far = await beamBurst(context, baseUrl, `${p} вдоль входа`, { wave: ['waves.total:1', 'waves.list.0.coccus:100'], mode: 'far', needOn: 5, extraCfg: ['types.coccus.hp:99'], shotName: 'towers-06-syringe-beam' });
+  burstChecks(`${p} вдоль входа`, far, damage, { needOn: 5, needOff: 8, far: true });
   check(`${p} снимок удара луча Шприца сделан`, existsShot('towers-06-syringe-beam'));
 
   // ---- B. по диагонали у входа (направление, выбранное игрой, не вдоль осей)
@@ -6419,7 +6424,8 @@ async function towersLamp(browser, baseUrl) {
 
   // ---- Б. узкий конус: цель бьётся всегда, под углом — нет
   const narrowDeg = 12;
-  const N12 = await coneRun(context, baseUrl, `${p} ${narrowDeg}°`, { counts: { coccus: 8 }, cfg: [hp, `towers.lamp.coneDeg:${narrowDeg}`] });
+  // скорость ×2 и 16 кокков: при ×4 на медленной машине бактерия между кадрами проходит больше 60 px, и замеров «вне конуса» не остаётся
+  const N12 = await coneRun(context, baseUrl, `${p} ${narrowDeg}°`, { counts: { coccus: 16 }, speed: 2, cfg: [hp, `towers.lamp.coneDeg:${narrowDeg}`] });
   const b = analyzeCone(N12.log, N12.tower);
   const ratioT = b.target.exp > 0 ? b.target.got / b.target.exp : NaN;
   check(`${p} конус ${narrowDeg}° (в игре ${N12.tower?.stats.coneDeg}°): цель, на которую смотрит Лампа, теряет полный тик: по ${b.target.n} замерам потеряно ${f1(b.target.got)} HP при ожидаемых ${f1(b.target.exp)} (отношение ${f2(ratioT)}, допуск 0,75…1,25)`, N12.tower?.stats.coneDeg === narrowDeg && b.target.n >= 8 && ratioT >= 0.75 && ratioT <= 1.25, `замеров ${b.target.n}, отношение ${f2(ratioT)}`);
