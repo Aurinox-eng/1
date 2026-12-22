@@ -1656,7 +1656,7 @@ async function runDanger(browser, baseUrl) {
     // тревогу, а ближайшей стала бактерия следующей волны (в двух прогонах: 635,6 и 620,7 px на 30-й секунде игры при тревоге плашки)
     if (s.leaked > 0) break;
     // запас 100 px на шаг кадра: плашка считается в начале кадра, бактерии в опросе — уже после движения
-    const nearest = Math.min(...s.bacteria.map((b) => b.x - MAP.orgW));
+    const nearest = Math.min(...s.bacteria.map((b) => b.remaining)); // по дорожке, как в игре
     if (nearest > danger + 100) {
       calm.push(s.chip);
       if (!s.chip.visible || s.chip.danger || red(s.chip.fill) > 120) calmBad.push(`на ${f2(s.elapsed)} с до организма ${f1(nearest)} px, бактерий на карте ${s.bacteria.length}, дошло до организма ${s.leaked}: ${JSON.stringify(s.chip)}`);
@@ -3233,11 +3233,11 @@ async function runLevel2(browser, baseUrl) {
   const context = await newDeviceContext(browser, VIEWPORTS.desktop, 'ru');
   const bossWaves = PLAN2.map((w, i) => (w.boss ? [i + 1, w.boss] : null)).filter(Boolean);
   check(`${p} в плане уровня 2 пять боссов на волнах ${bossWaves.map(([n, id]) => `${n} (${id})`).join(', ')}; последний — на последней (50-й)`, PLAN2.length === 50 && bossWaves.length === 5 && bossWaves.map(([n]) => n).join() === '10,20,30,40,50', JSON.stringify(bossWaves));
-  // карта и сеть дорожек: 11 рёбер (изгибы у спусков каналов — решение владельца 18 ноября 2026, сообщение 1, п. 3), 2 входа, один выход
+  // карта и сеть дорожек: 12 рёбер (карты органов 22 декабря 2026), 2 входа, один выход
   let game = await openGame(context, baseUrl, p, { speed: 1, cfg: 'waves.firstDelaySec:600', query: '&levelwaves&level=2' });
   let s = await game.state();
   const graph = await game.page.evaluate(() => window.__pvb.getGraph());
-  check(`${p} карта «${s.mapId}»: рёбер ${graph.edges.length} (ждали 11), входов ${graph.entrances.length} (2), выходов ${graph.exits.length} (1); монет на старте ${s.coins}`, s.mapId === 'nose' && graph.edges.length === 11 && graph.entrances.length === 2 && graph.exits.length === 1 && s.coins === 200, JSON.stringify({ edges: graph.edges.length, entrances: graph.entrances, exits: graph.exits, coins: s.coins }));
+  check(`${p} карта «${s.mapId}»: рёбер ${graph.edges.length} (ждали 12), входов ${graph.entrances.length} (2), выходов ${graph.exits.length} (1); монет на старте ${s.coins}`, s.mapId === 'nose' && graph.edges.length === 12 && graph.entrances.length === 2 && graph.exits.length === 1 && s.coins === 200, JSON.stringify({ edges: graph.edges.length, entrances: graph.entrances, exits: graph.exits, coins: s.coins }));
   await shot(game.page, 'level2-map');
   await game.page.close();
   // мини-босс 10-й волны выходит на своей волне
@@ -6981,8 +6981,7 @@ async function typesCh3(browser, baseUrl) {
   const gC = await openGame(context, baseUrl, `${p} пробка`, { query: '&levelwaves&ready=6&level=5&towers=all', speed: 4, cfg: ['waves.firstDelaySec:900', 'economy.startCoins:0', 'towers.pill.cooldownMs:50', 'lives.start:5000'].join(',') });
   const sC0 = await gC.state();
   const cartBlock = await gC.page.evaluate((k) => window.__pvb.placeTower('pill', ...k.split(',').map(Number), 1), sC0.cartilage[0]);
-  const lockBlock = await gC.page.evaluate((k) => window.__pvb.placeTower('pill', ...k.split(',').map(Number), 1), sC0.plugTiles[0]);
-  check(`${p} карта «Ухо» уровня 5: хряща ${sC0.cartilage.length} клеток, пробок ${sC0.plugs.length} (капсула в первой: ${sC0.plugs[0]?.capsule}), закрытых рёбер ${sC0.closedEdges.length}; на хрящ (${cartBlock}) и клетку за пробкой (${lockBlock}) башня не ставится; условие ${sC0.condition}`, sC0.mapId === 'ear5' && sC0.cartilage.length > 0 && sC0.plugs.length === 2 && sC0.plugs[0].capsule === true && sC0.closedEdges.length === 2 && cartBlock === false && lockBlock === false && sC0.condition === 'congestion');
+  check(`${p} карта «Ухо» уровня 5: хряща ${sC0.cartilage.length} клеток, пробок ${sC0.plugs.length} (капсула в первой: ${sC0.plugs[0]?.capsule}), закрытых рёбер ${sC0.closedEdges.length}; на хрящ (${cartBlock}) башня не ставится, закрытых пробками клеток ${sC0.plugTiles.length} (ждали 0: рядом с обеими ветками есть открытая дорожка); условие ${sC0.condition}`, sC0.mapId === 'ear5' && sC0.cartilage.length > 0 && sC0.plugs.length === 2 && sC0.plugs[0].capsule === true && sC0.closedEdges.length === 2 && cartBlock === false && sC0.plugTiles.length === 0 && sC0.condition === 'congestion');
   const plug = sC0.plugs[0];
   const placed = await gC.page.evaluate(([px, py, orgW, tile]) => {
     const cells = [];
@@ -6992,9 +6991,7 @@ async function typesCh3(browser, baseUrl) {
     return null;
   }, [plug.x, plug.y, MAP.orgW, MAP.tile]);
   const endC = await pollUntil(gC, (st) => st.plugsBroken >= 1, 90000, 50);
-  const freedC = plug.keys.every((k) => !endC.plugTiles.includes(k));
-  const reuseC = await gC.page.evaluate((k) => window.__pvb.placeTower('pill', ...k.split(',').map(Number), 1), plug.keys[0]);
-  check(`${p} Таблетка рядом с пробкой (клетка ${JSON.stringify(placed)}) разбивает её (ударов в таблице ${plugHits}): разбито ${endC.plugsBroken}, закрытых рёбер ${endC.closedEdges.length} (было ${sC0.closedEdges.length}), клетки за пробкой открыты (${freedC}), башня туда ставится (${reuseC}); капсула дала ${endC.capsuleDna} ДНК (в таблице ${plugDna})`, placed !== null && endC.plugsBroken === 1 && endC.closedEdges.length === sC0.closedEdges.length - 1 && freedC && reuseC === true && endC.capsuleDna === plugDna);
+  check(`${p} Таблетка рядом с пробкой (клетка ${JSON.stringify(placed)}) разбивает её (ударов в таблице ${plugHits}): разбито ${endC.plugsBroken}, закрытых рёбер ${endC.closedEdges.length} (было ${sC0.closedEdges.length}); капсула дала ${endC.capsuleDna} ДНК (в таблице ${plugDna})`, placed !== null && endC.plugsBroken === 1 && endC.closedEdges.length === sC0.closedEdges.length - 1 && endC.capsuleDna === plugDna);
   await gC.page.close();
 
   // ---- Г. «Заложенность»: радиус башни
@@ -7593,32 +7590,34 @@ async function typesCh9(browser, baseUrl) {
   const place = (g, cells) => g.page.evaluate((list) => list.map(([c, r]) => window.__pvb.placeTower('pill', c, r, 1)), cells);
   const forkOf = async (g) => {
     const graph = await g.page.evaluate(() => window.__pvb.getGraph());
-    const up = graph.edges.find((e) => e.from === 'K1' && e.to === 'U1');
-    const down = graph.edges.find((e) => e.from === 'K1' && e.to === 'D1');
+    const up = graph.edges.find((e) => e.from === 'F' && e.to === 't');
+    const down = graph.edges.find((e) => e.from === 'F' && e.to === 'b');
     return { graph, up, down };
   };
   const L17 = '&levelwaves&ready=18&level=17&towers=all';
+  // Развилка для проверок А, Б и Г — первая на карте «Мочевой пузырь» (уровень 15): дуги кольца далеко друг от друга, у каждой есть клетки, откуда другая не достаётся
+  const RING = '&levelwaves&ready=18&level=15&towers=all';
 
   // ---- А. Следопыт выбирает ветку без башен, соседи идут за ним
-  const gA = await openGame(context, baseUrl, `${p} Следопыт`, { query: L17, speed: 4, cfg: ['waves.firstDelaySec:8', 'bacteria.speedSpread:0', 'levels.specs.16.plan.spawnBaseSec:1.5', 'levels.specs.16.plan.waves.0.mix.coccus:6', 'levels.specs.16.plan.waves.0.mix.tracker:1', 'types.coccus.hp:100000', 'types.tracker.hp:100000', NO_LIFE_LOSS, 'lives.start:50'].join(',') });
+  const gA = await openGame(context, baseUrl, `${p} Следопыт`, { query: RING, speed: 4, cfg: ['waves.firstDelaySec:8', 'bacteria.speedSpread:0', 'levels.specs.14.plan.spawnBaseSec:1.5', 'levels.specs.14.plan.waves.0.mix.coccus:6', 'levels.specs.14.plan.waves.0.mix.tracker:1', 'types.coccus.hp:100000', 'types.tracker.hp:100000', NO_LIFE_LOSS, 'lives.start:50'].join(',') });
   const fA = await forkOf(gA);
   const cellsA = guardCells(fA.graph, fA.up, fA.down, 2);
   const placedA = await place(gA, cellsA);
   await pollUntil(gA, (st) => st.branchPicks >= 1 && st.branchFollows >= 1 && st.elapsed > 40 || st.elapsed > 120, 200000, 30);
-  const evA = (await gA.events('branch')).filter((e) => e.node === 'K1');
+  const evA = (await gA.events('branch')).filter((e) => e.node === 'F');
   await gA.page.close();
   const picksA = evA.filter((e) => e.kind === 'tracker');
   const followsA = evA.filter((e) => e.kind !== 'tracker' && e.leader !== undefined);
-  check(`${p} Следопыт: башни ${JSON.stringify(cellsA)} (поставлены ${placedA}) достают только верхнюю ветку у развилки K1; Следопыт выбрал ветку ${picksA.map((e) => e.edge)} (ждали нижнюю ${fA.down?.id}), за ним пошли ${followsA.length} кокков (ждали ≥ 1), все — туда же`,
+  check(`${p} Следопыт: башни ${JSON.stringify(cellsA)} (поставлены ${placedA}) достают только верхнюю дугу кольца; Следопыт выбрал ветку ${picksA.map((e) => e.edge)} (ждали нижнюю ${fA.down?.id}), за ним пошли ${followsA.length} кокков (ждали ≥ 1), все — туда же`,
     cellsA.length === 2 && placedA.every(Boolean) && picksA.length === 1 && picksA[0].edge === fA.down.id && followsA.length >= 1 && evA.every((e) => e.edge === fA.down.id), JSON.stringify(evA));
 
   // ---- Б. Проводник ведёт мини-босса
-  const gB = await openGame(context, baseUrl, `${p} Проводник`, { query: L17, speed: 4, cfg: ['waves.firstDelaySec:600', NO_LIFE_LOSS].join(',') });
+  const gB = await openGame(context, baseUrl, `${p} Проводник`, { query: RING, speed: 4, cfg: ['waves.firstDelaySec:600', NO_LIFE_LOSS].join(',') });
   const fB = await forkOf(gB);
   await place(gB, guardCells(fB.graph, fB.up, fB.down, 2));
   const spawnedB = await gB.page.evaluate(() => window.__pvb.spawnBoss('guide', { hp: 100000 }) && window.__pvb.spawnBoss('fougasse', { hp: 100000, speedFactor: 0.6 }));
   await pollUntil(gB, (st) => st.branchPicks + st.branchFollows >= 2 || st.elapsed > 120, 200000, 30);
-  const evB = (await gB.events('branch')).filter((e) => e.node === 'K1');
+  const evB = (await gB.events('branch')).filter((e) => e.node === 'F');
   await gB.page.close();
   const guideB = evB.find((e) => e.boss === 'guide');
   const fouB = evB.find((e) => e.boss === 'fougasse');
@@ -7651,7 +7650,7 @@ async function typesCh9(browser, baseUrl) {
 
   // ---- Г. Лабиринт: путь по башням в момент выхода ('spawn') и на развилке ('live')
   const route = async (mode) => {
-    const g = await openGame(context, baseUrl, `${p} Лабиринт, выбор ${mode}`, { query: L17, speed: 4, cfg: ['waves.firstDelaySec:600', NO_LIFE_LOSS].join(',') });
+    const g = await openGame(context, baseUrl, `${p} Лабиринт, выбор ${mode}`, { query: RING, speed: 4, cfg: ['waves.firstDelaySec:600', NO_LIFE_LOSS].join(',') });
     const f = await forkOf(g);
     const upCells = guardCells(f.graph, f.up, f.down, 1);
     const downCells = guardCells(f.graph, f.down, f.up, 2);
@@ -7659,7 +7658,7 @@ async function typesCh9(browser, baseUrl) {
     const ok = await g.page.evaluate((m) => window.__pvb.spawnBoss('labyrinth', { hp: 1000000, speedFactor: 0.6, pickBranch: m }), mode);
     await place(g, downCells);
     await pollUntil(g, (st) => st.branchPicks >= 1 || st.elapsed > 120, 200000, 30);
-    const ev = (await g.events('branch')).find((e) => e.boss === 'labyrinth' && e.node === 'K1');
+    const ev = (await g.events('branch')).find((e) => e.boss === 'labyrinth' && e.node === 'F');
     await g.page.close();
     return { ok: ok && upCells.length === 1 && downCells.length === 2, edge: ev?.edge, up: f.up.id, down: f.down.id };
   };
