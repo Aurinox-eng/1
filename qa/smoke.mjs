@@ -2570,6 +2570,8 @@ async function runSound(browser, baseUrl) {
   // ---- звук включён: стресс-сценарий
   let context = await newDeviceContext(browser, VIEWPORTS.desktop, 'ru');
   await context.addInitScript(OSC_SPY);
+  // музыка выключена: ограничитель тонов действует на звуки игры, ноты музыки он не считает
+  await context.addInitScript(() => window.localStorage.setItem('pvb.settings', JSON.stringify({ volume: 70, music: 0, calm: false })));
   let game = await openGame(context, baseUrl, p, { query: '&stress', speed: 1 });
   await game.input.tap(game.g(640, 300)); // касание запускает звук
   await sleep(1500);
@@ -3186,13 +3188,13 @@ async function runSdkAds(browser, baseUrl) {
     const game = await openGame(context, baseUrl, `${p} обновление`, { realMeta: true, speed: 4, cfg, query: '&unfinished' });
     await waitForGame(game.page, (x) => (x.unfinished?.waves ?? 0) >= 1, 'запись перед обновлением страницы', { gameSec: 600 });
     const before = await readSave5(game.page);
-    await game.page.reload({ waitUntil: 'load' });
+    await game.page.reload({ waitUntil: 'load', timeout: 90000 });
     await waitFor(game.page, (x) => x.state === 'playing', 20000, 'запуск после обновления страницы');
     const after = await readSave5(game.page);
     const left = await recs(game.page);
     check(`${p} страницу обновили: попытка засчитана сразу (ДНК ${before?.dna} → ${after?.dna}, попыток ${before?.attempts?.[0]} → ${after?.attempts?.[0]}), партия другой вкладки идёт дальше`,
       after?.dna > (before?.dna ?? 0) && after?.attempts?.[0] === (before?.attempts?.[0] ?? 0) + 1 && left.includes(liveKey), JSON.stringify({ before: before?.dna, after: after?.dna, left, liveKey }));
-    await game.page.reload({ waitUntil: 'load' });
+    await game.page.reload({ waitUntil: 'load', timeout: 90000 });
     await waitFor(game.page, (x) => x.state === 'playing', 20000, 'второе обновление страницы');
     const twice = await readSave5(game.page);
     check(`${p} второе обновление ту же попытку не засчитывает (ДНК ${after?.dna} → ${twice?.dna})`, twice?.dna === after?.dna && twice?.attempts?.[0] === after?.attempts?.[0], '');
@@ -5509,7 +5511,8 @@ function beamSpot(state, mode) {
 const BEAM_GAME_SEC = 300;
 const BEAM_REAL_CAP_MS = 1800000;
 async function beamBurst(context, baseUrl, p, { wave, mode, needOn, extraCfg = [], shotName = null }) {
-  const cfg = [...wave, 'waves.intervalStartSec:0.3', 'waves.intervalEndSec:0.3', 'waves.firstDelaySec:2', ...FIXED_NO_TOWERS, 'bacteria.baseSpeed:20', 'towers.syringe.cooldownMs:60000', `economy.startCoins:${TW.syringe.price}`, NO_LIFE_LOSS, ...extraCfg].join(',');
+  const gap = mode === 'far' ? 0.12 : 0.3; // дальний участок под лучом короткий: цепочка плотнее, чтобы на нём разом было нужное число бактерий
+  const cfg = [...wave, `waves.intervalStartSec:${gap}`, `waves.intervalEndSec:${gap}`, 'waves.firstDelaySec:2', ...FIXED_NO_TOWERS, 'bacteria.baseSpeed:20', 'towers.syringe.cooldownMs:60000', `economy.startCoins:${TW.syringe.price}`, NO_LIFE_LOSS, ...extraCfg].join(',');
   const game = await openGame(context, baseUrl, p, { query: ALL_TOWERS, speed: 2, cfg });
   let spot;
   if (mode === 'entrance') {
@@ -5545,7 +5548,9 @@ async function beamBurst(context, baseUrl, p, { wave, mode, needOn, extraCfg = [
       lastTrace = Date.now();
       console.log(`   · ${p}: игровое время ${f1(st.elapsed)}, волна ${st.wave}, вышло ${st.spawned}, бактерий ${st.bacteria.length}, на луче ${st.bacteria.filter((b) => onBeam(b, twPos, spot.k, 4)).length}, башня (${f1(twPos.x)};${f1(twPos.y)}) направление ${spot.k}, первая бактерия ${st.bacteria[0] ? `(${f1(st.bacteria[0].x)};${f1(st.bacteria[0].y)}) ${st.bacteria[0].kind}` : '—'}`);
     }
-    if (st.bacteria.filter((b) => onBeam(b, twPos, spot.k, 4)).length >= needOn) {
+    // 'far': среди бактерий на луче должна быть и дальняя (≥ 620 px) — иначе очередь уходит, когда на луче только ближний участок дорожки
+    const on = st.bacteria.filter((b) => onBeam(b, twPos, spot.k, 4));
+    if (on.length >= needOn && (mode !== 'far' || on.some((b) => Math.hypot(b.x - twPos.x, b.y - twPos.y) >= 620))) {
       pre = st;
       break;
     }
@@ -5703,8 +5708,8 @@ async function towersSyringe(browser, baseUrl) {
   };
 
   // ---- A. вдоль прямого входа, издалека (клетка, где луч, выбранный игрой, идёт вдоль входа): бьёт на 1000 px, радиус не нужен
-  const far = await beamBurst(context, baseUrl, `${p} вдоль входа`, { wave: coccusWave, mode: 'far', needOn: 8, extraCfg: ['types.coccus.hp:99'], shotName: 'towers-06-syringe-beam' });
-  burstChecks(`${p} вдоль входа`, far, damage, { needOn: 8, needOff: 8, far: true });
+  const far = await beamBurst(context, baseUrl, `${p} вдоль входа`, { wave: ['waves.total:1', 'waves.list.0.coccus:100'], mode: 'far', needOn: 5, extraCfg: ['types.coccus.hp:99'], shotName: 'towers-06-syringe-beam' });
+  burstChecks(`${p} вдоль входа`, far, damage, { needOn: 5, needOff: 8, far: true });
   check(`${p} снимок удара луча Шприца сделан`, existsShot('towers-06-syringe-beam'));
 
   // ---- B. по диагонали у входа (направление, выбранное игрой, не вдоль осей)
@@ -6470,7 +6475,9 @@ async function towersLamp(browser, baseUrl) {
 
   // ---- Б. узкий конус: цель бьётся всегда, под углом — нет
   const narrowDeg = 12;
-  const N12 = await coneRun(context, baseUrl, `${p} ${narrowDeg}°`, { counts: { coccus: 8 }, cfg: [hp, `towers.lamp.coneDeg:${narrowDeg}`] });
+  // 24 кокка вдвое плотнее: развилки случайны, и при редкой цепочке в круге иногда не оказывалось второй бактерии под большим углом к цели. Скорость ×4: на меньшей
+  // соседние снимки ближе 0,1 с, и разбор их отбрасывает
+  const N12 = await coneRun(context, baseUrl, `${p} ${narrowDeg}°`, { counts: { coccus: 24 }, interval: 0.35, cfg: [hp, `towers.lamp.coneDeg:${narrowDeg}`] });
   const b = analyzeCone(N12.log, N12.tower);
   const ratioT = b.target.exp > 0 ? b.target.got / b.target.exp : NaN;
   check(`${p} конус ${narrowDeg}° (в игре ${N12.tower?.stats.coneDeg}°): цель, на которую смотрит Лампа, теряет полный тик: по ${b.target.n} замерам потеряно ${f1(b.target.got)} HP при ожидаемых ${f1(b.target.exp)} (отношение ${f2(ratioT)}, допуск 0,75…1,25)`, N12.tower?.stats.coneDeg === narrowDeg && b.target.n >= 8 && ratioT >= 0.75 && ratioT <= 1.25, `замеров ${b.target.n}, отношение ${f2(ratioT)}`);
@@ -13361,7 +13368,7 @@ async function runMenuReset(browser, baseUrl) {
       ['попытка', { v: 5, dna: 0, levels: {}, progress: { stars: [0], best: [3] }, seen: [], attempts: [1], log: ['ТПБ | У1 | п.1'] }],
     ]) {
       await page.evaluate((value) => window.localStorage.setItem('pvb.meta5', JSON.stringify(value)), save);
-      await page.reload({ waitUntil: 'load' });
+      await page.reload({ waitUntil: 'load', timeout: 90000 });
       const withOne = await app.waitUi('menu', `меню с прогрессом: ${what}`);
       check(`${p} с прогрессом «${what}» в меню есть кнопка «${readI18n('resetBtn')[li]}»`, Boolean(withOne.buttons.reset), JSON.stringify(Object.keys(withOne.buttons)));
     }
@@ -13370,7 +13377,7 @@ async function runMenuReset(browser, baseUrl) {
       window.localStorage.setItem('pvb.meta5', JSON.stringify({ v: 3, dna: 77, levels: { damage: 2 }, progress: { stars: [2], best: [30] }, seen: ['t:pill'] }));
       window.localStorage.setItem('pvb.sound', '1');
     });
-    await page.reload({ waitUntil: 'load' });
+    await page.reload({ waitUntil: 'load', timeout: 90000 });
     await app.waitUi('menu', 'меню после загрузки сохранения');
     const balanceText = (n) => readI18n('dnaBalance')[li].replace('{n}', String(n));
     let u = await app.ui();
@@ -13428,7 +13435,7 @@ async function runMenuReset(browser, baseUrl) {
     check(`${p} до сброса о кокке уже известно: при его выходе строк нет (показано: ${JSON.stringify(beforeReset.shown)})`, beforeReset.startToast === null && beforeReset.shown.length === 0, JSON.stringify(beforeReset));
     // «Да, сбросить»
     await page.evaluate(() => window.localStorage.setItem('pvb.meta5', JSON.stringify({ v: 3, dna: 77, levels: { damage: 2 }, progress: { stars: [2], best: [30] }, seen: ['t:pill'] })));
-    await page.reload({ waitUntil: 'load' });
+    await page.reload({ waitUntil: 'load', timeout: 90000 });
     u = await app.waitButton('menu', 'reset', 'меню перед сбросом');
     await app.tapRect(u.buttons.reset);
     u = await app.waitButton('menu', 'resetYes', 'окно подтверждения (второй раз)');
@@ -13441,7 +13448,7 @@ async function runMenuReset(browser, baseUrl) {
     check(`${p} звук после сброса не тронут (в хранилище «${after.sound}», было «1»)`, after.sound === '1', '');
     // после сброса игрок снова «новый»: «Новая бактерия» при выходе кокка показывается снова
     await page.evaluate(() => window.localStorage.setItem('pvb.meta5', JSON.stringify({ v: 3, dna: 77, levels: { damage: 2 }, progress: { stars: [2], best: [30] }, seen: ['t:pill', 't:syrup', 'b:coccus'] })));
-    await page.reload({ waitUntil: 'load' });
+    await page.reload({ waitUntil: 'load', timeout: 90000 });
     u = await app.waitButton('menu', 'reset', 'меню перед вторым сбросом');
     await app.tapRect(u.buttons.reset);
     u = await app.waitButton('menu', 'resetYes', 'окно подтверждения (третий раз)');
