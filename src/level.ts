@@ -937,8 +937,10 @@ export function toothBlocks(x0: number, y0: number, x1: number, y1: number): boo
 
 useLevelMap(1);
 
-/** Сколько направлений у луча «Шприца»: тап по башне поворачивает её на 360 / AIM_STEPS градусов (8 → шаг 45°). */
-export const AIM_STEPS = 8;
+/** Сколько направлений у луча «Шприца»: тап по башне поворачивает её на 360 / AIM_STEPS градусов (16 → шаг 22,5°). */
+export const AIM_STEPS = 16;
+/** Четверть оборота в шагах направления: второй луч Шприца стоит под 90° к первому. */
+export const AIM_QUARTER = AIM_STEPS / 4;
 
 /** Угол направления луча с номером `index` (0 — вправо, дальше по часовой стрелке, как на экране), радианы. */
 export function aimAngle(index: number): number {
