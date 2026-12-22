@@ -128,7 +128,7 @@ jobs:
             }
             console.log(`ПОТЕРИ ${f}: партий ${list.length} | дошли: ${top(leak)} | впереди: ${top(kinds)} | по волнам: ${Object.entries(waves).map(([w, n]) => `${w}:${n}`).join(' ')}`);
             const mean = (a, k) => Math.round((a.reduce((x, t) => x + (t[k] ?? 0), 0) / a.length) * 10) / 10;
-            console.log(`ХОД ${f}: ${Object.entries(tl).slice(0, 20).map(([w, a]) => `в${w} башен ${mean(a, 'towers')} урон/с ${mean(a, 'dps')} прочность ${mean(a, 'hpSpawned')} жизни ${mean(a, 'lives')} монеты ${mean(a, 'coins')}`).join(' | ')}`);
+            console.log(`ХОД ${f}: ${Object.entries(tl).slice(0, 50).map(([w, a]) => `в${w} башен ${mean(a, 'towers')} урон/с ${mean(a, 'dps')} прочность ${mean(a, 'hpSpawned')} жизни ${mean(a, 'lives')} монеты ${mean(a, 'coins')}`).join(' | ')}`);
           }
           JS
           node "$RUNNER_TEMP/losses.mjs"
