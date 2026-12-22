@@ -250,7 +250,7 @@ dist/, dist-qa/            результаты сборки (в git нет)
   `removeTower`, `sellSelected`, `pickMutation`, `refreshCard`; особые мутации: `explode(... chain)` + `updateChains`, `updatePuddles` (яд), `beamPulse` (второй луч, «Спираль»), `Bacterium.expose` («Кислота»),
   `Bacterium.hit(damage, pierce)` («Бронебойная»). Карточка — `src/ui/TowerCard.ts` (лежит поверх кнопок башен в панели; кнопки-зоны созданы один раз и переносятся). В состоянии для проверок:
   `towers[].level/picks/pending/stats`, `selectedTower`, `mergeMode`, `maxTowerLevel`, `merges`, `sells`, `mutationsPicked`, `ui.card` (где кнопки «Слить», «Продать», варианты мутаций, стрелки).
-- **Направление луча Шприца:** 8 направлений (`level.AIM_STEPS`, номер 0 — вправо, дальше по часовой стрелке, шаг 45°). При постановке
+- **Направление луча Шприца:** 16 направлений (`level.AIM_STEPS`, номер 0 — вправо, дальше по часовой стрелке, шаг 22,5°). При постановке
   `level.bestBeamDirection` выбирает то, где под лучом больше всего дорожки; тап по башне с лучом (`GameScene.onTap`) поворачивает её на
   шаг (`Tower.rotateAim(dir)`: тап по правой половине башни — по часовой, по левой — против; стрелки по бокам рисует `drawTurnArrows`; звук `sfx.rotate`).
   У Шприца `range` = 0 (радиуса нет), `beamLengthPx` = 3000 — больше диагонали карты, луч идёт до её края (`beamReach`). Пунктир направления — `drawAimLine`; призрак при выборе Шприца показывает пунктир по лучшему
