@@ -48,6 +48,8 @@ export interface PlugSpec {
   dna?: boolean;
   /** Тромб (глава 11, условие «Тромб» уровня 22): башни его не бьют, ветка открывается сама с волны `conditions.thrombus.untilWave`; без условия ветка открыта с начала. */
   thrombus?: boolean;
+  /** Лимфоузел (глава 12): большой, башни разбивают его, как пробку, за `obstacles.lymphHits` ударов. */
+  lymph?: boolean;
 }
 /** Один налёт на карте: клетки, которые он закрывает. */
 export interface PlaqueSpec {
@@ -231,6 +233,24 @@ const BLOOD_BODY: ReadonlyArray<readonly [string, string]> = [
 /** Течение в крови: середины верхнего и нижнего сосудов. */
 const BLOOD_FLOW: ReadonlyArray<readonly [string, string]> = [['U1', 'U2'], ['W2', 'W3']];
 
+/**
+ * Узлы карты «Лимфа» (глава 12, уровни 23–24; план docs/levels30-enemies-plan-2026-10-26.md, п. 7; состав — docs/chapter12-build-2026-12-22.md): вход сверху справа (A),
+ * B — второй вход снизу справа (уровень 24, сразу в нижний проток). У S1 два пути: верхний S1 → T1 → T2 и нижний S1 → D1 → D2 → D3; от D1 отходит короткая ветка
+ * D1 → C → T2 — её закрывает лимфоузел; пути сходятся в узле J; изгиб у выхода G1–G2 — по правилу карт.
+ */
+const LYMPH_NODES: Record<string, readonly [number, number]> = {
+  A: [18.6, 2.6], B: [18.6, 11.8],
+  S1: [15.6, 4.2], T1: [11.8, 1.8], T2: [8.0, 4.4], D1: [14.4, 8.2], C: [10.8, 6.9], D2: [12.2, 11.8], D3: [7.8, 11.0],
+  J: [5.2, 7.2], G1: [3.3, 4.4], G2: [1.5, 9.6],
+  X: [-1, 7.0],
+};
+/** Общая часть карты «Лимфа»: два протока, ветка за лимфоузлом, слияние и изгиб у выхода. */
+const LYMPH_BODY: ReadonlyArray<readonly [string, string]> = [
+  ['S1', 'T1'], ['T1', 'T2'], ['T2', 'J'], ['S1', 'D1'], ['D1', 'D2'], ['D2', 'D3'], ['D3', 'J'], ['D1', 'C'], ['C', 'T2'], ['J', 'G1'], ['G1', 'G2'], ['G2', 'X'],
+];
+/** Темнота карты «Лимфа»: изгиб нижнего протока. */
+const LYMPH_DARK: ReadonlyArray<readonly [number, number, number, number]> = [[11, 12, 15, 14]];
+
 const fromMockup = (col: number, row: number): readonly [number, number] => [col * 0.75 - 0.5, (row + 0.5) * 0.75 - 0.5];
 
 /**
@@ -240,7 +260,7 @@ const fromMockup = (col: number, row: number): readonly [number, number] => [col
  *  nose — «Нос» уровня 2 (план docs/level2-plan-2026-10-23.md, раздел 2.5; макет `?map=2`): два входа, два канала до организма, перемычка из верхнего канала в нижний; три маршрута, верхний канал получает 25 % бактерий, нижний — 75 %.
  *   У спусков каналов — изгибы (узлы UD и LD; решение владельца 18 ноября 2026, сообщение 1, п. 3): по правилу карт (docs/td-rules.md) для каждого пути есть клетка, где одна бактерия проходит под Таблеткой ≥ 700 px (qa/map-check.mjs).
  */
-export const MAPS: Record<'roots' | 'throat' | 'nose' | 'mouth3' | 'mouth4' | 'ear5' | 'ear6' | 'skin7' | 'skin8' | 'lungs9' | 'lungs10' | 'stomach11' | 'stomach12' | 'intestine13' | 'intestine14' | 'bladder15' | 'bladder16' | 'kidney17' | 'kidney18' | 'liver19' | 'liver20' | 'blood21' | 'blood22', MapSpec> = {
+export const MAPS: Record<'roots' | 'throat' | 'nose' | 'mouth3' | 'mouth4' | 'ear5' | 'ear6' | 'skin7' | 'skin8' | 'lungs9' | 'lungs10' | 'stomach11' | 'stomach12' | 'intestine13' | 'intestine14' | 'bladder15' | 'bladder16' | 'kidney17' | 'kidney18' | 'liver19' | 'liver20' | 'blood21' | 'blood22' | 'lymph23' | 'lymph24', MapSpec> = {
   roots: {
     cols: 24,
     rows: 19,
@@ -503,13 +523,33 @@ export const MAPS: Record<'roots' | 'throat' | 'nose' | 'mouth3' | 'mouth4' | 'e
     rbc: true,
     plugs: [{ edge: ['V1', 'C'], thrombus: true }],
   },
+  /** «Лимфа» уровня 23 (глава 12): один вход сверху справа; два протока, короткая ветка между ними закрыта лимфоузлом с капсулой ДНК; темнота у изгиба нижнего протока. */
+  lymph23: {
+    cols: 24,
+    rows: 19,
+    nodes: LYMPH_NODES,
+    edges: [['A', 'S1'], ...LYMPH_BODY],
+    startCenter: [9.0, 7.0],
+    dark: LYMPH_DARK,
+    plugs: [{ edge: ['D1', 'C'], dna: true, lymph: true }],
+  },
+  /** «Лимфа» уровня 24: та же карта, второй вход снизу справа — сразу в нижний проток (узел D2). */
+  lymph24: {
+    cols: 24,
+    rows: 19,
+    nodes: LYMPH_NODES,
+    edges: [['A', 'S1'], ['B', 'D2'], ...LYMPH_BODY],
+    startCenter: [9.0, 7.0],
+    dark: LYMPH_DARK,
+    plugs: [{ edge: ['D1', 'C'], dna: true, lymph: true }],
+  },
 };
 
 /** Какая карта у уровня: уровень 1 — «Горло», уровень 2 — «Нос», уровни 3–4 — «Рот», остальные пока «корни» (свои карты уровней 3–4 — после макетов, решение владельца 18 октября 2026).
  *  В режиме проверки без `&levelwaves` — всегда «корни»: прежний тестовый уровень, на котором построены проверки механик. */
 export function mapOfLevel(level: number): keyof typeof MAPS {
   if (!LEVEL_WAVES) return 'roots';
-  return level === 1 ? 'throat' : level === 2 ? 'nose' : level === 3 ? 'mouth3' : level === 4 ? 'mouth4' : level === 5 ? 'ear5' : level === 6 ? 'ear6' : level === 7 ? 'skin7' : level === 8 ? 'skin8' : level === 9 ? 'lungs9' : level === 10 ? 'lungs10' : level === 11 ? 'stomach11' : level === 12 ? 'stomach12' : level === 13 ? 'intestine13' : level === 14 ? 'intestine14' : level === 15 ? 'bladder15' : level === 16 ? 'bladder16' : level === 17 ? 'kidney17' : level === 18 ? 'kidney18' : level === 19 ? 'liver19' : level === 20 ? 'liver20' : level === 21 ? 'blood21' : level === 22 ? 'blood22' : 'roots';
+  return level === 1 ? 'throat' : level === 2 ? 'nose' : level === 3 ? 'mouth3' : level === 4 ? 'mouth4' : level === 5 ? 'ear5' : level === 6 ? 'ear6' : level === 7 ? 'skin7' : level === 8 ? 'skin8' : level === 9 ? 'lungs9' : level === 10 ? 'lungs10' : level === 11 ? 'stomach11' : level === 12 ? 'stomach12' : level === 13 ? 'intestine13' : level === 14 ? 'intestine14' : level === 15 ? 'bladder15' : level === 16 ? 'bladder16' : level === 17 ? 'kidney17' : level === 18 ? 'kidney18' : level === 19 ? 'liver19' : level === 20 ? 'liver20' : level === 21 ? 'blood21' : level === 22 ? 'blood22' : level === 23 ? 'lymph23' : level === 24 ? 'lymph24' : 'roots';
 }
 
 /** Карта, по которой сейчас идёт партия (меняется `useLevelMap` перед стартом уровня); все таблицы ниже пересчитываются вместе с ней. */

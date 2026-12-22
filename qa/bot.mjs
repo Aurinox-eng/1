@@ -738,6 +738,9 @@ const emptyLevels = () => Object.fromEntries(Object.keys(META.upgrades).map((id)
 /** Первые победы над боссами и «без потерь» по уровням — то, что игра хранит в сохранении (бот передаёт улучшения адресом, сохранение не пишется, поэтому ведёт их сам). */
 const emptyProgress = () => ({ bossWins: Array(30).fill(0), flawless: Array(30).fill(0) });
 
+/** «Лимфоузлы» (глава 12): уровень условия и множитель очков за первую победу над мини-боссом (`conditions` в src/config.ts). */
+const LYMPH_LEVEL = Number(/(\d+): 'lymphnodes'/.exec(fs.readFileSync(path.join(ROOT, 'src', 'config.ts'), 'utf8'))?.[1] ?? 0);
+const LYMPH_DNA_MUL = readConfigNumber('lymphnodes', 'miniBossDnaMul');
 /**
  * Очки ДНК за партию — как `dnaParts` в src/meta.ts (документ дизайна, раздел 6): за волны (2k + 0,1·k(k+1)) × множитель уровня; добавка за первую победу на уровне без босса; перевод остатка монет (только при победе);
  * первые победы над мини-боссами и боссом (биты `game.bossBits` против `progress.bossWins`); «без потерь» один раз; не меньше `floor`. Повтор пройденного уровня: волны и монеты × replayFactor.
@@ -751,7 +754,7 @@ function dnaForGame(game, replay = false, progress = emptyProgress(), level = LE
   const coinsRaw = won && D.coinsPerPoint > 0 ? Math.min(Math.floor(Math.max(0, Math.floor(game.coins ?? 0)) / D.coinsPerPoint), Math.floor(full * D.coinsCapShare)) : 0;
   const fresh = (game.bossBits ?? 0) & ~(progress.bossWins[level - 1] ?? 0);
   let bosses = 0;
-  for (let bit = 0; bit < 4; bit++) if (fresh & (1 << bit)) bosses += D.miniBossFirst;
+  for (let bit = 0; bit < 4; bit++) if (fresh & (1 << bit)) bosses += D.miniBossFirst * (level === LYMPH_LEVEL ? LYMPH_DNA_MUL : 1);
   if (fresh & (1 << 4)) bosses += D.bossFirst;
   const lost = Math.max(0, game.maxLives - game.lives) + (game.shieldAbsorbed ?? 0);
   const flawless = won && lost <= 1e-9 && !progress.flawless[level - 1] ? Math.round(full * D.flawlessShare) : 0;

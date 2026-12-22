@@ -12,6 +12,7 @@ import { drawCh7Body, MERGER_RADIUS, type Ch7Body } from './chapter7Art';
 import { drawCh8Body, type Ch8Body } from './chapter8Art';
 import { drawCh10Body, type Ch10Body } from './chapter10Art';
 import { drawCh11Body, type Ch11Body } from './chapter11Art';
+import { drawCh12Body, type Ch12Body } from './chapter12Art';
 import { drawCh9Body, type Ch9Body } from './chapter9Art';
 
 /**
@@ -518,10 +519,11 @@ export function styleBodyKey(scene: Phaser.Scene, kind: StyleKind, sw: number, e
     else if (kind === 'tracker') drawCh9Body(ctx, d, 'tracker', CONFIG.types.tracker.radius, q);
     else if (kind === 'resistant') drawCh10Body(ctx, d, 'resistant', CONFIG.types.resistant.radius, q);
     else if (kind === 'diver') drawCh11Body(ctx, d, 'diver', CONFIG.types.diver.radius, q);
+    else if (kind === 'shielder') drawCh12Body(ctx, d, 'shielder', CONFIG.types.shielder.radius, q);
     else if (isCoreKind(kind)) drawBodyCanvas(ctx, d, kind, q);
     else drawBodyStyle(ctx, d, kind, q);
     ctx.restore();
-    if (eyes === 'none' || kind === 'film' || kind === 'spitter' || kind === 'thief' || kind === 'carrier' || kind === 'ram' || kind === 'merger' || kind === 'popper' || kind === 'tracker' || kind === 'resistant' || kind === 'diver') return;
+    if (eyes === 'none' || kind === 'film' || kind === 'spitter' || kind === 'thief' || kind === 'carrier' || kind === 'ram' || kind === 'merger' || kind === 'popper' || kind === 'tracker' || kind === 'resistant' || kind === 'diver' || kind === 'shielder') return;
     ctx.save();
     if (eyes === 'signs') drawKindSigns(ctx, kind);
     else if (isCoreKind(kind)) drawFaceCore(ctx, kind, eyes === 'shut', small);
@@ -616,6 +618,16 @@ export function styleCh11Key(scene: Phaser.Scene, kind: StyleKind, which: Ch11Bo
   return bakeCanvasArt(scene, `style-ch11-${which}-${q}`, styleBodyBox(kind), (ctx, d) => {
     ctx.save();
     drawCh11Body(ctx, d, which, CONFIG.types[kind].radius, q);
+    ctx.restore();
+  });
+}
+
+/** Тело главы 12 по листу главы: боссы Бастион и Цитадель (масштабируются вместе с телом). */
+export function styleCh12Key(scene: Phaser.Scene, kind: StyleKind, which: Ch12Body, sw: number): string {
+  const q = shellQuant(kind, sw);
+  return bakeCanvasArt(scene, `style-ch12-${which}-${q}`, styleBodyBox(kind), (ctx, d) => {
+    ctx.save();
+    drawCh12Body(ctx, d, which, CONFIG.types[kind].radius, q);
     ctx.restore();
   });
 }
@@ -1230,6 +1242,7 @@ export const BREATH_SEC: Record<StyleKind, [number, number]> = {
   tracker: [1.4, 2.0],
   resistant: [1.4, 2.0],
   diver: [1.4, 2.0],
+  shielder: [1.6, 2.4],
 };
 /** Моргание: случайно раз в 2–5 секунд, около 120 мс. */
 export const BLINK_EVERY_SEC: [number, number] = [2, 5];
