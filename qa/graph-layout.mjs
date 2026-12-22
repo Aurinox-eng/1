@@ -260,7 +260,9 @@ export function graphLayout({ graph, map, cols, rows, ranges, beam, toothRadius 
       if (used.has(keyOf(c))) continue;
       for (let d = 0; d < 8; d++) {
         const list = rayList(c, d);
-        const v = list.reduce((s, si) => s + segs[si].len * segs[si].w * Math.pow(OVERLAP, beamed[si]), 0);
+        // первый Шприц — главный урон начала партии: длина путей под лучом умножается на долю бактерий, которые под лучом проходят (луч вдоль одной ветки пропускал остальные — уровень 24)
+        const passing = key === 'syringeA' ? routes.reduce((s, rt) => s + (list.some((si) => rt.segs.has(si)) ? rt.w : 0), 0) : 1;
+        const v = passing * list.reduce((s, si) => s + segs[si].len * segs[si].w * Math.pow(OVERLAP, beamed[si]), 0);
         if (v > 0 && (!best || v > best.v)) best = { c, d, v, list };
       }
     }
