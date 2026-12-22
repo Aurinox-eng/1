@@ -12,7 +12,7 @@
  */
 import fs from 'node:fs';
 import path from 'node:path';
-import { graphLayout } from './graph-layout.mjs';
+import { AIM_STEPS, graphLayout } from './graph-layout.mjs';
 import { launchBrowser, parseArgs, readConfigNumber, readLevelKinds, readTowerTable, ROOT, startServer } from './lib.mjs';
 
 const args = parseArgs(process.argv.slice(2));
@@ -81,7 +81,7 @@ try {
     const png = path.join(outDir, `bot-cells-L${level}.png`);
     await page.screenshot({ path: png });
     const routes = L.routes.map((rt, i) => `путь ${i + 1}: рёбра ${rt.edges.join('→')}, доля бактерий ${Math.round(rt.w * 100)} %`);
-    const lines = cells.map((c) => `${c.n}. ${NAME[c.type]} (${c.key}) — клетка ${c.col},${c.row}${c.aim === undefined ? '' : `, луч ${c.aim * 45}°`} — ${L.notes[c.key]}`);
+    const lines = cells.map((c) => `${c.n}. ${NAME[c.type]} (${c.key}) — клетка ${c.col},${c.row}${c.aim === undefined ? '' : `, луч ${(c.aim * 360) / AIM_STEPS}°`} — ${L.notes[c.key]}`);
     const txt = [`Уровень ${level}, карта ${st.mapId}; радиусы: ${Object.entries(ranges(level)).map(([k, v]) => `${NAME[k]} ${Math.round(v)} px`).join(', ')}`, '', ...routes, '', ...lines, ''].join('\n');
     fs.writeFileSync(path.join(outDir, `bot-cells-L${level}.txt`), txt);
     console.log(`${png}\n${txt}`);
