@@ -523,7 +523,7 @@ export function plaqueObstacleImage(scene: Phaser.Scene, cells: number, size: nu
   return artImage(scene, key, box);
 }
 
-export type ConditionIcon = 'sweet' | 'nosell' | 'congestion' | 'reserve' | 'swelling' | 'crust' | 'sneeze' | 'breath' | 'acidic' | 'hunger' | 'flora' | 'peristalsis' | 'flush' | 'resistance' | 'filter' | 'dehydration' | 'detox' | 'exacerbation' | 'heat' | 'thrombus' | 'lymphnodes' | 'immune' | 'fragility' | 'fracture' | 'arrhythmia' | 'tachycardia';
+export type ConditionIcon = 'sweet' | 'nosell' | 'congestion' | 'reserve' | 'swelling' | 'crust' | 'sneeze' | 'breath' | 'acidic' | 'hunger' | 'flora' | 'peristalsis' | 'flush' | 'resistance' | 'filter' | 'dehydration' | 'detox' | 'exacerbation' | 'heat' | 'thrombus' | 'lymphnodes' | 'immune' | 'fragility' | 'fracture' | 'arrhythmia' | 'tachycardia' | 'barrier' | 'migraine';
 
 /** Значок условия уровня (круглая плашка радиуса r): «Сладкое» — конфета в обёртке; «Без продажи» — монета, перечёркнутая красным кругом;
  *  «Заложенность» (глава 3) — ухо, звуковые дуги у него приглушены; «Запас» (глава 3) — три башни-кружка под чертой предела. */
@@ -1200,6 +1200,57 @@ export function conditionIconImage(scene: Phaser.Scene, id: ConditionIcon, r: nu
         ctx.strokeStyle = '#7a5208';
         ctx.stroke();
       }
+    } else if (id === 'barrier') {
+      // барьер: снаряд слева упирается в стенку из клеток, за стенкой — ослабленный след
+      const k = r * 0.5;
+      ctx.lineJoin = 'round';
+      ctx.lineCap = 'round';
+      for (const [y, shift] of [[-0.95, 0], [-0.32, 0.16], [0.31, 0], [0.94, 0.16]]) {
+        ctx.beginPath();
+        ctx.roundRect(k * (0.02 + shift - 0.16), k * (y - 0.27), k * 0.56, k * 0.54, k * 0.14);
+        ctx.fillStyle = '#e0a8c4';
+        ctx.fill();
+        ctx.lineWidth = Math.max(1.4, r * 0.05);
+        ctx.strokeStyle = '#5c2c52';
+        ctx.stroke();
+      }
+      ctx.lineWidth = Math.max(2, r * 0.09);
+      ctx.strokeStyle = '#ffffff';
+      ctx.beginPath();
+      ctx.moveTo(-k * 1.4, 0);
+      ctx.lineTo(-k * 0.4, 0);
+      ctx.moveTo(-k * 0.72, -k * 0.32);
+      ctx.lineTo(-k * 0.38, 0);
+      ctx.lineTo(-k * 0.72, k * 0.32);
+      ctx.stroke();
+      ctx.lineWidth = Math.max(1.4, r * 0.05);
+      ctx.strokeStyle = 'rgba(255,255,255,0.55)';
+      ctx.beginPath();
+      ctx.moveTo(k * 0.85, 0);
+      ctx.lineTo(k * 1.35, 0);
+      ctx.stroke();
+    } else if (id === 'migraine') {
+      // мигрень: башня-кружок под жёлтой молнией
+      const k = r * 0.5;
+      ctx.lineJoin = 'round';
+      circle(ctx, 0, k * 0.55, k * 0.72);
+      ctx.fillStyle = '#8c98b0';
+      ctx.fill();
+      ctx.lineWidth = Math.max(1.4, r * 0.05);
+      ctx.strokeStyle = '#2a3142';
+      ctx.stroke();
+      ctx.beginPath();
+      ctx.moveTo(k * 0.34, -k * 1.4);
+      ctx.lineTo(-k * 0.5, -k * 0.2);
+      ctx.lineTo(-k * 0.04, -k * 0.2);
+      ctx.lineTo(-k * 0.3, k * 0.86);
+      ctx.lineTo(k * 0.56, -k * 0.5);
+      ctx.lineTo(k * 0.08, -k * 0.5);
+      ctx.closePath();
+      ctx.fillStyle = '#ffd35a';
+      ctx.fill();
+      ctx.strokeStyle = '#7a5208';
+      ctx.stroke();
     } else if (id === 'exacerbation') {
       // обострение: две стрелки вперёд (волны чаще) и язычок пламени над ними
       const k = r * 0.5;
