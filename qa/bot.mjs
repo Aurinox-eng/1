@@ -327,22 +327,48 @@ const REVIEW_GROUPS = {
   pillA: { type: 'pill', cell: [11, 6], t0: { pillRapid: 3, pillPierce: 1 }, t1: 'pillHunter' },
   pillB: { type: 'pill', cell: [7, 10], t0: { pillRapid: 3, pillPierce: 1 }, t1: 'pillDouble' },
 };
+let FIRST_BEAM = 0; // место первого Шприца в этой партии (номер по порядку graph-layout.mjs)
+let FIRST_BEAMS = 1; // сколько мест нашлось на карте
+/**
+ * Смена места первого Шприца, как у человека: две попытки подряд на одном месте с гибелью в первой четверти волн — следующая попытка на другом месте;
+ * все места испробованы — остаётся то, где волна гибели в среднем дальше. rec — запись уровня: waves — волны гибели, beams — места по попыткам.
+ */
+function nextFirstBeam(rec, waveTotal = 50) {
+  const beams = rec.beams ?? [];
+  if (!beams.length) return 0;
+  const cur = beams.at(-1);
+  const at = (k) => rec.waves.filter((_, i) => beams[i] === k);
+  const last = at(cur).slice(-2);
+  if (last.length < 2 || last.some((w) => w > waveTotal / 4)) return cur;
+  const tried = new Set(beams);
+  for (let k = 0; k < (rec.beamPlaces ?? 1); k++) if (!tried.has(k)) return k;
+  const mean = (k) => at(k).reduce((a, w) => a + w, 0) / at(k).length;
+  return [...tried].reduce((m, k) => (mean(k) > mean(m) ? k : m));
+}
 /**
  * Образец на других картах (вариант Б, решение владельца 5 ноября 2026, сообщение 1, п. 1; правило по графу карты — решение 6 ноября 2026, сообщение 1, п. 1.1): группы — те же, что на «Горле»
  * (те же мутации, очередь REVIEW_STEPS и слияние внутри группы), клетки и направление луча Шприца `aim` (0 — вправо, 4 — вниз, 8 — влево, 12 — вверх) — по графу карты (`qa/graph-layout.mjs`):
  * оборона у спуска каждого канала, лужа Сиропа на путях каждой обороны, башни не в одном круге 150 px, луч Шприца с наибольшей длиной путей под ним (обрывается на зубе).
- * На «Горле» — клетки рецензента (REVIEW_GROUPS): это его записанная оборона; правило по графу выбирает там те же ключевые клетки (Таблетки (11,6), Сироп (16,7), Шприц (0,9) вправо).
+ * На «Горле» — клетки рецензента (REVIEW_GROUPS), это его записанная оборона; кроме первого Шприца: его место и луч на всех картах выбирает одно правило (решение владельца 22 декабря 2026).
  * Клетки зависят от радиусов башен (улучшения древа), поэтому считаются в начале каждой партии. Возвращает { groups, layout } или null (графа нет).
  */
 function reviewGroupsFor(mapId, world) {
-  if (mapId === 'throat') return { groups: REVIEW_GROUPS, layout: null };
-  if (!world?.layoutInput) return null;
+  if (!world?.layoutInput) return mapId === 'throat' ? { groups: REVIEW_GROUPS, layout: null } : null;
+  const throat = mapId === 'throat';
   const L = graphLayout({
     ...world.layoutInput,
     ranges: { pill: TABLE.pill.range, fizz: TABLE.fizz.range, syrup: TABLE.syrup.range, ...Object.fromEntries(reviewNewTowers().map((id) => [id, TABLE[id].range])) },
     beam: { length: TABLE.syringe.beamLengthPx, halfWidth: TABLE.syringe.beamHalfWidthPx + BEAM_MARGIN_PX },
     toothRadius: TOOTH_RADIUS,
+    firstBeam: FIRST_BEAM,
+    // «Горло»: остальные группы стоят в клетках рецензента, первый Шприц — по общему правилу, в свободной клетке
+    occupied: throat ? Object.entries(REVIEW_GROUPS).filter(([key]) => key !== 'syringeA').map(([, g]) => g.cell) : [],
   });
+  FIRST_BEAMS = L.firstBeams;
+  if (throat) {
+    const { cell, aim } = L.groups.syringeA ?? REVIEW_GROUPS.syringeA;
+    return { groups: { ...REVIEW_GROUPS, syringeA: { ...REVIEW_GROUPS.syringeA, cell, aim } }, layout: null };
+  }
   const groups = {};
   for (const [key, g] of Object.entries({ ...REVIEW_GROUPS, ...REVIEW_NEW_GROUPS })) {
     const c = L.groups[key];
@@ -1936,7 +1962,7 @@ async function playGame(browser, baseUrl, run, metaLevels = null, salt = '', lev
         if (drop > TABLE[type].price + 0.5) record.anomalies.push(`монеты упали на ${drop}, а цена ${type} по таблице ${TABLE[type].price}`);
         record.spent += TABLE[type].price;
         let aim = tower?.aim ?? null;
-        if (tower && TABLE[type].targeting === 'beam' && !REVIEW) aim = await aimTower(st, tower, cell, choice.aim ?? null); // образец на «Горле»: лучи вправо, как при постановке
+        if (tower && TABLE[type].targeting === 'beam' && !REVIEW) aim = await aimTower(st, tower, cell, choice.aim ?? null); // образец без направления группы: луч вправо, как при постановке
         else if (tower && TABLE[type].targeting === 'beam' && REVIEW && choice.aimDir !== null && choice.aimDir !== undefined) aim = await aimTower(st, tower, cell, choice.aimDir); // образец на других картах: луч группы (правило по графу, qa/graph-layout.mjs)
         return { ok: true, tower, aim };
       }
@@ -2554,6 +2580,7 @@ async function ladderLane(profile, run) {
         if (stopRequested) return true;
         let rg;
         try {
+          FIRST_BEAM = lane.perLevel.find((x) => x.level === prev)?.beams?.at(-1) ?? 0; // повтор — на месте, где уровень пройден
           rg = await playGame(browser, server.url, run, lane.levels, `:L${prev}:rep${r}`, prev, starsQ);
         } catch (error) {
           if (error instanceof FatalConsole) {
@@ -2607,6 +2634,7 @@ async function ladderLane(profile, run) {
         }
       }
       let game = null;
+      FIRST_BEAM = nextFirstBeam(rec);
       for (let attempt = 1; attempt <= 2 && !game; attempt++) {
         try {
           game = await playGame(browser, server.url, run, lane.levels, `:L${level}:${n}`, level, '', { forced: rec.scout?.forced ?? null });
@@ -2646,6 +2674,9 @@ async function ladderLane(profile, run) {
       lane.dna = buy.dna;
       if (lane.saveFor) lane.saveFor = reviewSaveFor(lane.levels);
       rec.waves.push(game.result === 'won' ? game.waveTotal : game.wave);
+      (rec.beams ??= Array(rec.waves.length - 1).fill(0)).push(FIRST_BEAM);
+      rec.beamPlaces = FIRST_BEAMS;
+      if (FIRST_BEAM > 0) console.log(`    место первого Шприца: ${FIRST_BEAM + 1} из ${FIRST_BEAMS}`);
       rec.results.push(game.result);
       rec.bought.push(buy.bought);
       rec.treeLeftAfter.push(treeLeft(lane.levels));
