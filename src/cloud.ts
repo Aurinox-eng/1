@@ -49,7 +49,7 @@ interface CloudRecord {
 }
 
 /** Прогресс в облаке: без журнала и без уровней улучшений (они считаются по узлам), нули в конце списков срезаны — новые уровни игры не меняют отпечаток. */
-type CloudForm = Omit<MetaSave, 'log' | 'levels'>;
+type CloudForm = Omit<MetaSave, 'log' | 'levels' | 'shown'> & { shown?: string[] };
 
 interface SyncBase {
   /** Id игрока на площадке; `account` — id последнего вошедшего в аккаунт (гость не стирает). */
@@ -84,6 +84,8 @@ function cloudForm(m: MetaSave): CloudForm {
   return {
     v: 5, dna: m.dna, nodes: m.nodes, progress: { stars: trimZeros(m.progress.stars), best: trimZeros(m.progress.best) }, seen: m.seen,
     attempts: trimZeros(m.attempts), bought: m.bought, bossWins: trimZeros(m.bossWins), flawless: trimZeros(m.flawless), settled: m.settled,
+    // пустой список не пишется: отпечаток сохранений, сделанных до этого поля, не меняется, и ложного расхождения с облаком нет
+    ...(m.shown.length > 0 ? { shown: m.shown } : {}),
   };
 }
 

@@ -32,7 +32,15 @@ export interface CloudPlayer {
   isAuthorized?(): boolean;
 }
 
+/** Полный экран площадки (`ysdk.screen.fullscreen`, страница `sdk-params` документации). */
+interface PlatformFullscreen {
+  status: string;
+  request(): Promise<void>;
+  exit(): Promise<void>;
+}
+
 interface YandexSdk {
+  screen?: { fullscreen?: PlatformFullscreen };
   getPlayer?(): Promise<CloudPlayer>;
   adv?: {
     showFullscreenAdv?(options: { callbacks: AdCallbacks }): void;
@@ -107,6 +115,12 @@ export async function cloudPlayer(): Promise<CloudPlayer | null> {
   if (typeof sdk?.getPlayer !== 'function') return null;
   const player = await sdk.getPlayer();
   return typeof player?.getData === 'function' && typeof player.setData === 'function' ? player : null;
+}
+
+/** Полный экран площадки; без SDK (или если площадка его не даёт) — null, тогда работает браузерный (`src/fullscreen.ts`). */
+export function sdkFullscreen(): PlatformFullscreen | null {
+  const full = sdk?.screen?.fullscreen;
+  return typeof full?.request === 'function' && typeof full.exit === 'function' ? full : null;
 }
 
 /** Язык интерфейса площадки: русский — `ru`, любой другой — `en` (в игре два языка, остальные — резервный набор); нет SDK или языка — `null`. */
