@@ -1,79 +1,31 @@
 {
- "note": "Уровень 29 («Барьер»: первые 10 волн урон вдвое меньше): прочность 6,0; 5,0; 4,0",
- "stateRun": "51063494402",
+ "note": "«Горло»: первый Шприц по общему правилу (смена места)",
+ "stateRun": "0",
  "maxParallelJobs": 8,
  "jobs": [
   {
-   "id": "s60-L29-1",
-   "level": 29,
-   "prev": 28,
+   "id": "rule-L1-1",
+   "level": 1,
+   "prev": "0",
    "lanes": "1 2 3",
    "procs": 3,
-   "extra": "--step --cfg=levels.specs.28.plan.hpScale:6.0,levels.specs.28.plan.waves.9.bossTune.hp:501,levels.specs.28.plan.waves.19.bossTune.hp:759,levels.specs.28.plan.waves.29.bossTune.hp:4200,levels.specs.28.plan.waves.39.bossTune.hp:12600,levels.specs.28.plan.waves.49.bossTune.hp:16800",
+   "extra": "--step",
    "games": 20,
    "replays": 3,
-   "run": "51082698383",
-   "ref": "704937f1e20d2dcf7b6ed0ca86674fe56880ec19"
+   "run": "0",
+   "ref": "f3f90e77cb9fc425c29de4f2ae70a3829a51ec5a"
   },
   {
-   "id": "s60-L29-4",
-   "level": 29,
-   "prev": 28,
-   "lanes": "4 5",
+   "id": "rule-L1-4",
+   "level": 1,
+   "prev": "0",
+   "lanes": "4 5 6",
    "procs": 3,
-   "extra": "--step --cfg=levels.specs.28.plan.hpScale:6.0,levels.specs.28.plan.waves.9.bossTune.hp:501,levels.specs.28.plan.waves.19.bossTune.hp:759,levels.specs.28.plan.waves.29.bossTune.hp:4200,levels.specs.28.plan.waves.39.bossTune.hp:12600,levels.specs.28.plan.waves.49.bossTune.hp:16800",
+   "extra": "--step",
    "games": 20,
    "replays": 3,
-   "run": "51082698383",
-   "ref": "704937f1e20d2dcf7b6ed0ca86674fe56880ec19"
-  },
-  {
-   "id": "s50-L29-1",
-   "level": 29,
-   "prev": 28,
-   "lanes": "1 2 3",
-   "procs": 3,
-   "extra": "--step --cfg=levels.specs.28.plan.hpScale:5.0,levels.specs.28.plan.waves.9.bossTune.hp:417,levels.specs.28.plan.waves.19.bossTune.hp:633,levels.specs.28.plan.waves.29.bossTune.hp:3500,levels.specs.28.plan.waves.39.bossTune.hp:10500,levels.specs.28.plan.waves.49.bossTune.hp:14000",
-   "games": 20,
-   "replays": 3,
-   "run": "51082698383",
-   "ref": "704937f1e20d2dcf7b6ed0ca86674fe56880ec19"
-  },
-  {
-   "id": "s50-L29-4",
-   "level": 29,
-   "prev": 28,
-   "lanes": "4 5",
-   "procs": 3,
-   "extra": "--step --cfg=levels.specs.28.plan.hpScale:5.0,levels.specs.28.plan.waves.9.bossTune.hp:417,levels.specs.28.plan.waves.19.bossTune.hp:633,levels.specs.28.plan.waves.29.bossTune.hp:3500,levels.specs.28.plan.waves.39.bossTune.hp:10500,levels.specs.28.plan.waves.49.bossTune.hp:14000",
-   "games": 20,
-   "replays": 3,
-   "run": "51082698383",
-   "ref": "704937f1e20d2dcf7b6ed0ca86674fe56880ec19"
-  },
-  {
-   "id": "s40-L29-1",
-   "level": 29,
-   "prev": 28,
-   "lanes": "1 2 3",
-   "procs": 3,
-   "extra": "--step --cfg=levels.specs.28.plan.hpScale:4.0,levels.specs.28.plan.waves.9.bossTune.hp:334,levels.specs.28.plan.waves.19.bossTune.hp:506,levels.specs.28.plan.waves.29.bossTune.hp:2800,levels.specs.28.plan.waves.39.bossTune.hp:8400,levels.specs.28.plan.waves.49.bossTune.hp:11200",
-   "games": 20,
-   "replays": 3,
-   "run": "51082698383",
-   "ref": "704937f1e20d2dcf7b6ed0ca86674fe56880ec19"
-  },
-  {
-   "id": "s40-L29-4",
-   "level": 29,
-   "prev": 28,
-   "lanes": "4 5",
-   "procs": 3,
-   "extra": "--step --cfg=levels.specs.28.plan.hpScale:4.0,levels.specs.28.plan.waves.9.bossTune.hp:334,levels.specs.28.plan.waves.19.bossTune.hp:506,levels.specs.28.plan.waves.29.bossTune.hp:2800,levels.specs.28.plan.waves.39.bossTune.hp:8400,levels.specs.28.plan.waves.49.bossTune.hp:11200",
-   "games": 20,
-   "replays": 3,
-   "run": "51082698383",
-   "ref": "704937f1e20d2dcf7b6ed0ca86674fe56880ec19"
+   "run": "0",
+   "ref": "f3f90e77cb9fc425c29de4f2ae70a3829a51ec5a"
   }
  ]
 }
