@@ -20,6 +20,7 @@ import { bileTileImage, CH10_COLORS, ch10BodyImage, RESISTANT_RADIUS } from './o
 import { bloodCurrentTileImage, CH11_COLORS, ch11BodyImage, DIVER_RADIUS, rbcSchoolImage } from './objects/chapter11Art';
 import { armorAuraImage, CH12_COLORS, ch12BodyImage, lymphNodeImage, SHIELDER_RADIUS } from './objects/chapter12Art';
 import { boneImage, CH13_COLORS, ch13BodyImage, ch13Reach, DRILLER_RADIUS, tunnelMoundImage, tunnelMouthImage, type Ch13Body } from './objects/chapter13Art';
+import { CH14_COLORS, ch14BodyImage, ch14Reach, EGG_RADIUS, eggImage, NESTER_RADIUS, pulseRingImage, valveImage, type Ch14Body } from './objects/chapter14Art';
 import { CH2_COLORS, ch2BodyImage, conditionIconImage, filmPatchImage, FILM_RADIUS, plaqueObstacleImage, shadowHaloImage, toothImage } from './objects/chapter2Art';
 
 const KINDS = Object.keys(CONFIG.types) as BacteriumKind[];
@@ -153,6 +154,14 @@ export class ArtSheetScene extends Phaser.Scene {
     }
     if (ART_SHEET_PAGE === 'c10s') {
       this.chapter10Scene();
+      return;
+    }
+    if (ART_SHEET_PAGE === 'c14') {
+      this.chapter14Page();
+      return;
+    }
+    if (ART_SHEET_PAGE === 'c14s') {
+      this.chapter14Scene();
       return;
     }
     if (ART_SHEET_PAGE === 'c13') {
@@ -2160,5 +2169,129 @@ export class ArtSheetScene extends Phaser.Scene {
     this.ch13Boss(500, laneY[0], 'mole', 0.8);
     this.ch13Boss(1020, laneY[1], 'bonebreaker', 0.8);
     conditionIconImage(this, 'fragility', 22).setPosition(W - 40, 36);
+  }
+
+  /** Радиус босса главы 14 на листе (до масштаба): Кладка — вид × bossRules.scale, Колосс и Мотор — крупнее. */
+  private ch14BossRadius(which: Exclude<Ch14Body, 'nester'>): number {
+    return which === 'clutch' ? NESTER_RADIUS * CONFIG.bossRules.scale : which === 'colossus' ? 92 : 78;
+  }
+
+  /** Босс главы 14 на листе: тело и кольцо босса; fit — масштаб. */
+  private ch14Boss(x: number, y: number, which: Exclude<Ch14Body, 'nester'>, fit: number): Phaser.GameObjects.Container {
+    const r = this.ch14BossRadius(which);
+    const holder = this.add.container(x, y);
+    const ring = which === 'clutch' ? CH14_COLORS.clutchRing : which === 'colossus' ? CH14_COLORS.colossusRing : CH14_COLORS.motorRing;
+    holder.add(ringImage(this, 0, 0, r * 1.2 + 8, 6, ring, 0.95));
+    holder.add(ch14BodyImage(this, which, r, r * 0.2));
+    holder.setScale(fit);
+    return holder;
+  }
+
+  /**
+   * Лист главы 14 «Сердце» (`?qa&artsheet=c14`; состав — `docs/chapter14-build-2026-12-22.md`): вид «Наседка» с яйцом, мини-боссы «Кладка» и «Колосс»,
+   * босс «Мотор» (обычный и в обручах), клапан; значки условий уровней 27 и 28. Без глаз и черт лица.
+   */
+  private chapter14Page(): void {
+    this.facesHeader('ГЛАВА 14 «СЕРДЦЕ»: лист образцов');
+    const W = CONFIG.screen.width;
+    const cellW = W / 5;
+    const rowY = 175;
+    for (let i = 0; i < 5; i++) this.add.rectangle(i * cellW + cellW / 2, rowY, cellW - 8, 250, 0x1d3a6a, 0.45);
+    this.ch2Label(cellW / 2, rowY - 108, 'Наседка (новый вид)');
+    ch14BodyImage(this, 'nester', NESTER_RADIUS).setPosition(cellW / 2 + 48, rowY).setScale(1.7);
+    ch14BodyImage(this, 'nester', NESTER_RADIUS).setPosition(cellW / 2 - 66, rowY - 34);
+    ch14BodyImage(this, 'nester', NESTER_RADIUS, NESTER_RADIUS * 0.08).setPosition(cellW / 2 - 66, rowY + 40);
+    this.ch2Label(cellW / 2 - 66, rowY + 80, '1 HP', 11, '#9fb4d8');
+    this.ch2Label(cellW / 2, rowY + 104, 'кладёт на дорожку яйца', 12, '#9fb4d8');
+    const bosses: [Exclude<Ch14Body, 'nester'>, string, string][] = [
+      ['clutch', 'Кладка (мини-босс)', 'кладёт по 3 яйца'],
+      ['colossus', 'Колосс (мини-босс)', 'сотрясение глушит башни рядом'],
+      ['motor', 'Мотор (босс главы 14)', 'удар: все бактерии ускоряются'],
+      ['motorArmored', 'Мотор: броня', 'броня 10, затем удары чаще'],
+    ];
+    bosses.forEach(([which, name, note], i) => {
+      const x = cellW * (i + 1.5);
+      this.ch2Label(x, rowY - 108, name);
+      this.ch14Boss(x, rowY + 2, which, Math.min(1, 84 / (this.ch14BossRadius(which) * ch14Reach(which) * 0.92)));
+      this.ch2Label(x, rowY + 108, note, 12, '#9fb4d8');
+    });
+
+    const obY = 418;
+    this.add.rectangle(W / 2, obY + 8, W - 8, 170, 0x14264a, 1).setStrokeStyle(1, 0x33578f, 0.6);
+    const laneW = CONFIG.map.pathWidth;
+    this.ch2Label(W * 0.2, obY - 64, 'Яйцо: лежит на дорожке, целое через 6 с даёт 3 кокков');
+    this.add.rectangle(W * 0.2, obY + 20, W * 0.34, laneW, Phaser.Display.Color.HexStringToColor(MAP_COLORS.lane).color);
+    eggImage(this, EGG_RADIUS).setPosition(W * 0.1, obY + 20);
+    eggImage(this, EGG_RADIUS, true).setPosition(W * 0.17, obY + 20);
+    for (const [dx, dy] of [[0, -12], [26, 10], [50, -6]]) bacteriumSample(this, 'coccus', 1, 1, false, false, 'signs').setPosition(W * 0.25 + dx, obY + 20 + dy);
+    this.ch2Label(W * 0.7, obY - 64, 'Клапан: каждые 5 волн закрывает одну ветку и открывает другую');
+    for (const [x, closed, text] of [[W * 0.57, false, 'открыт'], [W * 0.83, true, 'закрыт']] as [number, boolean, string][]) {
+      this.add.rectangle(x, obY + 14, W * 0.2, laneW, Phaser.Display.Color.HexStringToColor(MAP_COLORS.lane).color);
+      valveImage(this, laneW, closed).setPosition(x, obY + 14);
+      this.ch2Label(x, obY + 72, text, 12, '#9fb4d8');
+    }
+
+    const cy = 620;
+    this.add.rectangle(W / 2, cy, W - 8, 150, 0x1d3a6a, 0.45);
+    this.ch2Label(W / 2, cy - 56, 'экран выбора уровня (значок и строка условия)');
+    conditionIconImage(this, 'arrhythmia', 22).setPosition(190, cy - 14);
+    this.add.text(220, cy - 14, 'Уровень 27 · «Аритмия»: паузы между волнами случайные', { fontFamily: 'Arial', fontSize: '18px', color: '#e8f0ff' }).setOrigin(0, 0.5);
+    conditionIconImage(this, 'tachycardia', 22).setPosition(190, cy + 38);
+    this.add.text(220, cy + 38, 'Уровень 28 · «Тахикардия»: бактерии быстрее на 20 %, монет больше на 20 %', { fontFamily: 'Arial', fontSize: '18px', color: '#e8f0ff' }).setOrigin(0, 0.5);
+  }
+
+  /** Плотная поздняя сцена главы 14 (`?qa&artsheet=c14s`): клапаны, яйца, башни V–VIII, толпа с Наседками, Кладка, Колосс и Мотор. */
+  private chapter14Scene(): void {
+    const W = CONFIG.screen.width;
+    const H = CONFIG.screen.height;
+    this.add.rectangle(W / 2, H / 2, W, H, Phaser.Display.Color.HexStringToColor(MAP_COLORS.background).color);
+    const tile = CONFIG.map.tile * 0.8;
+    const size = tile - 5;
+    const laneRows = [3, 7];
+    const laneY = laneRows.map((r) => (r + 0.5) * tile);
+    const at = (c: number, r: number): [number, number] => [(c + 0.5) * tile, (r + 0.5) * tile];
+    const g = this.add.graphics();
+    const cols = Math.ceil(W / tile);
+    const rows = Math.ceil(H / tile);
+    for (let c = 0; c < cols; c++) {
+      for (let r = 0; r < rows; r++) {
+        if (laneRows.includes(r)) continue;
+        const [x, y] = at(c, r);
+        g.fillStyle(0x24457a, 1).fillRoundedRect(x - size / 2, y - size / 2, size, size, 10);
+        g.lineStyle(1.5, 0x33578f, 1).strokeRoundedRect(x - size / 2, y - size / 2, size, size, 10);
+      }
+    }
+    for (const ly of laneY) {
+      this.add.rectangle(W / 2, ly, W, CONFIG.map.pathWidth * 0.8 + 10, Phaser.Display.Color.HexStringToColor(MAP_COLORS.laneOuter).color);
+      this.add.rectangle(W / 2, ly, W, CONFIG.map.pathWidth * 0.8, Phaser.Display.Color.HexStringToColor(MAP_COLORS.lane).color);
+    }
+    valveImage(this, CONFIG.map.pathWidth * 0.8, true).setPosition(700, laneY[0]);
+    valveImage(this, CONFIG.map.pathWidth * 0.8, false).setPosition(860, laneY[1]);
+    const towers: [number, number, TowerId, number][] = [
+      [1, 2, 'pill', 6], [12, 2, 'lamp', 5], [5, 4, 'syringe', 5], [14, 4, 'fizz', 7], [2, 6, 'ampule', 4], [6, 6, 'vitamin', 6], [11, 8, 'syrup', 5], [19, 8, 'pill', 6], [17, 4, 'antibiotic', 5], [16, 2, 'drip', 4], [9, 5, 'frost', 6],
+    ];
+    for (const [c, r, id, lv] of towers) {
+      const holder = this.add.container(...at(c, r));
+      createTowerArtSample(this, holder, id, lv, false, false);
+      holder.setScale(0.8);
+    }
+    let seed = 53;
+    const rnd = (): number => ((seed = (seed * 16807) % 2147483647) / 2147483647);
+    const crowd: BacteriumKind[] = ['coccus', 'mutant', 'rod', 'swarm', 'swarm', 'armored', 'tracker', 'stealth', 'parasite', 'coccus', 'swarm', 'mutant', 'regen', 'commander', 'coccus', 'toxin', 'rod', 'swarm'];
+    crowd.forEach((kind, i) => {
+      const lane = laneY[i % 2];
+      const x = 60 + (i / crowd.length) * (W - 120) + (rnd() - 0.5) * 30;
+      const y = lane + (rnd() - 0.5) * 34;
+      const s = bacteriumSample(this, kind, CONFIG.types[kind].hp, CONFIG.types[kind].hp, false, false, 'signs').setPosition(x, y).setScale(0.8);
+      if (kind === 'rod') s.setRotation(Math.PI / 2);
+      if (kind === 'stealth') s.setAlpha(0.62);
+    });
+    for (const [x, y] of [[250, laneY[0] - 4], [620, laneY[1] + 4], [1190, laneY[0] + 4]]) ch14BodyImage(this, 'nester', NESTER_RADIUS).setPosition(x, y).setScale(0.8);
+    for (const [x, y, c] of [[300, laneY[0] + 8, 0], [668, laneY[1] - 6, 1], [400, laneY[0] - 10, 0], [436, laneY[0] + 12, 0], [420, laneY[0] - 2, 1]]) eggImage(this, EGG_RADIUS, c === 1).setPosition(x, y).setScale(0.8);
+    this.ch14Boss(490, laneY[0], 'clutch', 0.8);
+    pulseRingImage(this, 200, CH14_COLORS.colossusRing).setPosition(320, laneY[1]).setScale(0.8);
+    this.ch14Boss(320, laneY[1], 'colossus', 0.6);
+    this.ch14Boss(1030, laneY[1], 'motor', 0.8);
+    conditionIconImage(this, 'arrhythmia', 22).setPosition(W - 40, 36);
   }
 }
