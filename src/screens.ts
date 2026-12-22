@@ -34,6 +34,9 @@ export interface ScreenInfo {
   levels?: LevelCardInfo[];
   /** Надписи без нажатия (например, строка об авторском праве в меню): центр и размер на экране игры. */
   labels?: Record<string, Rect>;
+  /** Альманах, вкладка «Бактерии»: строка над списком и башни рядов «Бьют» и «Плохо бьют» (`all` — слова «все остальные»). */
+  hint?: string;
+  marks?: Record<string, { good: string[]; bad: string[] | 'all' }>;
 }
 
 declare global {
