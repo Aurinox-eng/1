@@ -1,31 +1,10 @@
 {
+  "note": "3: из чего складывается время партии; кадр 8 и 16 мс, один и четыре бота на машине",
   "stateRun": "50900588523",
   "maxParallelJobs": 3,
   "jobs": [
-    {
-      "id": "a",
-      "level": 12,
-      "prev": 11,
-      "lanes": "1",
-      "procs": 1,
-      "extra": "--step"
-    },
-    {
-      "id": "b",
-      "level": 12,
-      "prev": 11,
-      "lanes": "2 3 4",
-      "procs": 3,
-      "extra": "--step"
-    },
-    {
-      "id": "c",
-      "level": 16,
-      "prev": 15,
-      "lanes": "1 2 3",
-      "procs": 3,
-      "extra": "--step"
-    }
-  ],
-  "note": "2: ключ --step добавлен в список известных боту"
+    { "id": "f8", "level": 12, "prev": 11, "lanes": "1", "procs": 1, "extra": "--step=8", "games": 1, "replays": 1 },
+    { "id": "f16", "level": 12, "prev": 11, "lanes": "1", "procs": 1, "extra": "--step=16", "games": 1, "replays": 1 },
+    { "id": "p4", "level": 12, "prev": 11, "lanes": "1 2 3 4", "procs": 4, "extra": "--step=8", "games": 1, "replays": 1 }
+  ]
 }

@@ -10,8 +10,14 @@
  * часам, поэтому и для них время одно. Работает только вместе с `--norender` (без него кадры идут по requestAnimationFrame).
  */
 
-/** Часы партии: page — страница, которую ведёт бот (null — обычный режим), ms — сколько миллисекунд ей отмерено. */
-export const clock = { page: null, ms: 0 };
+/** Кадр по умолчанию, мс: как в обычном режиме (`&norender` — цель 120 кадров в секунду, задержка 1000/120 отбрасывает дробную часть). */
+export const STEP_FRAME_MS = 8;
+
+/** Часы партии: page — страница, которую ведёт бот (null — обычный режим), ms — сколько миллисекунд ей отмерено, spent — сколько настоящих мс ушло на расчёт игры и на снимки состояния. */
+export const clock = { page: null, ms: 0, spent: { game: 0, state: 0 } };
+
+/** Начать партию в пошаговом режиме: дальше ожидания бота просчитывают время этой страницы. */
+export const startStepClock = (page) => Object.assign(clock, { page, ms: 0, spent: { game: 0, state: 0 } });
 
 /** Время для ожиданий бота, мс: в пошаговом режиме — отмеренное странице, иначе настоящее. */
 export const now = () => (clock.page ? clock.ms : Date.now());
@@ -19,23 +25,33 @@ export const now = () => (clock.page ? clock.ms : Date.now());
 /** Продвинуть время страницы на ms миллисекунд. */
 export async function advance(ms) {
   clock.ms += ms;
+  const started = performance.now();
   await clock.page.evaluate((step) => window.__stepClock.advance(step), ms);
+  clock.spent.game += performance.now() - started;
 }
 
-/** Подменить часы во всех страницах контекста (вызывать до открытия страницы). */
-export const installStepClock = (context) => context.addInitScript(pageClock);
+/** Снимок состояния игры одной строкой JSON: разбор строки в разы дешевле, чем передача объекта из тысяч полей по частям. */
+export async function stepState(page) {
+  const started = performance.now();
+  const json = await page.evaluate(() => (window.__pvb ? JSON.stringify(window.__pvb.getState()) : ''));
+  clock.spent.state += performance.now() - started;
+  return json ? JSON.parse(json) : undefined;
+}
+
+/** Подменить часы во всех страницах контекста (вызывать до открытия страницы); frameMs — длина кадра. */
+export const installStepClock = (context, frameMs = STEP_FRAME_MS) => context.addInitScript(pageClock, frameMs);
 
 /** Выполняется в странице до кода игры. */
-function pageClock() {
+function pageClock(frameMs) {
   const startPerf = performance.now();
   const startDate = Date.now();
   let time = 0; // сколько миллисекунд отмерил бот
   let lastId = 0;
   const timers = new Map(); // номер → { at — когда сработать, every — период (0 — один раз), fn, args }
   const add = (fn, ms, every, args) => {
-    // как в браузере: дробная часть задержки отбрасывается (1000/120 = 8,33 → 8 мс)
-    const delay = Math.max(0, Math.trunc(Number(ms)) || 0);
-    timers.set(++lastId, { at: time + delay, every: every ? Math.max(1, delay) : 0, fn, args });
+    // как в браузере, дробная часть задержки отбрасывается; короче кадра таймеров нет
+    const delay = Math.max(frameMs, Math.trunc(Number(ms)) || 0);
+    timers.set(++lastId, { at: time + delay, every: every ? delay : 0, fn, args });
     return lastId;
   };
   performance.now = () => startPerf + time;

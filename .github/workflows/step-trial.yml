@@ -14,7 +14,7 @@ permissions:
   actions: read # вложения готового прогона
 
 concurrency:
-  group: step-trial-${{ github.ref }}
+  group: step-trial-${{ github.sha }}
   cancel-in-progress: false
 
 jobs:
@@ -37,7 +37,7 @@ jobs:
 
   trial:
     needs: plan
-    name: уровень ${{ matrix.level }} · дорожки ${{ matrix.lanes }} · по ${{ matrix.procs }}
+    name: уровень ${{ matrix.level }} · дорожки ${{ matrix.lanes }} · по ${{ matrix.procs }} · ${{ matrix.extra }}
     runs-on: ubuntu-latest
     timeout-minutes: 180
     strategy:
@@ -73,13 +73,15 @@ jobs:
           LANES: ${{ matrix.lanes }}
           PROCS: ${{ matrix.procs }}
           EXTRA: ${{ matrix.extra }}
+          GAMES: ${{ matrix.games || 12 }}
+          REPLAYS: ${{ matrix.replays || 3 }}
         run: |
           set +e
           start=$(date +%s)
           lane() {
             # shellcheck disable=SC2086
             node qa/bot.mjs --strategy=review --runs=1 --run-offset=$(($1 - 1)) --speed=2 --canvas --norender $EXTRA \
-              --ladder=12 --ladder-total=24 --ladder-budget-sec=9000 --from-level="$LEVEL" --to-level="$LEVEL" --mut='fx:v;replays:3' \
+              --ladder="$GAMES" --ladder-total=24 --ladder-budget-sec=9000 --from-level="$LEVEL" --to-level="$LEVEL" --mut="fx:v;replays:$REPLAYS" \
               --state-in="state-in/ladder-state-L${PREV}-lane$1-b/state-out.json" --state-out="state-out-$1.json" --max-real-sec=7200 \
               --tag="trial-L${LEVEL}-lane$1" > "lane-$1.log" 2>&1
             echo "дорожка $1: код $?, прошло $(($(date +%s) - start)) с"

@@ -88,7 +88,7 @@ import {
   dnaCapOf,
   nextRing,
 } from './lib.mjs';
-import { clock, installStepClock, now } from './step-clock.mjs';
+import { clock, installStepClock, now, startStepClock, STEP_FRAME_MS, stepState } from './step-clock.mjs';
 
 // ------------------------------------------------------------------ параметры бота
 
@@ -238,7 +238,7 @@ const HELP = `Бот-замерщик баланса: играет целые п
   --lamps[=1|veteran|first]             Лампы против скрытных (как раньше)
   --farm                                (лестница) контроль «фарма»: повтор пройденного уровня после первой победы
   --norender, --canvas                  не рисовать сцену / рисовать через canvas
-  --step                                пошаговый режим: без ожидания настоящих часов (только с --norender; qa/step-clock.mjs)
+  --step[=N]                            пошаговый режим: без ожидания настоящих часов, кадр N мс (по умолчанию 8; только с --norender; qa/step-clock.mjs)
   --help                                эта справка
 
 Сначала соберите тестовую игру: npm run build:qa.`;
@@ -495,7 +495,7 @@ const LADDER_TOTAL = numArg('ladder-total', 0, { min: 0, max: 40, int: true }) |
 const LADDER_BUDGET_SEC = numArg('ladder-budget-sec', 0, { min: 0, max: 100000 });
 const LADDER_LAST = args['ladder-last'] === true;
 // --step — пошаговый режим: игра считается без ожидания настоящих часов (qa/step-clock.mjs); только вместе с --norender
-const STEP = args.step === true;
+const STEP = args.step === undefined ? 0 : args.step === true ? STEP_FRAME_MS : numArg('step', STEP_FRAME_MS, { min: 1, max: 50, int: true }); // длина кадра, мс (0 — обычный режим)
 if (STEP && !args.norender) die('--step работает только вместе с --norender.');
 const PROCESS_START = Date.now();
 // --farm: контроль «фарма» очков ДНК (решение владельца 13 октября, docs/tester-feedback-plan.md): после первой победы на уровне L дорожка играет одну повторную партию на
@@ -1520,7 +1520,7 @@ function makePlayer({ world, rng, buttons, forced = null, mapId = null }) {
 
 class FatalConsole extends Error {}
 
-const getState = (page) => page.evaluate(() => window.__pvb?.getState());
+const getState = (page) => (STEP ? stepState(page) : page.evaluate(() => window.__pvb?.getState()));
 
 /** Ждёт, пока условие выполнится (возвращает состояние); по истечении времени возвращает последнее состояние (не бросает). */
 async function pollUntil(page, predicate, timeoutMs, pollMs = 35) {
@@ -1574,9 +1574,9 @@ async function playGame(browser, baseUrl, run, metaLevels = null, salt = '', lev
   const profile = PROFILE;
   const rng = makeRng(`${SEED}:${STRATEGY_LABEL}:${run}${salt}`);
   const context = await browser.newContext({ viewport: { width: W, height: H }, deviceScaleFactor: 1, locale: 'ru-RU' });
-  if (STEP) await installStepClock(context);
+  if (STEP) await installStepClock(context, STEP);
   const page = await context.newPage();
-  if (STEP) Object.assign(clock, { page, ms: 0 }); // с этого места ожидания бота просчитывают время игры (qa/step-clock.mjs)
+  if (STEP) startStepClock(page); // с этого места ожидания бота просчитывают время игры (qa/step-clock.mjs)
   page.setDefaultTimeout(30000);
   const problems = [];
   const warnings = [];
@@ -2200,6 +2200,7 @@ async function playGame(browser, baseUrl, run, metaLevels = null, salt = '', lev
       warnings: [...new Set(warnings)],
     };
   } finally {
+    if (STEP) console.log(`  пошаговый режим: просчитано ${Math.round(clock.ms / 1000)} с часов, реально ${Math.round((Date.now() - realStart) / 1000)} с (игра ${Math.round(clock.spent.game / 1000)}, снимки состояния ${Math.round(clock.spent.state / 1000)})`);
     clock.page = null;
     await context.close().catch(() => {});
   }
