@@ -11,7 +11,7 @@
  */
 import fs from 'node:fs';
 import path from 'node:path';
-import { graphLayout } from './graph-layout.mjs';
+import { AIM_STEPS, graphLayout } from './graph-layout.mjs';
 import { launchBrowser, parseArgs, readConfigNumber, readTowerTable, ROOT, startServer } from './lib.mjs';
 
 const args = parseArgs(process.argv.slice(2));
@@ -49,7 +49,7 @@ try {
     for (let c = 0; c < map.cols; c++) for (let r = 0; r < map.rows; r++) if (!taken.has(`${c},${r}`)) cand.push([c, r]);
     const ok = await page.evaluate((list) => list.map(([c, r]) => window.__pvb.placeTower('pill', c, r, 1)), cand);
     const cells = cand.filter((_, i) => ok[i]);
-    const beamLen = await page.evaluate(({ cells, orgW, tile, L }) => cells.map(([c, r]) => [0, 1, 2, 3, 4, 5, 6, 7].map((d) => window.__pvb.toothCut(orgW + tile * (c + 0.5), tile * (r + 0.5), (d / 8) * 2 * Math.PI, L))), { cells, orgW: map.orgW, tile: map.tile, L: BEAM_L });
+    const beamLen = await page.evaluate(({ cells, orgW, tile, L, S }) => cells.map(([c, r]) => Array.from({ length: S }, (_, i) => i).map((d) => window.__pvb.toothCut(orgW + tile * (c + 0.5), tile * (r + 0.5), (d / S) * 2 * Math.PI, L))), { cells, orgW: map.orgW, tile: map.tile, L: BEAM_L, S: AIM_STEPS });
     await page.close();
     const routes = graphLayout({ graph, map: { orgW: map.orgW, tile: map.tile }, cols: map.cols, rows: map.rows, ranges: ranges(SETS[RULE_SET]), beam: { length: BEAM_L, halfWidth: BEAM_HW + 22 }, toothRadius: readConfigNumber('obstacles', 'toothRadius') }).routes;
     const byId = new Map(graph.edges.map((e) => [e.id, e]));
@@ -84,12 +84,12 @@ try {
         const list = [];
         cells.forEach(([c, r], i) => {
           const [cx, cy] = center(c, r);
-          for (let d = 0; d < 8; d++) {
-            const ang = (d / 8) * 2 * Math.PI;
+          for (let d = 0; d < AIM_STEPS; d++) {
+            const ang = (d / S) * 2 * Math.PI;
             const ux = Math.cos(ang);
             const uy = Math.sin(ang);
             const Lb = beamLen[i][d];
-            list.push({ cell: [c, r], dir: d * 45, ...measure((x, y) => { const dx = x - cx; const dy = y - cy; const a = dx * ux + dy * uy; return a >= 0 && a <= Lb && Math.abs(-dx * uy + dy * ux) <= BEAM_HW; }) });
+            list.push({ cell: [c, r], dir: (d * 360) / AIM_STEPS, ...measure((x, y) => { const dx = x - cx; const dy = y - cy; const a = dx * ux + dy * uy; return a >= 0 && a <= Lb && Math.abs(-dx * uy + dy * ux) <= BEAM_HW; }) });
           }
         });
         lists.syringe = list.sort((a, z) => z.tot - a.tot);
