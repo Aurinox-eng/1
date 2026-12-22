@@ -106,6 +106,30 @@ jobs:
           for n in $LANES; do echo "=== уровень $LEVEL дорожка $n"; cat "lane-$n.log"; done
           if grep -l '^❌\|Остановлено' lane-*.log; then exit 1; fi
           uptime
+      - name: Сводка потерь жизней
+        if: always()
+        run: |
+          cat > "$RUNNER_TEMP/losses.mjs" <<'JS'
+          import fs from 'node:fs';
+          const dir = 'qa/bot-results';
+          const add = (o, k, v = 1) => { o[k] = (o[k] ?? 0) + v; };
+          const top = (o, n = 14) => Object.entries(o).sort((a, b) => b[1] - a[1]).slice(0, n).map(([k, v]) => `${k} ${Math.round(v)}`).join(', ');
+          const games = (o) => (o && typeof o === 'object' ? ('lifeLossKinds' in o ? [o] : Object.values(o).flatMap(games)) : []);
+          for (const f of fs.readdirSync(dir).filter((x) => x.endsWith('.json'))) {
+            const list = games(JSON.parse(fs.readFileSync(`${dir}/${f}`, 'utf8'))).filter((g) => !g.replay);
+            const kinds = {}; const waves = {}; const leak = {}; const tl = {};
+            for (const g of list) {
+              for (const k of g.lifeLossKinds) add(kinds, k);
+              for (const w of g.lifeLossWaves) add(waves, w);
+              for (const [k, v] of Object.entries(g.leakLives ?? {})) add(leak, k, v);
+              for (const t of g.timeline ?? []) (tl[t.wave] ??= []).push(t);
+            }
+            console.log(`ПОТЕРИ ${f}: партий ${list.length} | дошли: ${top(leak)} | впереди: ${top(kinds)} | по волнам: ${Object.entries(waves).map(([w, n]) => `${w}:${n}`).join(' ')}`);
+            const mean = (a, k) => Math.round((a.reduce((x, t) => x + (t[k] ?? 0), 0) / a.length) * 10) / 10;
+            console.log(`ХОД ${f}: ${Object.entries(tl).slice(0, 20).map(([w, a]) => `в${w} башен ${mean(a, 'towers')} урон/с ${mean(a, 'dps')} прочность ${mean(a, 'hpSpawned')} жизни ${mean(a, 'lives')} монеты ${mean(a, 'coins')}`).join(' | ')}`);
+          }
+          JS
+          node "$RUNNER_TEMP/losses.mjs"
       - uses: actions/upload-artifact@v4
         if: always()
         with:
