@@ -29,7 +29,7 @@ import { Plaque } from '../objects/Plaque';
 import { Plug } from '../objects/Plug';
 import { cartilageImage, spitBlobImage } from '../objects/chapter3Art';
 import { septumImage } from '../objects/chapter9Art';
-import { activeCondition, canSell, conditionFlush, conditionIncomeMul, conditionHealShare, conditionLifeDamage, conditionPauseMul, conditionPoisonMul, conditionTowerDamageMul, conditionRangeMul, conditionPuddleSecMul, conditionRewardMul, conditionSneeze, conditionSpawnGapMul, conditionStartCoins, conditionThrombusUntil, conditionTowerSpeedMul, conditionWaveMul, levelCondition, setActiveCondition, towerLimit } from '../conditions';
+import { activeCondition, canSell, conditionFlush, conditionIncomeMul, conditionHealShare, conditionLifeDamage, conditionLives, conditionPauseMul, conditionPoisonMul, conditionTowerDamageMul, conditionRangeMul, conditionPuddleSecMul, conditionRewardMul, conditionSneeze, conditionSpawnGapMul, conditionStartCoins, conditionThrombusUntil, conditionTowerSpeedMul, conditionWaveMul, levelCondition, setActiveCondition, towerLimit } from '../conditions';
 import { conditionIconImage, toothImage } from '../objects/chapter2Art';
 import { Trap } from '../objects/Trap';
 import { Antibody } from '../objects/Antibody';
@@ -634,7 +634,7 @@ export class GameScene extends Phaser.Scene {
         openPlug(i);
         return;
       }
-      const plug = new Plug(this, mapLayer, i, spec.dna === true, spec.thrombus === true);
+      const plug = new Plug(this, mapLayer, i, spec.dna === true, spec.thrombus === true, spec.lymph === true);
       this.plugs.push(plug);
       for (const key of plug.keys) this.plugTiles.add(key);
     });
@@ -805,6 +805,7 @@ export class GameScene extends Phaser.Scene {
     this.applyHealing(dt);
     this.applyDetoxHealing(dt);
     this.applyHaste();
+    this.applyShields(dt);
     this.applySteals();
     this.applySneeze(dt);
     this.applyMerges();
@@ -1059,7 +1060,7 @@ export class GameScene extends Phaser.Scene {
 
   /** Жизней в начале партии: из таблицы плюс купленные улучшения (docs/upgrades.md). */
   private maxLives(): number {
-    return CONFIG.lives.start + livesBonus();
+    return CONFIG.lives.start + livesBonus() + conditionLives();
   }
 
   /** Множитель наград текущей волны по кривой `economy.rewardCurve` (точки [волна, множитель], между ними — по прямой). */
@@ -1295,6 +1296,8 @@ export class GameScene extends Phaser.Scene {
       for (const b of hits) {
         const mul = b.boss ? CONFIG.spray.bossKnockMul : small.includes(b.kind) ? st.smallKnockMul : 1;
         b.pushBack(st.knockPx * mul);
+        // «Смыв»: отброс гасит щит Щитоносца (глава 12)
+        if (st.flush && b.kind === 'shielder' && !b.boss) b.shieldOffLeft = CONFIG.shieldRules.flushSec;
         if (st.wetSec > 0 && CONFIG.types[b.kind].slowImmune === 0) b.slow(st.wetFactor, st.wetSec);
         if (st.knockFreezeSec > 0) b.freeze(st.knockFreezeSec);
         if (st.stunSec > 0) b.hold(st.stunSec);
@@ -1980,6 +1983,25 @@ export class GameScene extends Phaser.Scene {
         if (bacterium === commander) continue;
         if (Math.hypot(bacterium.x - commander.x, bacterium.y - commander.y) > hasteRadius) continue;
         bacterium.haste = Math.max(bacterium.haste, hasteFactor);
+      }
+    }
+  }
+
+  /** Щит соседям (глава 12): бактерии в кольце Щитоносца, Бастиона или Цитадели получают прибавку к броне (сильнейшую; себе не даёт); выставляется заново каждый кадр. */
+  private applyShields(dt: number): void {
+    const bearers: Bacterium[] = [];
+    for (const b of this.bacteria) {
+      b.armorGift = 0;
+      if (b.kind !== 'shielder') continue;
+      b.stepShield(dt);
+      if (b.shieldGives > 0) bearers.push(b);
+    }
+    const r2 = CONFIG.shieldRules.radiusPx ** 2;
+    for (const bearer of bearers) {
+      const add = bearer.shieldGives;
+      for (const b of this.bacteria) {
+        if (b === bearer || b.armorGift >= add || (b.x - bearer.x) ** 2 + (b.y - bearer.y) ** 2 > r2) continue;
+        b.armorGift = add;
       }
     }
   }

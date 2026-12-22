@@ -28,6 +28,9 @@ export const CH10_BOSS_ART: Partial<Record<BossId, 'shell' | 'chameleon' | 'turn
 /** Боссы главы 11 со своим рисунком тела по листу главы (`chapter11Art.ts`). */
 export const CH11_BOSS_ART: Partial<Record<BossId, 'deep' | 'clot'>> = { deep: 'deep', clot: 'clot' };
 
+/** Боссы главы 12 со своим рисунком тела по листу главы (`chapter12Art.ts`). */
+export const CH12_BOSS_ART: Partial<Record<BossId, 'bastion' | 'citadel'>> = { bastion: 'bastion', citadel: 'citadel' };
+
 export const BOSS_TINT: Partial<Record<BossId, number>> = {
   swarmQueen: 0xb8f4ec,
   sporeMother: 0xf6c2e2,

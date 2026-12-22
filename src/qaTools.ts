@@ -247,7 +247,7 @@ export function qaSnapshot(s: GameSceneInternals): DebugSnapshot {
     teeth: [...TOOTH_TILES],
     // глава 3: хрящ, пробки (целые), клетки у веток целых пробок, закрытые рёбра, капсулы ДНК партии, плевки и попадания слизи
     cartilage: [...CARTILAGE_TILES],
-    plugs: s.plugs.map((p: any) => ({ index: p.index, x: p.x, y: p.y, r: p.radius, hits: p.hits, keys: p.keys, capsule: p.capsule, thrombus: p.thrombus, broken: p.broken })),
+    plugs: s.plugs.map((p: any) => ({ index: p.index, x: p.x, y: p.y, r: p.radius, hits: p.hits, keys: p.keys, capsule: p.capsule, thrombus: p.thrombus, lymph: p.lymph, hitsNeeded: p.hitsNeeded, broken: p.broken })),
     plugTiles: [...s.plugTiles],
     plugsBroken: s.plugsBroken,
     closedEdges: [...CLOSED_EDGES],
@@ -316,6 +316,8 @@ export function qaSnapshot(s: GameSceneInternals): DebugSnapshot {
       memory2: b.memory2,
       diveCount: b.diveCount,
       dives: b.dives,
+      armorGift: b.armorGift,
+      shieldGives: b.shieldGives,
       latchedTo: b.latchedTo ? { col: b.latchedTo.col, row: b.latchedTo.row } : null,
       latchedCount: (b.latchedTo ? 1 : 0) + b.latchedMore.length,
       lead: b.leadPlan?.radius ?? 0,

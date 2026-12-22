@@ -328,7 +328,7 @@ export interface DebugSnapshot {
   /** Глава 3: клетки с хрящом; целые пробки (номер, центр, радиус, удары, клетки у ветки, капсула ДНК); клетки, которые они ещё закрывают; сколько разбито; закрытые рёбра;
    *  очки ДНК из капсул этой партии; комков слизи в полёте; плевков и попаданий слизи за партию; предел башен условия «Запас» (null — без предела). */
   cartilage: string[];
-  plugs: { index: number; x: number; y: number; r: number; hits: number; keys: string[]; capsule: boolean; thrombus: boolean; broken: boolean }[];
+  plugs: { index: number; x: number; y: number; r: number; hits: number; keys: string[]; capsule: boolean; thrombus: boolean; lymph: boolean; hitsNeeded: number; broken: boolean }[];
   plugTiles: string[];
   plugsBroken: number;
   closedEdges: number[];
@@ -407,6 +407,9 @@ export interface DebugSnapshot {
     memory2: string | null;
     diveCount: number;
     dives: boolean;
+    /** Глава 12: прибавка к броне от Щитоносца рядом; сколько брони даёт соседям сама. */
+    armorGift: number;
+    shieldGives: number;
     /** Скорость без замедлений и рывков, пикселей в секунду (с условием уровня «Сладкое»). */
     speed: number;
     latchedTo: { col: number; row: number } | null;

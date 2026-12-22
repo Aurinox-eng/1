@@ -10,6 +10,7 @@
  */
 import { CONFIG, type UpgradeBranch, type UpgradeEffect } from './config';
 import { QA_MODE, READY_OVERRIDE } from './debug';
+import { conditionMiniBossDnaMul, levelCondition } from './conditions';
 import { emptyMeta, loadMeta, MAX_LOG, MAX_LOG_LEN, MAX_SETTLED, maxLevel, META_KEY, nodesOfLevels, saveMeta, tryLoadMeta, UPGRADE_IDS, type MetaSave, type UpgradeId } from './save';
 import { CORE, NET, nodeKey } from './treeNet';
 import { setLevelReachedCheck, setTowerOwnedCheck } from './progress';
@@ -422,7 +423,9 @@ export function dnaParts(input: DnaInput): DnaParts {
   const coinsRaw = input.won && coinsPerPoint > 0 ? Math.min(Math.floor(Math.max(0, input.coinsLeft) / coinsPerPoint), Math.floor(full * coinsCapShare)) : 0;
   const fresh = freshBossBits(input.level, input.bossBits);
   let bosses = 0;
-  for (let bit = 0; bit < 4; bit++) if (fresh & (1 << bit)) bosses += miniBossFirst;
+  // «Лимфоузлы» (уровень 23): за мини-боссов очков больше
+  const miniBoss = miniBossFirst * conditionMiniBossDnaMul(levelCondition(input.level));
+  for (let bit = 0; bit < 4; bit++) if (fresh & (1 << bit)) bosses += miniBoss;
   if (fresh & (1 << 4)) bosses += bossFirst;
   const flawless = input.won && input.flawless && !(state.flawless[input.level - 1] > 0) ? Math.round(full * flawlessShare) : 0;
   const waves = input.replay ? Math.floor(full * replayFactor) : full;

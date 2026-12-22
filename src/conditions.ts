@@ -10,12 +10,13 @@ import { LEVEL_WAVES, QA_CONDITION } from './debug';
  * «Флора» — бактерии прочнее, Пробиотик приносит больше; «Перистальтика» — бактерии быстрее; «Промывание» — волны выходят плотными пачками; «Резистентность» — одна башня бьёт слабее;
  * «Фильтр» — рой и споры не отнимают жизни, остальные отнимают больше; «Обезвоживание» — паузы между волнами короче;
  * «Детокс» — яд Антибиотика сильнее, бактерии лечатся; «Обострение» — с волны `exacerbation.fromWave` паузы между волнами короче;
- * «Жар» — бактерии и башни быстрее; «Тромб» — ветка с тромбом закрыта до волны `thrombus.untilWave`.
+ * «Жар» — бактерии и башни быстрее; «Тромб» — ветка с тромбом закрыта до волны `thrombus.untilWave`;
+ * «Лимфоузлы» — мини-боссы прочнее, ДНК за первую победу над ними больше; «Иммунный ответ» — жизней больше, награда меньше.
  * Условие берётся по таблице `conditions.byLevel` (в режиме проверки — только с `&levelwaves`, как карта и волны уровня); `?qa&cond=…` ставит условие на любом уровне.
  */
-export type ConditionId = 'sweet' | 'nosell' | 'congestion' | 'reserve' | 'swelling' | 'crust' | 'sneeze' | 'breath' | 'acidic' | 'hunger' | 'flora' | 'peristalsis' | 'flush' | 'resistance' | 'filter' | 'dehydration' | 'detox' | 'exacerbation' | 'heat' | 'thrombus';
+export type ConditionId = 'sweet' | 'nosell' | 'congestion' | 'reserve' | 'swelling' | 'crust' | 'sneeze' | 'breath' | 'acidic' | 'hunger' | 'flora' | 'peristalsis' | 'flush' | 'resistance' | 'filter' | 'dehydration' | 'detox' | 'exacerbation' | 'heat' | 'thrombus' | 'lymphnodes' | 'immune';
 
-const IDS: ReadonlyArray<ConditionId> = ['sweet', 'nosell', 'congestion', 'reserve', 'swelling', 'crust', 'sneeze', 'breath', 'acidic', 'hunger', 'flora', 'peristalsis', 'flush', 'resistance', 'filter', 'dehydration', 'detox', 'exacerbation', 'heat', 'thrombus'];
+const IDS: ReadonlyArray<ConditionId> = ['sweet', 'nosell', 'congestion', 'reserve', 'swelling', 'crust', 'sneeze', 'breath', 'acidic', 'hunger', 'flora', 'peristalsis', 'flush', 'resistance', 'filter', 'dehydration', 'detox', 'exacerbation', 'heat', 'thrombus', 'lymphnodes', 'immune'];
 const QA_PICK: ConditionId | null = IDS.find((id) => id === QA_CONDITION) ?? null;
 
 /** Условие уровня `level` (нет — null). */
@@ -55,6 +56,21 @@ export function conditionThrombusUntil(): number {
 /** Множитель прочности бактерий и боссов от условия партии («Флора»). */
 export function conditionHpMul(): number {
   return active === 'flora' ? CONFIG.conditions.flora.hpMul : 1;
+}
+
+/** «Лимфоузлы» (уровень 23): множитель прочности мини-боссов; без условия — 1. */
+export function conditionMiniBossHpMul(): number {
+  return active === 'lymphnodes' ? CONFIG.conditions.lymphnodes.miniBossHpMul : 1;
+}
+
+/** «Лимфоузлы» (уровень 23): множитель очков ДНК за первую победу над мини-боссом уровня с условием `id`. */
+export function conditionMiniBossDnaMul(id: ConditionId | null): number {
+  return id === 'lymphnodes' ? CONFIG.conditions.lymphnodes.miniBossDnaMul : 1;
+}
+
+/** «Иммунный ответ» (уровень 24): прибавка к жизням партии, штук. */
+export function conditionLives(): number {
+  return active === 'immune' ? CONFIG.conditions.immune.lives : 0;
 }
 
 /** «Резистентность» (уровень 16): множитель урона башни вида `towerId` (удар и яд); у остальных башен и без условия — 1. */
@@ -106,6 +122,7 @@ export function conditionRewardMul(): number {
   if (active === 'congestion') return CONFIG.conditions.congestion.rewardMul;
   if (active === 'swelling') return CONFIG.conditions.swelling.rewardMul;
   if (active === 'hunger') return CONFIG.conditions.hunger.rewardMul;
+  if (active === 'immune') return CONFIG.conditions.immune.rewardMul;
   return 1;
 }
 
@@ -186,5 +203,7 @@ export function conditionLine(id: ConditionId): string {
   if (id === 'exacerbation') return t('condExacerbation', { n: CONFIG.conditions.exacerbation.fromWave, mul: Math.round(1 / CONFIG.conditions.exacerbation.pauseMul) });
   if (id === 'heat') return t('condHeat', { pct: Math.round((CONFIG.conditions.heat.speedMul - 1) * 100) });
   if (id === 'thrombus') return t('condThrombus', { n: CONFIG.conditions.thrombus.untilWave });
+  if (id === 'lymphnodes') return t('condLymphnodes', { pct: Math.round((CONFIG.conditions.lymphnodes.miniBossHpMul - 1) * 100), mul: CONFIG.conditions.lymphnodes.miniBossDnaMul });
+  if (id === 'immune') return t('condImmune', { n: CONFIG.conditions.immune.lives, pct: Math.round((1 - CONFIG.conditions.immune.rewardMul) * 100) });
   return t('condNoSell');
 }

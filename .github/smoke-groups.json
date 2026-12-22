@@ -54,6 +54,12 @@
     "towers_only": "ch11"
   },
   {
+    "group": "Глава 12: Щитоносец, Бастион, Цитадель, карта «Лимфа», лимфоузел, условия «Лимфоузлы» и «Иммунный ответ» (towers, часть 7)",
+    "key": "towers-g",
+    "scenarios": "towers",
+    "towers_only": "ch12"
+  },
+  {
     "group": "Карточка, слияние, мутации, «Продолжить» в режиме постройки, клавиши (card, merge, mutations, sell, special, strip, sell-gap, resume-tap, keys)",
     "key": "card",
     "scenarios": "card merge mutations sell special strip sell-gap resume-tap keys",

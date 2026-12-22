@@ -1,6 +1,6 @@
 import Phaser from 'phaser';
 import { conditionArmorMul } from '../conditions';
-import { conditionHpMul, conditionSpeedMul } from '../conditions';
+import { conditionHpMul, conditionMiniBossHpMul, conditionSpeedMul } from '../conditions';
 import { CONFIG, type BossId, type BossSpec, type Ward } from '../config';
 import { ACID_EDGES, EDGES_FROM, EDGES_TO, FLOW_EDGES } from '../level';
 import { pointAt, type Edge } from '../pathing';
@@ -9,9 +9,10 @@ import { COLORS, TOWER_MARK } from '../theme';
 import { artDensity, artImage, bakeArt, discImage, ringImage, setArt, squareBox, type ArtBox } from '../art';
 import type { Tower } from './Tower';
 import { bodyHalfSize, crackCount, drawCracks, drawShape, hasRadialCracks, shellWidth, SPLITTER_LOBE_OFFSET } from './bacteriumArt';
-import { BLINK_EVERY_SEC, BLINK_SEC, BREATH_AMP, EYES_DRAWN, BREATH_SEC, BREATH_STEP, type Eyes, styleBodyBox, styleBodyKey, styleCh2BossKey, styleCh3BossKey, styleCh4BossKey, styleCh5BossKey, styleCh6BossKey, styleCh7BossKey, styleCh8BossKey, styleCh9BossKey, styleCh10Key, styleCh11Key, styleMergedKey } from './styleArt';
-import { BOSS_TINT, CH2_BOSS_ART, CH3_BOSS_ART, CH4_BOSS_ART, CH5_BOSS_ART, CH6_BOSS_ART, CH7_BOSS_ART, CH8_BOSS_ART, CH9_BOSS_ART, CH10_BOSS_ART, CH11_BOSS_ART, bossDecorImage } from './bossDecor';
+import { BLINK_EVERY_SEC, BLINK_SEC, BREATH_AMP, EYES_DRAWN, BREATH_SEC, BREATH_STEP, type Eyes, styleBodyBox, styleBodyKey, styleCh2BossKey, styleCh3BossKey, styleCh4BossKey, styleCh5BossKey, styleCh6BossKey, styleCh7BossKey, styleCh8BossKey, styleCh9BossKey, styleCh10Key, styleCh11Key, styleCh12Key, styleMergedKey } from './styleArt';
+import { BOSS_TINT, CH2_BOSS_ART, CH3_BOSS_ART, CH4_BOSS_ART, CH5_BOSS_ART, CH6_BOSS_ART, CH7_BOSS_ART, CH8_BOSS_ART, CH9_BOSS_ART, CH10_BOSS_ART, CH11_BOSS_ART, CH12_BOSS_ART, bossDecorImage } from './bossDecor';
 import { mergedScale } from './chapter7Art';
+import { armorAuraImage } from './chapter12Art';
 import { shadowHaloImage } from './chapter2Art';
 
 export type BacteriumKind = keyof typeof CONFIG.types;
@@ -309,8 +310,8 @@ export class Bacterium {
     this.armorMul = extra.armorMul ?? 1;
     this.reward = extra.reward ?? cfg.reward;
     this.visual = this.boss ? CONFIG.bossRules.scale : 1;
-    // «Флора» (уровень 13): прочность бактерий и боссов больше
-    this.maxHp = (this.boss ? this.boss.hp : cfg.hp * hpMul) * conditionHpMul();
+    // «Флора» (уровень 13): прочность бактерий и боссов больше; «Лимфоузлы» (уровень 23) — мини-боссов
+    this.maxHp = (this.boss ? this.boss.hp * (this.boss.lifeDamage >= 0 ? conditionMiniBossHpMul() : 1) : cfg.hp * hpMul) * conditionHpMul();
     this.hp = this.maxHp;
     this.radius = extentOf(kind) * this.visual;
     const spread = this.boss ? 1 : 1 + (Math.random() * 2 - 1) * CONFIG.bacteria.speedSpread;
@@ -350,6 +351,11 @@ export class Bacterium {
     if (this.hasteAura().radius > 0) {
       const aura = discImage(scene, this.hasteAura().radius, COLORS.haste, 0.06, COLORS.haste, 3, 0.42);
       this.container.addAt(aura, 0);
+    }
+    // Щитоносец, Бастион, Цитадель: кольцо, внутри которого соседи в броне
+    if (kind === 'shielder') {
+      this.shieldAura = armorAuraImage(scene, CONFIG.shieldRules.radiusPx).setVisible(this.shieldGives > 0);
+      this.container.addAt(this.shieldAura, 0);
     }
     // Скрытная: тело полупрозрачное
     if (cfg.stealth > 0) {
@@ -749,9 +755,29 @@ export class Bacterium {
   get armor(): number {
     if (this.armorBreakLeft > 0) return 0;
     // «Корка» (уровень 8): броня видов и боссов ×`conditions.crust.armorMul`
-    if (this.boss) return (this.phase()?.armor ?? this.boss.armor) * conditionArmorMul();
-    return CONFIG.types[this.kind].armor * this.armorMul * conditionArmorMul();
+    if (this.boss) return ((this.phase()?.armor ?? this.boss.armor) + this.armorGift) * conditionArmorMul();
+    return (CONFIG.types[this.kind].armor * this.armorMul + this.armorGift) * conditionArmorMul();
   }
+
+  /** Прибавка к броне от Щитоносца, Бастиона или Цитадели рядом (глава 12): сцена выставляет каждый кадр (сильнейшая). */
+  armorGift = 0;
+  /** Щит погашен отбросом Спрея («Смыв»): осталось секунд. */
+  shieldOffLeft = 0;
+
+  /** Сколько брони даёт соседям сейчас (глава 12): у Щитоносца растёт с волной, у боссов — из таблицы или фазы; 0 — не даёт. */
+  get shieldGives(): number {
+    if (this.hp <= 0 || this.shieldOffLeft > 0) return 0;
+    if (this.boss) return this.phase()?.shieldAdd ?? this.boss.shieldAdd ?? 0;
+    return this.kind === 'shielder' ? CONFIG.shieldRules.armorAdd * this.armorMul : 0;
+  }
+
+  /** Часы погашенного щита и вид кольца: видно, только пока щит действует. */
+  stepShield(dt: number): void {
+    if (this.shieldOffLeft > 0) this.shieldOffLeft = Math.max(0, this.shieldOffLeft - dt);
+    this.shieldAura?.setVisible(this.shieldGives > 0);
+  }
+
+  private shieldAura: Phaser.GameObjects.Image | null = null;
 
   /** Аура скорости (Командир; у босса — из таблицы или фазы: Генерал, Нарыв в первой фазе): радиус, пикселей, и множитель скорости соседей. */
   hasteAura(): { radius: number; factor: number } {
@@ -1047,6 +1073,9 @@ export class Bacterium {
     if (ch10) return styleCh10Key(this.scene, this.kind, ch10, sw, ch10 === 'shell' ? 1 : 0);
     const ch11 = this.bossId ? CH11_BOSS_ART[this.bossId] : undefined;
     if (ch11) return styleCh11Key(this.scene, this.kind, ch11, sw);
+    // Цитадель в последней фазе — без стены
+    const ch12 = this.bossId ? CH12_BOSS_ART[this.bossId] : undefined;
+    if (ch12) return styleCh12Key(this.scene, this.kind, ch12 === 'citadel' && this.inFinalPhase ? 'citadelBare' : ch12, sw);
     if (this.kind === 'resistant' && this.resistLayers > 0) return styleCh10Key(this.scene, this.kind, 'resistant', sw, this.resistLayers);
     if (this.merges > 1) return styleMergedKey(this.scene, this.merges, sw);
     return bodyTexture(this.scene, this.kind, sw, false, this.eyes());

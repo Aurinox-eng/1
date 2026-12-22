@@ -94,6 +94,8 @@ export const COLORS = {
     tracker: { body: 0x7fd39c, shell: 0x1f5a3a, crack: 0x1f5a3a },
     resistant: { body: 0x9fb4c8, shell: 0x3e5468, crack: 0x3e5468 },
     diver: { body: 0x4cc4b8, shell: 0x135a56, crack: 0x135a56 },
+    /** Щитоносец (глава 12) — золотистый с тёмно-синим щитом (лист главы 12, `src/objects/chapter12Art.ts`). */
+    shielder: { body: 0xe8c860, shell: 0x2c3a72, crack: 0x1a2148 },
   } satisfies Record<Kind, { body: number; shell: number; crack: number }>,
   /** Крест лекаря, аура лекаря, лужа сиропа и луч шприца. */
   cross: 0xe0457a,
