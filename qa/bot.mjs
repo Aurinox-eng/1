@@ -314,7 +314,7 @@ const REVIEW_TOWERS = new Set(['pill', 'syrup', 'fizz', 'syringe']);
 /** Задан ли --mut для Шприца (тогда второй порог Шприцев образца берётся из него, а не «Спираль»). */
 const REVIEW_SYRINGE_MUT = REVIEW && typeof args.mut === 'string' && /(^|;)syringe:/.test(args.mut);
 const REVIEW_GROUPS = {
-  syringeA: { type: 'syringe', cell: [0, 9], t0: { syringePierce: 2, syringeMore: 2 }, t1: 'syringeSpiral' },
+  syringeA: { type: 'syringe', cell: [6, 15], aim: 13, t0: { syringePierce: 2, syringeMore: 2 }, t1: 'syringeSpiral' },
   syringeB: { type: 'syringe', cell: [1, 9], t0: { syringePierce: 2, syringeMore: 2 }, t1: 'syringeSpiral' },
   syrupA: { type: 'syrup', cell: [16, 7], t0: { syrupSticky: 4 }, t1: 'syrupCaustic' },
   syrupB: { type: 'syrup', cell: [11, 8], t0: { syrupSticky: 2, syrupWide: 2 }, t1: 'syrupTwin' },
