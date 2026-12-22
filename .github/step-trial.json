@@ -1,28 +1,76 @@
 {
-  "note": "8: одна задача ведёт три дорожки через уровни 17–20 подряд, без ожидания остальных; начало — состояния после уровня 16 прогона 50900588523",
+  "note": "9: повтор полной сверки (уровни 10–16, все 6 дорожек, те же состояния) — вдвое больше партий для сравнения",
   "stateRun": "50900588523",
-  "maxParallelJobs": 2,
+  "maxParallelJobs": 5,
   "jobs": [
     {
-      "id": "chain-a",
-      "level": 17,
-      "to": 20,
-      "prev": 16,
-      "lanes": "1 2 3",
+      "id": "rep2-15",
+      "level": 15,
+      "prev": 14,
+      "lanes": "1 2 3 4 5 6",
       "procs": 3,
       "extra": "--step",
-      "games": 20,
+      "games": 12,
       "replays": 3
     },
     {
-      "id": "chain-b",
-      "level": 17,
-      "to": 20,
-      "prev": 16,
-      "lanes": "4 5 6",
+      "id": "rep2-16",
+      "level": 16,
+      "prev": 15,
+      "lanes": "1 2 3 4 5 6",
       "procs": 3,
       "extra": "--step",
-      "games": 20,
+      "games": 12,
+      "replays": 3
+    },
+    {
+      "id": "rep2-12",
+      "level": 12,
+      "prev": 11,
+      "lanes": "1 2 3 4 5 6",
+      "procs": 3,
+      "extra": "--step",
+      "games": 12,
+      "replays": 3
+    },
+    {
+      "id": "rep2-13",
+      "level": 13,
+      "prev": 12,
+      "lanes": "1 2 3 4 5 6",
+      "procs": 3,
+      "extra": "--step",
+      "games": 12,
+      "replays": 3
+    },
+    {
+      "id": "rep2-10",
+      "level": 10,
+      "prev": 9,
+      "lanes": "1 2 3 4 5 6",
+      "procs": 3,
+      "extra": "--step",
+      "games": 12,
+      "replays": 3
+    },
+    {
+      "id": "rep2-11",
+      "level": 11,
+      "prev": 10,
+      "lanes": "1 2 3 4 5 6",
+      "procs": 3,
+      "extra": "--step",
+      "games": 12,
+      "replays": 3
+    },
+    {
+      "id": "rep2-14",
+      "level": 14,
+      "prev": 13,
+      "lanes": "1 2 3 4 5 6",
+      "procs": 3,
+      "extra": "--step",
+      "games": 12,
       "replays": 3
     }
   ]

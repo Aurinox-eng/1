@@ -59,13 +59,21 @@ jobs:
           npx playwright install --with-deps chromium
       - name: Собрать тестовую версию игры
         run: npm run build:qa
+      # по имени, а не по шаблону: download-artifact видит только первые 200 вложений прогона, а у лестницы их больше
       - name: Состояния дорожек готового прогона
-        uses: actions/download-artifact@v4
-        with:
-          pattern: ladder-state-L${{ matrix.prev }}-lane*-b
-          path: state-in
-          run-id: ${{ needs.plan.outputs.run }}
-          github-token: ${{ github.token }}
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RUN: ${{ needs.plan.outputs.run }}
+          PREV: ${{ matrix.prev }}
+          LANES: ${{ matrix.lanes }}
+        run: |
+          for n in $LANES; do
+            name="ladder-state-L${PREV}-lane${n}-b"
+            id=$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/$RUN/artifacts?name=$name" --jq '.artifacts[0].id')
+            gh api "repos/$GITHUB_REPOSITORY/actions/artifacts/$id/zip" > "$name.zip"
+            unzip -q -d "state-in/$name" "$name.zip"
+          done
+          ls state-in
       - name: Бот
         env:
           LEVEL: ${{ matrix.level }}
