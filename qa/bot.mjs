@@ -334,24 +334,6 @@ const REVIEW_GROUPS = {
  * На «Горле» — клетки рецензента (REVIEW_GROUPS): это его записанная оборона; правило по графу выбирает там те же ключевые клетки (Таблетки (11,6), Сироп (16,7), Шприц (0,9) вправо).
  * Клетки зависят от радиусов башен (улучшения древа), поэтому считаются в начале каждой партии. Возвращает { groups, layout } или null (графа нет).
  */
-let FIRST_BEAM = 0; // место первого Шприца в этой партии (номер по порядку graph-layout.mjs)
-let FIRST_BEAMS = 1; // сколько мест нашлось на карте
-/**
- * Смена места первого Шприца, как у человека: две попытки подряд на одном месте с гибелью в первых 35 % волн — следующая попытка на другом месте;
- * все места испробованы — остаётся то, где волна гибели в среднем дальше. rec — запись уровня: waves — волны гибели, beams — места по попыткам.
- */
-function nextFirstBeam(rec, waveTotal = 50) {
-  const beams = rec.beams ?? [];
-  if (!beams.length) return 0;
-  const cur = beams.at(-1);
-  const at = (k) => rec.waves.filter((_, i) => beams[i] === k);
-  const last = at(cur).slice(-2);
-  if (last.length < 2 || last.some((w) => w > waveTotal * 0.35)) return cur;
-  const tried = new Set(beams);
-  for (let k = 0; k < (rec.beamPlaces ?? 1); k++) if (!tried.has(k)) return k;
-  const mean = (k) => at(k).reduce((a, w) => a + w, 0) / at(k).length;
-  return [...tried].reduce((m, k) => (mean(k) > mean(m) ? k : m));
-}
 function reviewGroupsFor(mapId, world) {
   if (mapId === 'throat') return { groups: REVIEW_GROUPS, layout: null };
   if (!world?.layoutInput) return null;
@@ -360,9 +342,7 @@ function reviewGroupsFor(mapId, world) {
     ranges: { pill: TABLE.pill.range, fizz: TABLE.fizz.range, syrup: TABLE.syrup.range, ...Object.fromEntries(reviewNewTowers().map((id) => [id, TABLE[id].range])) },
     beam: { length: TABLE.syringe.beamLengthPx, halfWidth: TABLE.syringe.beamHalfWidthPx + BEAM_MARGIN_PX },
     toothRadius: TOOTH_RADIUS,
-    firstBeam: FIRST_BEAM,
   });
-  FIRST_BEAMS = L.firstBeams;
   const groups = {};
   for (const [key, g] of Object.entries({ ...REVIEW_GROUPS, ...REVIEW_NEW_GROUPS })) {
     const c = L.groups[key];
@@ -2574,7 +2554,6 @@ async function ladderLane(profile, run) {
         if (stopRequested) return true;
         let rg;
         try {
-          FIRST_BEAM = lane.perLevel.find((x) => x.level === prev)?.beams?.at(-1) ?? 0; // повтор — на месте, где уровень пройден
           rg = await playGame(browser, server.url, run, lane.levels, `:L${prev}:rep${r}`, prev, starsQ);
         } catch (error) {
           if (error instanceof FatalConsole) {
@@ -2628,7 +2607,6 @@ async function ladderLane(profile, run) {
         }
       }
       let game = null;
-      FIRST_BEAM = nextFirstBeam(rec);
       for (let attempt = 1; attempt <= 2 && !game; attempt++) {
         try {
           game = await playGame(browser, server.url, run, lane.levels, `:L${level}:${n}`, level, '', { forced: rec.scout?.forced ?? null });
@@ -2668,9 +2646,6 @@ async function ladderLane(profile, run) {
       lane.dna = buy.dna;
       if (lane.saveFor) lane.saveFor = reviewSaveFor(lane.levels);
       rec.waves.push(game.result === 'won' ? game.waveTotal : game.wave);
-      (rec.beams ??= Array(rec.waves.length - 1).fill(0)).push(FIRST_BEAM);
-      rec.beamPlaces = FIRST_BEAMS;
-      if (FIRST_BEAM > 0) console.log(`    место первого Шприца: ${FIRST_BEAM + 1} из ${FIRST_BEAMS}`);
       rec.results.push(game.result);
       rec.bought.push(buy.bought);
       rec.treeLeftAfter.push(treeLeft(lane.levels));
