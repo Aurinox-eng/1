@@ -1,83 +1,50 @@
 {
  "stateRun": "51040435811",
- "maxParallelJobs": 7,
+ "maxParallelJobs": 4,
  "jobs": [
   {
-   "id": "rot-L26",
+   "id": "coins200-L26",
    "level": 26,
    "prev": 25,
    "lanes": "1 2 3",
    "procs": 3,
-   "extra": "--step",
+   "extra": "--step --cfg=conditions.fracture.startCoinsMul:1",
    "games": 12,
    "replays": 3,
    "run": "51078860727"
   },
   {
-   "id": "rot-L24",
-   "level": 24,
-   "prev": 23,
+   "id": "hp70-L26",
+   "level": 26,
+   "prev": 25,
    "lanes": "1 2 3",
    "procs": 3,
-   "extra": "--step",
+   "extra": "--step --cfg=levels.specs.25.plan.hpScale:7.0,levels.specs.25.plan.waves.9.bossTune.hp:584,levels.specs.25.plan.waves.19.bossTune.hp:886,levels.specs.25.plan.waves.29.bossTune.hp:4900,levels.specs.25.plan.waves.39.bossTune.hp:14700,levels.specs.25.plan.waves.49.bossTune.hp:19600",
    "games": 12,
    "replays": 3,
-   "run": "51063494402"
+   "run": "51078860727"
   },
   {
-   "id": "rot-L12",
-   "level": 12,
-   "prev": 11,
+   "id": "hp65-L26",
+   "level": 26,
+   "prev": 25,
    "lanes": "1 2 3",
    "procs": 3,
-   "extra": "--step",
+   "extra": "--step --cfg=levels.specs.25.plan.hpScale:6.5,levels.specs.25.plan.waves.9.bossTune.hp:543,levels.specs.25.plan.waves.19.bossTune.hp:822,levels.specs.25.plan.waves.29.bossTune.hp:4550,levels.specs.25.plan.waves.39.bossTune.hp:13650,levels.specs.25.plan.waves.49.bossTune.hp:18200",
    "games": 12,
    "replays": 3,
-   "run": "50900588523"
+   "run": "51078860727"
   },
   {
-   "id": "rot-L11",
-   "level": 11,
-   "prev": 10,
+   "id": "hp60-L26",
+   "level": 26,
+   "prev": 25,
    "lanes": "1 2 3",
    "procs": 3,
-   "extra": "--step",
+   "extra": "--step --cfg=levels.specs.25.plan.hpScale:6.0,levels.specs.25.plan.waves.9.bossTune.hp:501,levels.specs.25.plan.waves.19.bossTune.hp:759,levels.specs.25.plan.waves.29.bossTune.hp:4200,levels.specs.25.plan.waves.39.bossTune.hp:12600,levels.specs.25.plan.waves.49.bossTune.hp:16800",
    "games": 12,
    "replays": 3,
-   "run": "51013559178"
-  },
-  {
-   "id": "rot-L16",
-   "level": 16,
-   "prev": 15,
-   "lanes": "1 2 3",
-   "procs": 3,
-   "extra": "--step",
-   "games": 12,
-   "replays": 3,
-   "run": "50900588523"
-  },
-  {
-   "id": "rot-L21",
-   "level": 21,
-   "prev": 20,
-   "lanes": "1 2 3",
-   "procs": 3,
-   "extra": "--step",
-   "games": 12,
-   "replays": 3,
-   "run": "51016684888"
-  },
-  {
-   "id": "rot-L22",
-   "level": 22,
-   "prev": 21,
-   "lanes": "1 2 3",
-   "procs": 3,
-   "extra": "--step",
-   "games": 12,
-   "replays": 3,
-   "run": "51037199209"
+   "run": "51078860727"
   }
  ]
 }
