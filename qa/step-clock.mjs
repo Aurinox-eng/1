@@ -60,6 +60,11 @@ function pageClock(frameMs) {
   window.setInterval = (fn, ms, ...args) => add(fn, ms, true, args);
   window.clearTimeout = (id) => void timers.delete(id);
   window.clearInterval = window.clearTimeout;
+  // Картинку в этом режиме никто не видит: заливки, линии, надписи и копирование холстов ничего не делают. Без этого
+  // программное рисование занимало остальные ядра машины и мешало соседним ботам. Размеры надписей (measureText) — настоящие.
+  for (const name of ['clearRect', 'fillRect', 'strokeRect', 'fill', 'stroke', 'fillText', 'strokeText', 'drawImage', 'putImageData']) {
+    CanvasRenderingContext2D.prototype[name] = () => {};
+  }
   window.__stepClock = {
     advance(ms) {
       const until = time + ms;
