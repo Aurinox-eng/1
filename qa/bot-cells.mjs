@@ -65,7 +65,7 @@ try {
       for (const c of pts) {
         if (c.aim === undefined) continue;
         const a = document.createElement('div');
-        a.style.cssText = `position:absolute;left:${c.pos.x}px;top:${c.pos.y - 3}px;width:${one * 12}px;height:6px;background:repeating-linear-gradient(90deg,#7cff6a 0 14px,transparent 14px 22px);transform-origin:0 50%;transform:rotate(${(c.aim / 8) * 360}deg)`;
+        a.style.cssText = `position:absolute;left:${c.pos.x}px;top:${c.pos.y - 3}px;width:${one * 12}px;height:6px;background:repeating-linear-gradient(90deg,#7cff6a 0 14px,transparent 14px 22px);transform-origin:0 50%;transform:rotate(${(c.aim / AIM_STEPS) * 360}deg)`;
         layer.appendChild(a);
       }
       for (const c of pts) {
