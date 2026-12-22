@@ -11172,7 +11172,7 @@ async function runProgressSave(browser, baseUrl) {
   // ---- подмена звёзд из адреса (только ?qa): в сохранение ничего не пишется
   m = await reloadWith(JSON.stringify({ v: 2, dna: 5, levels: {}, progress: { stars: [1], best: [3] }, seen: [] }), '&stars=3,2');
   const stored = await page.evaluate(() => JSON.parse(window.localStorage.getItem('pvb.meta5')));
-  check(`${p} &stars=3,2 задаёт звёзды уровней 1 и 2, остальные — 0; сохранённое не затронуто (в хранилище звёзды уровня 1 — 1)`, m.progress.stars.join() === '3,2,' + Array(20).fill(0).join() && stored.progress.stars[0] === 1, JSON.stringify(m.progress.stars) + ' ' + JSON.stringify(stored.progress));
+  check(`${p} &stars=3,2 задаёт звёзды уровней 1 и 2, остальные — 0; сохранённое не затронуто (в хранилище звёзды уровня 1 — 1)`, m.progress.stars.join() === '3,2,' + Array(24).fill(0).join() && stored.progress.stars[0] === 1, JSON.stringify(m.progress.stars) + ' ' + JSON.stringify(stored.progress));
   await context.close();
 
   // ---- уведомления «Новая бактерия» / «Открыта башня»: показанные запоминаются в сохранении (в режиме проверки — только с &persistseen) и после обновления страницы остаются записанными
