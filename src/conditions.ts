@@ -1,5 +1,5 @@
 import { CONFIG } from './config';
-import { t } from './i18n';
+import { num, t } from './i18n';
 import { LEVEL_WAVES, QA_CONDITION } from './debug';
 
 /**
@@ -227,7 +227,7 @@ export function conditionLine(id: ConditionId): string {
     const { priceMul, rewardMul } = CONFIG.conditions.swelling;
     return t('condSwelling', { price: Math.round((priceMul - 1) * 100), reward: Math.round((rewardMul - 1) * 100) });
   }
-  if (id === 'crust') return t('condCrust', { armor: String(CONFIG.conditions.crust.armorMul).replace('.', ','), coins: CONFIG.conditions.crust.startCoins });
+  if (id === 'crust') return t('condCrust', { armor: num(CONFIG.conditions.crust.armorMul), coins: CONFIG.conditions.crust.startCoins });
   if (id === 'sneeze') return t('condSneeze', { sec: CONFIG.conditions.sneeze.everySec });
   if (id === 'breath') return t('condBreath', { n: CONFIG.conditions.breath.every, mul: CONFIG.conditions.breath.countMul });
   if (id === 'acidic') return t('condAcidic', { mul: Math.round(1 / CONFIG.conditions.acidic.puddleSecMul) });
@@ -238,7 +238,7 @@ export function conditionLine(id: ConditionId): string {
   if (id === 'resistance') return t('condResistance', { mul: Math.round(1 / CONFIG.conditions.resistance.damageMul) });
   if (id === 'filter') return t('condFilter', { n: CONFIG.conditions.filter.extraLives });
   if (id === 'dehydration') return t('condDehydration', { pct: Math.round((1 - CONFIG.conditions.dehydration.pauseMul) * 100) });
-  if (id === 'detox') return t('condDetox', { mul: CONFIG.conditions.detox.poisonMul, pct: String(CONFIG.conditions.detox.healShare * 100).replace('.', ',') });
+  if (id === 'detox') return t('condDetox', { mul: CONFIG.conditions.detox.poisonMul, pct: num(CONFIG.conditions.detox.healShare * 100) });
   if (id === 'exacerbation') return t('condExacerbation', { n: CONFIG.conditions.exacerbation.fromWave, mul: Math.round(1 / CONFIG.conditions.exacerbation.pauseMul) });
   if (id === 'heat') return t('condHeat', { pct: Math.round((CONFIG.conditions.heat.speedMul - 1) * 100) });
   if (id === 'thrombus') return t('condThrombus', { n: CONFIG.conditions.thrombus.untilWave });

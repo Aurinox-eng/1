@@ -11829,10 +11829,28 @@ async function runLevelsLock(browser, baseUrl) {
         check(`${q} карточек ${cards.length} из ${LEVEL_COUNT}, открыто ${open.length}, с «Лучшей волной» ${withBest.length}; строка условия есть на каждой открытой карточке с уровня 3 (${withCond.length})`,
           cards.length === LEVEL_COUNT && open.length === wantOpen && withBest.length === wantBest && noCond.length === 0, `ждали открытых ${wantOpen}, «Лучшая волна» ${wantBest}; без условия: ${noCond.join(', ')}`);
         check(`${q} условие, «Лучшая волна» и звёзды не налезают друг на друга, карточки не заходят на кнопку «Назад» (просвет ${f1(lowGap)})`, clash.length === 0 && lowGap >= 0, clash.join('; '));
+        // дробные числа: по-английски с точкой («×1.5»), по-русски с запятой (сообщение владельца N от 22 декабря 2026, 20:53 UTC, п. 1)
+        if (tag !== 'all') {
+          const [good, bad] = lang === 'ru' ? [/\d,\d/, /\d\.\d/] : [/\d\.\d/, /\d,\d/];
+          const texts = open.flatMap((c) => c.texts);
+          const wrong = texts.filter((x) => bad.test(x));
+          check(`${q} дробные числа на карточках через ${lang === 'ru' ? 'запятую' : 'точку'}`, texts.some((x) => good.test(x)) && wrong.length === 0, wrong.join('; ') || 'дробных чисел не нашлось');
+        }
         await all.page.close();
       }
       if (ctx !== context) await ctx.close();
     }
+  }
+  // Дроби во всех текстах игры: в таблицах src/i18n.ts и в коде — число подставляет только `num()` из i18n.ts, запятая вручную в других файлах уйдёт и в английский текст
+  {
+    const src = path.join(ROOT, 'src');
+    const lines = fs.readFileSync(path.join(src, 'i18n.ts'), 'utf8').split('\n').map((l) => l.trim()).filter((l) => !/^(\/\/|\/\*|\*)/.test(l));
+    const enFrom = lines.findIndex((l) => /^const en\b/.test(l));
+    const badRu = lines.slice(0, enFrom).filter((l) => /\d\.\d/.test(l));
+    const badEn = lines.slice(enFrom).filter((l) => /\d,\d/.test(l));
+    const byHand = fs.readdirSync(src, { recursive: true }).map(String).filter((f) => f.endsWith('.ts') && f !== 'i18n.ts')
+      .filter((f) => /replace\((['"]\.['"]|\/\\\.\/g?), ?['"],['"]\)/.test(fs.readFileSync(path.join(src, f), 'utf8')));
+    check(`${p} дроби в текстах игры: в английских нет запятой, в русских нет точки, вручную запятую не ставит ни один файл, кроме i18n.ts`, enFrom > 0 && badRu.length === 0 && badEn.length === 0 && byHand.length === 0, [...badRu, ...badEn, ...byHand].join('; ') || 'не найдена таблица en');
   }
   // Готовые уровни (`levels.ready`, в тестовой сборке — `&ready=N`): остальные закрыты строкой «Скоро», даже если все предыдущие пройдены
   {
