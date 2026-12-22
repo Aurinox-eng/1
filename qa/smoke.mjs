@@ -5631,7 +5631,7 @@ async function syringeRotate(browser, baseUrl, deviceKey) {
     right.push((await game.state()).towers[0].aim);
     if (i === 0) await shot(game.page, `towers-07-syringe-aim-${deviceKey}`);
   }
-  check(`${p} тап по ПРАВОЙ половине выбранного Шприца поворачивает луч на шаг (45°) по часовой стрелке: ${a0} → ${right.join(' → ')}; за ${AIM_STEPS} тапов — полный круг`, right.every((a, i) => a === (a0 + i + 1) % AIM_STEPS) && right[AIM_STEPS - 1] === a0, right.join(','));
+  check(`${p} тап по ПРАВОЙ половине выбранного Шприца поворачивает луч на шаг (22,5°) по часовой стрелке: ${a0} → ${right.join(' → ')}; за ${AIM_STEPS} тапов — полный круг`, right.every((a, i) => a === (a0 + i + 1) % AIM_STEPS) && right[AIM_STEPS - 1] === a0, right.join(','));
   const left = [];
   for (let i = 0; i < AIM_STEPS; i++) {
     await tapTowerHalf(game, ca[0], ca[1], -1);

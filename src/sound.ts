@@ -216,7 +216,7 @@ class Sfx {
     this.tone({ from: 480, to: 200, ms: 90, type: 'triangle', gain: 0.25, delayMs: 30 });
   }
 
-  /** Башню с лучом повернули на 45°: короткий «щёлк». */
+  /** Башню с лучом повернули на шаг (22,5°): короткий «щёлк». */
   rotate(): void {
     this.tone({ from: 900, to: 1200, ms: 50, type: 'square', gain: 0.25 });
   }

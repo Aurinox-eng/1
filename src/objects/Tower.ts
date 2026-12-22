@@ -1,6 +1,6 @@
 import Phaser from 'phaser';
 import { CONFIG } from '../config';
-import { aimAngle, AIM_STEPS, bestBeamDirection, cellKey, DARK_TILES, remainingNear, toothBlocks, toothCut, WORLD } from '../level';
+import { aimAngle, AIM_QUARTER, AIM_STEPS, bestBeamDirection, cellKey, DARK_TILES, remainingNear, toothBlocks, toothCut, WORLD } from '../level';
 import {
   artImage, bakeArt, glowCircle, glowRing, glowRR, ringImage, setArt, shArc, shBox, shCirc, shEll, shLine, shPath, shPoly, shQuad, shRot, shRR, shStar, squareBox,
   type ArtBox, type Pt,
@@ -1982,7 +1982,7 @@ export class Tower {
     this.container.add(this.badge);
     this.badgeTween = scene.tweens.add({ targets: this.badge, scale: { from: 0.85, to: 1.2 }, duration: 420, yoyo: true, repeat: -1, paused: true });
     if (this.aimLine) {
-      // линия — под основанием башни; стрелки поворота (влево/вправо на 45°) — над ней
+      // линия — под основанием башни; стрелки поворота (влево/вправо на 22,5°) — над ней
       this.container.sendToBack(this.aimLine);
       this.container.add(turnArrowsImage(scene));
       this.applyAim();
@@ -2161,7 +2161,7 @@ export class Tower {
     if (on && settings.calm) this.mergeRing.setAlpha(1);
   }
 
-  /** Повернуть луч на один шаг (45°): dir 1 — по часовой стрелке, -1 — против. Для башен без луча ничего не делает. */
+  /** Повернуть луч на один шаг (22,5°): dir 1 — по часовой стрелке, -1 — против. Для башен без луча ничего не делает. */
   rotateAim(dir: 1 | -1 = 1): void {
     if (!this.isBeam) return;
     this.aim = (this.aim + dir + AIM_STEPS) % AIM_STEPS;
@@ -2177,7 +2177,7 @@ export class Tower {
       this.aimLine.setRotation(angle);
     }
     if (this.stats.secondBeam) {
-      const angle2 = aimAngle(this.aim + 2);
+      const angle2 = aimAngle(this.aim + AIM_QUARTER);
       const fresh = !this.aimLine2;
       this.aimLine2 = aimLineImage(this.scene, this.aimLine2, beamReach(this.x, this.y, angle2, this.stats.beamLengthPx));
       if (fresh) {
@@ -2190,7 +2190,7 @@ export class Tower {
 
   /** Направления лучей (номера): основной и, если есть мутация «Второй луч», второй — под 90° к первому. */
   beamDirections(): number[] {
-    return this.stats.secondBeam ? [this.aim, (this.aim + 2) % AIM_STEPS] : [this.aim];
+    return this.stats.secondBeam ? [this.aim, (this.aim + AIM_QUARTER) % AIM_STEPS] : [this.aim];
   }
 
   /** Кого сейчас задевает луч (оба луча, если их два): бактерии на линии от башни по направлению луча (до длины луча или края карты). */
