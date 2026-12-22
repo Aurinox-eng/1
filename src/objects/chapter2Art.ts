@@ -523,7 +523,7 @@ export function plaqueObstacleImage(scene: Phaser.Scene, cells: number, size: nu
   return artImage(scene, key, box);
 }
 
-export type ConditionIcon = 'sweet' | 'nosell' | 'congestion' | 'reserve' | 'swelling' | 'crust' | 'sneeze' | 'breath' | 'acidic' | 'hunger' | 'flora' | 'peristalsis' | 'flush' | 'resistance' | 'filter' | 'dehydration' | 'detox' | 'exacerbation' | 'heat' | 'thrombus';
+export type ConditionIcon = 'sweet' | 'nosell' | 'congestion' | 'reserve' | 'swelling' | 'crust' | 'sneeze' | 'breath' | 'acidic' | 'hunger' | 'flora' | 'peristalsis' | 'flush' | 'resistance' | 'filter' | 'dehydration' | 'detox' | 'exacerbation' | 'heat' | 'thrombus' | 'lymphnodes' | 'immune';
 
 /** Значок условия уровня (круглая плашка радиуса r): «Сладкое» — конфета в обёртке; «Без продажи» — монета, перечёркнутая красным кругом;
  *  «Заложенность» (глава 3) — ухо, звуковые дуги у него приглушены; «Запас» (глава 3) — три башни-кружка под чертой предела. */
@@ -1023,6 +1023,78 @@ export function conditionIconImage(scene: Phaser.Scene, id: ConditionIcon, r: nu
       ctx.lineTo(k * 0.7, k * 0.2);
       ctx.lineWidth = Math.max(1.2, r * 0.05);
       ctx.strokeStyle = '#f4d8dc';
+      ctx.stroke();
+    } else if (id === 'lymphnodes') {
+      // лимфоузлы: три узла на протоке, средний — с короной-зубцами (мини-боссы прочнее)
+      const k = r * 0.5;
+      ctx.lineCap = 'round';
+      ctx.lineJoin = 'round';
+      ctx.beginPath();
+      ctx.moveTo(-k * 0.95, k * 0.45);
+      ctx.lineTo(0, k * 0.05);
+      ctx.lineTo(k * 0.95, k * 0.45);
+      ctx.lineWidth = Math.max(3, r * 0.12);
+      ctx.strokeStyle = '#8fa35a';
+      ctx.stroke();
+      for (const [x, y, q] of [[-0.85, 0.45, 0.28], [0.85, 0.45, 0.28], [0, 0.1, 0.5]] as [number, number, number][]) {
+        ctx.beginPath();
+        ctx.arc(x * k, y * k, q * k, 0, Math.PI * 2);
+        ctx.fillStyle = '#d3e49c';
+        ctx.fill();
+        ctx.lineWidth = Math.max(1.4, r * 0.06);
+        ctx.strokeStyle = '#3f4f1c';
+        ctx.stroke();
+      }
+      ctx.beginPath();
+      ctx.moveTo(-k * 0.45, -k * 0.4);
+      ctx.lineTo(-k * 0.5, -k * 0.95);
+      ctx.lineTo(-k * 0.2, -k * 0.68);
+      ctx.lineTo(0, -k * 1.02);
+      ctx.lineTo(k * 0.2, -k * 0.68);
+      ctx.lineTo(k * 0.5, -k * 0.95);
+      ctx.lineTo(k * 0.45, -k * 0.4);
+      ctx.closePath();
+      ctx.fillStyle = '#ffd35a';
+      ctx.fill();
+      ctx.lineWidth = Math.max(1.2, r * 0.05);
+      ctx.strokeStyle = '#6a4a08';
+      ctx.stroke();
+    } else if (id === 'immune') {
+      // иммунный ответ: щит с крестом (жизней больше) и монета с минусом (монет меньше)
+      const k = r * 0.5;
+      ctx.lineCap = 'round';
+      ctx.lineJoin = 'round';
+      ctx.beginPath();
+      ctx.moveTo(-k * 0.95, -k * 0.75);
+      ctx.quadraticCurveTo(-k * 0.25, -k * 1.05, k * 0.45, -k * 0.75);
+      ctx.lineTo(k * 0.4, k * 0.05);
+      ctx.quadraticCurveTo(k * 0.25, k * 0.6, -k * 0.25, k * 0.95);
+      ctx.quadraticCurveTo(-k * 0.75, k * 0.6, -k * 0.9, k * 0.05);
+      ctx.closePath();
+      ctx.fillStyle = '#5fd08a';
+      ctx.fill();
+      ctx.lineWidth = Math.max(1.4, r * 0.06);
+      ctx.strokeStyle = '#0f4a2a';
+      ctx.stroke();
+      ctx.beginPath();
+      ctx.moveTo(-k * 0.25, -k * 0.5);
+      ctx.lineTo(-k * 0.25, k * 0.35);
+      ctx.moveTo(-k * 0.65, -k * 0.08);
+      ctx.lineTo(k * 0.15, -k * 0.08);
+      ctx.lineWidth = Math.max(2.4, r * 0.12);
+      ctx.strokeStyle = '#ffffff';
+      ctx.stroke();
+      ctx.beginPath();
+      ctx.arc(k * 0.62, k * 0.55, k * 0.4, 0, Math.PI * 2);
+      ctx.fillStyle = '#ffd35a';
+      ctx.fill();
+      ctx.lineWidth = Math.max(1.2, r * 0.05);
+      ctx.strokeStyle = '#7a5208';
+      ctx.stroke();
+      ctx.beginPath();
+      ctx.moveTo(k * 0.44, k * 0.55);
+      ctx.lineTo(k * 0.8, k * 0.55);
+      ctx.lineWidth = Math.max(2, r * 0.09);
       ctx.stroke();
     } else if (id === 'exacerbation') {
       // обострение: две стрелки вперёд (волны чаще) и язычок пламени над ними

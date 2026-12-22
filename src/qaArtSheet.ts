@@ -18,6 +18,7 @@ import { blastRingImage, CH8_COLORS, ch8BodyImage, POPPER_RADIUS, stoneImage } f
 import { CH9_COLORS, ch9BodyImage, septumImage, trailImage, TRACKER_RADIUS } from './objects/chapter9Art';
 import { bileTileImage, CH10_COLORS, ch10BodyImage, RESISTANT_RADIUS } from './objects/chapter10Art';
 import { bloodCurrentTileImage, CH11_COLORS, ch11BodyImage, DIVER_RADIUS, rbcSchoolImage } from './objects/chapter11Art';
+import { armorAuraImage, CH12_COLORS, ch12BodyImage, lymphNodeImage, SHIELDER_RADIUS } from './objects/chapter12Art';
 import { CH2_COLORS, ch2BodyImage, conditionIconImage, filmPatchImage, FILM_RADIUS, plaqueObstacleImage, shadowHaloImage, toothImage } from './objects/chapter2Art';
 
 const KINDS = Object.keys(CONFIG.types) as BacteriumKind[];
@@ -151,6 +152,14 @@ export class ArtSheetScene extends Phaser.Scene {
     }
     if (ART_SHEET_PAGE === 'c10s') {
       this.chapter10Scene();
+      return;
+    }
+    if (ART_SHEET_PAGE === 'c12') {
+      this.chapter12Page();
+      return;
+    }
+    if (ART_SHEET_PAGE === 'c12s') {
+      this.chapter12Scene();
       return;
     }
     if (ART_SHEET_PAGE === 'c11') {
@@ -1901,6 +1910,125 @@ export class ArtSheetScene extends Phaser.Scene {
     this.ch11Boss(460, laneY[0], 'deep', 0.8);
     this.ch11Boss(990, laneY[1], 'clot', 0.8);
     conditionIconImage(this, 'heat', 22).setPosition(W - 40, 36);
+  }
+
+  /** Босс главы 12 на листе: тело и кольцо босса; fit — масштаб. */
+  private ch12Boss(x: number, y: number, which: 'bastion' | 'citadel' | 'citadelBare', fit: number): Phaser.GameObjects.Container {
+    const r = this.ch12BossRadius(which);
+    const holder = this.add.container(x, y);
+    holder.add(ch12BodyImage(this, which, r, r * 0.2));
+    holder.add(ringImage(this, 0, 0, r * (which === 'citadel' ? 1.34 : 1.2) + 8, 6, which === 'bastion' ? CH12_COLORS.bastionRing : CH12_COLORS.citadelRing, 0.95));
+    holder.setScale(fit);
+    return holder;
+  }
+
+  /** Радиус босса главы 12 на листе (до масштаба): Бастион — вид × bossRules.scale, Цитадель — ещё ×1,25. */
+  private ch12BossRadius(which: 'bastion' | 'citadel' | 'citadelBare'): number {
+    return SHIELDER_RADIUS * CONFIG.bossRules.scale * (which === 'bastion' ? 1 : 1.25);
+  }
+
+  /**
+   * Лист главы 12 «Лимфа» (`?qa&artsheet=c12`; состав — `docs/chapter12-build-2026-12-22.md`): вид «Щитоносец» с аурой брони, мини-босс «Бастион»,
+   * босс «Цитадель» (со стеной и без неё), лимфоузел (три ступени), темнота; значки условий уровней 23 и 24. Без глаз и черт лица.
+   */
+  private chapter12Page(): void {
+    this.facesHeader('ГЛАВА 12 «ЛИМФА»: лист образцов');
+    const W = CONFIG.screen.width;
+    const cellW = W / 5;
+    const rowY = 175;
+    for (let i = 0; i < 2; i++) this.add.rectangle(i * cellW + cellW / 2, rowY, cellW - 8, 250, 0x1d3a6a, 0.45);
+    this.add.rectangle(cellW * 3.5, rowY, cellW * 3 - 8, 250, 0x1d3a6a, 0.45);
+    this.ch2Label(cellW / 2, rowY - 108, 'Щитоносец (новый вид)');
+    armorAuraImage(this, 140).setPosition(cellW / 2, rowY - 14).setScale(0.52);
+    ch12BodyImage(this, 'shielder', SHIELDER_RADIUS).setPosition(cellW / 2, rowY - 14);
+    ch12BodyImage(this, 'shielder', SHIELDER_RADIUS, SHIELDER_RADIUS * 0.08).setPosition(cellW / 2 + 92, rowY + 82);
+    this.ch2Label(cellW / 2 + 58, rowY + 100, '1 HP', 11, '#9fb4d8');
+    this.ch2Label(cellW / 2 - 40, rowY + 104, 'соседям в кольце: броня +3', 11, '#9fb4d8');
+    this.ch2Label(cellW * 1.5, rowY - 108, 'Бастион (мини-босс)');
+    this.ch12Boss(cellW * 1.5, rowY, 'bastion', Math.min(1, 80 / (this.ch12BossRadius('bastion') * 1.2 + 10)));
+    this.ch2Label(cellW * 1.5, rowY + 104, 'соседям: броня +6', 12, '#9fb4d8');
+    const fitC = Math.min(1, 92 / (this.ch12BossRadius('citadel') * 1.34 + 10));
+    this.ch12Boss(cellW * 2.9, rowY + 4, 'citadel', fitC);
+    this.ch12Boss(cellW * 4.1, rowY + 4, 'citadelBare', fitC);
+    this.ch2Label(cellW * 3.5, rowY - 108, 'Цитадель (босс главы 12): со стеной и после её сброса');
+    this.ch2Label(cellW * 3.5, rowY + 108, 'броня 12 → броня соседям +6 → сбрасывает броню и ускоряется', 12, '#9fb4d8');
+
+    const obY = 418;
+    this.add.rectangle(W / 2, obY + 8, W - 8, 170, 0x14264a, 1).setStrokeStyle(1, 0x33578f, 0.6);
+    const tile = CONFIG.map.tile;
+    this.ch2Label(W * 0.3, obY - 64, 'Лимфоузел: закрывает ветку; целый, повреждён, почти разбит');
+    ([0, 1, 2] as const).forEach((stage, i) => lymphNodeImage(this, 96, stage, true).setPosition(W * 0.3 + (i - 1) * 140, obY + 16));
+    this.ch2Label(W * 0.78, obY - 64, 'Темнота: башня видит ближе (как в главах 4 и 9)');
+    for (const dx of [-1, 0, 1]) {
+      this.add.rectangle(W * 0.78 + dx * tile, obY + 10, tile - 8, tile - 8, 0x24457a).setStrokeStyle(1.5, 0x33578f);
+      darknessTileImage(this, tile).setPosition(W * 0.78 + dx * tile, obY + 10);
+    }
+    const holder = this.add.container(W * 0.78, obY + 10);
+    createTowerArtSample(this, holder, 'antibiotic', 4, false, false);
+
+    const cy = 620;
+    this.add.rectangle(W / 2, cy, W - 8, 150, 0x1d3a6a, 0.45);
+    this.ch2Label(W / 2, cy - 56, 'экран выбора уровня (значок и строка условия)');
+    conditionIconImage(this, 'lymphnodes', 22).setPosition(190, cy - 14);
+    this.add.text(220, cy - 14, 'Уровень 23 · «Лимфоузлы»: мини-боссы прочнее на 30 %, ДНК за первую победу над ними вдвое', { fontFamily: 'Arial', fontSize: '18px', color: '#e8f0ff' }).setOrigin(0, 0.5);
+    conditionIconImage(this, 'immune', 22).setPosition(190, cy + 38);
+    this.add.text(220, cy + 38, 'Уровень 24 · «Иммунный ответ»: жизней +5, монет за бактерий −20 %', { fontFamily: 'Arial', fontSize: '18px', color: '#e8f0ff' }).setOrigin(0, 0.5);
+  }
+
+  /** Плотная поздняя сцена главы 12 (`?qa&artsheet=c12s`): темнота, лимфоузел на дорожке, башни V–VIII, толпа с Щитоносцами и их кольцами, Бастион и Цитадель. */
+  private chapter12Scene(): void {
+    const W = CONFIG.screen.width;
+    const H = CONFIG.screen.height;
+    this.add.rectangle(W / 2, H / 2, W, H, Phaser.Display.Color.HexStringToColor(MAP_COLORS.background).color);
+    const tile = CONFIG.map.tile * 0.8;
+    const size = tile - 5;
+    const laneRows = [3, 7];
+    const laneY = laneRows.map((r) => (r + 0.5) * tile);
+    const at = (c: number, r: number): [number, number] => [(c + 0.5) * tile, (r + 0.5) * tile];
+    const g = this.add.graphics();
+    const cols = Math.ceil(W / tile);
+    const rows = Math.ceil(H / tile);
+    for (let c = 0; c < cols; c++) {
+      for (let r = 0; r < rows; r++) {
+        if (laneRows.includes(r)) continue;
+        const [x, y] = at(c, r);
+        g.fillStyle(0x24457a, 1).fillRoundedRect(x - size / 2, y - size / 2, size, size, 10);
+        g.lineStyle(1.5, 0x33578f, 1).strokeRoundedRect(x - size / 2, y - size / 2, size, size, 10);
+      }
+    }
+    for (const ly of laneY) {
+      this.add.rectangle(W / 2, ly, W, CONFIG.map.pathWidth * 0.8 + 10, Phaser.Display.Color.HexStringToColor(MAP_COLORS.laneOuter).color);
+      this.add.rectangle(W / 2, ly, W, CONFIG.map.pathWidth * 0.8, Phaser.Display.Color.HexStringToColor(MAP_COLORS.lane).color);
+    }
+    for (let c = 0; c < 7; c++) for (let r = 8; r < 11; r++) darknessTileImage(this, tile).setPosition(...at(c, r));
+    const towers: [number, number, TowerId, number][] = [
+      [1, 2, 'pill', 6], [12, 2, 'lamp', 5], [5, 4, 'syringe', 5], [14, 4, 'fizz', 7], [2, 6, 'ampule', 4], [6, 6, 'vitamin', 6], [11, 8, 'syrup', 5], [19, 8, 'pill', 6], [17, 4, 'antibiotic', 5], [16, 2, 'drip', 4], [9, 5, 'frost', 6],
+    ];
+    for (const [c, r, id, lv] of towers) {
+      const holder = this.add.container(...at(c, r));
+      createTowerArtSample(this, holder, id, lv, false, false);
+      holder.setScale(0.8);
+    }
+    lymphNodeImage(this, 96, 1, true).setPosition(...at(8, 7));
+    let seed = 47;
+    const rnd = (): number => ((seed = (seed * 16807) % 2147483647) / 2147483647);
+    const crowd: BacteriumKind[] = ['coccus', 'mutant', 'rod', 'swarm', 'swarm', 'armored', 'tracker', 'stealth', 'parasite', 'coccus', 'swarm', 'mutant', 'regen', 'commander', 'coccus', 'toxin', 'rod', 'swarm'];
+    crowd.forEach((kind, i) => {
+      const lane = laneY[i % 2];
+      const x = 60 + (i / crowd.length) * (W - 120) + (rnd() - 0.5) * 30;
+      const y = lane + (rnd() - 0.5) * 34;
+      const s = bacteriumSample(this, kind, CONFIG.types[kind].hp, CONFIG.types[kind].hp, false, false, 'signs').setPosition(x, y).setScale(0.8);
+      if (kind === 'rod') s.setRotation(Math.PI / 2);
+      if (kind === 'stealth') s.setAlpha(0.62);
+    });
+    for (const [x, y] of [[300, laneY[0] - 4], [760, laneY[1] + 8], [1190, laneY[0] + 4]]) {
+      armorAuraImage(this, 140).setPosition(x, y).setScale(0.8);
+      ch12BodyImage(this, 'shielder', SHIELDER_RADIUS).setPosition(x, y).setScale(0.8);
+    }
+    ch11BodyImage(this, 'diver', DIVER_RADIUS).setPosition(620, laneY[1] - 4).setScale(0.8);
+    this.ch12Boss(520, laneY[0], 'bastion', 0.8);
+    this.ch12Boss(1020, laneY[1], 'citadel', 0.8);
+    conditionIconImage(this, 'lymphnodes', 22).setPosition(W - 40, 36);
   }
 
 }
