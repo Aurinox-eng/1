@@ -88,6 +88,7 @@ import {
   dnaCapOf,
   nextRing,
 } from './lib.mjs';
+import { clock, installStepClock, now } from './step-clock.mjs';
 
 // ------------------------------------------------------------------ параметры бота
 
@@ -492,6 +493,9 @@ const LADDER_TOTAL = numArg('ladder-total', 0, { min: 0, max: 40, int: true }) |
 // (уровень доиграет следующий запуск, если он есть), задача не обрывается пределом GitHub 5 ч 50 мин. --ladder-last — последний запуск уровня: недоигранный уровень считается «застряла».
 const LADDER_BUDGET_SEC = numArg('ladder-budget-sec', 0, { min: 0, max: 100000 });
 const LADDER_LAST = args['ladder-last'] === true;
+// --step — пошаговый режим: игра считается без ожидания настоящих часов (qa/step-clock.mjs); только вместе с --norender
+const STEP = args.step === true;
+if (STEP && !args.norender) die('--step работает только вместе с --norender.');
 const PROCESS_START = Date.now();
 // --farm: контроль «фарма» очков ДНК (решение владельца 13 октября, docs/tester-feedback-plan.md): после первой победы на уровне L дорожка играет одну повторную партию на
 // пройденном уровне (L − 1, у первого уровня — он же) со всеми башнями, открытыми к уровню L; очки за неё и время только записываются, на дорожку не переходят.
@@ -1519,9 +1523,9 @@ const getState = (page) => page.evaluate(() => window.__pvb?.getState());
 
 /** Ждёт, пока условие выполнится (возвращает состояние); по истечении времени возвращает последнее состояние (не бросает). */
 async function pollUntil(page, predicate, timeoutMs, pollMs = 35) {
-  const started = Date.now();
+  const started = now();
   let s = await getState(page);
-  while (!predicate(s) && Date.now() - started < timeoutMs) {
+  while (!predicate(s) && now() - started < timeoutMs) {
     await sleep(pollMs);
     s = await getState(page);
   }
@@ -1569,7 +1573,9 @@ async function playGame(browser, baseUrl, run, metaLevels = null, salt = '', lev
   const profile = PROFILE;
   const rng = makeRng(`${SEED}:${STRATEGY_LABEL}:${run}${salt}`);
   const context = await browser.newContext({ viewport: { width: W, height: H }, deviceScaleFactor: 1, locale: 'ru-RU' });
+  if (STEP) await installStepClock(context);
   const page = await context.newPage();
+  if (STEP) Object.assign(clock, { page, ms: 0 }); // с этого места ожидания бота просчитывают время игры (qa/step-clock.mjs)
   page.setDefaultTimeout(30000);
   const problems = [];
   const warnings = [];
@@ -1952,7 +1958,7 @@ async function playGame(browser, baseUrl, run, metaLevels = null, salt = '', lev
     let maxOnMap = 0;
     let nextDecisionAt = 0;
     let lastElapsed = -1;
-    let lastProgressReal = Date.now();
+    let lastProgressReal = now();
     let lastBeat = Date.now();
     let result = null;
     let last = s;
@@ -1963,7 +1969,7 @@ async function playGame(browser, baseUrl, run, metaLevels = null, salt = '', lev
       if (s.state === 'info') {
         // Плашка перед волной с новым типом: закрыть тапом и продолжить (игровое время на ней стоит — сторож «время не идёт» не должен сработать)
         s = await closePlaques();
-        lastProgressReal = Date.now();
+        lastProgressReal = now();
         continue;
       }
       if (s.state === 'won' || s.state === 'lost') {
@@ -1981,9 +1987,10 @@ async function playGame(browser, baseUrl, run, metaLevels = null, salt = '', lev
       }
       if (s.elapsed > lastElapsed + 1e-9) {
         lastElapsed = s.elapsed;
-        lastProgressReal = Date.now();
-      } else if (Date.now() - lastProgressReal > STALL_SEC * 1000) {
-        const info = await page
+        lastProgressReal = now();
+      } else if (now() - lastProgressReal > STALL_SEC * 1000) {
+        // в пошаговом режиме часы страницы стоят: проверка кадров по часам не закончилась бы
+        const info = STEP ? 'пошаговый режим' : await page
           .evaluate(
             () =>
               new Promise((resolve) => {
@@ -2192,6 +2199,7 @@ async function playGame(browser, baseUrl, run, metaLevels = null, salt = '', lev
       warnings: [...new Set(warnings)],
     };
   } finally {
+    clock.page = null;
     await context.close().catch(() => {});
   }
 }
