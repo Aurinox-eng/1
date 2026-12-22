@@ -776,15 +776,13 @@ function treeLeft(levels) {
 }
 
 /** Покупка очков ДНК между партиями в лучшем найденном порядке (`buyBest` в qa/lib.mjs: крупные узлы первыми, затем наибольший прирост силы на очко ДНК). */
-/** Доли башен с уроном в обороне — по составу поля прошлой попытки (башен вида на конец партии ÷ всех башен с уроном); Сироп, Витамин, Холод, Пластырь урона не наносят — их доля остаётся постоянной (BRANCH_SHARE). null — данных нет. */
+/** Доли башен с уроном в обороне — по составу поля прошлой попытки (башен вида на конец партии ÷ всех башен с уроном); Сироп урона не наносит — его доля остаётся постоянной (BRANCH_SHARE). null — данных нет. */
 function fieldShares(towers) {
   if (!towers) return null;
   const hits = Object.entries(towers).filter(([id, n]) => n > 0 && id !== 'syrup' && TABLE[id] && (TABLE[id].damage > 0 || TABLE[id].dotPerSec > 0));
   const total = hits.reduce((sum, [, n]) => sum + n, 0);
   if (!total) return null;
-  // доля нужна только башням со своим уроном; у Витамина, Холода, Пластыря (как у Сиропа) урона нет — для них остаётся постоянная BRANCH_SHARE, иначе их узлы оценивались бы в ноль
-  // (ошибка до 21 декабря 2026: docs/remeasure-9-20-2026-12-21.md)
-  const out = Object.fromEntries(KNOWN_TOWERS.filter((id) => id !== 'syrup' && TABLE[id] && (TABLE[id].damage > 0 || TABLE[id].dotPerSec > 0)).map((id) => [id, 0]));
+  const out = Object.fromEntries(KNOWN_TOWERS.filter((id) => id !== 'syrup').map((id) => [id, 0]));
   for (const [id, n] of hits) out[id] = n / total;
   return out;
 }
@@ -824,7 +822,7 @@ function buyReview(levels, dna, towers, saveFor = null) {
     const probe = buyBest({ upgrades: META.upgrades, levels: head.levels, dna: 1e12, towers: owned, saveFor: null, shares: fieldShares(towers), openRing: openRingNow(), playLevel: PLAY_LEVEL });
     if (probe.bought.some((id) => !id.startsWith('tower'))) saveFor = null;
   }
-  const rest = buyBest({ upgrades: META.upgrades, levels: head.levels, dna: head.dna, towers: [...REVIEW_TOWERS, ...reviewNewTowers()], saveFor: saveFor?.length ? saveFor : null, shares: fieldShares(towers), openRing: openRingNow(), playLevel: PLAY_LEVEL, spare: true });
+  const rest = buyBest({ upgrades: META.upgrades, levels: head.levels, dna: head.dna, towers: [...REVIEW_TOWERS, ...reviewNewTowers()], saveFor: saveFor?.length ? saveFor : null, shares: fieldShares(towers), openRing: openRingNow(), playLevel: PLAY_LEVEL });
   return { levels: rest.levels, dna: rest.dna, bought: [...head.bought, ...rest.bought] };
 }
 function buyUpgrades(levels, dna, reached = 0, towers = null, saveFor = null) {

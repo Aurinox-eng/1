@@ -585,9 +585,6 @@ export function readMetaTable() {
     const ringsBody = body.slice(body.indexOf('rings:', netStart));
     for (const m of ringsBody.slice(0, ringsBody.indexOf('} as Record')).matchAll(/(\w+):\s*\[([^\]]*)\]/g)) if (upgrades[m[1]]) upgrades[m[1]].rings = m[2].split(',').map((x) => Number(x.trim()));
   }
-  // «Связка» усиливает башни своего сектора и следующего по кругу (`linkBonus` в src/meta.ts): следующий сектор — в `linkNext`
-  const sectors = netStart < 0 ? [] : [...(/sectors:\s*\[([^\]]*)\]/.exec(body.slice(netStart))?.[1] ?? '').matchAll(/'(\w+)'/g)].map((x) => x[1]);
-  for (const u of Object.values(upgrades)) if (u.effect === 'link' && sectors.includes(u.branch)) u.linkNext = sectors[(sectors.indexOf(u.branch) + 1) % sectors.length];
   const levelMul = /levelMul:\s*\[([^\]]*)\]/.exec(body);
   return {
     dna: {
@@ -666,9 +663,6 @@ export function buyGreedy({ upgrades, order, levels, dna, openRing = Infinity, p
 
 /** Множитель силы обороны от l-го уровня узла «+шаг» при доле башни share в уроне обороны: (1 + шаг·share·l) / (1 + шаг·share·(l − 1)) (как `pct` в docs/redesign-model-2026-10-19.mjs). */
 const pctGain = (step, share = 1) => (l) => (1 + step * share * l) / (1 + step * share * (l - 1));
-/** Узлы без оценки прироста силы (жизни, щит, монеты за волну, возврат при продаже): действуют в игре, но сравнить их с уроном нечем — покупаются на остаток (`spare` в buyBest).
- *  «Автостарт волны» сюда не входит: он только сокращает паузу между волнами. */
-const SPARE_EFFECTS = ['lives', 'shield', 'waveCoins', 'sellRefund'];
 /** Доля башни в уроне обороны эксперта (для веток башен; как в модели): Таблетка — основа, Сироп — лужа (замедление), Витамин — аура на всех. */
 const BRANCH_SHARE = { pill: 0.5, syrup: 0.6, fizz: 0.3, syringe: 0.3, ampule: 0.2, antibiotic: 0.2, lamp: 0.08, vitamin: 1, frost: 0.25, patch: 0.1 };
 /** Крупные узлы (башни, умения, ключевые узлы) и их оценка силы (модель, раздел 5 документа дизайна): покупаются первыми, как только хватает очков. */
@@ -697,7 +691,6 @@ function nodeGain(upgrades, id, level, shares = null) {
     case 'price': return pctGain(-u.perLevel, share)(level);
     case 'coins': return 1 + (u.perLevel / 1345) * 0.6; // монеты на старте: заметны в начале попытки (к 15-й волне уровня 1 у игрока ≈ 1 345 монет)
     case 'reward': return pctGain(u.perLevel * 0.6)(level);
-    case 'link': return pctGain(u.perLevel, Math.min(1, share + (shares?.[u.linkNext] ?? BRANCH_SHARE[u.linkNext] ?? 0)))(level);
     default: return 1;
   }
 }
@@ -714,10 +707,9 @@ export function nodeChain(upgrades, id) {
  * затем остальные — по наибольшему приросту силы на очко ДНК (ln(прирост) / цена); узлы без прироста силы не покупаются. `towers` (необязательно) — башни стратегии:
  * ДНК — только на узлы и ветки своих башен и общие узлы (решение владельца 19 октября 2026, сообщение 4, п. 1.2); узлы других башен не покупаются, даже если общий узел
  * («Лихорадка») их требует. `saveFor` (необязательно) — башни ядра, на которые игрок копит: пока они не открыты, ДНК идёт только на цепочку к ним (без покупок по пути).
- * `spare` (необязательно) — когда узлов и башен с приростом силы в открытых кольцах больше нет (не «не хватает очков», а нет совсем), остаток идёт на узлы защиты SPARE_EFFECTS.
  * Возвращает новые уровни, остаток очков и список покупок.
  */
-export function buyBest({ upgrades, levels, dna, towers = null, saveFor = null, shares = null, openRing = Infinity, playLevel = 0, spare = false }) {
+export function buyBest({ upgrades, levels, dna, towers = null, saveFor = null, shares = null, openRing = Infinity, playLevel = 0 }) {
   // узлы башен на пути к своим башням (цепочка «требует»), если своя башня ещё не открыта
   const needed = new Set(towers ? towers.filter((id) => !(levels[towerNodeId(id)] > 0)).map(towerNodeId).flatMap((id) => nodeChain(upgrades, id)) : []);
   const foreign = (id) => {
@@ -741,22 +733,11 @@ export function buyBest({ upgrades, levels, dna, towers = null, saveFor = null, 
       bought.push(target);
       continue;
     }
-    // узел открыт сейчас (цена не проверяется)
-    const reachable = (id) => {
+    const opts = Object.keys(upgrades).filter((id) => {
       const u = upgrades[id];
-      return u.prices[next[id] ?? 0] !== undefined && gateLevel(upgrades, id) <= playLevel && !foreign(id) && branchOpen(u.branch, next) && nextRing(u, next[id] ?? 0) <= openRing && (!u.requires || (next[u.requires.id] ?? 0) >= u.requires.level);
-    };
-    const affordable = (id) => upgrades[id].prices[next[id] ?? 0] <= left;
-    const useful = Object.keys(upgrades).filter((id) => reachable(id) && (BIG_GAIN[id] !== undefined || nodeGain(upgrades, id, (next[id] ?? 0) + 1, shares) > 1));
-    const opts = useful.filter(affordable);
-    if (!opts.length && spare && !useful.length) {
-      const id = Object.keys(upgrades).filter((x) => SPARE_EFFECTS.includes(upgrades[x].effect) && reachable(x) && affordable(x)).sort((a, b) => upgrades[a].prices[next[a] ?? 0] - upgrades[b].prices[next[b] ?? 0])[0];
-      if (!id) break;
-      left -= upgrades[id].prices[next[id] ?? 0];
-      next[id] = (next[id] ?? 0) + 1;
-      bought.push(id);
-      continue;
-    }
+      const price = u.prices[next[id] ?? 0];
+      return price !== undefined && price <= left && gateLevel(upgrades, id) <= playLevel && !foreign(id) && branchOpen(u.branch, next) && nextRing(u, next[id] ?? 0) <= openRing && (!u.requires || (next[u.requires.id] ?? 0) >= u.requires.level) && (BIG_GAIN[id] !== undefined || nodeGain(upgrades, id, (next[id] ?? 0) + 1, shares) > 1);
+    });
     if (!opts.length) break;
     const big = opts.filter((id) => BIG_GAIN[id] !== undefined);
     const from = big.length ? big : opts;
