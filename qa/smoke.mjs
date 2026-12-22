@@ -1360,6 +1360,8 @@ function towerClearance(s, prefix) {
  * 31 октября 2026, «пробка» — 2 ноября 2026), пропускаются: новые имена — владельцу с листом главы, где объект появляется; после замены — убрать из списка.
  */
 const PLAN_NAMES_PENDING = new Set(['колония', 'флора', 'фильтр', 'иммунитет', 'хрупкость', 'кислота', 'частая', 'тромб', 'барьер', 'пробка']);
+/** Одна мутация у разных башен под одним именем — решение владельца 22 декабря 2026 (отзыв тестировщика, п. 2.2): «Бронебойность»; в проверку имён идёт первая. */
+const SHARED_MUTATIONS = ['mutPillPierce', 'mutSyringePierce', 'mutAmpulePierce'];
 /** Раздел `## N.` (или `### N.`) документа: от заголовка до следующего заголовка того же уровня. */
 function docSection(doc, n, level = '##') {
   const a = doc.indexOf(`\n${level} ${n}.`);
@@ -1425,7 +1427,9 @@ function runNames() {
   const cap = (x) => x[0].toUpperCase() + x.slice(1);
   const texts = (key) => [...src.matchAll(new RegExp(`\\b${key}:\\s*(?:'([^']*)'|"([^"]*)")`, 'g'))].map((m) => m[1] ?? m[2]);
   const names = [];
-  for (const list of Object.values(readMutationIds())) for (const ids of list) for (const id of ids) names.push(['мутация', `mut${cap(id)}`]);
+  for (const list of Object.values(readMutationIds())) for (const ids of list) for (const id of ids) if (!SHARED_MUTATIONS.slice(1).includes(`mut${cap(id)}`)) names.push(['мутация', `mut${cap(id)}`]);
+  const shared = [0, 1].map((li) => new Set(SHARED_MUTATIONS.map((key) => texts(key)[li])));
+  check(`${p} бронебойные мутации Таблетки, Шприца и Ампулы названы одинаково, RU и EN`, shared.every((x) => x.size === 1 && !x.has(undefined)), shared.map((x) => [...x].join(' | ')).join('; '));
   // перемычки «Связка» / «Link» — одно имя на все сектора (план этапа 7, п. 9.3, принят 4 декабря 2026): в проверку идёт одна
   const ups = readMetaTable().upgrades;
   const firstLink = Object.keys(ups).find((id) => ups[id].effect === 'link');
@@ -12401,7 +12405,10 @@ async function runTreeShop(browser, baseUrl) {
         const su = await saved.ui();
         await saved.tapRect(su.buttons.upgrades);
         await saved.waitUi('upgrades', 'экран «Улучшения» с сохранением');
-        await sleep(2500);
+        // на медленной машине кадры длиннее и анимация по часам тянется дольше: ждём полного показа, а не заданное время
+        await sleep(1000);
+        await waitMeta(saved.page, (x) => x.screen.appear === 1, 30000);
+        await sleep(300);
         return { saved, log: await saved.page.evaluate(() => window.__appear), meta: await metaOf(saved.page) };
       };
       const one = await openSaved();
