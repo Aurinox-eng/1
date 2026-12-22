@@ -2166,6 +2166,10 @@ async function runProduction(browser, prodUrl, qaUrl) {
   const open19Grid = await shotAt(`${prodUrl}?level=19`, eighteenWon);
   const nineteenWon = JSON.stringify({ v: 5, progress: { stars: Array(19).fill(1), best: Array(19).fill(50) } });
   const open20Grid = await shotAt(`${prodUrl}?level=20`, nineteenWon);
+  const twentyWon = JSON.stringify({ v: 5, progress: { stars: Array(20).fill(1), best: Array(20).fill(50) } });
+  const open21Grid = await shotAt(`${prodUrl}?level=21`, twentyWon);
+  const twentyOneWon = JSON.stringify({ v: 5, progress: { stars: Array(21).fill(1), best: Array(21).fill(50) } });
+  const open22Grid = await shotAt(`${prodUrl}?level=22`, twentyOneWon);
   const cells = menuGrid.length;
   check(`${p} эталоны различимы: меню и бой совпадают по цвету не более чем в ${Math.floor(cells * 0.6)} из ${cells} точек`, same(menuGrid, battleGrid) <= cells * 0.6, `совпало ${same(menuGrid, battleGrid)} из ${cells}`);
   check(`${p} блокировка уровней: ?level=10 при пустом хранилище открывает главное меню, а не бой уровня 10`, same(lockedGrid, menuGrid) >= cells * 0.8 && same(lockedGrid, battleGrid) <= cells * 0.6, `с меню совпало ${same(lockedGrid, menuGrid)}, с боем ${same(lockedGrid, battleGrid)} из ${cells}`);
@@ -2178,7 +2182,9 @@ async function runProduction(browser, prodUrl, qaUrl) {
   check(`${p} уровень 17 готов (levels.ready 17): ?level=17 при пройденных уровнях 1–16 открывает бой, а не главное меню`, same(open17Grid, menuGrid) <= cells * 0.6, `с меню совпало ${same(open17Grid, menuGrid)} из ${cells}`);
   check(`${p} уровень 18 готов (levels.ready 18): ?level=18 при пройденных уровнях 1–17 открывает бой, а не главное меню`, same(open18Grid, menuGrid) <= cells * 0.6, `с меню совпало ${same(open18Grid, menuGrid)} из ${cells}`);
   check(`${p} уровень 19 готов (levels.ready 19): ?level=19 при пройденных уровнях 1–18 открывает бой, а не главное меню`, same(open19Grid, menuGrid) <= cells * 0.6, `с меню совпало ${same(open19Grid, menuGrid)} из ${cells}`);
-  check(`${p} уровень 20 готов (levels.ready 20, уровней 20): ?level=20 при пройденных уровнях 1–19 открывает бой, а не главное меню`, same(open20Grid, menuGrid) <= cells * 0.6, `с меню совпало ${same(open20Grid, menuGrid)} из ${cells}`);
+  check(`${p} уровень 20 готов (levels.ready 20): ?level=20 при пройденных уровнях 1–19 открывает бой, а не главное меню`, same(open20Grid, menuGrid) <= cells * 0.6, `с меню совпало ${same(open20Grid, menuGrid)} из ${cells}`);
+  check(`${p} уровень 21 готов (levels.ready 21): ?level=21 при пройденных уровнях 1–20 открывает бой, а не главное меню`, same(open21Grid, menuGrid) <= cells * 0.6, `с меню совпало ${same(open21Grid, menuGrid)} из ${cells}`);
+  check(`${p} уровень 22 готов (levels.ready 22): ?level=22 при пройденных уровнях 1–21 открывает бой, а не главное меню`, same(open22Grid, menuGrid) <= cells * 0.6, `с меню совпало ${same(open22Grid, menuGrid)} из ${cells}`);
 
   // Подсказка «Поверните телефон» есть и в игровой сборке
   const portrait = await context.newPage();
