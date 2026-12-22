@@ -12803,7 +12803,7 @@ async function runAttemptLine(browser, baseUrl) {
   const head = /^ТПБ [0-9a-z]{3,12} \| У1 \| п\.1 \| гибель (\d+)\/(\d+) \| жизни 0\/1 \| /.exec(line);
   check(`${p} начало строки: версия, уровень 1, попытка 1, «гибель N/30», «жизни 0/1» — «${line.slice(0, 70)}…»`, Boolean(head) && Number(head[1]) === s.wave && Number(head[2]) === 30, line);
   const fields = line.split(' | ');
-  const want = [/^ск ×\d+ \d+ %/, /^\d+:\d\d$/, /^башни /, /^слияний \d+, мутаций \d+, постройки \d+, продажи \d+$/, /^ДНК \+\d+$/, /^вход damage 2$/, /^куплено после прошлой: —$/];
+  const want = [/^ск ×\d+ \d+ %/, /^\d+:\d\d$/, /^башни /, /^слияний \d+, модификаций \d+, постройки \d+, продажи \d+$/, /^ДНК \+\d+$/, /^вход damage 2$/, /^куплено после прошлой: —$/];
   for (const re of want) check(`${p} есть поле ${re}`, fields.some((f) => re.test(f)), JSON.stringify(fields));
   check(`${p} строка — одна, поля через « | », без переводов строки (${fields.length} полей)`, !line.includes('\n') && fields.length >= 12, String(fields.length));
   let meta = await readMeta();
