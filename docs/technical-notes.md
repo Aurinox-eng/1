@@ -106,7 +106,7 @@ dist/, dist-qa/            результаты сборки (в git нет)
 
 ## Очки ДНК и улучшения вне партии (этап 6а; проект — `docs/upgrades.md`)
 - **Таблица** `CONFIG.meta` в `src/config.ts`: `dna.perWave`, `dna.winBonus`, `upgrades.<id>.{perLevel, prices[]}` для `lives`, `coins`, `damage`, `reward`. Все числа подменяются через `?qa&cfg=` (цены — `meta.upgrades.lives.prices.0:10`).
-- **Хранилище** — `src/save.ts` (`loadMeta`/`saveMeta`, проверка и исправление чужих значений, любое обращение в `try/catch`); состояние и бонусы — `src/meta.ts`. На этапе 9 тело двух функций хранилища заменяется облачным сохранением Яндекса.
+- **Хранилище** — `src/save.ts` (`loadMeta`/`saveMeta`, проверка и исправление чужих значений, любое обращение в `try/catch`); состояние и бонусы — `src/meta.ts`. На Яндекс Играх сохранение дублируется в облако — `src/cloud.ts`, `docs/cloud-save-2026-12-22.md`.
 - **Где применяются:** `GameScene.create` (жизни `CONFIG.lives.start` + улучшение, монеты `economy.startCoins` + улучшение), `towerStats.computeStats` (множитель урона, в конце), `GameScene.killBacterium` (множитель награды), `Panel.setLives(жизни, максимум)` (сердца уменьшаются, когда их больше трёх).
 - **Начисление** — `GameScene.endGame`, один раз за партию (`dnaAwarded`): за проигрыш (достигнутая волна − 1) × `perWave`, за победу — все волны уровня × `perWave` + `winBonus`.
 - **Экраны:** конец уровня — строка «+N очков ДНК (всего M)», кнопки «Заново» (`endButton`) и «Улучшения» (`upgradesButton`); `UpgradesScene` (ключ сцены `Upgrades`). Из экрана конца уровня в «Улучшения» — `scene.start('Upgrades')`, обратно — `scene.start('Game')`.
