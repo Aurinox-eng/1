@@ -37,6 +37,8 @@ const OVERLAP = 0.4;
 export const CHANNEL_SIDE_SHARE = 0.25;
 /** Сколько направлений у луча Шприца (как AIM_STEPS в src/level.ts). */
 export const AIM_STEPS = 16;
+/** Первый Шприц: доля от лучшего луча, при которой место ещё подходит; из подходящих берётся ближайшее к обороне. */
+const FIRST_BEAM_SHARE = 0.85;
 
 export function graphLayout({ graph, map, cols, rows, ranges, beam, toothRadius = 0.42 }) {
   const tile = map.tile;
@@ -258,6 +260,7 @@ export function graphLayout({ graph, map, cols, rows, ranges, beam, toothRadius 
   const beamLists = {}; // отрезки под лучом каждого Шприца (шаг 7)
   for (const key of ['syringeA', 'syringeB']) {
     let best = null;
+    const options = [];
     for (const c of cells) {
       if (used.has(keyOf(c))) continue;
       for (let d = 0; d < AIM_STEPS; d++) {
@@ -265,8 +268,14 @@ export function graphLayout({ graph, map, cols, rows, ranges, beam, toothRadius 
         // первый Шприц — главный урон начала партии: длина путей под лучом умножается на долю бактерий, которые под лучом проходят (луч вдоль одной ветки пропускал остальные — уровень 24)
         const passing = key === 'syringeA' ? routes.reduce((s, rt) => s + (list.some((si) => rt.segs.has(si)) ? rt.w : 0), 0) : 1;
         const v = passing * list.reduce((s, si) => s + segs[si].len * segs[si].w * Math.pow(OVERLAP, beamed[si]), 0);
+        if (v > 0) options.push({ c, d, v, list });
         if (v > 0 && (!best || v > best.v)) best = { c, d, v, list };
       }
+    }
+    // первый Шприц — рядом с главной обороной: из лучей не хуже 85 % лучшего берётся ближайший к первой Таблетке (отдельно от Сиропа и Таблеток он начало партии не держит)
+    if (best && key === 'syringeA') {
+      const near85 = options.filter((o) => o.v >= FIRST_BEAM_SHARE * best.v);
+      best = near85.reduce((m, o) => (dist(o.c, a1.cell) < dist(m.c, a1.cell) - 1e-6 || (Math.abs(dist(o.c, a1.cell) - dist(m.c, a1.cell)) <= 1e-6 && o.v > m.v) ? o : m));
     }
     if (!best) continue;
     const rts = routes.filter((rt) => best.list.some((si) => rt.segs.has(si))).map((rt) => rt.idx);
