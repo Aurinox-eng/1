@@ -7912,7 +7912,7 @@ async function typesCh12(browser, baseUrl) {
     await g.page.evaluate(() => { window.__pvb.spawnBoss('bastion'); window.__pvb.spawnBoss('citadel'); });
     const st = await pollUntil(g, (x) => x.bacteria.length >= 2, 20000, 30);
     await g.page.close();
-    return { mini: st.bacteria.find((b) => b.boss === 'bastion')?.maxHp, boss: st.bacteria.find((b) => b.boss === 'citadel')?.maxHp, lives: st.livesMax };
+    return { mini: st.bacteria.find((b) => b.boss === 'bastion')?.maxHp, boss: st.bacteria.find((b) => b.boss === 'citadel')?.maxHp, lives: st.lives };
   };
   const plain = await under('nosell');
   const nodes = await under('lymphnodes');
