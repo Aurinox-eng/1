@@ -9,8 +9,8 @@ import { COLORS, TOWER_MARK } from '../theme';
 import { artDensity, artImage, bakeArt, discImage, ringImage, setArt, squareBox, type ArtBox } from '../art';
 import type { Tower } from './Tower';
 import { bodyHalfSize, crackCount, drawCracks, drawShape, hasRadialCracks, shellWidth, SPLITTER_LOBE_OFFSET } from './bacteriumArt';
-import { BLINK_EVERY_SEC, BLINK_SEC, BREATH_AMP, EYES_DRAWN, BREATH_SEC, BREATH_STEP, type Eyes, styleBodyBox, styleBodyKey, styleCh2BossKey, styleCh3BossKey, styleCh4BossKey, styleCh5BossKey, styleCh6BossKey, styleCh7BossKey, styleCh8BossKey, styleCh9BossKey, styleCh10Key, styleMergedKey } from './styleArt';
-import { BOSS_TINT, CH2_BOSS_ART, CH3_BOSS_ART, CH4_BOSS_ART, CH5_BOSS_ART, CH6_BOSS_ART, CH7_BOSS_ART, CH8_BOSS_ART, CH9_BOSS_ART, CH10_BOSS_ART, bossDecorImage } from './bossDecor';
+import { BLINK_EVERY_SEC, BLINK_SEC, BREATH_AMP, EYES_DRAWN, BREATH_SEC, BREATH_STEP, type Eyes, styleBodyBox, styleBodyKey, styleCh2BossKey, styleCh3BossKey, styleCh4BossKey, styleCh5BossKey, styleCh6BossKey, styleCh7BossKey, styleCh8BossKey, styleCh9BossKey, styleCh10Key, styleCh11Key, styleMergedKey } from './styleArt';
+import { BOSS_TINT, CH2_BOSS_ART, CH3_BOSS_ART, CH4_BOSS_ART, CH5_BOSS_ART, CH6_BOSS_ART, CH7_BOSS_ART, CH8_BOSS_ART, CH9_BOSS_ART, CH10_BOSS_ART, CH11_BOSS_ART, bossDecorImage } from './bossDecor';
 import { mergedScale } from './chapter7Art';
 import { shadowHaloImage } from './chapter2Art';
 
@@ -36,6 +36,8 @@ function bodyBox(kind: BacteriumKind, legacy = false): ArtBox {
 const STEALTH_ALPHA = 0.62;
 /** Тело невидимой Тени: почти прозрачное (видно игроку, что она здесь, но башни её не берут). */
 const HIDDEN_ALPHA = 0.18;
+/** Ныряльщица в ткани (глава 11): полупрозрачная — видно, где вынырнет. */
+const DIVE_ALPHA = 0.35;
 /** Лёд на замороженной бактерии: полупрозрачный неровный кристалл вокруг тела, с гранями и бликом (одна картинка на радиус). */
 function iceImage(scene: Phaser.Scene, radius: number): Phaser.GameObjects.Image {
   const r = Math.round(radius * 2) / 2 + 7;
@@ -1043,6 +1045,8 @@ export class Bacterium {
     if (ch9) return styleCh9BossKey(this.scene, this.kind, ch9, sw);
     const ch10 = this.bossId ? CH10_BOSS_ART[this.bossId] : undefined;
     if (ch10) return styleCh10Key(this.scene, this.kind, ch10, sw, ch10 === 'shell' ? 1 : 0);
+    const ch11 = this.bossId ? CH11_BOSS_ART[this.bossId] : undefined;
+    if (ch11) return styleCh11Key(this.scene, this.kind, ch11, sw);
     if (this.kind === 'resistant' && this.resistLayers > 0) return styleCh10Key(this.scene, this.kind, 'resistant', sw, this.resistLayers);
     if (this.merges > 1) return styleMergedKey(this.scene, this.merges, sw);
     return bodyTexture(this.scene, this.kind, sw, false, this.eyes());
@@ -1068,8 +1072,8 @@ export class Bacterium {
     const armor = this.armor;
     this.sinceHit = 0;
     this.justAbsorbed = false;
-    if (this.capsuleLeft > 0) {
-      // Капсула: удар не проходит
+    if (this.capsuleLeft > 0 || (this.hidden && this.dives)) {
+      // Капсула и ныряние (глава 11): удар не проходит
       this.lastDealt = 0;
       return false;
     }
@@ -1194,17 +1198,31 @@ export class Bacterium {
   /** Невидим сейчас (мини-босс Тень): башни не выбирают целью. */
   hidden = false;
 
-  /** Шаг невидимости Тени: hideEverySec секунд видна, затем hideSec секунд невидима (тело почти прозрачно). */
+  /** Ныряет ли (глава 11: Ныряльщица, Глубинная, Сгусток): пока невидима — ещё и неуязвима; замёрзшая и прилипшая не ныряет. */
+  get dives(): boolean {
+    return this.boss ? this.boss.dive === true : this.kind === 'diver';
+  }
+
+  /**
+   * Шаг невидимости Тени и ныряния (глава 11): hideEverySec секунд видна, затем hideSec секунд невидима (тело почти прозрачно; ныряющая — полупрозрачна и неуязвима).
+   * Ныряльщица — по `dive`; замёрзшая (Холод) и прилипшая (Пластырь) ныряющая остаётся на виду, часы ныряния стоят.
+   */
   stepHide(dt: number): void {
-    const every = this.boss?.hideEverySec ?? 0;
-    const sec = this.boss?.hideSec ?? 0;
+    const dives = this.dives;
+    const every = this.boss?.hideEverySec ?? (dives ? CONFIG.dive.everySec : 0);
+    const sec = this.boss?.hideSec ?? (dives ? CONFIG.dive.sec : 0);
     if (every <= 0 || sec <= 0 || this.hp <= 0) return;
-    this.hideClock = (this.hideClock + dt) % (every + sec);
-    const hidden = this.hideClock >= every;
+    const held = dives && (this.frozen || this.trapLeft > 0);
+    if (!held) this.hideClock = (this.hideClock + dt) % (every + sec);
+    const hidden = !held && this.hideClock >= every;
     if (hidden === this.hidden) return;
     this.hidden = hidden;
-    this.shape.setAlpha(hidden ? HIDDEN_ALPHA : 1);
+    if (hidden) this.diveCount++;
+    this.shape.setAlpha(hidden ? (dives ? DIVE_ALPHA : HIDDEN_ALPHA) : 1);
   }
+
+  /** Сколько раз нырнула (для проверок). */
+  diveCount = 0;
 
   /** Сколько жизней отнимает, дойдя до организма; у босса уровня −1 — поражение сразу. */
   get lifeDamage(): number {

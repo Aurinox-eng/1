@@ -3,6 +3,7 @@ import { CONFIG } from '../config';
 import { cellKey, EDGES, PLUG_EDGES, PLUG_LOCKED } from '../level';
 import { pointAt, tileCenter } from '../pathing';
 import { lockedCellImage, plugImage } from './chapter3Art';
+import { ch11BodyImage } from './chapter11Art';
 
 /** Где на закрытой ветке стоит пробка: столько пикселей от начала ветки (не дальше доли PLUG_AT_SHARE её длины) — сразу за развилкой, видно, что ветка закрыта. */
 const PLUG_AT_PX = 150;
@@ -34,6 +35,8 @@ export class Plug {
     readonly index: number,
     /** Капсула ДНК внутри. */
     readonly capsule: boolean,
+    /** Тромб (глава 11, условие «Тромб»): башни его не бьют, сцена растворяет его с волны `conditions.thrombus.untilWave` (`dissolve`). */
+    readonly thrombus = false,
   ) {
     const edge = EDGES[PLUG_EDGES[index]];
     const at = pointAt(edge, Math.min(PLUG_AT_PX, edge.length * PLUG_AT_SHARE));
@@ -81,8 +84,18 @@ export class Plug {
     return false;
   }
 
+  /** Тромб растворился (условие «Тромб»): ветка открыта, клетки — под постройку (сцена вызывает `openPlug`). */
+  dissolve(): void {
+    if (this.broken) return;
+    this.hits = CONFIG.obstacles.plugHits;
+    const img = this.image;
+    this.scene.tweens.add({ targets: img, alpha: 0, scale: 0.6, duration: 600, onComplete: () => img.destroy() });
+    for (const lock of this.locks) this.scene.tweens.add({ targets: lock, alpha: 0, duration: 300, onComplete: () => lock.destroy() });
+  }
+
   private draw(): Phaser.GameObjects.Image {
-    const img = plugImage(this.scene, this.radius * 2, this.stage, this.capsule).setPosition(this.x, this.y);
+    // тромб — комок красных клеток по рисунку Сгустка главы 11
+    const img = (this.thrombus ? ch11BodyImage(this.scene, 'clot', this.radius * 0.8) : plugImage(this.scene, this.radius * 2, this.stage, this.capsule)).setPosition(this.x, this.y);
     this.layer.add(img);
     return img;
   }

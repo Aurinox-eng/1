@@ -17,6 +17,7 @@ import { CH7_COLORS, ch7BodyImage, MERGER_RADIUS, mergedScale, villiImage } from
 import { blastRingImage, CH8_COLORS, ch8BodyImage, POPPER_RADIUS, stoneImage } from './objects/chapter8Art';
 import { CH9_COLORS, ch9BodyImage, septumImage, trailImage, TRACKER_RADIUS } from './objects/chapter9Art';
 import { bileTileImage, CH10_COLORS, ch10BodyImage, RESISTANT_RADIUS } from './objects/chapter10Art';
+import { bloodCurrentTileImage, CH11_COLORS, ch11BodyImage, DIVER_RADIUS, rbcSchoolImage } from './objects/chapter11Art';
 import { CH2_COLORS, ch2BodyImage, conditionIconImage, filmPatchImage, FILM_RADIUS, plaqueObstacleImage, shadowHaloImage, toothImage } from './objects/chapter2Art';
 
 const KINDS = Object.keys(CONFIG.types) as BacteriumKind[];
@@ -150,6 +151,14 @@ export class ArtSheetScene extends Phaser.Scene {
     }
     if (ART_SHEET_PAGE === 'c10s') {
       this.chapter10Scene();
+      return;
+    }
+    if (ART_SHEET_PAGE === 'c11') {
+      this.chapter11Page();
+      return;
+    }
+    if (ART_SHEET_PAGE === 'c11s') {
+      this.chapter11Scene();
       return;
     }
     if (ART_SHEET_PAGE === 't1' || ART_SHEET_PAGE === 't2') {
@@ -1760,4 +1769,138 @@ export class ArtSheetScene extends Phaser.Scene {
     this.ch10Boss(990, laneY[1], 'turncoat', 0.8);
     conditionIconImage(this, 'detox', 22).setPosition(W - 40, 36);
   }
+
+  /** Босс главы 11 на листе: тело и кольцо босса; fit — масштаб; alpha — ныряние (полупрозрачный). */
+  private ch11Boss(x: number, y: number, which: 'deep' | 'clot', fit: number, alpha = 1): Phaser.GameObjects.Container {
+    const r = this.ch11BossRadius(which);
+    const holder = this.add.container(x, y);
+    holder.add(ch11BodyImage(this, which, r, r * 0.2));
+    holder.add(ringImage(this, 0, 0, r * (which === 'deep' ? 1.4 : 1.1) + 8, 6, which === 'deep' ? CH11_COLORS.deepRing : CH11_COLORS.clotRing, 0.95));
+    holder.setScale(fit).setAlpha(alpha);
+    return holder;
+  }
+
+  /** Радиус босса главы 11 на листе (до масштаба): Глубинная — вид × bossRules.scale, Сгусток — ещё ×1,25. */
+  private ch11BossRadius(which: 'deep' | 'clot'): number {
+    const scale = CONFIG.bossRules.scale;
+    return which === 'deep' ? DIVER_RADIUS * scale : DIVER_RADIUS * scale * 1.25;
+  }
+
+  /**
+   * Лист главы 11 «Кровь» (`?qa&artsheet=c11`; состав — `docs/chapter11-build-2026-12-20.md`): вид «Ныряльщица» (обычная и в ткани — полупрозрачная),
+   * мини-босс «Глубинная», босс «Сгусток»; эритроциты и течение; значки условий уровней 21 и 22. Без глаз и черт лица.
+   */
+  private chapter11Page(): void {
+    this.facesHeader('ГЛАВА 11 «КРОВЬ»: лист образцов');
+    const W = CONFIG.screen.width;
+    const cellW = W / 5;
+    const rowY = 175;
+    for (let i = 0; i < 2; i++) this.add.rectangle(i * cellW + cellW / 2, rowY, cellW - 8, 250, 0x1d3a6a, 0.45);
+    this.add.rectangle(cellW * 3.5, rowY, cellW * 3 - 8, 250, 0x1d3a6a, 0.45);
+    // 1. Ныряльщица: на дорожке, в ткани (полупрозрачная), 1 HP
+    this.ch2Label(cellW / 2, rowY - 108, 'Ныряльщица (новый вид)');
+    ch11BodyImage(this, 'diver', DIVER_RADIUS).setPosition(cellW / 2 - 44, rowY - 22);
+    this.ch2Label(cellW / 2 - 44, rowY + 22, 'на дорожке', 11, '#9fb4d8');
+    ch11BodyImage(this, 'diver', DIVER_RADIUS).setPosition(cellW / 2 + 44, rowY - 22).setAlpha(0.35);
+    this.ch2Label(cellW / 2 + 44, rowY + 22, 'в ткани (2 с)', 11, '#9fb4d8');
+    ch11BodyImage(this, 'diver', DIVER_RADIUS, DIVER_RADIUS * 0.08).setPosition(cellW / 2, rowY + 66);
+    this.ch2Label(cellW / 2, rowY + 104, '1 HP', 11, '#9fb4d8');
+    // 2. Глубинная: на дорожке и в ткани
+    this.ch2Label(cellW * 1.5, rowY - 108, 'Глубинная (мини-босс)');
+    const fitD = Math.min(1, 64 / (this.ch11BossRadius('deep') * 1.4 + 10));
+    this.ch11Boss(cellW * 1.5, rowY - 28, 'deep', fitD);
+    this.ch11Boss(cellW * 1.5, rowY + 58, 'deep', fitD * 0.55, 0.35);
+    this.ch2Label(cellW * 1.5, rowY + 108, 'ныряет на 3 с каждые 5 с', 12, '#9fb4d8');
+    // 3. Сгусток: на дорожке и в ткани
+    const fitC = Math.min(1, 92 / (this.ch11BossRadius('clot') * 1.1 + 10));
+    this.ch11Boss(cellW * 2.9, rowY + 10, 'clot', fitC);
+    this.ch11Boss(cellW * 4.1, rowY + 10, 'clot', fitC, 0.35);
+    this.ch2Label(cellW * 3.5, rowY - 108, 'Сгусток (босс главы 11): на дорожке и в ткани');
+    this.ch2Label(cellW * 3.5, rowY + 104, 'ныряет → выпускает Ныряльщиц → быстрее', 12, '#9fb4d8');
+
+    // препятствия: эритроциты и течение
+    const obY = 418;
+    this.add.rectangle(W / 2, obY + 8, W - 8, 170, 0x14264a, 1).setStrokeStyle(1, 0x33578f, 0.6);
+    const tile = CONFIG.map.tile;
+    this.ch2Label(W * 0.3, obY - 64, 'Течение: бактерии быстрее ×1,3');
+    const g = this.add.graphics();
+    g.fillStyle(Phaser.Display.Color.HexStringToColor(MAP_COLORS.laneOuter).color, 1).fillRect(W * 0.3 - 2.5 * tile - 4, obY + 6 - tile / 2 - 4, tile * 5 + 8, tile + 8);
+    g.fillStyle(Phaser.Display.Color.HexStringToColor(MAP_COLORS.lane).color, 1).fillRect(W * 0.3 - 2.5 * tile, obY + 6 - tile / 2, tile * 5, tile);
+    for (let c = 0; c < 5; c++) bloodCurrentTileImage(this, tile).setPosition(W * 0.3 - 2 * tile + c * tile, obY + 6);
+    ch11BodyImage(this, 'diver', DIVER_RADIUS).setPosition(W * 0.3 - tile, obY + 6);
+    bacteriumSample(this, 'coccus', CONFIG.types.coccus.hp, CONFIG.types.coccus.hp, false, false, 'signs').setPosition(W * 0.3 + tile, obY + 6);
+    this.ch2Label(W * 0.78, obY - 64, 'Эритроциты: стайкой проплывают над башнями, 2 с заслоняют выстрелы');
+    const cell = tile - 8;
+    for (const dx of [-1, 0, 1]) this.add.rectangle(W * 0.78 + dx * tile, obY + 6, cell, cell, 0x24457a).setStrokeStyle(1.5, 0x33578f);
+    const holder = this.add.container(W * 0.78, obY + 6);
+    createTowerArtSample(this, holder, 'pill', 4, false, false);
+    rbcSchoolImage(this, 70).setPosition(W * 0.78 + 10, obY + 2);
+
+    // условия уровней 21 и 22
+    const cy = 620;
+    this.add.rectangle(W / 2, cy, W - 8, 150, 0x1d3a6a, 0.45);
+    this.ch2Label(W / 2, cy - 56, 'экран выбора уровня (значок и строка условия)');
+    conditionIconImage(this, 'heat', 22).setPosition(190, cy - 14);
+    this.add.text(220, cy - 14, 'Уровень 21 · «Жар»: бактерии и башни быстрее на 15 %', { fontFamily: 'Arial', fontSize: '18px', color: '#e8f0ff' }).setOrigin(0, 0.5);
+    conditionIconImage(this, 'thrombus', 22).setPosition(190, cy + 38);
+    this.add.text(220, cy + 38, 'Уровень 22 · «Тромб»: одна ветка закрыта до 25-й волны', { fontFamily: 'Arial', fontSize: '18px', color: '#e8f0ff' }).setOrigin(0, 0.5);
+  }
+
+  /**
+   * Плотная поздняя сцена главы 11 (`?qa&artsheet=c11s`): две дорожки, течение, стайка эритроцитов над башнями, башни V–VIII, толпа видов с Ныряльщицами
+   * (часть в ткани), Резистентными и Мутантами, мини-босс Глубинная, босс Сгусток — читаются ли новые рисунки в толпе.
+   */
+  private chapter11Scene(): void {
+    const W = CONFIG.screen.width;
+    const H = CONFIG.screen.height;
+    this.add.rectangle(W / 2, H / 2, W, H, Phaser.Display.Color.HexStringToColor(MAP_COLORS.background).color);
+    const tile = CONFIG.map.tile * 0.8;
+    const size = tile - 5;
+    const laneRows = [3, 7];
+    const laneY = laneRows.map((r) => (r + 0.5) * tile);
+    const at = (c: number, r: number): [number, number] => [(c + 0.5) * tile, (r + 0.5) * tile];
+    const g = this.add.graphics();
+    const cols = Math.ceil(W / tile);
+    const rows = Math.ceil(H / tile);
+    for (let c = 0; c < cols; c++) {
+      for (let r = 0; r < rows; r++) {
+        if (laneRows.includes(r)) continue;
+        const [x, y] = at(c, r);
+        g.fillStyle(0x24457a, 1).fillRoundedRect(x - size / 2, y - size / 2, size, size, 10);
+        g.lineStyle(1.5, 0x33578f, 1).strokeRoundedRect(x - size / 2, y - size / 2, size, size, 10);
+      }
+    }
+    for (const ly of laneY) {
+      this.add.rectangle(W / 2, ly, W, CONFIG.map.pathWidth * 0.8 + 10, Phaser.Display.Color.HexStringToColor(MAP_COLORS.laneOuter).color);
+      this.add.rectangle(W / 2, ly, W, CONFIG.map.pathWidth * 0.8, Phaser.Display.Color.HexStringToColor(MAP_COLORS.lane).color);
+    }
+    for (let c = 4; c < 10; c++) bloodCurrentTileImage(this, tile).setPosition(...at(c, 7));
+    for (let c = 14; c < 18; c++) bloodCurrentTileImage(this, tile).setPosition(...at(c, 3));
+    const towers: [number, number, TowerId, number][] = [
+      [1, 2, 'pill', 6], [12, 2, 'lamp', 5], [5, 4, 'syringe', 5], [14, 4, 'fizz', 7], [2, 6, 'ampule', 4], [6, 6, 'vitamin', 6], [11, 8, 'syrup', 5], [19, 8, 'pill', 6], [17, 4, 'antibiotic', 5], [16, 2, 'drip', 4], [9, 5, 'frost', 6],
+    ];
+    for (const [c, r, id, lv] of towers) {
+      const holder = this.add.container(...at(c, r));
+      createTowerArtSample(this, holder, id, lv, false, false);
+      holder.setScale(0.8);
+    }
+    rbcSchoolImage(this, 60).setPosition(...at(14, 4));
+    let seed = 47;
+    const rnd = (): number => ((seed = (seed * 16807) % 2147483647) / 2147483647);
+    const crowd: BacteriumKind[] = ['coccus', 'mutant', 'rod', 'swarm', 'swarm', 'armored', 'tracker', 'stealth', 'parasite', 'coccus', 'swarm', 'mutant', 'regen', 'commander', 'coccus', 'toxin', 'rod', 'swarm'];
+    crowd.forEach((kind, i) => {
+      const lane = laneY[i % 2];
+      const x = 60 + (i / crowd.length) * (W - 120) + (rnd() - 0.5) * 30;
+      const y = lane + (rnd() - 0.5) * 34;
+      const s = bacteriumSample(this, kind, CONFIG.types[kind].hp, CONFIG.types[kind].hp, false, false, 'signs').setPosition(x, y).setScale(0.8);
+      if (kind === 'rod') s.setRotation(Math.PI / 2);
+      if (kind === 'stealth') s.setAlpha(0.62);
+    });
+    for (const [x, y, a] of [[250, laneY[0] - 4, 1], [700, laneY[1] + 8, 0.35], [1170, laneY[0] + 4, 1], [880, laneY[0] - 6, 0.35], [330, laneY[1] - 6, 1]]) ch11BodyImage(this, 'diver', DIVER_RADIUS).setPosition(x, y).setScale(0.8).setAlpha(a);
+    ch10BodyImage(this, 'resistant', RESISTANT_RADIUS, RESISTANT_RADIUS * 0.2, 2).setPosition(620, laneY[1] - 4).setScale(0.8);
+    this.ch11Boss(460, laneY[0], 'deep', 0.8);
+    this.ch11Boss(990, laneY[1], 'clot', 0.8);
+    conditionIconImage(this, 'heat', 22).setPosition(W - 40, 36);
+  }
+
 }

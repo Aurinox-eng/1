@@ -3,6 +3,7 @@ import { CH4_COLORS, darknessTileImage, scarImage } from '../objects/chapter4Art
 import { CH5_COLORS, flowTileImage } from '../objects/chapter5Art';
 import { acidTileImage, bolusImage, CH6_COLORS } from '../objects/chapter6Art';
 import { bileTileImage } from '../objects/chapter10Art';
+import { bloodCurrentTileImage, rbcSchoolImage } from '../objects/chapter11Art';
 import { CH7_COLORS, villiImage } from '../objects/chapter7Art';
 import { CH8_COLORS } from '../objects/chapter8Art';
 import { CameraRig } from '../cameraRig';
@@ -28,7 +29,7 @@ import { Plaque } from '../objects/Plaque';
 import { Plug } from '../objects/Plug';
 import { cartilageImage, spitBlobImage } from '../objects/chapter3Art';
 import { septumImage } from '../objects/chapter9Art';
-import { activeCondition, canSell, conditionFlush, conditionIncomeMul, conditionHealShare, conditionLifeDamage, conditionPauseMul, conditionPoisonMul, conditionTowerDamageMul, conditionRangeMul, conditionPuddleSecMul, conditionRewardMul, conditionSneeze, conditionSpawnGapMul, conditionStartCoins, conditionWaveMul, levelCondition, setActiveCondition, towerLimit } from '../conditions';
+import { activeCondition, canSell, conditionFlush, conditionIncomeMul, conditionHealShare, conditionLifeDamage, conditionPauseMul, conditionPoisonMul, conditionTowerDamageMul, conditionRangeMul, conditionPuddleSecMul, conditionRewardMul, conditionSneeze, conditionSpawnGapMul, conditionStartCoins, conditionThrombusUntil, conditionTowerSpeedMul, conditionWaveMul, levelCondition, setActiveCondition, towerLimit } from '../conditions';
 import { conditionIconImage, toothImage } from '../objects/chapter2Art';
 import { Trap } from '../objects/Trap';
 import { Antibody } from '../objects/Antibody';
@@ -618,7 +619,7 @@ export class GameScene extends Phaser.Scene {
     for (const key of FLOW_TILES) {
       const [c, r] = key.split(',').map(Number);
       const at = tileCenter(c, r);
-      mapLayer.add(flowTileImage(this, CONFIG.map.tile).setPosition(at.x, at.y));
+      mapLayer.add((LEVEL.blood ? bloodCurrentTileImage : flowTileImage)(this, CONFIG.map.tile).setPosition(at.x, at.y));
     }
     // Зона «кислота» (глава 6): жёлто-зелёные пятна с пузырьками на клетках дорожки у рёбер кислоты
     for (const key of ACID_TILES) {
@@ -628,7 +629,12 @@ export class GameScene extends Phaser.Scene {
     }
     (LEVEL.plugs ?? []).forEach((spec, i) => {
       if (!PLUG_LOCKED[i]) return;
-      const plug = new Plug(this, mapLayer, i, spec.dna === true);
+      // тромб (глава 11): только при условии «Тромб»; без него ветка открыта с начала
+      if (spec.thrombus && conditionThrombusUntil() <= 0) {
+        openPlug(i);
+        return;
+      }
+      const plug = new Plug(this, mapLayer, i, spec.dna === true, spec.thrombus === true);
       this.plugs.push(plug);
       for (const key of plug.keys) this.plugTiles.add(key);
     });
@@ -822,7 +828,9 @@ export class GameScene extends Phaser.Scene {
     this.updateParasites();
     this.applyAuras();
     this.applyLamps();
-    for (const tower of this.towers) tower.update(dt, this.bacteria, (target, x, y) => this.fire(tower, target, x, y));
+    // «Жар» (уровень 21): часы башен идут быстрее
+    const towerDt = dt * conditionTowerSpeedMul();
+    for (const tower of this.towers) tower.update(towerDt, this.bacteria, (target, x, y) => this.fire(tower, target, x, y));
     this.hitPlaques(dt);
     this.updateSpits(dt);
     this.updateAntibodies(dt);
@@ -890,6 +898,7 @@ export class GameScene extends Phaser.Scene {
 
   private startWave(): void {
     const w = CONFIG.waves;
+    this.dissolveThrombus(this.waveIdx + 1);
     this.payProbiotics();
     // Улучшение «Подкрепление»: монеты в начале каждой волны (число бактерий на сумму не влияет)
     const reinforcement = waveCoinsBonus();
@@ -1455,7 +1464,7 @@ export class GameScene extends Phaser.Scene {
       });
     }
     const bolus = this.bolus;
-    const r2 = CONFIG.bolus.radiusPx ** 2;
+    const r2 = (this.bolusSpec()?.radiusPx ?? 0) ** 2;
     const underBolus = (t: Tower): boolean => bolus !== null && (t.x - bolus.x) ** 2 + (t.y - bolus.y) ** 2 <= r2;
     for (const tower of this.towers) tower.setSuppressed(!tower.immune && (this.clouds.some((cloud) => cloud.covers(tower.x, tower.y)) || underBolus(tower)));
   }
@@ -1572,8 +1581,10 @@ export class GameScene extends Phaser.Scene {
    *  башни под ним не стреляют (`updateClouds`). Постройку и тапы не загораживает (картинка не ловит касания).
    */
   private updateBolus(dt: number): void {
-    if (!LEVEL.bolus) return;
-    const { everySec, sec, radiusPx, driftPx } = CONFIG.bolus;
+    // эритроциты (глава 11, `MapSpec.rbc`) — той же механикой: стайка вместо комка, свои числа (`CONFIG.rbc`)
+    const spec = this.bolusSpec();
+    if (!spec) return;
+    const { everySec, sec, radiusPx, driftPx } = spec;
     if (this.bolus) {
       const b = this.bolus;
       b.left -= dt;
@@ -1589,11 +1600,16 @@ export class GameScene extends Phaser.Scene {
     if (this.bolusClock < everySec || this.towers.length === 0) return;
     this.bolusClock = 0;
     const tower = this.towers[Math.floor(Math.random() * this.towers.length)];
-    const img = bolusImage(this, radiusPx).setPosition(tower.x, tower.y).setAlpha(0.2);
+    const img = (LEVEL.rbc ? rbcSchoolImage : bolusImage)(this, radiusPx).setPosition(tower.x, tower.y).setAlpha(0.2);
     this.fxLayer.add(img);
     this.bolus = { img, x: tower.x, y: tower.y, x0: tower.x, dx: -driftPx, left: sec };
     this.bolusesMade++;
-    if (QA_MODE) qaLog(this, 'bolus', { n: this.bolusesMade, x: Math.round(tower.x), y: Math.round(tower.y), wave: this.waveIdx });
+    if (QA_MODE) qaLog(this, 'bolus', { n: this.bolusesMade, x: Math.round(tower.x), y: Math.round(tower.y), wave: this.waveIdx, rbc: LEVEL.rbc === true });
+  }
+
+  /** Числа заслона над башнями карты: пищевой комок (глава 6) или эритроциты (глава 11); нет на карте — null. */
+  private bolusSpec(): { everySec: number; sec: number; radiusPx: number; driftPx: number } | null {
+    return LEVEL.rbc ? CONFIG.rbc : LEVEL.bolus ? CONFIG.bolus : null;
   }
 
   /** Аура Витамина: каждая башня получает самый сильный (наименьший) множитель паузы среди работающих Витаминов, в радиусе которых стоит её центр; Витамины не складываются. */
@@ -2019,6 +2035,20 @@ export class GameScene extends Phaser.Scene {
     if (this.plugs.some((p) => p.broken)) this.plugs = this.plugs.filter((p) => !p.broken);
   }
 
+  /** «Тромб» (уровень 22): с волны `thrombus.untilWave` (номер начинающейся волны — `wave`) тромб растворяется — ветка открыта, клетки у неё — под постройку. */
+  private dissolveThrombus(wave: number): void {
+    const until = conditionThrombusUntil();
+    if (until <= 0 || wave < until) return;
+    for (const plug of this.plugs) {
+      if (!plug.thrombus || plug.broken) continue;
+      plug.dissolve();
+      openPlug(plug.index);
+      for (const key of plug.keys) this.plugTiles.delete(key);
+      if (QA_MODE) qaLog(this, 'thrombusOpen', { index: plug.index, wave });
+    }
+    this.plugs = this.plugs.filter((p) => !p.broken);
+  }
+
   /** Нет ли бактерий в зоне башни (у Шприца — на линии луча). */
   private zoneEmpty(tower: Tower): boolean {
     return tower.isBeam ? tower.beamHits(this.bacteria).length === 0 : tower.inRange(this.bacteria).length === 0;
@@ -2028,7 +2058,8 @@ export class GameScene extends Phaser.Scene {
   private plaqueFor(tower: Tower): Plaque | Plug | null {
     let best: Plaque | Plug | null = null;
     let bestD = Infinity;
-    const all: (Plaque | Plug)[] = this.plugs.length > 0 ? [...this.plaques, ...this.plugs] : this.plaques;
+    // тромб (глава 11) башни не бьют
+    const all: (Plaque | Plug)[] = this.plugs.length > 0 ? [...this.plaques, ...this.plugs.filter((p) => !p.thrombus)] : this.plaques;
     if (tower.isBeam) {
       for (const dir of tower.beamDirections()) {
         const angle = aimAngle(dir);
