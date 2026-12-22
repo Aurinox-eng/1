@@ -179,7 +179,7 @@ export class AlmanacScene extends Phaser.Scene {
     // Сплошной фон: под экраном может стоять приостановленная партия
     this.add.rectangle(W / 2, H / 2, W, H, COLORS.background, 1).setDepth(-1);
     this.add.text(W / 2, 40, t('almanacTitle'), textStyle(46, TEXT_COLORS.accent)).setOrigin(0.5);
-    this.backRect = addButton(this, { x: 130, y: 44, w: 190, h: 64, label: t('almBack'), fontSize: 32, fill: 0x2a3550, line: 0x4a5c82, onTap: () => this.leave() });
+    this.backRect = addButton(this, { x: 130, y: 44, w: 190, h: 64, label: t('almBack'), fontSize: 32, look: 'calm', onTap: () => this.leave() });
 
     this.tabGraphics = this.add.graphics();
     const count = (tab: Tab, ids: string[]): { n: number; m: number } => ({ n: ids.filter((id) => isOpenEntry(tab, id)).length, m: ids.length });

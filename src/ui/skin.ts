@@ -75,7 +75,80 @@ export function plateImage(scene: Phaser.Scene, x: number, y: number, w: number,
   return artImage(scene, key, box).setPosition(x, y);
 }
 
+/** Недоступное: прежний серо-синий на лиловых пластинах не читался. */
+export const DIM_TEXT = '#9d97c6';
 /** Цвета пластин и кнопок. */
 export const PLATE = 0x2b1c48;
 export const PLATE_EDGE = 0x8a66b4;
-export const BUTTON = { go: 0x2f9e54, calm: 0x54437e, off: 0x3a3450, danger: 0xb5344a } as const;
+export const BUTTON = { go: 0x2f9e54, alt: 0x3568c9, calm: 0x54437e, off: 0x3a3450, danger: 0xb5344a } as const;
+
+/** Звезда уровня: заработанная — золотая, остальные — тёмная лунка. */
+export function paintStar(ctx: Ctx, r: number, earned: boolean): void {
+  const star = (k: number): void => {
+    ctx.beginPath();
+    for (let i = 0; i < 10; i++) {
+      const a = -Math.PI / 2 + (i * Math.PI) / 5;
+      const d = r * k * (i % 2 ? 0.5 : 1);
+      if (i) ctx.lineTo(Math.cos(a) * d, Math.sin(a) * d);
+      else ctx.moveTo(Math.cos(a) * d, Math.sin(a) * d);
+    }
+    ctx.closePath();
+  };
+  const tone = earned ? rgbOf(0xffcf33) : rgbOf(0x3b3254);
+  ctx.lineJoin = 'round';
+  star(0.82);
+  ctx.lineWidth = r * 0.42;
+  ctx.strokeStyle = css(INK, earned ? 0.95 : 0.8);
+  ctx.stroke();
+  ctx.lineWidth = r * 0.2;
+  ctx.strokeStyle = css(mix(tone, earned ? rgbOf(0x7a3d00) : INK, earned ? 0.45 : 0.3));
+  ctx.stroke();
+  ctx.fillStyle = earned ? ramp(ctx, -r * 0.4, -r, r * 0.4, r, '#fff3b0', '#ffd23c', '#f59a12') : css(mix(tone, INK, 0.25));
+  ctx.fill();
+  if (!earned) return;
+  star(0.46);
+  ctx.fillStyle = css(WHITE, 0.4);
+  ctx.fill();
+}
+export function starImage(scene: Phaser.Scene, x: number, y: number, r: number, earned: boolean): Phaser.GameObjects.Image {
+  const box: ArtBox = { x: -r * 1.2, y: -r * 1.2, w: r * 2.4, h: r * 2.4 };
+  return artImage(scene, bakeCanvasArt(scene, `star-${r}-${earned}`, box, (ctx) => paintStar(ctx, r, earned)), box).setPosition(x, y);
+}
+
+/** Замок закрытого уровня: size — ширина корпуса. */
+export function paintLock(ctx: Ctx, size: number): void {
+  const w = size;
+  const h = size * 0.8;
+  const top = -h * 0.3;
+  const shackle = (): void => {
+    ctx.beginPath();
+    ctx.moveTo(-w * 0.28, top + 2);
+    ctx.lineTo(-w * 0.28, top - h * 0.28);
+    ctx.arc(0, top - h * 0.28, w * 0.28, Math.PI, 0);
+    ctx.lineTo(w * 0.28, top + 2);
+  };
+  ctx.lineCap = 'butt';
+  shackle();
+  ctx.lineWidth = w * 0.26;
+  ctx.strokeStyle = css(INK, 0.95);
+  ctx.stroke();
+  ctx.lineWidth = w * 0.13;
+  ctx.strokeStyle = ramp(ctx, -w * 0.3, 0, w * 0.3, 0, '#eef2ff', '#a7a4cc', '#6c648f');
+  ctx.stroke();
+  rr(ctx, -w / 2 - 3, top - 3, w + 6, h + 6, w * 0.2);
+  ctx.fillStyle = css(INK, 0.95);
+  ctx.fill();
+  rr(ctx, -w / 2, top, w, h, w * 0.16);
+  ctx.fillStyle = ramp(ctx, -w / 2, top, w / 2, top + h, '#d6cdf2', '#9a8cc4', '#5f5288');
+  ctx.fill();
+  ctx.fillStyle = css(INK, 0.85);
+  ctx.beginPath();
+  ctx.arc(0, top + h * 0.42, w * 0.12, 0, Math.PI * 2);
+  ctx.fill();
+  rr(ctx, -w * 0.05, top + h * 0.42, w * 0.1, h * 0.32, w * 0.05);
+  ctx.fill();
+}
+export function lockImage(scene: Phaser.Scene, x: number, y: number, size: number): Phaser.GameObjects.Image {
+  const box: ArtBox = { x: -size * 0.62, y: -size * 0.92, w: size * 1.24, h: size * 1.6 };
+  return artImage(scene, bakeCanvasArt(scene, `lock-${size}`, box, (ctx) => paintLock(ctx, size)), box).setPosition(x, y);
+}

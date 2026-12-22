@@ -34,8 +34,7 @@ export class MenuScene extends Phaser.Scene {
       h: 96,
       label: t('upgradesBtn'),
       fontSize: 40,
-      fill: 0x2a5c9a,
-      line: COLORS.gold,
+      look: 'alt',
       onTap: () => this.scene.start('Upgrades', { from: 'menu' }),
     });
     const almanac = addButton(this, {
@@ -45,8 +44,7 @@ export class MenuScene extends Phaser.Scene {
       h: 76,
       label: t('almanacBtn'),
       fontSize: 36,
-      fill: 0x2a3550,
-      line: 0x4a5c82,
+      look: 'calm',
       onTap: () => this.scene.start('Almanac', { from: 'menu' }),
     });
     // «Настройки» (этап 8: громкость, режим без вспышек, клавиши): маленькая кнопка в правом верхнем углу — на месте прежней кнопки «Звук»; по тапу — окно поверх меню
@@ -58,8 +56,7 @@ export class MenuScene extends Phaser.Scene {
       h: 60,
       label: t('settingsTitle'),
       fontSize: 28,
-      fill: 0x2a3550,
-      line: 0x4a5c82,
+      look: 'calm',
       onTap: () => {
         if (!settingsWin) settingsWin = new SettingsWindow(this, 1000, () => (settingsWin = null));
       },
@@ -75,8 +72,7 @@ export class MenuScene extends Phaser.Scene {
           h: 60,
           label: t('resetBtn'),
           fontSize: 26,
-          fill: 0x2a3550,
-          line: 0x4a5c82,
+          look: 'calm',
           onTap: () => {
             if (!dialog) dialog = this.openResetDialog();
           },
@@ -96,8 +92,7 @@ export class MenuScene extends Phaser.Scene {
         h: 56,
         label: t('copyAllAttempts'),
         fontSize: 24,
-        fill: 0x2a3550,
-        line: 0x4a5c82,
+        look: 'calm',
         onTap: () => {
           void copyText(log.join('\n')).then((ok) => status.setText(t(ok ? 'copyAttemptDone' : 'copyAttemptFail')));
         },
@@ -134,15 +129,14 @@ export class MenuScene extends Phaser.Scene {
       h: 84,
       label: t('resetYes'),
       fontSize: 34,
-      fill: 0x8a2a2a,
-      line: 0xd86a6a,
+      look: 'danger',
       onTap: () => {
         resetProgress();
         setCurrentLevel(1);
         close();
       },
     });
-    const no = addButton(this, { x: W / 2 + 180, y: H / 2 + 120, w: 320, h: 84, label: t('resetNo'), fontSize: 34, fill: 0x2a3550, line: 0x4a5c82, onTap: close });
+    const no = addButton(this, { x: W / 2 + 180, y: H / 2 + 120, w: 320, h: 84, label: t('resetNo'), fontSize: 34, look: 'calm', onTap: close });
     return { yes, no, plate, texts: [title.text, text.text] };
   }
 }

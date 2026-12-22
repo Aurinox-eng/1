@@ -1,4 +1,4 @@
-import { along, blob, pad, plus, ramp, rng, roadShadow, strokeAll, TAU, type Organ } from './kit';
+import { along, blob, blurOf, pad, plus, ramp, rng, roadShadow, strokeAll, TAU, type Organ } from './kit';
 
 /** ЛИМФА: тёмная зелень со светящейся сетью сосудов и узлами; клетки — лимфоциты с большим ядром, дорожка — сосуд-бусы с клапанами. */
 export const lymph: Organ = {
@@ -44,7 +44,7 @@ export const lymph: Organ = {
       ctx.translate(x, y);
       ctx.rotate(rot);
       ctx.shadowColor = 'rgba(0,20,15,0.7)';
-      ctx.shadowBlur = 26;
+      ctx.shadowBlur = blurOf(ctx, 26);
       blob(ctx, 0, 0, R, 2, 0.08, 1.2, 1.2, 0.85);
       ctx.fillStyle = '#4aa37e';
       ctx.fill();
