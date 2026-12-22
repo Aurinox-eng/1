@@ -3,6 +3,7 @@ import { CONFIG } from './config';
 import { t } from './i18n';
 import { getLang } from './lang';
 import { BLOCKED_TILES, EDGES, LEVEL, MAP_ID, PATH_TILES, WORLD, cellKey } from './level';
+import { organPainter, type OrganPainter } from './organs/paint';
 import { FONT, MAP_COLORS } from './theme';
 
 /** Во сколько раз текстура плотнее мира: при самом сильном приближении карта остаётся чёткой. */
@@ -23,7 +24,7 @@ function roundRectPath(ctx: CanvasRenderingContext2D, x: number, y: number, w: n
   ctx.closePath();
 }
 
-/** Рисует всю карту обычным canvas; ctx уже сдвинут и увеличен так, что рисуем в координатах мира. */
+/** Рисует карту без своего рисунка (тестовая карта «корни»; карты уровней — `src/organs/`); ctx уже сдвинут и увеличен так, что рисуем в координатах мира. */
 function paintMap(ctx: CanvasRenderingContext2D): void {
   const { orgW, tile, pathWidth } = CONFIG.map;
   const { cols, rows } = LEVEL;
@@ -211,6 +212,7 @@ function paintMap(ctx: CanvasRenderingContext2D): void {
 export function addMap(scene: Phaser.Scene, parent: Phaser.GameObjects.Container): void {
   const halfW = Math.ceil(WORLD.w / 2);
   const halfH = Math.ceil(WORLD.h / 2);
+  let organ: OrganPainter | null | undefined; // готовится, только если хоть один кусок ещё не нарисован
   for (let qx = 0; qx < 2; qx++) {
     for (let qy = 0; qy < 2; qy++) {
       const x0 = qx * halfW;
@@ -225,10 +227,13 @@ export function addMap(scene: Phaser.Scene, parent: Phaser.GameObjects.Container
         if (!texture) continue;
         const ctx = texture.getContext();
         ctx.setTransform(DENSITY, 0, 0, DENSITY, -x0 * DENSITY, -y0 * DENSITY);
-        paintMap(ctx);
+        if (organ === undefined) organ = organPainter();
+        if (organ) organ.paint(ctx, { x: x0, y: y0, w, h });
+        else paintMap(ctx);
         texture.refresh();
       }
       parent.add(scene.add.image(x0, y0, key).setOrigin(0, 0).setScale(1 / DENSITY));
     }
   }
+  organ?.done();
 }

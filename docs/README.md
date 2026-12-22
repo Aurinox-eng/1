@@ -16,6 +16,7 @@
 | `stage-9-plan-2026-10-23.md`, `stage-9-decisions-2026-11-22.md`, `catalog-description-draft-2026-11-23.md` | публикация на Яндекс Играх |
 | `balance-recalc-questions.md` | вопросы к общему пересчёту баланса |
 | `art-style.md` | стиль графики |
+| `organ-maps-2026-12-22.md` | карты 16 органов: рисунок, пути, числа, требования к новой карте |
 | `technical-notes.md` | устройство кода, проверки, список плавающих проверок |
 | `bot-prompts.md`, `process-speedup-2026-10-18.md` | запуск ботов и проверок на GitHub, сборки веток |
 | `performance.md` | замеры скорости |
