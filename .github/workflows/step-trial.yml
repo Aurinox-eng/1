@@ -71,6 +71,7 @@ jobs:
           PREV: ${{ matrix.prev }}
           LANES: ${{ matrix.lanes }}
         run: |
+          [ "$PREV" = 0 ] && exit 0 # уровень 1 играется с нуля
           for n in $LANES; do
             name="ladder-state-L${PREV}-lane${n}-b"
             id=$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/$RUN/artifacts?name=$name" --jq '.artifacts[0].id')
@@ -93,10 +94,11 @@ jobs:
           set +e
           start=$(date +%s)
           lane() {
+            ST=""; [ "$PREV" = 0 ] || ST="--state-in=state-in/ladder-state-L${PREV}-lane$1-b/state-out.json"
             # shellcheck disable=SC2086
             node qa/bot.mjs --strategy=review --runs=1 --run-offset=$(($1 - 1)) --speed=2 --canvas --norender $EXTRA \
               --ladder="$GAMES" --ladder-total=24 --ladder-budget-sec=9000 --from-level="$LEVEL" --to-level="$TO" --mut="fx:v;replays:$REPLAYS" \
-              --state-in="state-in/ladder-state-L${PREV}-lane$1-b/state-out.json" --state-out="state-out-$1.json" --max-real-sec=7200 \
+              $ST --state-out="state-out-$1.json" --max-real-sec=7200 \
               --tag="trial-L${LEVEL}-lane$1" > "lane-$1.log" 2>&1
             echo "дорожка $1: код $?, прошло $(($(date +%s) - start)) с"
           }
