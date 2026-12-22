@@ -6136,7 +6136,7 @@ async function typesPhago(browser, baseUrl) {
 // Всё считается по игровому времени (elapsed) и состоянию игры (clouds, cloudsMade, towers[].suppressed / auraMul, stats.coneDeg / auraMul), а не по реальным секундам: сервер медленный.
 
 /** Размеры таблиц config.ts после пачки 3 (docs/stage-7-plan.md): с каждой новой пачкой числа здесь обновляются (проверка заодно ловит случай, когда читалка таблиц молча пропустила строки). */
-const STAGE7 = { towers: ['pill', 'syrup', 'fizz', 'syringe', 'ampule', 'antibiotic', 'lamp', 'vitamin', 'frost', 'patch', 'serum', 'spray', 'probiotic', 'drip', 'vaccine', 'sorbent'], kinds: 29, nodes: 119, intro: { stealth: 5, toxin: 7, parasite: 8, mutant: 9 } };
+const STAGE7 = { towers: ['pill', 'syrup', 'fizz', 'syringe', 'ampule', 'antibiotic', 'lamp', 'vitamin', 'frost', 'patch', 'serum', 'spray', 'probiotic', 'drip', 'vaccine', 'sorbent'], kinds: 33, nodes: 119, intro: { stealth: 5, toxin: 7, parasite: 8, mutant: 9 } };
 function tablesSizes() {
   const p = '[таблицы config.ts: размеры]';
   const towers = Object.keys(readTowerTable());
@@ -7952,6 +7952,99 @@ async function typesCh12(browser, baseUrl) {
   const graph24 = await g24.page.evaluate(() => window.__pvb.getGraph());
   await g24.page.close();
   check(`${p} уровень 24: карта ${s24.mapId}, условие ${s24.condition}, входов ${graph24.entrances.length} (ждали 2)`, s24.mapId === 'lymph24' && s24.condition === 'immune' && graph24.entrances.length === 2);
+  await context.close();
+}
+
+/**
+ * Глава 14 «Сердце» (состав — docs/chapter14-build-2026-12-22.md): (А) Наседка кладёт яйца, целое яйцо даёт кокков; (Б) Кладка кладёт по три; (В) Колосс глушит башни рядом;
+ * (Г) Мотор: удар ускоряет всех, в последней фазе чаще; (Д) «Аритмия» и «Тахикардия»; (Е) уровни 27 и 28: карта, входы; (Ж) клапан меняет ветки каждые `valveRules.everyWaves` волн.
+ */
+async function typesCh14(browser, baseUrl) {
+  const p = '[глава 14 «Сердце»]';
+  const context = await newDeviceContext(browser, VIEWPORTS.desktop, 'ru');
+  const base = ['bacteria.speedSpread:0', 'lives.start:5000', NO_LIFE_LOSS];
+  const events = (game, type) => game.page.evaluate((k) => window.__pvb.getEvents(0).filter((e) => e.type === k), type);
+  const everySec = readConfigNumber('eggRules', 'everySec');
+  const hatchSec = readConfigNumber('eggRules', 'hatchSec');
+  const hatchCount = readConfigNumber('eggRules', 'hatchCount');
+
+  // ---- А. Наседка (первая волна уровня 27 подменена: одна Наседка): первое яйцо — через everySec, вылупление — через hatchSec, кокков — hatchCount
+  const gA = await openGame(context, baseUrl, `${p} Наседка`, { query: '&levelwaves&ready=28&level=27&towers=all', speed: 2, cfg: ['waves.firstDelaySec:1', ...base, 'types.nester.speedFactor:0.1', 'levels.specs.26.plan.waves.0.mix.coccus:0', 'levels.specs.26.plan.waves.0.mix.nester:1', 'levels.specs.26.plan.waves.1.mix.coccus:0', 'levels.specs.26.plan.waves.1.mix.rod:0'].join(',') });
+  const logA = [];
+  await pollUntil(gA, (st) => { logA.push(st); return st.bacteria.some((b) => b.kind === 'coccus'); }, 90000, 30);
+  const eggs = await events(gA, 'egg');
+  const hatched = await events(gA, 'hatch');
+  await gA.page.close();
+  const cocci = logA[logA.length - 1].bacteria.filter((b) => b.kind === 'coccus').length;
+  const eggSpots = distinctFrames(logA).flatMap((st) => st.bacteria.filter((b) => b.kind === 'egg')).filter((b, _, all) => b.id === all[0].id);
+  const gap = hatched[0].t - eggs[0].t;
+  check(`${p} Наседка: яйцо стоит на месте (кадров ${eggSpots.length}), вылупилось через ${f2(gap)} с (ждали ${hatchSec}), кокков ${cocci} (ждали ${hatchCount}); до второго яйца ${eggs.length > 1 ? f2(eggs[1].t - eggs[0].t) : '—'} с (ждали ${everySec})`,
+    eggSpots.length > 3 && eggSpots.every((b) => Math.abs(b.x - eggSpots[0].x) + Math.abs(b.y - eggSpots[0].y) < 0.5) && Math.abs(gap - hatchSec) < 0.3 && cocci === hatchCount && eggs.length > 1 && Math.abs(eggs[1].t - eggs[0].t - everySec) < 0.3);
+
+  // ---- Б, В, Г. боссы: события за время наблюдения
+  const watch = async (label, boss, type, need, cfg = [], place = false) => {
+    const g = await openGame(context, baseUrl, `${p} ${label}`, { query: `${ALL_TOWERS}${middleEntranceOnly()}`, speed: 2, cfg: [...wavesOnly({}), 'waves.firstDelaySec:900', ...FIXED_NO_TOWERS, `economy.startCoins:${TW.pill.price}`, ...base, ...cfg].join(',') });
+    if (place) await g.placeTowersOf('pill', [[FREE.a[0], FREE.a[1]]]);
+    await g.page.evaluate((id) => window.__pvb.spawnBoss(id), boss);
+    const log = [];
+    let got = [];
+    await pollUntil(g, (st) => { log.push(st); return st.elapsed - log[0].elapsed > need; }, 90000, 30);
+    got = await events(g, type);
+    await g.page.close();
+    return { log, got };
+  };
+  const clutch = await watch('Кладка', 'clutch', 'egg', everySec + 1);
+  check(`${p} Кладка: за раз яиц ${clutch.got[0]?.count} (ждали ${readConfigNumber('clutch', 'eggCount')})`, clutch.got[0]?.count === readConfigNumber('clutch', 'eggCount'));
+  const quakeEvery = readConfigNumber('colossus', 'quakeEverySec');
+  const colossus = await watch('Колосс', 'colossus', 'quake', quakeEvery + 1, ['bosses.colossus.quakeRadius:9000', 'towers.pill.range:1'], true);
+  check(`${p} Колосс: сотрясений ${colossus.got.length} (ждали ≥ 1), заглушено башен ${colossus.got[0]?.towers} (ждали 1)`, colossus.got.length >= 1 && colossus.got[0].towers === 1);
+  const pulseEvery = readConfigNumber('motor', 'pulseEverySec');
+  const motor = await watch('Мотор', 'motor', 'pulse', pulseEvery * 2 + 1);
+  check(`${p} Мотор: между ударами ${motor.got.length > 1 ? f2(motor.got[1].t - motor.got[0].t) : '—'} с (ждали ${pulseEvery})`, motor.got.length > 1 && Math.abs(motor.got[1].t - motor.got[0].t - pulseEvery) < 0.3);
+  // шаг дорожки после удара против шага до него: быстрее в pulseRules.speedMul раз
+  const pulseMul = readConfigNumber('pulseRules', 'speedMul');
+  const pulseSec = readConfigNumber('pulseRules', 'sec');
+  const t0 = motor.got[0].t;
+  const steps = logSteps(motor.log.filter((st) => st.bacteria.some((b) => b.boss === 'motor')), 0.03, 0.8).map(({ A, B, dt }) => {
+    const [a, b] = [A, B].map((st) => st.bacteria.find((x) => x.boss === 'motor'));
+    return a.edge === b.edge ? { from: A.elapsed, to: B.elapsed, v: (b.s - a.s) / dt } : null;
+  }).filter(Boolean);
+  const mean = (list) => list.reduce((sum, x) => sum + x.v, 0) / Math.max(1, list.length);
+  const calm = mean(steps.filter((x) => x.to < t0 - 0.1));
+  const fast = mean(steps.filter((x) => x.from > t0 + 0.05 && x.to < t0 + pulseSec - 0.05));
+  check(`${p} Мотор: после удара идёт быстрее в ${f2(fast / calm)} раза (ждали ${pulseMul})`, Math.abs(fast / calm - pulseMul) < 0.15);
+
+  // ---- Д. условия
+  const under = async (cond) => {
+    const g = await openGame(context, baseUrl, `${p} условие ${cond}`, { query: `${ALL_TOWERS}&cond=${cond}`, speed: 1, cfg: 'waves.firstDelaySec:900,bacteria.speedSpread:0' });
+    await g.page.evaluate(() => window.__pvb.spawnBoss('clutch'));
+    const st = await pollUntil(g, (x) => x.bacteria.length >= 1, 20000, 30);
+    await g.page.close();
+    return st.bacteria[0].speed;
+  };
+  const tachyMul = readConfigNumber('tachycardia', 'speedMul');
+  const ratio = (await under('tachycardia')) / (await under('nosell'));
+  check(`${p} «Тахикардия»: скорость ×${f2(ratio)} (ждали ×${tachyMul})`, Math.abs(ratio - tachyMul) < 0.01);
+
+  // ---- Е. уровни 27 и 28: карта, условие, входы
+  for (const [level, map, cond, entrances] of [[27, 'heart27', 'arrhythmia', 1], [28, 'heart28', 'tachycardia', 2]]) {
+    const g = await openGame(context, baseUrl, `${p} уровень ${level}`, { query: `&levelwaves&ready=28&level=${level}`, speed: 1, cfg: ['waves.firstDelaySec:900', ...base].join(',') });
+    const s = await g.state();
+    const graph = await g.page.evaluate(() => window.__pvb.getGraph());
+    await g.page.close();
+    check(`${p} уровень ${level}: карта ${s.mapId}, условие ${s.condition}, входов ${graph.entrances.length} (ждали ${entrances}), закрытых рёбер ${s.closedEdges.length} (ждали 1 — клапан)`,
+      s.mapId === map && s.condition === cond && graph.entrances.length === entrances && s.closedEdges.length === 1);
+  }
+
+  // ---- Ж. клапан: старт с последней волны первой пятёрки — перед следующей ветки меняются; «Аритмия»: паузы в пределах
+  const everyWaves = readConfigNumber('valveRules', 'everyWaves');
+  const empty = Array.from({ length: 4 }, (_, i) => Object.keys(PLAN27[everyWaves - 1 + i]?.mix ?? {}).map((k) => `levels.specs.26.plan.waves.${everyWaves - 1 + i}.mix.${k}:${k === 'coccus' ? 1 : 0}`)).flat();
+  const gV = await openGame(context, baseUrl, `${p} клапан`, { query: `&levelwaves&ready=28&level=27&towers=all&wave=${everyWaves}`, speed: 4, cfg: ['waves.firstDelaySec:1', ...base, ...empty].join(',') });
+  const before = (await gV.state()).closedEdges.join();
+  await pollUntil(gV, (st) => st.wave > everyWaves, 90000, 30);
+  const after = (await gV.state()).closedEdges.join();
+  await gV.page.close();
+  check(`${p} клапан: закрыто ребро ${before}, после волны ${everyWaves} — ${after} (ждали другое)`, before !== '' && after !== '' && before !== after);
   await context.close();
 }
 
@@ -10462,6 +10555,7 @@ async function runTowers(browser, baseUrl) {
   await part('ch10', '[глава 10 «Печень»]', () => typesCh10(browser, baseUrl));
   await part('ch11', '[глава 11 «Кровь»]', () => typesCh11(browser, baseUrl));
   await part('ch12', '[глава 12 «Лимфа»]', () => typesCh12(browser, baseUrl));
+  await part('ch14', '[глава 14 «Сердце»]', () => typesCh14(browser, baseUrl));
   await part('ch13', '[глава 13 «Кости и суставы»]', () => typesCh13(browser, baseUrl));
 }
 
@@ -10879,7 +10973,7 @@ async function runLevelWaves(browser, baseUrl) {
     hps.push(s.plannedHp);
     firsts.push(s.firstWaves);
     // уровни 1–8 — новый формат (50 волн; карты «Горло», «Нос», «Рот», «Ухо» и «Кожа» со своими входами у уровней 3–8), уровни 9–10 — прежний (30 волн, карта «корни»)
-    const want = [{ waves: PLAN.length, map: 'throat' }, { waves: PLAN2.length, map: 'nose' }, { waves: PLAN3.length, map: 'mouth3' }, { waves: PLAN4.length, map: 'mouth4' }, { waves: PLAN5.length, map: 'ear5' }, { waves: PLAN6.length, map: 'ear6' }, { waves: PLAN7.length, map: 'skin7' }, { waves: PLAN8.length, map: 'skin8' }, { waves: PLAN9.length, map: 'lungs9' }, { waves: PLAN10.length, map: 'lungs10' }, { waves: PLAN11.length, map: 'stomach11' }, { waves: PLAN12.length, map: 'stomach12' }, { waves: PLAN13.length, map: 'intestine13' }, { waves: PLAN14.length, map: 'intestine14' }, { waves: PLAN15.length, map: 'bladder15' }, { waves: PLAN16.length, map: 'bladder16' }, { waves: PLAN17.length, map: 'kidney17' }, { waves: PLAN18.length, map: 'kidney18' }, { waves: PLAN19.length, map: 'liver19' }, { waves: PLAN20.length, map: 'liver20' }, { waves: PLAN21.length, map: 'blood21' }, { waves: PLAN22.length, map: 'blood22' }, { waves: PLAN23.length, map: 'lymph23' }, { waves: PLAN24.length, map: 'lymph24' }, { waves: PLAN25.length, map: 'bones25' }, { waves: PLAN26.length, map: 'bones26' }][level - 1] ?? { waves: 30, map: 'roots' };
+    const want = [{ waves: PLAN.length, map: 'throat' }, { waves: PLAN2.length, map: 'nose' }, { waves: PLAN3.length, map: 'mouth3' }, { waves: PLAN4.length, map: 'mouth4' }, { waves: PLAN5.length, map: 'ear5' }, { waves: PLAN6.length, map: 'ear6' }, { waves: PLAN7.length, map: 'skin7' }, { waves: PLAN8.length, map: 'skin8' }, { waves: PLAN9.length, map: 'lungs9' }, { waves: PLAN10.length, map: 'lungs10' }, { waves: PLAN11.length, map: 'stomach11' }, { waves: PLAN12.length, map: 'stomach12' }, { waves: PLAN13.length, map: 'intestine13' }, { waves: PLAN14.length, map: 'intestine14' }, { waves: PLAN15.length, map: 'bladder15' }, { waves: PLAN16.length, map: 'bladder16' }, { waves: PLAN17.length, map: 'kidney17' }, { waves: PLAN18.length, map: 'kidney18' }, { waves: PLAN19.length, map: 'liver19' }, { waves: PLAN20.length, map: 'liver20' }, { waves: PLAN21.length, map: 'blood21' }, { waves: PLAN22.length, map: 'blood22' }, { waves: PLAN23.length, map: 'lymph23' }, { waves: PLAN24.length, map: 'lymph24' }, { waves: PLAN25.length, map: 'bones25' }, { waves: PLAN26.length, map: 'bones26' }, { waves: PLAN27.length, map: 'heart27' }, { waves: PLAN28.length, map: 'heart28' }][level - 1] ?? { waves: 30, map: 'roots' };
     check(`${p} уровень ${level}: номер уровня в игре, ${want.waves} волн, карта «${want.map}», бактерии запланированы`, s.level === level && s.waveTotal === want.waves && s.mapId === want.map && s.plannedTotal > 0 && (level <= PLANNED) === (s.plan !== null), `уровень ${s.level}, волн ${s.waveTotal}, карта ${s.mapId}, план ${JSON.stringify(s.plan)}, бактерий ${s.plannedTotal}`);
     if (level === 1) check(`${p} уровень 1: монет на старте ${s.coins} (ждали ${readConfigNumber('plan', 'startCoins')})`, s.coins === readConfigNumber('plan', 'startCoins'), String(s.coins));
     await game.page.close();
@@ -10889,7 +10983,7 @@ async function runLevelWaves(browser, baseUrl) {
   check(`${p} уровень 1 идёт по плану волн (levels.specs.0.plan): бактерий с боссами ${planTotal}`, totals[0] === planTotal, `в игре ${totals[0]}`);
   const plan2Total = PLAN2.reduce((sum, w) => sum + Object.values(w.mix).reduce((a, b) => a + b, 0) + (w.wall ? w.wall[1] : 0) + (w.boss ? 1 : 0), 0);
   check(`${p} уровень 2 идёт по плану волн (levels.specs.1.plan): бактерий с боссами ${plan2Total}`, totals[1] === plan2Total, `в игре ${totals[1]}`);
-  for (const [i, plan] of [[2, PLAN3], [3, PLAN4], [4, PLAN5], [5, PLAN6], [6, PLAN7], [7, PLAN8], [8, PLAN9], [9, PLAN10], [10, PLAN11], [11, PLAN12], [12, PLAN13], [13, PLAN14], [14, PLAN15], [15, PLAN16], [16, PLAN17], [17, PLAN18], [18, PLAN19], [19, PLAN20], [20, PLAN21], [21, PLAN22], [22, PLAN23], [23, PLAN24], [24, PLAN25], [25, PLAN26]]) {
+  for (const [i, plan] of [[2, PLAN3], [3, PLAN4], [4, PLAN5], [5, PLAN6], [6, PLAN7], [7, PLAN8], [8, PLAN9], [9, PLAN10], [10, PLAN11], [11, PLAN12], [12, PLAN13], [13, PLAN14], [14, PLAN15], [15, PLAN16], [16, PLAN17], [17, PLAN18], [18, PLAN19], [19, PLAN20], [20, PLAN21], [21, PLAN22], [22, PLAN23], [23, PLAN24], [24, PLAN25], [25, PLAN26], [26, PLAN27], [27, PLAN28]]) {
     const total = plan.reduce((sum, w) => sum + Object.values(w.mix).reduce((a, b) => a + b, 0) + (w.wall ? w.wall[1] : 0) + (w.boss ? 1 : 0), 0);
     check(`${p} уровень ${i + 1} идёт по плану волн (levels.specs.${i}.plan): 50 волн, бактерий с боссами ${total}`, plan.length === 50 && totals[i] === total, `волн в плане ${plan.length}, в игре бактерий ${totals[i]}`);
   }
@@ -11129,7 +11223,7 @@ async function runBosses(browser, baseUrl) {
 
 /** Планы волн уровней 1–6 (levels.specs.0…5.plan.waves в config.ts): строки `{ mix: {...}, wall: ['вид', N], boss: 'id', bossTune: {...} }`; план уровня 2 начинается после комментария
  *  «Уровень 2 «Нос» — новый формат», уровня 3 — после «Уровень 3 (глава 2», уровня 4 — после «Уровень 4 (глава 2», уровней 5 и 6 — после «Уровень 5 (глава 3» и «Уровень 6 (глава 3». */
-const [PLAN, PLAN2, PLAN3, PLAN4, PLAN5, PLAN6, PLAN7, PLAN8, PLAN9, PLAN10, PLAN11, PLAN12, PLAN13, PLAN14, PLAN15, PLAN16, PLAN17, PLAN18, PLAN19, PLAN20, PLAN21, PLAN22, PLAN23, PLAN24, PLAN25, PLAN26] = (() => {
+const [PLAN, PLAN2, PLAN3, PLAN4, PLAN5, PLAN6, PLAN7, PLAN8, PLAN9, PLAN10, PLAN11, PLAN12, PLAN13, PLAN14, PLAN15, PLAN16, PLAN17, PLAN18, PLAN19, PLAN20, PLAN21, PLAN22, PLAN23, PLAN24, PLAN25, PLAN26, PLAN27, PLAN28] = (() => {
   const src = fs.readFileSync(path.join(ROOT, 'src', 'config.ts'), 'utf8');
   const rows = (text) => [...text.matchAll(/^\s*\{ mix: \{([^}]*)\}(?:, wall: \['(\w+)', (\d+)\])?(?:, boss: '(\w+)')?(?:, bossTune: \{[^}]*\})? \},/gm)].map((m) => ({
     mix: Object.fromEntries([...m[1].matchAll(/(\w+): (\d+)/g)].map((x) => [x[1], Number(x[2])])),
@@ -11172,7 +11266,7 @@ async function runProgressSave(browser, baseUrl) {
   // ---- подмена звёзд из адреса (только ?qa): в сохранение ничего не пишется
   m = await reloadWith(JSON.stringify({ v: 2, dna: 5, levels: {}, progress: { stars: [1], best: [3] }, seen: [] }), '&stars=3,2');
   const stored = await page.evaluate(() => JSON.parse(window.localStorage.getItem('pvb.meta5')));
-  check(`${p} &stars=3,2 задаёт звёзды уровней 1 и 2, остальные — 0; сохранённое не затронуто (в хранилище звёзды уровня 1 — 1)`, m.progress.stars.join() === '3,2,' + Array(24).fill(0).join() && stored.progress.stars[0] === 1, JSON.stringify(m.progress.stars) + ' ' + JSON.stringify(stored.progress));
+  check(`${p} &stars=3,2 задаёт звёзды уровней 1 и 2, остальные — 0; сохранённое не затронуто (в хранилище звёзды уровня 1 — 1)`, m.progress.stars.join() === '3,2,' + Array(26).fill(0).join() && stored.progress.stars[0] === 1, JSON.stringify(m.progress.stars) + ' ' + JSON.stringify(stored.progress));
   await context.close();
 
   // ---- уведомления «Новая бактерия» / «Открыта башня»: показанные запоминаются в сохранении (в режиме проверки — только с &persistseen) и после обновления страницы остаются записанными

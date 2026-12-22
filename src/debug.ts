@@ -109,7 +109,7 @@ export const TIME_SCALE: number = QA_MODE ? Math.min(10, Math.max(0.1, Number(pa
  * Журнал пишет сама игра в тот кадр, когда событие случилось, поэтому проверкам не нужно «ловить» его опросом состояния, а реальное время (и скорость сервера) на него не влияет.
  */
 export interface QaEvent {
-  type: 'spawn' | 'kill' | 'blast' | 'beam' | 'latch' | 'chip' | 'leak' | 'boss' | 'fever' | 'menuExit' | 'unfinished' | 'adRewarded' | 'adFullscreen' | 'plugBroken' | 'slime' | 'steal' | 'sneeze' | 'capsule' | 'bolus' | 'merge' | 'engulf' | 'push' | 'stone' | 'branch' | 'resist' | 'hit' | 'thrombusOpen' | 'tunnel';
+  type: 'spawn' | 'kill' | 'blast' | 'beam' | 'latch' | 'chip' | 'leak' | 'boss' | 'fever' | 'menuExit' | 'unfinished' | 'adRewarded' | 'adFullscreen' | 'plugBroken' | 'slime' | 'steal' | 'sneeze' | 'capsule' | 'bolus' | 'merge' | 'engulf' | 'push' | 'stone' | 'branch' | 'resist' | 'hit' | 'thrombusOpen' | 'tunnel' | 'egg' | 'hatch' | 'quake' | 'pulse' | 'valve';
   t: number;
   [key: string]: unknown;
 }

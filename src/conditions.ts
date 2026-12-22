@@ -12,12 +12,13 @@ import { LEVEL_WAVES, QA_CONDITION } from './debug';
  * «Детокс» — яд Антибиотика сильнее, бактерии лечатся; «Обострение» — с волны `exacerbation.fromWave` паузы между волнами короче;
  * «Жар» — бактерии и башни быстрее; «Тромб» — ветка с тромбом закрыта до волны `thrombus.untilWave`;
  * «Лимфоузлы» — мини-боссы прочнее, ДНК за первую победу над ними больше; «Иммунный ответ» — жизней больше, награда меньше;
- * «Ломкость» — Холод держит дольше, бактерии быстрее; «Перелом» — стартовых монет меньше.
+ * «Ломкость» — Холод держит дольше, бактерии быстрее; «Перелом» — стартовых монет меньше;
+ * «Аритмия» — паузы между волнами случайные; «Тахикардия» — бактерии быстрее, награда больше.
  * Условие берётся по таблице `conditions.byLevel` (в режиме проверки — только с `&levelwaves`, как карта и волны уровня); `?qa&cond=…` ставит условие на любом уровне.
  */
-export type ConditionId = 'sweet' | 'nosell' | 'congestion' | 'reserve' | 'swelling' | 'crust' | 'sneeze' | 'breath' | 'acidic' | 'hunger' | 'flora' | 'peristalsis' | 'flush' | 'resistance' | 'filter' | 'dehydration' | 'detox' | 'exacerbation' | 'heat' | 'thrombus' | 'lymphnodes' | 'immune' | 'fragility' | 'fracture';
+export type ConditionId = 'sweet' | 'nosell' | 'congestion' | 'reserve' | 'swelling' | 'crust' | 'sneeze' | 'breath' | 'acidic' | 'hunger' | 'flora' | 'peristalsis' | 'flush' | 'resistance' | 'filter' | 'dehydration' | 'detox' | 'exacerbation' | 'heat' | 'thrombus' | 'lymphnodes' | 'immune' | 'fragility' | 'fracture' | 'arrhythmia' | 'tachycardia';
 
-const IDS: ReadonlyArray<ConditionId> = ['sweet', 'nosell', 'congestion', 'reserve', 'swelling', 'crust', 'sneeze', 'breath', 'acidic', 'hunger', 'flora', 'peristalsis', 'flush', 'resistance', 'filter', 'dehydration', 'detox', 'exacerbation', 'heat', 'thrombus', 'lymphnodes', 'immune', 'fragility', 'fracture'];
+const IDS: ReadonlyArray<ConditionId> = ['sweet', 'nosell', 'congestion', 'reserve', 'swelling', 'crust', 'sneeze', 'breath', 'acidic', 'hunger', 'flora', 'peristalsis', 'flush', 'resistance', 'filter', 'dehydration', 'detox', 'exacerbation', 'heat', 'thrombus', 'lymphnodes', 'immune', 'fragility', 'fracture', 'arrhythmia', 'tachycardia'];
 const QA_PICK: ConditionId | null = IDS.find((id) => id === QA_CONDITION) ?? null;
 
 /** Условие уровня `level` (нет — null). */
@@ -42,6 +43,7 @@ export function conditionSpeedMul(): number {
   if (active === 'peristalsis') return CONFIG.conditions.peristalsis.speedMul;
   if (active === 'heat') return CONFIG.conditions.heat.speedMul;
   if (active === 'fragility') return CONFIG.conditions.fragility.speedMul;
+  if (active === 'tachycardia') return CONFIG.conditions.tachycardia.speedMul;
   return active === 'sweet' ? CONFIG.conditions.sweet.speedMul : 1;
 }
 
@@ -103,6 +105,13 @@ export function conditionPauseMul(next = 0): number {
   return active === 'dehydration' ? CONFIG.conditions.dehydration.pauseMul : 1;
 }
 
+/** «Аритмия» (уровень 27): случайная пауза перед волной, секунд; без условия — null (пауза из плана). */
+export function conditionRandomPause(): number | null {
+  if (active !== 'arrhythmia') return null;
+  const { pauseMinSec, pauseMaxSec } = CONFIG.conditions.arrhythmia;
+  return pauseMinSec + Math.random() * (pauseMaxSec - pauseMinSec);
+}
+
 /** «Обострение» (уровень 20): множитель промежутков выхода бактерий волны `wave` (с волны `exacerbation.fromWave`); без условия — 1. */
 export function conditionSpawnGapMul(wave: number): number {
   return active === 'exacerbation' && wave >= CONFIG.conditions.exacerbation.fromWave ? CONFIG.conditions.exacerbation.pauseMul : 1;
@@ -135,6 +144,7 @@ export function conditionRewardMul(): number {
   if (active === 'swelling') return CONFIG.conditions.swelling.rewardMul;
   if (active === 'hunger') return CONFIG.conditions.hunger.rewardMul;
   if (active === 'immune') return CONFIG.conditions.immune.rewardMul;
+  if (active === 'tachycardia') return CONFIG.conditions.tachycardia.rewardMul;
   return 1;
 }
 
@@ -218,6 +228,8 @@ export function conditionLine(id: ConditionId): string {
   if (id === 'lymphnodes') return t('condLymphnodes', { pct: Math.round((CONFIG.conditions.lymphnodes.miniBossHpMul - 1) * 100), mul: CONFIG.conditions.lymphnodes.miniBossDnaMul });
   if (id === 'immune') return t('condImmune', { n: CONFIG.conditions.immune.lives, pct: Math.round((1 - CONFIG.conditions.immune.rewardMul) * 100) });
   if (id === 'fragility') return t('condFragility', { mul: CONFIG.conditions.fragility.freezeMul, pct: Math.round((CONFIG.conditions.fragility.speedMul - 1) * 100) });
+  if (id === 'arrhythmia') return t('condArrhythmia', { min: CONFIG.conditions.arrhythmia.pauseMinSec, max: CONFIG.conditions.arrhythmia.pauseMaxSec });
+  if (id === 'tachycardia') return t('condTachycardia', { pct: Math.round((CONFIG.conditions.tachycardia.speedMul - 1) * 100), coins: Math.round((CONFIG.conditions.tachycardia.rewardMul - 1) * 100) });
   if (id === 'fracture') return t('condFracture', { pct: Math.round((1 - CONFIG.conditions.fracture.startCoinsMul) * 100) });
   return t('condNoSell');
 }

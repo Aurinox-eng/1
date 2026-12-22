@@ -98,6 +98,9 @@ export const COLORS = {
     shielder: { body: 0xe8c860, shell: 0x2c3a72, crack: 0x1a2148 },
     /** Бурильщик (глава 13) — землисто-бурый с буром (лист главы 13, `src/objects/chapter13Art.ts`). */
     driller: { body: 0xb98a5c, shell: 0x4c3018, crack: 0x2a1808 },
+    /** Наседка и её яйцо (глава 14; лист главы 14, `src/objects/chapter14Art.ts`). */
+    nester: { body: 0xf0c4b0, shell: 0x8a5a4c, crack: 0x5a3428 },
+    egg: { body: 0xfff4dc, shell: 0x8a6a4c, crack: 0x4a2c18 },
   } satisfies Record<Kind, { body: number; shell: number; crack: number }>,
   /** Крест лекаря, аура лекаря, лужа сиропа и луч шприца. */
   cross: 0xe0457a,

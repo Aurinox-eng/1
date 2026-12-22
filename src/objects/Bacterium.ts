@@ -9,8 +9,9 @@ import { COLORS, TOWER_MARK } from '../theme';
 import { artDensity, artImage, bakeArt, discImage, ringImage, setArt, squareBox, type ArtBox } from '../art';
 import type { Tower } from './Tower';
 import { bodyHalfSize, crackCount, drawCracks, drawShape, hasRadialCracks, shellWidth, SPLITTER_LOBE_OFFSET } from './bacteriumArt';
-import { BLINK_EVERY_SEC, BLINK_SEC, BREATH_AMP, EYES_DRAWN, BREATH_SEC, BREATH_STEP, type Eyes, styleBodyBox, styleBodyKey, styleCh2BossKey, styleCh3BossKey, styleCh4BossKey, styleCh5BossKey, styleCh6BossKey, styleCh7BossKey, styleCh8BossKey, styleCh9BossKey, styleCh10Key, styleCh11Key, styleCh12Key, styleCh13Key, styleMergedKey } from './styleArt';
-import { BOSS_TINT, CH2_BOSS_ART, CH3_BOSS_ART, CH4_BOSS_ART, CH5_BOSS_ART, CH6_BOSS_ART, CH7_BOSS_ART, CH8_BOSS_ART, CH9_BOSS_ART, CH10_BOSS_ART, CH11_BOSS_ART, CH12_BOSS_ART, CH13_BOSS_ART, bossDecorImage } from './bossDecor';
+import { eggImage } from './chapter14Art';
+import { BLINK_EVERY_SEC, BLINK_SEC, BREATH_AMP, EYES_DRAWN, BREATH_SEC, BREATH_STEP, type Eyes, styleBodyBox, styleBodyKey, styleCh2BossKey, styleCh3BossKey, styleCh4BossKey, styleCh5BossKey, styleCh6BossKey, styleCh7BossKey, styleCh8BossKey, styleCh9BossKey, styleCh10Key, styleCh11Key, styleCh12Key, styleCh13Key, styleCh14Key, styleMergedKey } from './styleArt';
+import { BOSS_TINT, CH2_BOSS_ART, CH3_BOSS_ART, CH4_BOSS_ART, CH5_BOSS_ART, CH6_BOSS_ART, CH7_BOSS_ART, CH8_BOSS_ART, CH9_BOSS_ART, CH10_BOSS_ART, CH11_BOSS_ART, CH12_BOSS_ART, CH13_BOSS_ART, CH14_BOSS_ART, bossDecorImage } from './bossDecor';
 import { mergedScale } from './chapter7Art';
 import { armorAuraImage } from './chapter12Art';
 import { shadowHaloImage } from './chapter2Art';
@@ -316,7 +317,7 @@ export class Bacterium {
     this.boss = this.bossId ? (extra.bossTune ? { ...CONFIG.bosses[this.bossId], ...extra.bossTune } : CONFIG.bosses[this.bossId]) : null;
     this.armorMul = extra.armorMul ?? 1;
     this.reward = extra.reward ?? cfg.reward;
-    this.visual = this.boss ? CONFIG.bossRules.scale : 1;
+    this.visual = this.boss ? CONFIG.bossRules.scale * (this.boss.sizeMul ?? 1) : 1;
     // «Флора» (уровень 13): прочность бактерий и боссов больше; «Лимфоузлы» (уровень 23) — мини-боссов
     this.maxHp = (this.boss ? this.boss.hp * (this.boss.lifeDamage >= 0 ? conditionMiniBossHpMul() : 1) : cfg.hp * hpMul) * conditionHpMul();
     this.hp = this.maxHp;
@@ -1085,6 +1086,9 @@ export class Bacterium {
     if (ch12) return styleCh12Key(this.scene, this.kind, ch12 === 'citadel' && this.inFinalPhase ? 'citadelBare' : ch12, sw);
     // Костолом в фазе брони — в костном панцире
     const ch13 = this.bossId ? CH13_BOSS_ART[this.bossId] : undefined;
+    const ch14 = this.bossId ? CH14_BOSS_ART[this.bossId] : undefined;
+    // Мотор в фазе брони — стянут обручами
+    if (ch14) return styleCh14Key(this.scene, this.kind, ch14 === 'motor' && (this.phase()?.armor ?? 0) > 0 ? 'motorArmored' : ch14, sw);
     if (ch13) return styleCh13Key(this.scene, this.kind, ch13 === 'bonebreaker' && (this.phase()?.armor ?? 0) > 0 ? 'bonebreakerArmored' : ch13, sw);
     if (this.kind === 'resistant' && this.resistLayers > 0) return styleCh10Key(this.scene, this.kind, 'resistant', sw, this.resistLayers);
     if (this.merges > 1) return styleMergedKey(this.scene, this.merges, sw);
@@ -1325,6 +1329,37 @@ export class Bacterium {
   tunnel: { x: number; y: number; toX: number; toY: number; length: number; done: number } | null = null;
   /** Сколько ходов прорыла (Бурильщик роет один раз; для проверок). */
   tunnelsDug = 0;
+
+  /** Глава 14. Часы кладки яиц (Наседка, Кладка), сотрясения (Колосс) и удара сердца (Мотор), секунд. */
+  layClock = 0;
+  quakeClock = 0;
+  pulseClock = 0;
+  /** Сколько секунд бактерия ещё ускорена ударом сердца Мотора. */
+  pulseLeft = 0;
+  /** Яйцо: сколько секунд до вылупления (у остальных — 0). */
+  hatchLeft = 0;
+  private hatchCrack: Phaser.GameObjects.Image | null = null;
+
+  /** Сколько яиц кладёт за раз: Наседка — одно, Кладка — из таблицы боссов, остальные — нисколько. */
+  get eggsAtOnce(): number {
+    return this.boss ? (this.boss.eggCount ?? 0) : this.kind === 'nester' ? 1 : 0;
+  }
+
+  /** Как часто бьётся Мотор (с учётом фазы), секунд; 0 — не бьётся. */
+  get pulseEvery(): number {
+    if (!this.boss) return 0;
+    // в фазе берётся чаще из двух: усиленный Мотор (уровень 28) бьётся часто с самого начала
+    const own = this.boss.pulseEverySec ?? 0;
+    const inPhase = this.phase()?.pulseEverySec ?? 0;
+    return own > 0 && inPhase > 0 ? Math.min(own, inPhase) : own || inPhase;
+  }
+
+  /** Яйцо треснуло: вот-вот вылупится (рисунок поверх целого). */
+  showCrack(): void {
+    if (this.hatchCrack) return;
+    this.hatchCrack = eggImage(this.scene, this.radius, true);
+    this.shape.add(this.hatchCrack);
+  }
 
   /** Роет ли ход на развилке: Бурильщик — один раз; Крот — на каждой; Костолом — пока не началась вторая фаза; замёрзшие и прилипшие — нет. */
   get canDrill(): boolean {

@@ -66,6 +66,12 @@
     "towers_only": "ch13"
   },
   {
+    "group": "Глава 14: Наседка, яйца, Кладка, Колосс, Мотор, карта «Сердце», клапан, условия «Аритмия» и «Тахикардия» (towers, часть 9)",
+    "key": "towers-i",
+    "scenarios": "towers",
+    "towers_only": "ch14"
+  },
+  {
     "group": "Карточка, слияние, мутации, «Продолжить» в режиме постройки, клавиши (card, merge, mutations, sell, special, strip, sell-gap, resume-tap, keys)",
     "key": "card",
     "scenarios": "card merge mutations sell special strip sell-gap resume-tap keys",

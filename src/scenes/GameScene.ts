@@ -15,7 +15,7 @@ import { drawStar, setScreenInfo } from '../screens';
 import { attemptNumber, autoWaveOwned, awardDna, boughtSinceLast, dnaParts, coinsBonus, exposeMetaDebug, feverOwned, finishAttempt, HIDDEN_SCREEN, isLevelBeaten, isLevelOpen, livesBonus, markSeen, wasMet, metaDna, metaLevels, nextBigNode, recordResult, refundBonus, replaceAttempt, rewardMul, shieldCharges, starsForLoss, waveCoinsBonus, type DnaInput, type DnaParts } from '../meta';
 import { attemptLine, copyText, type AttemptRecord } from '../attempt';
 import { num, t, type TextKey } from '../i18n';
-import { ACID_TILES, aimAngle, BLOCKED_TILES, CARTILAGE_TILES, DARK_TILES, SEPTUM_TILES, BONE_TILES, tunnelExit, FLOW_TILES, SCAR_TILES, CLOSED_EDGES, closePlugs, EDGES, ENTRANCE_EDGES, LEVEL, openPlug, PATH_TILES, PLAQUES, PLUG_LOCKED, TOOTH_TILES, WORLD, cellKey, toothCut, useLevelMap, worldToCell } from '../level';
+import { ACID_TILES, aimAngle, BLOCKED_TILES, CARTILAGE_TILES, DARK_TILES, SEPTUM_TILES, BONE_TILES, tunnelExit, setValve, VALVE_CLOSED, VALVE_EDGES, FLOW_TILES, SCAR_TILES, CLOSED_EDGES, closePlugs, EDGES, ENTRANCE_EDGES, LEVEL, openPlug, PATH_TILES, PLAQUES, PLUG_LOCKED, TOOTH_TILES, WORLD, cellKey, toothCut, useLevelMap, worldToCell } from '../level';
 import { isPortraitPhone } from '../orientation';
 import { currentLevel, isTowerOpen, levelParams, setCurrentLevel, setLastBuilt, type LevelParams } from '../progress';
 import { addMap } from '../mapArt';
@@ -30,7 +30,8 @@ import { Plug } from '../objects/Plug';
 import { cartilageImage, spitBlobImage } from '../objects/chapter3Art';
 import { septumImage } from '../objects/chapter9Art';
 import { boneImage, tunnelMoundImage, tunnelMouthImage } from '../objects/chapter13Art';
-import { activeCondition, canSell, conditionFlush, conditionIncomeMul, conditionHealShare, conditionLifeDamage, conditionLives, conditionFreezeMul, conditionStartCoinsMul, conditionPauseMul, conditionPoisonMul, conditionTowerDamageMul, conditionRangeMul, conditionPuddleSecMul, conditionRewardMul, conditionSneeze, conditionSpawnGapMul, conditionStartCoins, conditionThrombusUntil, conditionTowerSpeedMul, conditionWaveMul, levelCondition, setActiveCondition, towerLimit } from '../conditions';
+import { CH14_COLORS, pulseRingImage, valveImage } from '../objects/chapter14Art';
+import { activeCondition, canSell, conditionFlush, conditionIncomeMul, conditionHealShare, conditionLifeDamage, conditionLives, conditionFreezeMul, conditionStartCoinsMul, conditionPauseMul, conditionRandomPause, conditionPoisonMul, conditionTowerDamageMul, conditionRangeMul, conditionPuddleSecMul, conditionRewardMul, conditionSneeze, conditionSpawnGapMul, conditionStartCoins, conditionThrombusUntil, conditionTowerSpeedMul, conditionWaveMul, levelCondition, setActiveCondition, towerLimit } from '../conditions';
 import { conditionIconImage, toothImage } from '../objects/chapter2Art';
 import { Trap } from '../objects/Trap';
 import { Antibody } from '../objects/Antibody';
@@ -75,6 +76,8 @@ const SIM_STEP_SEC = 1 / 30;
 const MAX_SPAWNS_PER_FRAME = 10;
 /** Все типы бактерий в порядке появления в игре. */
 const KINDS = Object.keys(CONFIG.types) as BacteriumKind[];
+/** За сколько секунд до вылупления на яйце видна трещина (глава 14). */
+const EGG_CRACK_SEC = 1.5;
 /** Цепной взрыв: пауза до второго взрыва, секунд; радиус поиска бактерии для него, пикселей. */
 const CHAIN_DELAY_SEC = 0.3;
 const CHAIN_REACH_PX = 160;
@@ -528,6 +531,7 @@ export class GameScene extends Phaser.Scene {
     this.slimeHits = 0;
     // перезапуск на той же карте: пробки снова целы, ветки закрыты
     closePlugs();
+    setValve(0);
     this.traps = [];
     this.antibodies = [];
     this.drips = [];
@@ -638,6 +642,15 @@ export class GameScene extends Phaser.Scene {
       const at = tileCenter(c, r);
       mapLayer.add((LEVEL.bile ? bileTileImage : acidTileImage)(this, CONFIG.map.tile).setPosition(at.x, at.y));
     }
+    // Клапан (глава 14): створки в начале обеих веток, поперёк дорожки
+    this.valveArt = [];
+    VALVE_EDGES.forEach((id, i) => {
+      const p = pointAt(EDGES[id], Math.min(EDGES[id].length * 0.3, CONFIG.map.tile * 1.4));
+      const pair = [false, true].map((closed) => valveImage(this, CONFIG.map.pathWidth, closed).setPosition(p.x, p.y).setRotation(p.angle - Math.PI));
+      for (const art of pair) mapLayer.add(art);
+      this.valveArt.push(pair);
+      this.showValve(i);
+    });
     (LEVEL.plugs ?? []).forEach((spec, i) => {
       if (!PLUG_LOCKED[i]) return;
       // тромб (глава 11): только при условии «Тромб»; без него ветка открыта с начала
@@ -704,8 +717,8 @@ export class GameScene extends Phaser.Scene {
       getEvents: (from = 0) => this.qaEvents.slice(from),
       getGraph: () => ({
         // рёбра, по которым бактерии ходят сейчас; закрытые целой пробкой (глава 3) — отдельно (`closedEdges`): бот их не считает, проверка карт — считает
-        edges: EDGES.filter((e) => !CLOSED_EDGES.has(e.id)).map((e) => ({ id: e.id, from: e.from, to: e.to, length: e.length, pts: e.pts.map((p): [number, number] => [p.x, p.y]) })),
-        closedEdges: EDGES.filter((e) => CLOSED_EDGES.has(e.id)).map((e) => ({ id: e.id, from: e.from, to: e.to, length: e.length, pts: e.pts.map((p): [number, number] => [p.x, p.y]) })),
+        edges: EDGES.filter((e) => !CLOSED_EDGES.has(e.id) || VALVE_EDGES.includes(e.id)).map((e) => ({ id: e.id, from: e.from, to: e.to, length: e.length, pts: e.pts.map((p): [number, number] => [p.x, p.y]) })),
+        closedEdges: EDGES.filter((e) => CLOSED_EDGES.has(e.id) && !VALVE_EDGES.includes(e.id)).map((e) => ({ id: e.id, from: e.from, to: e.to, length: e.length, pts: e.pts.map((p): [number, number] => [p.x, p.y]) })),
         entrances: ENTRANCE_EDGES.map((e) => e.id),
         exits: Object.keys(LEVEL.nodes).filter((n) => !EDGES.some((e) => e.from === n)),
         // закрытые клетки, зубы, хрящ, налёт (глава 2; разбитый налёт бот не занимает — проще и надёжнее) и клетки у веток целых пробок (глава 3)
@@ -816,7 +829,7 @@ export class GameScene extends Phaser.Scene {
     this.applyHealing(dt);
     this.applyDetoxHealing(dt);
     this.updateTunnels(dt);
-    this.applyHaste();
+    this.applyHaste(dt);
     this.applyShields(dt);
     this.applySteals();
     this.applySneeze(dt);
@@ -831,6 +844,7 @@ export class GameScene extends Phaser.Scene {
     this.applyPoison(dt);
     this.applyTraps(dt);
     this.updateBrood(dt);
+    this.updateEggs(dt);
     this.updateFilms(dt);
     // защита от глушения спорами — по Витаминам, стоящим сейчас (а не по прошлому шагу): находки аудита MASTER-0061, 0062
     this.refreshImmunity();
@@ -902,7 +916,8 @@ export class GameScene extends Phaser.Scene {
         this.phase = 'done';
       } else {
         this.phase = 'pause';
-        this.phaseTimer = (this.params.plan ? this.params.plan.pauseSec : CONFIG.waves.pauseSec) * conditionPauseMul(this.waveIdx + 1);
+        // «Аритмия» (уровень 27): пауза случайная
+        this.phaseTimer = conditionRandomPause() ?? (this.params.plan ? this.params.plan.pauseSec : CONFIG.waves.pauseSec) * conditionPauseMul(this.waveIdx + 1);
         this.extendPauseForNewKinds(this.waveIdx);
         this.announceBoss(this.waveIdx);
       }
@@ -912,6 +927,7 @@ export class GameScene extends Phaser.Scene {
   private startWave(): void {
     const w = CONFIG.waves;
     this.dissolveThrombus(this.waveIdx + 1);
+    this.turnValve(this.waveIdx + 1);
     this.payProbiotics();
     // Улучшение «Подкрепление»: монеты в начале каждой волны (число бактерий на сумму не влияет)
     const reinforcement = waveCoinsBonus();
@@ -1986,8 +2002,12 @@ export class GameScene extends Phaser.Scene {
   }
 
   /** Командир: все остальные бактерии в его кольце идут быстрее (берётся сильнейшее из ускорений); выставляется заново каждый кадр. */
-  private applyHaste(): void {
-    for (const bacterium of this.bacteria) bacterium.haste = 1;
+  private applyHaste(dt: number): void {
+    for (const bacterium of this.bacteria) {
+      // удар сердца Мотора (глава 14)
+      bacterium.haste = bacterium.pulseLeft > 0 ? CONFIG.pulseRules.speedMul : 1;
+      bacterium.pulseLeft = Math.max(0, bacterium.pulseLeft - dt);
+    }
     for (const commander of this.bacteria) {
       const { radius: hasteRadius, factor: hasteFactor } = commander.hasteAura();
       if (hasteRadius <= 0 || commander.hp <= 0) continue;
@@ -2245,6 +2265,97 @@ export class GameScene extends Phaser.Scene {
   /** Стоит ли бактерия на плёнке (центр — в круге плёнки). */
   private onFilm(b: Bacterium): boolean {
     return this.films.some((film) => film.covers(b.x, b.y));
+  }
+
+  /** Рисунки клапана по веткам: открыт и закрыт (глава 14). */
+  private valveArt: Phaser.GameObjects.Image[][] = [];
+
+  private showValve(i: number): void {
+    this.valveArt[i][0].setVisible(i !== VALVE_CLOSED);
+    this.valveArt[i][1].setVisible(i === VALVE_CLOSED);
+  }
+
+  /** Клапан: перед волной 6, 11, 16… (`valveRules.everyWaves`) закрытая ветка открывается, открытая закрывается. */
+  private turnValve(wave: number): void {
+    const every = CONFIG.valveRules.everyWaves;
+    if (VALVE_EDGES.length === 0 || every <= 0) return;
+    const closed = Math.floor((wave - 1) / every) % 2;
+    if (closed === VALVE_CLOSED) return;
+    setValve(closed);
+    this.valveArt.forEach((_, i) => this.showValve(i));
+    if (QA_MODE) qaLog(this, 'valve', { wave, closed: VALVE_EDGES[closed] });
+  }
+
+  /** Глава 14: Наседка и Кладка кладут яйца; целое яйцо через `eggRules.hatchSec` превращается в кокков (замёрзшее или прилипшее — ждёт). */
+  private updateEggs(dt: number): void {
+    const rules = CONFIG.eggRules;
+    for (const b of [...this.bacteria]) {
+      if (b.hp <= 0 || b.held) continue;
+      if (b.kind === 'egg') {
+        b.hatchLeft -= dt;
+        if (b.hatchLeft <= EGG_CRACK_SEC) b.showCrack();
+        if (b.hatchLeft > 0) continue;
+        this.releaseFrom(b, rules.hatchKind, rules.hatchCount);
+        if (QA_MODE) qaLog(this, 'hatch', { id: b.id });
+        this.removeBacterium(b);
+        continue;
+      }
+      const count = b.eggsAtOnce;
+      if (count <= 0) continue;
+      b.layClock += dt;
+      if (b.layClock < rules.everySec) continue;
+      b.layClock -= rules.everySec;
+      for (let i = 0; i < count; i++) {
+        const egg = new Bacterium(this, this.bacteriaLayer, 'egg', b.edge, b.s, b.hpMul, this.childExtra(b));
+        egg.moveForward(i * rules.gapPx);
+        egg.hatchLeft = rules.hatchSec;
+        this.bacteria.push(egg);
+        this.meet('egg');
+      }
+      if (QA_MODE) qaLog(this, 'egg', { id: b.id, boss: b.bossId ?? null, count });
+    }
+  }
+
+  /** Кольцо, расходящееся от босса (сотрясение Колосса, удар Мотора). */
+  private pulseRing(x: number, y: number, radius: number, color: number): void {
+    const ring = pulseRingImage(this, radius, color).setPosition(x, y).setScale(0.3);
+    this.fxLayer.add(ring);
+    this.tweens.add({ targets: ring, scale: 1, alpha: 0, duration: 450, ease: 'Quad.easeOut', onComplete: () => ring.destroy() });
+  }
+
+  /** Глава 14: сотрясение Колосса глушит башни рядом, удар Мотора ненадолго ускоряет всех бактерий на поле. */
+  private updateHeartBosses(boss: Bacterium, dt: number): void {
+    const spec = boss.boss;
+    if (!spec || boss.held) return;
+    const quakeEvery = spec.quakeEverySec ?? 0;
+    if (quakeEvery > 0) {
+      boss.quakeClock += dt;
+      if (boss.quakeClock >= quakeEvery) {
+        boss.quakeClock -= quakeEvery;
+        const radius = spec.quakeRadius ?? 0;
+        let hit = 0;
+        for (const tower of this.towers) {
+          if (tower.isDisabled || tower.immune || Math.hypot(tower.x - boss.x, tower.y - boss.y) > radius) continue;
+          tower.disable(spec.quakeSec ?? 0);
+          this.disables++;
+          this.effects.zap(tower.x, tower.y);
+          hit++;
+        }
+        if (hit > 0) sfx.disabled();
+        this.pulseRing(boss.x, boss.y, radius, CH14_COLORS.colossusRing);
+        if (QA_MODE) qaLog(this, 'quake', { id: boss.id, towers: hit });
+      }
+    }
+    const pulseEvery = boss.pulseEvery;
+    if (pulseEvery > 0) {
+      boss.pulseClock += dt;
+      if (boss.pulseClock >= pulseEvery) {
+        boss.pulseClock = 0;
+        for (const b of this.bacteria) b.pulseLeft = CONFIG.pulseRules.sec;
+        this.pulseRing(boss.x, boss.y, boss.radius * 2.4, CH14_COLORS.motorRing);
+        if (QA_MODE) qaLog(this, 'pulse', { id: boss.id, phase: boss.phaseIndex });
+      }
+    }
   }
 
   /** Матка: раз в brewEverySec секунд рожает brewCount бактерий роя на своём месте (чуть друг за другом). Рождённые в «вышло за волну» не считаются. */
@@ -2586,6 +2697,7 @@ export class GameScene extends Phaser.Scene {
     for (const boss of [...this.bacteria]) {
       const spec = boss.boss;
       if (!spec || boss.hp <= 0) continue;
+      this.updateHeartBosses(boss, dt);
       const plan = boss.spawnPlan;
       if (plan && !boss.held) {
         boss.spawnClock += dt;

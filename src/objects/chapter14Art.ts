@@ -188,24 +188,27 @@ export function ch14BodyImage(scene: Phaser.Scene, which: Ch14Body, r: number, s
   return artImage(scene, key, box);
 }
 
+/** Яйцо на холсте с тенью; cracked — трещина зигзагом. */
+export function drawEggBody(ctx: Ctx, r: number, cracked: boolean): void {
+  ctx.beginPath();
+  ctx.ellipse(0, r * 0.86, r * 0.8, r * 0.26, 0, 0, Math.PI * 2);
+  ctx.fillStyle = 'rgba(4,8,22,0.4)';
+  ctx.fill();
+  egg(ctx, 0, 0, r, 0);
+  if (!cracked) return;
+  ctx.beginPath();
+  ctx.moveTo(-r * 0.74, 0);
+  for (const [px, py] of [[-0.44, -0.22], [-0.18, 0.08], [0.12, -0.2], [0.4, 0.1], [0.76, -0.08]]) ctx.lineTo(px * r, py * r);
+  ctx.lineWidth = Math.max(1.8, r * 0.16);
+  ctx.lineJoin = 'round';
+  ctx.strokeStyle = css(0x4a2c18);
+  ctx.stroke();
+}
+
 /** Яйцо на дорожке; cracked — вот-вот вылупится (трещина зигзагом). */
 export function eggImage(scene: Phaser.Scene, r: number, cracked = false): Phaser.GameObjects.Image {
   const box = squareBox(r * 1.2 + 6);
-  const key = bakeCanvasArt(scene, `ch14-egg-${Math.round(r)}-${cracked ? 'c' : 'o'}`, box, (ctx) => {
-    ctx.beginPath();
-    ctx.ellipse(0, r * 0.86, r * 0.8, r * 0.26, 0, 0, Math.PI * 2);
-    ctx.fillStyle = 'rgba(4,8,22,0.4)';
-    ctx.fill();
-    egg(ctx, 0, 0, r, 0);
-    if (!cracked) return;
-    ctx.beginPath();
-    ctx.moveTo(-r * 0.74, 0);
-    for (const [px, py] of [[-0.44, -0.22], [-0.18, 0.08], [0.12, -0.2], [0.4, 0.1], [0.76, -0.08]]) ctx.lineTo(px * r, py * r);
-    ctx.lineWidth = Math.max(1.8, r * 0.16);
-    ctx.lineJoin = 'round';
-    ctx.strokeStyle = css(0x4a2c18);
-    ctx.stroke();
-  });
+  const key = bakeCanvasArt(scene, `ch14-egg-${Math.round(r)}-${cracked ? 'c' : 'o'}`, box, (ctx) => drawEggBody(ctx, r, cracked));
   return artImage(scene, key, box);
 }
 

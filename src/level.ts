@@ -37,6 +37,8 @@ export interface MapSpec {
   septa?: ReadonlyArray<PlaqueSpec>;
   /** Кости (глава 13): каждая — клетки подряд в ряд или в столбец; строить нельзя, луч и свет не проходят (как зуб), рисуется одной костью. */
   bones?: ReadonlyArray<PlaqueSpec>;
+  /** Клапан (глава 14): два ребра (откуда, куда) — открыто всегда одно, меняются каждые `valveRules.everyWaves` волн. */
+  valve?: readonly [readonly [string, string], readonly [string, string]];
   /** Желчный проток (глава 10): зона `acid` рисуется потёками желчи — действует так же, как кислота. */
   bile?: boolean;
   /** Кровь (глава 11): зона `flow` рисуется красными струями — действует так же, как течение главы 5. */
@@ -273,6 +275,26 @@ const BONES_BONES: ReadonlyArray<PlaqueSpec> = [{ cells: [[13, 6], [14, 6], [15,
 /** Хрящ карты «Кости и суставы». */
 const BONES_CARTILAGE: ReadonlyArray<readonly [number, number]> = [[10, 10], [14, 14]];
 
+/**
+ * Узлы карты «Сердце» (глава 14, уровни 27–28; план docs/levels30-enemies-plan-2026-10-26.md, п. 7; состав — docs/chapter14-build-2026-12-22.md): вход справа (A),
+ * B — второй вход снизу справа (уровень 28, сразу в нижнюю ветку). У S1 три пути: верхний U1 → U2 → U3, средний M1 → M2 (открыт всегда) и нижний L1 → L2 → L3;
+ * клапан держит закрытым верхний или нижний. Пути сходятся в J; изгиб у выхода G1–G2 — по правилу карт.
+ */
+const HEART_NODES: Record<string, readonly [number, number]> = {
+  A: [18.6, 6.8], B: [18.6, 12.6],
+  S1: [16.0, 6.6], U1: [13.8, 2.4], U2: [10.0, 2.0], U3: [7.4, 4.4], M1: [12.6, 6.2], M2: [9.6, 7.8], L1: [14.0, 11.0], L2: [10.2, 12.2], L3: [7.2, 10.6],
+  J: [5.2, 7.2], G1: [3.3, 4.4], G2: [1.5, 9.6],
+  X: [-1, 7.0],
+};
+/** Общая часть карты «Сердце»: три пути, слияние и изгиб у выхода. */
+const HEART_BODY: ReadonlyArray<readonly [string, string]> = [
+  ['A', 'S1'], ['S1', 'U1'], ['U1', 'U2'], ['U2', 'U3'], ['U3', 'J'], ['S1', 'M1'], ['M1', 'M2'], ['M2', 'J'], ['S1', 'L1'], ['L1', 'L2'], ['L2', 'L3'], ['L3', 'J'], ['J', 'G1'], ['G1', 'G2'], ['G2', 'X'],
+];
+/** Течение в сердце: середины верхнего и нижнего путей. */
+const HEART_FLOW: ReadonlyArray<readonly [string, string]> = [['U1', 'U2'], ['L1', 'L2']];
+/** Клапан: у начала верхнего и нижнего путей. */
+const HEART_VALVE = [['S1', 'U1'], ['S1', 'L1']] as const;
+
 const fromMockup = (col: number, row: number): readonly [number, number] => [col * 0.75 - 0.5, (row + 0.5) * 0.75 - 0.5];
 
 /**
@@ -282,7 +304,7 @@ const fromMockup = (col: number, row: number): readonly [number, number] => [col
  *  nose — «Нос» уровня 2 (план docs/level2-plan-2026-10-23.md, раздел 2.5; макет `?map=2`): два входа, два канала до организма, перемычка из верхнего канала в нижний; три маршрута, верхний канал получает 25 % бактерий, нижний — 75 %.
  *   У спусков каналов — изгибы (узлы UD и LD; решение владельца 18 ноября 2026, сообщение 1, п. 3): по правилу карт (docs/td-rules.md) для каждого пути есть клетка, где одна бактерия проходит под Таблеткой ≥ 700 px (qa/map-check.mjs).
  */
-export const MAPS: Record<'roots' | 'throat' | 'nose' | 'mouth3' | 'mouth4' | 'ear5' | 'ear6' | 'skin7' | 'skin8' | 'lungs9' | 'lungs10' | 'stomach11' | 'stomach12' | 'intestine13' | 'intestine14' | 'bladder15' | 'bladder16' | 'kidney17' | 'kidney18' | 'liver19' | 'liver20' | 'blood21' | 'blood22' | 'lymph23' | 'lymph24' | 'bones25' | 'bones26', MapSpec> = {
+export const MAPS: Record<'roots' | 'throat' | 'nose' | 'mouth3' | 'mouth4' | 'ear5' | 'ear6' | 'skin7' | 'skin8' | 'lungs9' | 'lungs10' | 'stomach11' | 'stomach12' | 'intestine13' | 'intestine14' | 'bladder15' | 'bladder16' | 'kidney17' | 'kidney18' | 'liver19' | 'liver20' | 'blood21' | 'blood22' | 'lymph23' | 'lymph24' | 'bones25' | 'bones26' | 'heart27' | 'heart28', MapSpec> = {
   roots: {
     cols: 24,
     rows: 19,
@@ -585,13 +607,35 @@ export const MAPS: Record<'roots' | 'throat' | 'nose' | 'mouth3' | 'mouth4' | 'e
     bones: BONES_BONES,
     cartilage: BONES_CARTILAGE,
   },
+  /** «Сердце» уровня 27 (глава 14): один вход справа, три пути; клапан закрывает верхний или нижний, на их серединах течение. */
+  heart27: {
+    cols: 24,
+    rows: 19,
+    nodes: HEART_NODES,
+    edges: HEART_BODY,
+    startCenter: [9.0, 7.0],
+    flow: HEART_FLOW,
+    blood: true,
+    valve: HEART_VALVE,
+  },
+  /** «Сердце» уровня 28: та же карта, второй вход снизу справа — сразу в нижний путь (узел L1). */
+  heart28: {
+    cols: 24,
+    rows: 19,
+    nodes: HEART_NODES,
+    edges: [['B', 'L1'], ...HEART_BODY],
+    startCenter: [9.0, 7.0],
+    flow: HEART_FLOW,
+    blood: true,
+    valve: HEART_VALVE,
+  },
 };
 
 /** Какая карта у уровня: уровень 1 — «Горло», уровень 2 — «Нос», уровни 3–4 — «Рот», остальные пока «корни» (свои карты уровней 3–4 — после макетов, решение владельца 18 октября 2026).
  *  В режиме проверки без `&levelwaves` — всегда «корни»: прежний тестовый уровень, на котором построены проверки механик. */
 export function mapOfLevel(level: number): keyof typeof MAPS {
   if (!LEVEL_WAVES) return 'roots';
-  return level === 1 ? 'throat' : level === 2 ? 'nose' : level === 3 ? 'mouth3' : level === 4 ? 'mouth4' : level === 5 ? 'ear5' : level === 6 ? 'ear6' : level === 7 ? 'skin7' : level === 8 ? 'skin8' : level === 9 ? 'lungs9' : level === 10 ? 'lungs10' : level === 11 ? 'stomach11' : level === 12 ? 'stomach12' : level === 13 ? 'intestine13' : level === 14 ? 'intestine14' : level === 15 ? 'bladder15' : level === 16 ? 'bladder16' : level === 17 ? 'kidney17' : level === 18 ? 'kidney18' : level === 19 ? 'liver19' : level === 20 ? 'liver20' : level === 21 ? 'blood21' : level === 22 ? 'blood22' : level === 23 ? 'lymph23' : level === 24 ? 'lymph24' : level === 25 ? 'bones25' : level === 26 ? 'bones26' : 'roots';
+  return level === 1 ? 'throat' : level === 2 ? 'nose' : level === 3 ? 'mouth3' : level === 4 ? 'mouth4' : level === 5 ? 'ear5' : level === 6 ? 'ear6' : level === 7 ? 'skin7' : level === 8 ? 'skin8' : level === 9 ? 'lungs9' : level === 10 ? 'lungs10' : level === 11 ? 'stomach11' : level === 12 ? 'stomach12' : level === 13 ? 'intestine13' : level === 14 ? 'intestine14' : level === 15 ? 'bladder15' : level === 16 ? 'bladder16' : level === 17 ? 'kidney17' : level === 18 ? 'kidney18' : level === 19 ? 'liver19' : level === 20 ? 'liver20' : level === 21 ? 'blood21' : level === 22 ? 'blood22' : level === 23 ? 'lymph23' : level === 24 ? 'lymph24' : level === 25 ? 'bones25' : level === 26 ? 'bones26' : level === 27 ? 'heart27' : level === 28 ? 'heart28' : 'roots';
 }
 
 /** Карта, по которой сейчас идёт партия (меняется `useLevelMap` перед стартом уровня); все таблицы ниже пересчитываются вместе с ней. */
@@ -755,6 +799,18 @@ export function openPlug(index: number): void {
   const id = PLUG_EDGES[index];
   if (id === undefined || id < 0 || !CLOSED_EDGES.has(id)) return;
   linkEdges(new Set([...CLOSED_EDGES].filter((e) => e !== id)));
+}
+
+/** Рёбра клапана (номера в EDGES) и номер закрытого из них; карты без клапана — пусто. */
+export let VALVE_EDGES: number[] = [];
+export let VALVE_CLOSED = 0;
+
+/** Клапан (глава 14): закрывает ребро номер `closed` (0 или 1), другое открывает; расстояния до организма пересчитываются. */
+export function setValve(closed: number): void {
+  VALVE_EDGES = (LEVEL.valve ?? []).map(([from, to]) => EDGES.findIndex((e) => e.from === from && e.to === to));
+  if (VALVE_EDGES.length === 0) return;
+  VALVE_CLOSED = closed;
+  linkEdges(new Set([...[...CLOSED_EDGES].filter((id) => !VALVE_EDGES.includes(id)), VALVE_EDGES[closed]]));
 }
 
 /** Все пробки карты снова целы (новая партия на той же карте). */
