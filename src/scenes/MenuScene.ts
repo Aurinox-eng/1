@@ -3,6 +3,7 @@ import { CONFIG } from '../config';
 import { t } from '../i18n';
 import { attemptLog, dnaAtCap, hasProgress, metaDna, resetProgress } from '../meta';
 import { copyText } from '../attempt';
+import { COPY_ENABLED } from '../debug';
 import { setCurrentLevel } from '../progress';
 import { addButton, setScreenInfo, textStyle, type Rect } from '../screens';
 import { COLORS, MIN_FONT, TEXT_COLORS, fs } from '../theme';
@@ -85,7 +86,7 @@ export class MenuScene extends Phaser.Scene {
     // «Скопировать все попытки» (строки итога последних попыток, по строке на попытку): маленькая кнопка в левом нижнем углу, левее «Альманаха»; показывается, когда в журнале есть строки
     const log = attemptLog();
     let copyAll: Rect | null = null;
-    if (log.length > 0) {
+    if (COPY_ENABLED && log.length > 0) {
       // под кнопкой — получилось ли скопировать (сама кнопка надпись не меняет)
       const status = this.add.text(190, 700, '', textStyle(fs(20, 22), TEXT_COLORS.soft, false)).setOrigin(0.5);
       copyAll = addButton(this, {
