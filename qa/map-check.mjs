@@ -85,7 +85,7 @@ try {
         cells.forEach(([c, r], i) => {
           const [cx, cy] = center(c, r);
           for (let d = 0; d < AIM_STEPS; d++) {
-            const ang = (d / S) * 2 * Math.PI;
+            const ang = (d / AIM_STEPS) * 2 * Math.PI;
             const ux = Math.cos(ang);
             const uy = Math.sin(ang);
             const Lb = beamLen[i][d];
