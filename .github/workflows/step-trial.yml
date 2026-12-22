@@ -1,0 +1,118 @@
+# Проба пошагового режима бота (qa/step-clock.mjs): те же дорожки, уровни и состояния, что у готовой лестницы, но с ключом --step.
+# Состояния дорожек берутся из вложений готового прогона (state_run). Настройки — .github/step-trial.json.
+# Срабатывает только на push в ветки speed/**: проверки, сборки и замеры других веток не запускает и чужие прогоны не отменяет.
+name: Проба пошагового режима
+run-name: Проба пошагового режима · ${{ github.sha }}
+
+on:
+  push:
+    branches: ['speed/**']
+    paths: ['.github/step-trial.json']
+
+permissions:
+  contents: read
+  actions: read # вложения готового прогона
+
+concurrency:
+  group: step-trial-${{ github.sha }}
+  cancel-in-progress: false
+
+jobs:
+  plan:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs:
+      jobs: ${{ steps.read.outputs.jobs }}
+      parallel: ${{ steps.read.outputs.parallel }}
+      run: ${{ steps.read.outputs.run }}
+    steps:
+      - uses: actions/checkout@v4
+      - id: read
+        run: |
+          {
+            echo "jobs=$(jq -c .jobs .github/step-trial.json)"
+            echo "parallel=$(jq -r .maxParallelJobs .github/step-trial.json)"
+            echo "run=$(jq -r .stateRun .github/step-trial.json)"
+          } >> "$GITHUB_OUTPUT"
+
+  trial:
+    needs: plan
+    name: ${{ matrix.id }} · уровень ${{ matrix.level }}${{ matrix.to && format('–{0}', matrix.to) || '' }} · дорожки ${{ matrix.lanes }} · по ${{ matrix.procs }} · ${{ matrix.extra }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 180
+    strategy:
+      fail-fast: false
+      max-parallel: ${{ fromJSON(needs.plan.outputs.parallel) }}
+      matrix:
+        include: ${{ fromJSON(needs.plan.outputs.jobs) }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ matrix.ref || github.sha }}
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - name: Установить зависимости и браузер
+        env:
+          PLAYWRIGHT_SKIP_BROWSER_DOWNLOAD: '1'
+        run: |
+          npm ci
+          npx playwright install chromium
+          # системные пакеты — только если браузер без них не запускается: зеркало Ubuntu иногда отдаёт их по 5–15 минут, и весь уровень ждёт одну дорожку
+          node -e "require('playwright').chromium.launch().then((b) => b.close())" || npx playwright install-deps chromium
+      - name: Собрать тестовую версию игры
+        run: npm run build:qa
+      # по имени, а не по шаблону: download-artifact видит только первые 200 вложений прогона, а у лестницы их больше
+      - name: Состояния дорожек готового прогона
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RUN: ${{ matrix.run || needs.plan.outputs.run }}
+          PREV: ${{ matrix.prev }}
+          LANES: ${{ matrix.lanes }}
+        run: |
+          for n in $LANES; do
+            name="ladder-state-L${PREV}-lane${n}-b"
+            id=$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/$RUN/artifacts?name=$name" --jq '.artifacts[0].id')
+            gh api "repos/$GITHUB_REPOSITORY/actions/artifacts/$id/zip" > "$name.zip"
+            mkdir -p "state-in/$name"
+            unzip -q -d "state-in/$name" "$name.zip"
+          done
+          ls state-in
+      - name: Бот
+        env:
+          LEVEL: ${{ matrix.level }}
+          PREV: ${{ matrix.prev }}
+          LANES: ${{ matrix.lanes }}
+          PROCS: ${{ matrix.procs }}
+          EXTRA: ${{ matrix.extra }}
+          GAMES: ${{ matrix.games || 12 }}
+          REPLAYS: ${{ matrix.replays || 3 }}
+          TO: ${{ matrix.to || matrix.level }}
+        run: |
+          set +e
+          start=$(date +%s)
+          lane() {
+            # shellcheck disable=SC2086
+            node qa/bot.mjs --strategy=review --runs=1 --run-offset=$(($1 - 1)) --speed=2 --canvas --norender $EXTRA \
+              --ladder="$GAMES" --ladder-total=24 --ladder-budget-sec=9000 --from-level="$LEVEL" --to-level="$TO" --mut="fx:v;replays:$REPLAYS" \
+              --state-in="state-in/ladder-state-L${PREV}-lane$1-b/state-out.json" --state-out="state-out-$1.json" --max-real-sec=7200 \
+              --tag="trial-L${LEVEL}-lane$1" > "lane-$1.log" 2>&1
+            echo "дорожка $1: код $?, прошло $(($(date +%s) - start)) с"
+          }
+          export -f lane
+          export start
+          printf '%s\n' $LANES | xargs -P "$PROCS" -I{} bash -c 'lane {}'
+          for n in $LANES; do echo "=== уровень $LEVEL дорожка $n"; cat "lane-$n.log"; done
+          if grep -l '^❌\|Остановлено' lane-*.log; then exit 1; fi
+          uptime
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: step-trial-L${{ matrix.level }}-${{ matrix.id }}
+          path: |
+            lane-*.log
+            state-out-*.json
+            qa/bot-results/*.json
+          if-no-files-found: warn
+          retention-days: 30
