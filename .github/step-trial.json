@@ -1,10 +1,77 @@
 {
-  "note": "3: из чего складывается время партии; кадр 8 и 16 мс, один и четыре бота на машине",
+  "note": "4: полная сверка — уровни 10–16, все 6 дорожек, те же состояния, что у прогона 50900588523",
   "stateRun": "50900588523",
-  "maxParallelJobs": 3,
+  "maxParallelJobs": 5,
   "jobs": [
-    { "id": "f8", "level": 12, "prev": 11, "lanes": "1", "procs": 1, "extra": "--step=8", "games": 1, "replays": 1 },
-    { "id": "f16", "level": 12, "prev": 11, "lanes": "1", "procs": 1, "extra": "--step=16", "games": 1, "replays": 1 },
-    { "id": "p4", "level": 12, "prev": 11, "lanes": "1 2 3 4", "procs": 4, "extra": "--step=8", "games": 1, "replays": 1 }
+    {
+      "id": "full-12",
+      "level": 12,
+      "prev": 11,
+      "lanes": "1 2 3 4 5 6",
+      "procs": 3,
+      "extra": "--step=16",
+      "games": 12,
+      "replays": 3
+    },
+    {
+      "id": "full-13",
+      "level": 13,
+      "prev": 12,
+      "lanes": "1 2 3 4 5 6",
+      "procs": 3,
+      "extra": "--step=16",
+      "games": 12,
+      "replays": 3
+    },
+    {
+      "id": "full-10",
+      "level": 10,
+      "prev": 9,
+      "lanes": "1 2 3 4 5 6",
+      "procs": 3,
+      "extra": "--step=16",
+      "games": 12,
+      "replays": 3
+    },
+    {
+      "id": "full-11",
+      "level": 11,
+      "prev": 10,
+      "lanes": "1 2 3 4 5 6",
+      "procs": 3,
+      "extra": "--step=16",
+      "games": 12,
+      "replays": 3
+    },
+    {
+      "id": "full-14",
+      "level": 14,
+      "prev": 13,
+      "lanes": "1 2 3 4 5 6",
+      "procs": 3,
+      "extra": "--step=16",
+      "games": 12,
+      "replays": 3
+    },
+    {
+      "id": "full-15",
+      "level": 15,
+      "prev": 14,
+      "lanes": "1 2 3 4 5 6",
+      "procs": 3,
+      "extra": "--step=16",
+      "games": 12,
+      "replays": 3
+    },
+    {
+      "id": "full-16",
+      "level": 16,
+      "prev": 15,
+      "lanes": "1 2 3 4 5 6",
+      "procs": 3,
+      "extra": "--step=16",
+      "games": 12,
+      "replays": 3
+    }
   ]
 }
