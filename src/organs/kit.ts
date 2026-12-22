@@ -144,7 +144,7 @@ export function rimFree(x: number, y: number, edge: number, half: number): boole
   }
   return true;
 }
-/** Стрелки хода цветом органа; на рёбрах течения и кислоты их нет: там свой рисунок зоны. */
+/** Стрелки хода цветом органа. На рёбрах течения и кислоты их нет: там свой рисунок зоны. Нет их и там, где ветки ещё не разошлись. */
 export function arrows(ctx: Ctx, style: string): void {
   ctx.strokeStyle = style;
   ctx.lineWidth = 5;
@@ -152,7 +152,7 @@ export function arrows(ctx: Ctx, style: string): void {
   ctx.lineJoin = 'round';
   along(110, 100, (x, y, a, s, id) => {
     const { length } = EDGES[id];
-    if (length <= 200 || s > length - 80 || FLOW_EDGES.has(id) || ACID_EDGES.has(id)) return;
+    if (length <= 200 || s > length - 80 || FLOW_EDGES.has(id) || ACID_EDGES.has(id) || !rimFree(x, y, id, 40)) return;
     ctx.save();
     ctx.translate(x, y);
     ctx.rotate(a);
