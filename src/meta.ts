@@ -346,15 +346,19 @@ export function replaceAttempt(oldLine: string, newLine: string): void {
   persist();
 }
 
-/** Прерванная попытка `id` уже засчитана (здесь или на другом устройстве с этим же прогрессом). */
-export function isSettled(id: string): boolean {
-  return state.settled.includes(id);
+/** Сколько за попытку уже засчитано (здесь или на другом устройстве с этим же прогрессом); null — не засчитывалась. */
+export function settledOf(id: string): { waves: number; dna: number; attempt: number } | null {
+  const row = state.settled.find((x) => x.startsWith(`${id}:`));
+  if (!row) return null;
+  const [waves, dna, attempt] = row.split(':').slice(1).map((x) => Math.max(0, Math.floor(Number(x)) || 0));
+  return { waves, dna, attempt };
 }
 
-export function markSettled(id: string): void {
+/** Попытка `id` засчитана: пройдено волн, начислено ДНК за попытку, её номер. */
+export function markSettled(id: string, waves: number, dna: number, attempt: number): void {
   refresh();
-  if (state.settled.includes(id)) return;
-  state = { ...state, settled: [...state.settled, id].slice(-MAX_SETTLED) };
+  const settled = [...state.settled.filter((x) => !x.startsWith(`${id}:`)), [id, waves, dna, attempt].join(':')].slice(-MAX_SETTLED);
+  state = { ...state, settled };
   persist();
 }
 

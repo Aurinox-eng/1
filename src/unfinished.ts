@@ -10,6 +10,9 @@
  * пока отметка не старше `STALE_MS`. Сохранение боя (башни, монеты, жизни) — не сейчас: вместе с чекпоинтами (раздел 2.2 плана).
  * На Яндекс Играх запись уходит и в облако (`src/cloud.ts`): игру закрыли на одном устройстве — следующий запуск на другом засчитает попытку. Id засчитанных записей лежат в сохранении
  * (`settled`), поэтому первое устройство, открытое потом, ту же попытку ещё раз не засчитает.
+ *
+ * Страницу обновили в той же вкладке (решение владельца 22 декабря 2026, сообщение N, п. 3.2): уходя, страница оставляет в памяти вкладки (`sessionStorage`) id своей записи (`LEFT_KEY`),
+ * и следующий запуск в этой вкладке засчитывает запись сразу, не дожидаясь `STALE_MS`. Отметку ставит только уходящая страница, поэтому копия вкладки с живой партией её не получает.
  * В режиме проверки запись ведётся только с `&unfinished` (иначе закрытые посреди партии страницы бота и проверок меняли бы счёт ДНК и попыток следующих страниц).
  *
  * Вкладка в фоне дольше `STALE_MS` (строка 7 docs/stage-9-decisions-2026-11-22.md, вариант А; решение владельца 23 ноября 2026, сообщение 1, п. 6): другая вкладка при запуске
@@ -22,7 +25,7 @@
 import { CONFIG } from './config';
 import { QA_MODE } from './debug';
 import { attemptLine, type AttemptRecord } from './attempt';
-import { attemptNumber, awardDna, boughtSinceLast, finishAttempt, isLevelBeaten, isSettled, markSettled, recordResult, replaceAttempt } from './meta';
+import { attemptNumber, awardDna, boughtSinceLast, finishAttempt, isLevelBeaten, markSettled, recordResult, replaceAttempt, settledOf } from './meta';
 
 /** Начало ключей записей в хранилище. */
 export const UNFINISHED_PREFIX = 'pvb.unf5.';
@@ -30,6 +33,10 @@ export const UNFINISHED_PREFIX = 'pvb.unf5.';
 const ALIVE_EVERY_MS = 5000;
 /** Запись старше этого (мс) — партия закрыта: её засчитывает следующий запуск. С запасом на вкладку в фоне (браузер будит её таймеры до раза в минуту). */
 export const STALE_MS = 120000;
+/** Ключ в памяти вкладки: id записи, с которой страница ушла (обновление, переход). */
+const LEFT_KEY = 'pvb.left5';
+/** «Все волны»: попытка закончена и засчитана целиком, доплачивать за её старую запись нечего. */
+const ALL_WAVES = 9999;
 /** Конец ключа отметки «попытку этой вкладки засчитала другая». */
 const SETTLED_SUFFIX = '.settled';
 /** Сколько хранится отметка, которую не забрала вкладка (её закрыли), мс: 7 суток. */
@@ -56,9 +63,41 @@ export interface UnfinishedRecord {
   settled?: SettledPart;
 }
 
+function setLeft(id: string | null): void {
+  try {
+    if (id) window.sessionStorage.setItem(LEFT_KEY, id);
+    else window.sessionStorage.removeItem(LEFT_KEY);
+  } catch {
+    /* памяти вкладки нет: запись засчитается через STALE_MS */
+  }
+}
+
+/** Забрать отметку «страница ушла» этой вкладки. */
+function takeLeft(): string | null {
+  try {
+    const id = window.sessionStorage.getItem(LEFT_KEY);
+    setLeft(null);
+    return id;
+  } catch {
+    return null;
+  }
+}
+
+if (UNFINISHED_ON) {
+  window.addEventListener('pagehide', () => {
+    if (ownId && written) setLeft(ownId);
+  });
+  // браузер вернул страницу из памяти («Назад»): партия продолжается
+  window.addEventListener('pageshow', (event) => {
+    if (event.persisted) setLeft(null);
+  });
+}
+
 /** Id записи этой вкладки для идущей попытки (null — попытки нет или она закончилась). */
 let ownId: string | null = null;
 let lastAlive = 0;
+/** Была ли у идущей попытки хоть одна запись. */
+let written = false;
 /** Часть идущей попытки этой вкладки, которую засчитала другая вкладка (null — не засчитывали). */
 let settled: SettledPart | null = null;
 
@@ -153,13 +192,15 @@ export function beginUnfinished(): void {
   lastAlive = 0;
 }
 
-/** Стереть запись и отметку попытки этой вкладки. */
+/** Стереть запись и отметку попытки этой вкладки; попытка помечается засчитанной: её копия, ушедшая в облако, на другом устройстве ничего не начислит. */
 function forget(): void {
   if (ownId) {
     remove(UNFINISHED_PREFIX + ownId);
     remove(UNFINISHED_PREFIX + ownId + SETTLED_SUFFIX);
+    if (written) markSettled(ownId, ALL_WAVES, 0, 0);
     changeListener?.(null);
   }
+  written = false;
   settled = null;
 }
 
@@ -171,6 +212,7 @@ export function writeUnfinished(level: number, waves: number, line: UnfinishedRe
   try {
     store()?.setItem(UNFINISHED_PREFIX + ownId, JSON.stringify(record));
     lastAlive = performance.now();
+    written = true;
     changeListener?.({ id: ownId, record });
   } catch {
     /* хранилище недоступно или полно: прерванная попытка не засчитается */
@@ -213,7 +255,7 @@ export function unfinishedInfo(): { waves: number; level: number; settled: numbe
 }
 
 /**
- * При запуске: каждая запись закрытой партии (отметка старше `STALE_MS`) засчитывается как попытка — очки ДНК за пройденные волны (как «В меню»: без мини-боссов и «без потерь»),
+ * При запуске: каждая запись закрытой партии (отметка старше `STALE_MS` или партия этой же вкладки до обновления страницы) засчитывается как попытка — очки ДНК за пройденные волны (как «В меню»: без мини-боссов и «без потерь»),
  * лучшая волна, счётчик попыток +1, строка итога «не завершена, пройдено N/50» в журнал меню — и стирается; вкладке записи остаётся отметка «засчитано» (вдруг она не закрыта, а в фоне).
  * Запись с засчитанной частью (вкладка вернулась и снова закрылась): только разница очков ДНК, строка заменяется, попытка не прибавляется. Возвращает, сколько записей засчитано.
  */
@@ -230,6 +272,7 @@ export function settleUnfinished(): number {
   } catch {
     return 0;
   }
+  const left = takeLeft();
   const now = Date.now();
   // отметки «засчитано»: не записи; не забранную за `SETTLED_KEEP_MS` (вкладку закрыли) — стереть
   for (const key of keys.filter((k) => k.endsWith(SETTLED_SUFFIX))) {
@@ -249,7 +292,7 @@ export function settleUnfinished(): number {
         remove(key); // испорченная запись
         return false;
       }
-      return now - r.alive >= STALE_MS || r.alive > now; // отметка из будущего — часы перевели: тоже засчитывается
+      return key === UNFINISHED_PREFIX + left || now - r.alive >= STALE_MS || r.alive > now; // отметка из будущего — часы перевели: тоже засчитывается
     }) as { key: string; r: UnfinishedRecord }[];
   records.sort((a, b) => a.r.alive - b.r.alive);
   let count = 0;
@@ -257,13 +300,13 @@ export function settleUnfinished(): number {
     remove(key); // сначала стираем: две вкладки, открытые разом, не засчитают одну запись дважды (вторая её уже не найдёт)
     if (r.waves < 1) continue;
     const id = key.slice(UNFINISHED_PREFIX.length);
-    if (!r.settled && isSettled(id)) continue; // эту попытку уже засчитало другое устройство
-    markSettled(id);
+    const known = settledOf(id); // уже засчитано здесь или на другом устройстве
+    if (known && known.waves >= r.waves) continue;
     const prev = r.settled ?? null; // часть этой попытки уже засчитана раньше
-    const paid = prev?.dna ?? 0;
+    const paid = Math.max(prev?.dna ?? 0, known?.dna ?? 0);
     const gained = awardDna({ level: r.level, waves: r.waves, won: false, replay: isLevelBeaten(r.level), coinsLeft: 0, bossBits: 0, flawless: false, hasBoss: false }, paid);
     recordResult(r.level, r.waves, 0);
-    const attempt = prev?.attempt ?? attemptNumber(r.level);
+    const attempt = prev?.attempt ?? known?.attempt ?? attemptNumber(r.level);
     const dna = paid + gained;
     let line: string;
     try {
@@ -271,8 +314,9 @@ export function settleUnfinished(): number {
     } catch {
       line = attemptLine({ level: r.level, attempt, won: false, unfinished: true, wave: r.waves, waveTotal: r.waves, stars: 0, livesLeft: 0, livesMax: 0, speedSec: {}, elapsedSec: 0, towers: [], merges: 0, mutations: 0, builds: 0, sells: 0, coinsAtWave: [], dna, entry: [], bought: [] });
     }
-    if (prev) replaceAttempt(prev.line, line);
+    if (prev || known) replaceAttempt(prev?.line ?? line, line);
     else finishAttempt(r.level, line);
+    markSettled(id, r.waves, dna, attempt);
     // отметка для вкладки записи: вернётся из фона — узнает, что попытка засчитана
     try {
       s.setItem(key + SETTLED_SUFFIX, JSON.stringify({ attempt, dna, line, waves: r.waves, at: now }));

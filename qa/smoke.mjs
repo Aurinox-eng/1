@@ -2065,6 +2065,9 @@ async function runProduction(browser, prodUrl, qaUrl) {
   check(`${p} язык из адреса (?lang=en) не действует`, lang === 'ru' && (await page.title()) === TITLES.ru, `lang=${lang}`);
   const prodBrightness = await brightness(page);
   check(`${p} подмена чисел из адреса (?cfg=) не действует: за 6 секунд партия не проиграна (экран не затемнён)`, prodBrightness > normalBrightness * 0.8, `яркость ${f1(prodBrightness)} (обычный старт ${f1(normalBrightness)})`);
+  // кнопки «Скопировать …» — только в проверочных сборках: код копирования в сборку для игроков не попадает (src/debug.ts, COPY_ENABLED)
+  const hasCopy = (dir) => fs.readdirSync(path.join(ROOT, dir, 'assets')).some((f) => f.endsWith('.js') && fs.readFileSync(path.join(ROOT, dir, 'assets', f), 'utf8').includes('clipboard.writeText'));
+  check(`${p} кнопок копирования итога нет (в тестовой сборке есть)`, !hasCopy('dist') && hasCopy('dist-qa'));
   const layout = await measureCanvas(page);
   check(`${p} экран 16:9, помещается в окно`, Math.abs(layout.ratio - W / H) < 0.01 && layout.fits && layout.centred && !layout.scrolls);
   await shot(page, 'production-start');
@@ -3109,6 +3112,31 @@ async function runSdkAds(browser, baseUrl) {
     check(`${p} следующий запуск засчитал прерванную попытку: ДНК ${dna0} → ${dna1} (за ${waves} волн — ${want}), попыток ${save0?.attempts?.[0] ?? 0} → ${save1?.attempts?.[0] ?? 0}, строка «${mark}», запись стёрта`,
       rec !== null && waves >= 2 && dna1 - dna0 === want && (save1?.attempts?.[0] ?? 0) === (save0?.attempts?.[0] ?? 0) + 1 && line.includes(` | ${mark} | `) && line.includes(`ДНК +${want}`) && left === null, JSON.stringify({ dna0, dna1, want, line: line.slice(0, 160), left }));
     await next.close();
+    await context.close();
+  }
+  // ---- страницу обновили в той же вкладке (решение владельца 22 декабря 2026, сообщение N, п. 3.2): попытка засчитана сразу и один раз; живая партия другой вкладки не тронута
+  {
+    const context = await newDeviceContext(browser, VIEWPORTS.desktop, 'ru');
+    const cfg = 'waves.firstDelaySec:1,waves.pauseSec:90,waves.newTypePauseSec:0,waves.intervalStartSec:0.3,waves.intervalEndSec:0.3,lives.start:999';
+    const live = await openGame(context, baseUrl, `${p} живая вкладка`, { realMeta: true, speed: 4, cfg, query: '&unfinished' });
+    await waitForGame(live.page, (x) => (x.unfinished?.waves ?? 0) >= 1, 'запись живой вкладки', { gameSec: 600 });
+    const recs = (page) => page.evaluate(() => Object.keys(window.localStorage).filter((k) => k.startsWith('pvb.unf5.') && !k.endsWith('.settled')));
+    const liveKey = (await recs(live.page))[0];
+    const game = await openGame(context, baseUrl, `${p} обновление`, { realMeta: true, speed: 4, cfg, query: '&unfinished' });
+    await waitForGame(game.page, (x) => (x.unfinished?.waves ?? 0) >= 1, 'запись перед обновлением страницы', { gameSec: 600 });
+    const before = await readSave5(game.page);
+    await game.page.reload({ waitUntil: 'load' });
+    await waitFor(game.page, (x) => x.state === 'playing', 20000, 'запуск после обновления страницы');
+    const after = await readSave5(game.page);
+    const left = await recs(game.page);
+    check(`${p} страницу обновили: попытка засчитана сразу (ДНК ${before?.dna} → ${after?.dna}, попыток ${before?.attempts?.[0]} → ${after?.attempts?.[0]}), партия другой вкладки идёт дальше`,
+      after?.dna > (before?.dna ?? 0) && after?.attempts?.[0] === (before?.attempts?.[0] ?? 0) + 1 && left.includes(liveKey), JSON.stringify({ before: before?.dna, after: after?.dna, left, liveKey }));
+    await game.page.reload({ waitUntil: 'load' });
+    await waitFor(game.page, (x) => x.state === 'playing', 20000, 'второе обновление страницы');
+    const twice = await readSave5(game.page);
+    check(`${p} второе обновление ту же попытку не засчитывает (ДНК ${after?.dna} → ${twice?.dna})`, twice?.dna === after?.dna && twice?.attempts?.[0] === after?.attempts?.[0], '');
+    await game.page.close();
+    await live.page.close();
     await context.close();
   }
   // ---- вкладка в фоне дольше STALE_MS (строка 7 docs/stage-9-decisions-2026-11-22.md, вариант А): другая вкладка засчитывает её попытку как прерванную; вернувшаяся вкладка
