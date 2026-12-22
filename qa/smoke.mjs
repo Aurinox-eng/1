@@ -84,6 +84,8 @@
  *   sound-events          звуки пачки 1 плана звука (4 декабря 2026): выход и гибель босса, невидимость Тени, плёнка Кариеса, пауза, скорость, ранг ★, начисление ДНК, кнопка конца
  *   sound                 звук (15 октября 2026): в стресс-сценарии одновременно звучит не больше soundMaxVoices тонов, с выключенным звуком (pvb.sound = 0) тонов нет
  *   sdk                   SDK Яндекс Игр (этап 9, раздел 1 плана): подставной window.YaGames — LoadingAPI.ready() один раз, язык из SDK главнее языка браузера, game_api_pause глушит звук и ставит партию на паузу, game_api_resume возвращает звук и снимает паузу площадки (пауза игрока кнопкой остаётся), разметка GameplayAPI; без SDK — язык браузера
+ *   sdk-cloud             облачное сохранение Яндекс Игр (docs/cloud-save-2026-12-22.md): подставной игрок с данными — прогресс уходит в облако, на втором устройстве открывается он же, проигрыш на втором
+ *                          доходит до первого; облако с ошибкой игре не мешает; меню браузера по правой кнопке в главном меню не открывается
  *   sdk-ads               SDK Яндекс Игр, реклама и прерванная попытка (этап 9, раздел 2 плана): подставной window.YaGames с рекламой — на экране конца попытки GameplayAPI.stop() и кнопка рекламы
  *                          с вознаграждением («Заново», «Улучшения», «В меню» на прежних местах); пока реклама открыта — звук молчит; награда по onRewarded — монеты на старт следующей попытки,
  *                          второй показ за попытку не запускается, полноэкранной после неё нет; «В меню» — сначала полноэкранная реклама, переход после её закрытия; не открылась за 3 с — переход без неё;
@@ -175,7 +177,7 @@ if (['stage-1', 'stage-1b', 'stage-1b-qa', 'td-1-mockup', 'tmp'].includes(tag)) 
   process.exit(2);
 }
 
-const SCENARIOS = ['desktop-ru', 'phone-ru', 'desktop-en', 'phone-en', 'rules', 'graph', 'combat', 'dash', 'split', 'spore', 'armored', 'intro', 'lose-ru', 'lose-en', 'win-ru', 'win-en', 'towers', 'card', 'merge', 'mutations', 'sell', 'special', 'danger', 'rotate', 'production', 'fullgame', 'locked', 'strip', 'almanac', 'almanac-pause', 'damage-numbers', 'sell-gap', 'restart-button', 'deflation', 'camera-fit', 'colors', 'meta-save', 'meta-dna', 'meta-shop', 'meta-effects', 'tree-effects', 'tree-shop', 'level-waves', 'progress-save', 'stars', 'menu-flow', 'menu-reset', 'levels-lock', 'step-dps', 'sound', 'sound-events', 'sdk', 'sdk-ads', 'lose-line', 'attempt-line', 'toast-queue', 'toast-boss', 'keys', 'settings', 'fonts', 'shake', 'bosses', 'level2', 'wards', 'spiral-cap', 'marks', 'menu-exit', 'resume-tap', 'two-tabs', 'treemock', 'faces', 'real-game', 'dna-cap', 'xp', 'names', 'ranks']
+const SCENARIOS = ['desktop-ru', 'phone-ru', 'desktop-en', 'phone-en', 'rules', 'graph', 'combat', 'dash', 'split', 'spore', 'armored', 'intro', 'lose-ru', 'lose-en', 'win-ru', 'win-en', 'towers', 'card', 'merge', 'mutations', 'sell', 'special', 'danger', 'rotate', 'production', 'fullgame', 'locked', 'strip', 'almanac', 'almanac-pause', 'damage-numbers', 'sell-gap', 'restart-button', 'deflation', 'camera-fit', 'colors', 'meta-save', 'meta-dna', 'meta-shop', 'meta-effects', 'tree-effects', 'tree-shop', 'level-waves', 'progress-save', 'stars', 'menu-flow', 'menu-reset', 'levels-lock', 'step-dps', 'sound', 'sound-events', 'sdk', 'sdk-ads', 'sdk-cloud', 'lose-line', 'attempt-line', 'toast-queue', 'toast-boss', 'keys', 'settings', 'fonts', 'shake', 'bosses', 'level2', 'wards', 'spiral-cap', 'marks', 'menu-exit', 'resume-tap', 'two-tabs', 'treemock', 'faces', 'real-game', 'dna-cap', 'xp', 'names', 'ranks']
 const only = args.only === undefined ? null : String(args.only);
 if (only !== null && !SCENARIOS.includes(only)) {
   console.error(`Неизвестный сценарий --only=${only}. Есть: ${SCENARIOS.join(', ')}`);
@@ -2063,6 +2065,9 @@ async function runProduction(browser, prodUrl, qaUrl) {
   check(`${p} язык из адреса (?lang=en) не действует`, lang === 'ru' && (await page.title()) === TITLES.ru, `lang=${lang}`);
   const prodBrightness = await brightness(page);
   check(`${p} подмена чисел из адреса (?cfg=) не действует: за 6 секунд партия не проиграна (экран не затемнён)`, prodBrightness > normalBrightness * 0.8, `яркость ${f1(prodBrightness)} (обычный старт ${f1(normalBrightness)})`);
+  // кнопки «Скопировать …» — только в проверочных сборках: код копирования в сборку для игроков не попадает (src/debug.ts, COPY_ENABLED)
+  const hasCopy = (dir) => fs.readdirSync(path.join(ROOT, dir, 'assets')).some((f) => f.endsWith('.js') && fs.readFileSync(path.join(ROOT, dir, 'assets', f), 'utf8').includes('clipboard.writeText'));
+  check(`${p} кнопок копирования итога нет (в тестовой сборке есть)`, !hasCopy('dist') && hasCopy('dist-qa'));
   const layout = await measureCanvas(page);
   check(`${p} экран 16:9, помещается в окно`, Math.abs(layout.ratio - W / H) < 0.01 && layout.fits && layout.centred && !layout.scrolls);
   await shot(page, 'production-start');
@@ -2858,6 +2863,86 @@ async function runSdk(browser, baseUrl) {
   await context.close();
 }
 
+/** Облачное сохранение (src/cloud.ts): каждый контекст браузера — своё устройство, данные игрока (`window.__cloud.data`) переносит между ними проверка. */
+async function runSdkCloud(browser, baseUrl) {
+  const p = '[облачное сохранение]';
+  const lose = 'waves.firstDelaySec:1,waves.total:1,waves.list.0.coccus:6,bacteria.baseSpeed:300,towers.pill.damage:0,lives.start:1';
+  const fakeSdk = ({ data, broken }) => {
+    const cloud = (window.__cloud = { data, sets: 0 });
+    window.YaGames = {
+      init: async () => ({
+        features: { LoadingAPI: { ready() {} }, GameplayAPI: { start() {}, stop() {} } },
+        environment: { i18n: { lang: 'ru' } },
+        on() {},
+        getPlayer: async () => ({
+          getUniqueID: () => 'qa-player',
+          isAuthorized: () => true,
+          getData: async () => {
+            if (broken) throw new Error('нет сети');
+            return structuredClone(cloud.data);
+          },
+          setData: async (next) => {
+            cloud.sets++;
+            cloud.data = structuredClone(next);
+          },
+        }),
+      }),
+    };
+  };
+  const device = async (seed = null) => {
+    const context = await newDeviceContext(browser, VIEWPORTS.desktop, 'ru');
+    if (seed) await context.addInitScript((text) => { if (!window.localStorage.getItem('pvb.meta5')) window.localStorage.setItem('pvb.meta5', text); }, JSON.stringify(seed));
+    return context;
+  };
+  /** Запуск игры на устройстве: облако — `data`. */
+  const launch = async (context, data, { cfg = 'waves.firstDelaySec:9999', broken = false } = {}) => {
+    await context.addInitScript(fakeSdk, { data, broken });
+    return openGame(context, baseUrl, p, { speed: 4, cfg });
+  };
+  const cloudOf = (page) => page.evaluate(() => window.__cloud);
+  const waitCloud = async (page, test) => {
+    let c = await cloudOf(page);
+    for (let i = 0; i < 100 && !test(c); i++) {
+      await sleep(100);
+      c = await cloudOf(page);
+    }
+    return c;
+  };
+  const seed = { v: 5, dna: 321, progress: { stars: [3, 1], best: [50, 50] }, attempts: [4, 2], log: ['строка попытки'] };
+  const first = await device(seed);
+  let game = await launch(first, {});
+  let c = await waitCloud(game.page, (x) => x.sets > 0);
+  const sent = c.data.pvb5?.meta;
+  check(`${p} первое устройство: прогресс ушёл в облако (ДНК ${sent?.dna}, звёзды ${JSON.stringify(sent?.progress?.stars)}), журнала попыток в записи нет`,
+    sent?.dna === 321 && JSON.stringify(sent?.progress?.stars) === '[3,1]' && JSON.stringify(sent?.attempts) === '[4,2]' && !('log' in sent), JSON.stringify(c));
+  await game.page.close();
+
+  const second = await device();
+  game = await launch(second, c.data, { cfg: lose });
+  let m = await metaOf(game.page);
+  check(`${p} второе устройство: тот же прогресс (ДНК ${m.dna}, звёзды ${m.progress.stars.slice(0, 2)})`, m.dna === 321 && m.progress.stars[0] === 3 && m.progress.stars[1] === 1, JSON.stringify({ dna: m.dna, progress: m.progress }));
+  await waitFor(game.page, (x) => x.state === 'lost', WAIT_MS, 'проигрыш на втором устройстве');
+  c = await waitCloud(game.page, (x) => x.data.pvb5?.meta?.attempts?.[0] === 5);
+  check(`${p} проигрыш на втором устройстве: в облаке попыток ${c.data.pvb5?.meta?.attempts?.[0]} (было 4)`, c.data.pvb5?.meta?.attempts?.[0] === 5, JSON.stringify(c.data.pvb5?.meta));
+  await second.close();
+
+  game = await launch(first, c.data);
+  let save = await readSave5(game.page);
+  check(`${p} первое устройство получило попытку второго (${save?.attempts?.[0]}), свой журнал попыток остался`, save?.attempts?.[0] === 5 && save?.log?.[0] === 'строка попытки', JSON.stringify(save));
+  await first.close();
+
+  const offline = await device(seed);
+  game = await launch(offline, {}, { cfg: lose, broken: true });
+  await waitFor(game.page, (x) => x.state === 'lost', WAIT_MS, 'проигрыш без облака');
+  await sleep(2500);
+  save = await readSave5(game.page);
+  c = await cloudOf(game.page);
+  check(`${p} облако не ответило: попытка записана в браузере (${save?.attempts?.[0]}), в облако ничего не отправлено (${c.sets})`, save?.attempts?.[0] === 5 && c.sets === 0, JSON.stringify({ attempts: save?.attempts, sets: c.sets }));
+  const blocked = await game.page.evaluate(() => !document.querySelector('canvas').dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, cancelable: true })));
+  check(`${p} меню браузера по правой кнопке и долгому нажатию не открывается`, blocked, '');
+  await offline.close();
+}
+
 /**
  * SDK Яндекс Игр, раздел 2 плана этапа 9: реклама с вознаграждением (монеты на старт следующей попытки, один показ за попытку), полноэкранная реклама только после «Заново» и «В меню»
  * на экране конца попытки, игра стоит и звук молчит, пока реклама открыта; прерванная попытка — запись на границе волны, засчитывается следующим запуском.
@@ -3037,6 +3122,31 @@ async function runSdkAds(browser, baseUrl) {
     check(`${p} следующий запуск засчитал прерванную попытку: ДНК ${dna0} → ${dna1} (за ${waves} волн — ${want}), попыток ${save0?.attempts?.[0] ?? 0} → ${save1?.attempts?.[0] ?? 0}, строка «${mark}», запись стёрта`,
       rec !== null && waves >= 2 && dna1 - dna0 === want && (save1?.attempts?.[0] ?? 0) === (save0?.attempts?.[0] ?? 0) + 1 && line.includes(` | ${mark} | `) && line.includes(`ДНК +${want}`) && left === null, JSON.stringify({ dna0, dna1, want, line: line.slice(0, 160), left }));
     await next.close();
+    await context.close();
+  }
+  // ---- страницу обновили в той же вкладке (решение владельца 22 декабря 2026, сообщение N, п. 3.2): попытка засчитана сразу и один раз; живая партия другой вкладки не тронута
+  {
+    const context = await newDeviceContext(browser, VIEWPORTS.desktop, 'ru');
+    const cfg = 'waves.firstDelaySec:1,waves.pauseSec:90,waves.newTypePauseSec:0,waves.intervalStartSec:0.3,waves.intervalEndSec:0.3,lives.start:999';
+    const live = await openGame(context, baseUrl, `${p} живая вкладка`, { realMeta: true, speed: 4, cfg, query: '&unfinished' });
+    await waitForGame(live.page, (x) => (x.unfinished?.waves ?? 0) >= 1, 'запись живой вкладки', { gameSec: 600 });
+    const recs = (page) => page.evaluate(() => Object.keys(window.localStorage).filter((k) => k.startsWith('pvb.unf5.') && !k.endsWith('.settled')));
+    const liveKey = (await recs(live.page))[0];
+    const game = await openGame(context, baseUrl, `${p} обновление`, { realMeta: true, speed: 4, cfg, query: '&unfinished' });
+    await waitForGame(game.page, (x) => (x.unfinished?.waves ?? 0) >= 1, 'запись перед обновлением страницы', { gameSec: 600 });
+    const before = await readSave5(game.page);
+    await game.page.reload({ waitUntil: 'load' });
+    await waitFor(game.page, (x) => x.state === 'playing', 20000, 'запуск после обновления страницы');
+    const after = await readSave5(game.page);
+    const left = await recs(game.page);
+    check(`${p} страницу обновили: попытка засчитана сразу (ДНК ${before?.dna} → ${after?.dna}, попыток ${before?.attempts?.[0]} → ${after?.attempts?.[0]}), партия другой вкладки идёт дальше`,
+      after?.dna > (before?.dna ?? 0) && after?.attempts?.[0] === (before?.attempts?.[0] ?? 0) + 1 && left.includes(liveKey), JSON.stringify({ before: before?.dna, after: after?.dna, left, liveKey }));
+    await game.page.reload({ waitUntil: 'load' });
+    await waitFor(game.page, (x) => x.state === 'playing', 20000, 'второе обновление страницы');
+    const twice = await readSave5(game.page);
+    check(`${p} второе обновление ту же попытку не засчитывает (ДНК ${after?.dna} → ${twice?.dna})`, twice?.dna === after?.dna && twice?.attempts?.[0] === after?.attempts?.[0], '');
+    await game.page.close();
+    await live.page.close();
     await context.close();
   }
   // ---- вкладка в фоне дольше STALE_MS (строка 7 docs/stage-9-decisions-2026-11-22.md, вариант А): другая вкладка засчитывает её попытку как прерванную; вернувшаяся вкладка
@@ -13370,6 +13480,7 @@ try {
   if (wants('sound')) await safe('[звук]', () => runSound(browser, qaServer.url));
   if (wants('sound-events')) await safe('[звук: события]', () => runSoundEvents(browser, qaServer.url));
   if (wants('sdk')) await safe('[SDK площадки]', () => runSdk(browser, qaServer.url));
+  if (wants('sdk-cloud')) await safe('[облачное сохранение]', () => runSdkCloud(browser, qaServer.url));
   if (wants('sdk-ads')) await safe('[реклама и прерванная попытка]', () => runSdkAds(browser, qaServer.url));
   if (wants('lose-line')) await safe('[строка проигрыша]', () => runLoseLine(browser, qaServer.url));
   if (wants('attempt-line')) await safe('[строка итога]', () => runAttemptLine(browser, qaServer.url));

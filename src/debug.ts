@@ -32,6 +32,10 @@ import type { PerfReport } from './perf';
 /** Разрешён ли режим проверки в этой сборке (в игровой сборке — всегда false). */
 export const QA_ENABLED: boolean = import.meta.env.DEV || import.meta.env.MODE === 'qa';
 
+/** Кнопки «Скопировать итог» и «Скопировать все попытки»: только в проверочных сборках — тестовой и сборках GitHub Pages (`VITE_COPY=1` в pages.yml и preview.yml). В сборке для игроков
+ *  (`npm run build`, архив для Яндекса) их нет: строка итога служебная, п. 1.14 требований площадки (решение владельца 22 декабря 2026, сообщение N, п. 3.1). */
+export const COPY_ENABLED: boolean = QA_ENABLED || import.meta.env.VITE_COPY === '1';
+
 const params = new URLSearchParams(window.location.search);
 
 export const QA_MODE: boolean = QA_ENABLED && params.has('qa');
