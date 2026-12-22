@@ -1379,11 +1379,21 @@ function makePlayer({ world, rng, buttons, forced = null, mapId = null }) {
           reviewGaveUp.add(key);
           continue;
         }
-        if (view.coins < TABLE[g.type].price) return null; // копит монеты на голову очереди
+        if (view.coins < TABLE[g.type].price) {
+          const mark = `${wave}|${key}`;
+          if (wave <= 12 && globalThis.__lastWait !== mark) console.log(`ДИАГ в${wave} монет ${Math.round(view.coins)} ждёт ${key} (${g.type}, цена ${TABLE[g.type].price}) · башен ${view.towers.length}`);
+          globalThis.__lastWait = mark;
+          return null;
+        }
+        if (wave <= 12) console.log(`ДИАГ в${wave} монет ${Math.round(view.coins)} ставит ${key} (${g.type}, цена ${TABLE[g.type].price}) клетка ${cell.col},${cell.row}`);
         return { type: g.type, cell, cycleIdx: -1, group: key, aimDir: g.aim ?? null };
       }
       return undefined;
     };
+    if (wave <= 12 && globalThis.__lastK !== wave) {
+      globalThis.__lastK = wave;
+      console.log(`ДИАГ в${wave} группы: ${Object.keys(RG).map((k) => `${k}:${RG[k].type}@${RG[k].cell}${k1 ? '/' + k1.channelOf[k] : ''}=${reviewUnits(view, k)}`).join(' ')} · первые ${firstLeft.map((x) => x[0]).join(',')} · отстают ${k1 && !firstLeft.length ? k1Lagging(k1, view.towers, groupOf).join(',') : '—'} · башни ${view.towers.map((t) => `${t.id}${t.level}@${t.col},${t.row}`).join(' ')}`);
+    }
     // К1: канал, отстающий по вложениям от своей доли бактерий, — первым (после первых Таблеток)
     if (k1 && !firstLeft.length) {
       for (const ch of k1Lagging(k1, view.towers, groupOf)) {
