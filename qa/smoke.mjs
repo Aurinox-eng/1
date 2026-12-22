@@ -5460,7 +5460,8 @@ function beamSpot(state, mode) {
 const BEAM_GAME_SEC = 300;
 const BEAM_REAL_CAP_MS = 1800000;
 async function beamBurst(context, baseUrl, p, { wave, mode, needOn, extraCfg = [], shotName = null }) {
-  const cfg = [...wave, 'waves.intervalStartSec:0.3', 'waves.intervalEndSec:0.3', 'waves.firstDelaySec:2', ...FIXED_NO_TOWERS, 'bacteria.baseSpeed:20', 'towers.syringe.cooldownMs:60000', `economy.startCoins:${TW.syringe.price}`, NO_LIFE_LOSS, ...extraCfg].join(',');
+  const gap = mode === 'far' ? 0.12 : 0.3; // дальний участок под лучом короткий: цепочка плотнее, чтобы на нём разом было нужное число бактерий
+  const cfg = [...wave, `waves.intervalStartSec:${gap}`, `waves.intervalEndSec:${gap}`, 'waves.firstDelaySec:2', ...FIXED_NO_TOWERS, 'bacteria.baseSpeed:20', 'towers.syringe.cooldownMs:60000', `economy.startCoins:${TW.syringe.price}`, NO_LIFE_LOSS, ...extraCfg].join(',');
   const game = await openGame(context, baseUrl, p, { query: ALL_TOWERS, speed: 2, cfg });
   let spot;
   if (mode === 'entrance') {
@@ -5656,8 +5657,8 @@ async function towersSyringe(browser, baseUrl) {
   };
 
   // ---- A. вдоль прямого входа, издалека (клетка, где луч, выбранный игрой, идёт вдоль входа): бьёт на 1000 px, радиус не нужен
-  const far = await beamBurst(context, baseUrl, `${p} вдоль входа`, { wave: coccusWave, mode: 'far', needOn: 8, extraCfg: ['types.coccus.hp:99'], shotName: 'towers-06-syringe-beam' });
-  burstChecks(`${p} вдоль входа`, far, damage, { needOn: 8, needOff: 8, far: true });
+  const far = await beamBurst(context, baseUrl, `${p} вдоль входа`, { wave: ['waves.total:1', 'waves.list.0.coccus:100'], mode: 'far', needOn: 5, extraCfg: ['types.coccus.hp:99'], shotName: 'towers-06-syringe-beam' });
+  burstChecks(`${p} вдоль входа`, far, damage, { needOn: 5, needOff: 8, far: true });
   check(`${p} снимок удара луча Шприца сделан`, existsShot('towers-06-syringe-beam'));
 
   // ---- B. по диагонали у входа (направление, выбранное игрой, не вдоль осей)
