@@ -2,8 +2,7 @@
  * Сохранение прогресса вне партии (очки ДНК и уровни улучшений) в браузере.
  *
  * Хранилище — `localStorage`, ключ `pvb.meta`. Любое обращение защищено: в закрытом режиме браузера или при запрете хранилища оно бросает
- * ошибку, тогда игра работает с нулевым прогрессом. На этапе 9 тело двух функций заменяется облачным сохранением Яндекс Игр,
- * остальной код не меняется.
+ * ошибку, тогда игра работает с нулевым прогрессом. На Яндекс Играх хранилище браузера — рабочая копия, а облако догоняет её (`src/cloud.ts`).
  */
 import { CONFIG } from './config';
 import { NET, nodeKey } from './treeNet';
@@ -38,6 +37,8 @@ export interface MetaSave {
   bossWins: number[];
   /** Получена ли награда «без потери жизней» на уровне (0 или 1; индекс 0 — уровень 1). */
   flawless: number[];
+  /** Id прерванных попыток, которые уже засчитаны (последние `MAX_SETTLED`): другое устройство с этим же прогрессом не засчитает ту же попытку ещё раз (`src/unfinished.ts`, `src/cloud.ts`). */
+  settled: string[];
 }
 
 /** Наибольшие допустимые значения при чтении сохранения: больше — значит запись чужая или испорченная. */
@@ -53,6 +54,7 @@ export const MAX_LOG = 20;
  *  знаки рангов — до ≈ 3 000; прежний предел 1 000 отбрасывал настоящую строку в 1 122 знака. Предел с запасом на строки решения «слияние до VIII, ранги» (24 октября 2026). */
 export const MAX_LOG_LEN = 8000;
 const MAX_BOUGHT = 400;
+export const MAX_SETTLED = 20;
 
 /** Ключ хранилища. Сборки main, ветки стиля и рабочей ветки открываются с одного адреса (aurinox-eng.github.io) и делят одно хранилище; прежние сборки читают ключ `pvb.meta` и записывают обратно только знакомые
  *  им поля. Поэтому новое древо хранится под своим ключом, прогресс в нём начинается с нуля, прежнее сохранение не переносится и очки за него не возвращаются (решение владельца 19 октября 2026, сводное сообщение, п. 2). */
@@ -66,7 +68,7 @@ export function maxLevel(id: UpgradeId): number {
 
 export function emptyMeta(): MetaSave {
   const zeros = (): number[] => Array.from({ length: CONFIG.levels.count }, () => 0);
-  return { v: 5, dna: 0, levels: Object.fromEntries(UPGRADE_IDS.map((id) => [id, 0])), nodes: [], progress: { stars: zeros(), best: zeros() }, seen: [], attempts: zeros(), log: [], bought: [], bossWins: zeros(), flawless: zeros() };
+  return { v: 5, dna: 0, levels: Object.fromEntries(UPGRADE_IDS.map((id) => [id, 0])), nodes: [], progress: { stars: zeros(), best: zeros() }, seen: [], attempts: zeros(), log: [], bought: [], bossWins: zeros(), flawless: zeros(), settled: [] };
 }
 
 /** Уровни улучшений по купленным узлам сети: число узлов каждого улучшения. */
@@ -90,7 +92,7 @@ export function nodesOfLevels(levels: Record<UpgradeId, number>): string[] {
 export function sanitizeMeta(raw: unknown): MetaSave {
   const out = emptyMeta();
   if (typeof raw !== 'object' || raw === null) return out;
-  const r = raw as { dna?: unknown; levels?: unknown; nodes?: unknown; progress?: unknown; seen?: unknown; attempts?: unknown; log?: unknown; bought?: unknown; bossWins?: unknown; flawless?: unknown };
+  const r = raw as { dna?: unknown; levels?: unknown; nodes?: unknown; progress?: unknown; seen?: unknown; attempts?: unknown; log?: unknown; bought?: unknown; bossWins?: unknown; flawless?: unknown; settled?: unknown };
   if (typeof r.dna === 'number' && Number.isFinite(r.dna) && r.dna > 0) out.dna = Math.min(MAX_DNA, Math.floor(r.dna));
   if (typeof r.levels === 'object' && r.levels !== null) {
     const lv = r.levels as Record<string, unknown>;
@@ -133,6 +135,7 @@ export function sanitizeMeta(raw: unknown): MetaSave {
   fillBits(r.flawless, out.flawless, 1);
   if (Array.isArray(r.log)) out.log = r.log.filter((x): x is string => typeof x === 'string' && x.length > 0 && x.length <= MAX_LOG_LEN).slice(-MAX_LOG);
   if (Array.isArray(r.bought)) out.bought = r.bought.filter((x): x is string => typeof x === 'string' && UPGRADE_IDS.includes(x)).slice(-MAX_BOUGHT);
+  if (Array.isArray(r.settled)) out.settled = r.settled.filter((x): x is string => typeof x === 'string' && x.length > 0 && x.length <= MAX_SEEN_LEN).slice(-MAX_SETTLED);
   if (Array.isArray(r.seen)) {
     out.seen = r.seen.filter((k): k is string => typeof k === 'string' && k.length > 0 && k.length <= MAX_SEEN_LEN).slice(0, MAX_SEEN);
   }

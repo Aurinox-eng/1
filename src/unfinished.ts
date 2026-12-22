@@ -8,6 +8,8 @@
  *
  * У каждой вкладки своя запись (ключ `pvb.unf5.<id>`): идущая партия раз в `ALIVE_EVERY_MS` отмечает, что жива, и запись живой партии другая вкладка не засчитывает,
  * пока отметка не старше `STALE_MS`. Сохранение боя (башни, монеты, жизни) — не сейчас: вместе с чекпоинтами (раздел 2.2 плана).
+ * На Яндекс Играх запись уходит и в облако (`src/cloud.ts`): игру закрыли на одном устройстве — следующий запуск на другом засчитает попытку. Id засчитанных записей лежат в сохранении
+ * (`settled`), поэтому первое устройство, открытое потом, ту же попытку ещё раз не засчитает.
  * В режиме проверки запись ведётся только с `&unfinished` (иначе закрытые посреди партии страницы бота и проверок меняли бы счёт ДНК и попыток следующих страниц).
  *
  * Вкладка в фоне дольше `STALE_MS` (строка 7 docs/stage-9-decisions-2026-11-22.md, вариант А; решение владельца 23 ноября 2026, сообщение 1, п. 6): другая вкладка при запуске
@@ -20,7 +22,7 @@
 import { CONFIG } from './config';
 import { QA_MODE } from './debug';
 import { attemptLine, type AttemptRecord } from './attempt';
-import { attemptNumber, awardDna, boughtSinceLast, finishAttempt, isLevelBeaten, recordResult, replaceAttempt } from './meta';
+import { attemptNumber, awardDna, boughtSinceLast, finishAttempt, isLevelBeaten, isSettled, markSettled, recordResult, replaceAttempt } from './meta';
 
 /** Начало ключей записей в хранилище. */
 export const UNFINISHED_PREFIX = 'pvb.unf5.';
@@ -59,6 +61,31 @@ let ownId: string | null = null;
 let lastAlive = 0;
 /** Часть идущей попытки этой вкладки, которую засчитала другая вкладка (null — не засчитывали). */
 let settled: SettledPart | null = null;
+
+/** Запись прерванной попытки для облака: id и сама запись. */
+export interface CloudUnfinished {
+  id: string;
+  record: UnfinishedRecord;
+}
+
+let changeListener: ((record: CloudUnfinished | null) => void) | null = null;
+
+/** Подписка облачного сохранения: запись идущей попытки на границе волны; null — попытка закончилась. */
+export function onUnfinishedChange(listener: (record: CloudUnfinished | null) => void): void {
+  changeListener = listener;
+}
+
+/** Запись прерванной попытки из облака (играли на другом устройстве): кладётся к записям браузера, дальше её засчитывает `settleUnfinished`. */
+export function restoreUnfinished(x: CloudUnfinished): void {
+  if (!UNFINISHED_ON || typeof x.id !== 'string' || !/^[a-z0-9]{1,40}$/.test(x.id) || typeof x.record !== 'object') return;
+  const key = UNFINISHED_PREFIX + x.id;
+  try {
+    const s = store();
+    if (s && s.getItem(key) === null) s.setItem(key, JSON.stringify(x.record));
+  } catch {
+    /* хранилище недоступно: попытка не засчитается */
+  }
+}
 
 const store = (): Storage | null => {
   try {
@@ -131,6 +158,7 @@ function forget(): void {
   if (ownId) {
     remove(UNFINISHED_PREFIX + ownId);
     remove(UNFINISHED_PREFIX + ownId + SETTLED_SUFFIX);
+    changeListener?.(null);
   }
   settled = null;
 }
@@ -143,6 +171,7 @@ export function writeUnfinished(level: number, waves: number, line: UnfinishedRe
   try {
     store()?.setItem(UNFINISHED_PREFIX + ownId, JSON.stringify(record));
     lastAlive = performance.now();
+    changeListener?.({ id: ownId, record });
   } catch {
     /* хранилище недоступно или полно: прерванная попытка не засчитается */
   }
@@ -227,6 +256,9 @@ export function settleUnfinished(): number {
   for (const { key, r } of records) {
     remove(key); // сначала стираем: две вкладки, открытые разом, не засчитают одну запись дважды (вторая её уже не найдёт)
     if (r.waves < 1) continue;
+    const id = key.slice(UNFINISHED_PREFIX.length);
+    if (!r.settled && isSettled(id)) continue; // эту попытку уже засчитало другое устройство
+    markSettled(id);
     const prev = r.settled ?? null; // часть этой попытки уже засчитана раньше
     const paid = prev?.dna ?? 0;
     const gained = awardDna({ level: r.level, waves: r.waves, won: false, replay: isLevelBeaten(r.level), coinsLeft: 0, bossBits: 0, flawless: false, hasBoss: false }, paid);

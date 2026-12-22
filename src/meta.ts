@@ -10,7 +10,7 @@
  */
 import { CONFIG, type UpgradeBranch, type UpgradeEffect } from './config';
 import { QA_MODE, READY_OVERRIDE } from './debug';
-import { emptyMeta, loadMeta, MAX_LOG, MAX_LOG_LEN, maxLevel, META_KEY, nodesOfLevels, saveMeta, tryLoadMeta, UPGRADE_IDS, type MetaSave, type UpgradeId } from './save';
+import { emptyMeta, loadMeta, MAX_LOG, MAX_LOG_LEN, MAX_SETTLED, maxLevel, META_KEY, nodesOfLevels, saveMeta, tryLoadMeta, UPGRADE_IDS, type MetaSave, type UpgradeId } from './save';
 import { CORE, NET, nodeKey } from './treeNet';
 import { setLevelReachedCheck, setTowerOwnedCheck } from './progress';
 
@@ -55,11 +55,22 @@ if (bestOverride) bestOverride.forEach((n, i) => { if (i < state.progress.best.l
 /** С подменой из адреса (`&meta=`, `&stars=`, `&best=`) в сохранение ничего не пишется. */
 const noPersist = override !== null || starsOverride !== null || bestOverride !== null;
 
+/** Пишется ли прогресс вообще (для облачного сохранения, `src/cloud.ts`): с подменой из адреса — нет. */
+export const metaPersistent = !noPersist;
+
+/** Кого известить о каждой записи прогресса (облачное сохранение). */
+let savedListener: (() => void) | null = null;
+export function onMetaSaved(listener: () => void): void {
+  savedListener = listener;
+}
+
 /** Хранилище принимает записи: после неудачной записи память страницы новее хранилища, и перечитывать его нельзя (стёрлись бы свои изменения). */
 let storageOk = true;
 
 function persist(): void {
-  if (!noPersist) storageOk = saveMeta(state);
+  if (noPersist) return;
+  storageOk = saveMeta(state);
+  savedListener?.();
 }
 
 /** Перечитывает последнее сохранённое состояние (его могла записать другая вкладка) — перед каждым изменением; с подменой из адреса и без хранилища снимок живёт только в памяти. */
@@ -67,6 +78,18 @@ function refresh(): void {
   if (noPersist || !storageOk) return;
   const fresh = tryLoadMeta();
   if (fresh) state = fresh;
+}
+
+/** Последнее сохранённое состояние целиком (для облачного сохранения). */
+export function metaSnapshot(): MetaSave {
+  refresh();
+  return state;
+}
+
+/** Заменяет прогресс записью из облака (до создания игры) и записывает её в браузер. */
+export function adoptMeta(next: MetaSave): void {
+  state = next;
+  persist();
 }
 
 /** Другая вкладка записала сохранение: снимок этой вкладки обновляется сразу (экран «Улучшения», счёт ДНК в меню). */
@@ -78,7 +101,7 @@ if (!noPersist) {
 
 /** Сбрасывает весь прогресс вне партии (очки ДНК, улучшения, уровни и звёзды, показанные подсказки) и записывает пустое сохранение; звук, скорость и язык хранятся отдельно и не затрагиваются. */
 export function resetProgress(): void {
-  state = emptyMeta();
+  state = { ...emptyMeta(), settled: state.settled }; // прерванная до сброса попытка на другом устройстве не вернётся
   seenHere.clear();
   persist();
 }
@@ -320,6 +343,18 @@ export function replaceAttempt(oldLine: string, newLine: string): void {
   if (i >= 0) log[i] = newLine.slice(0, MAX_LOG_LEN);
   else log.push(newLine.slice(0, MAX_LOG_LEN));
   state = { ...state, log: log.slice(-MAX_LOG), bought: [] };
+  persist();
+}
+
+/** Прерванная попытка `id` уже засчитана (здесь или на другом устройстве с этим же прогрессом). */
+export function isSettled(id: string): boolean {
+  return state.settled.includes(id);
+}
+
+export function markSettled(id: string): void {
+  refresh();
+  if (state.settled.includes(id)) return;
+  state = { ...state, settled: [...state.settled, id].slice(-MAX_SETTLED) };
   persist();
 }
 

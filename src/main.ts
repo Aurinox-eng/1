@@ -1,4 +1,6 @@
+import './compat';
 import Phaser from 'phaser';
+import { initCloud } from './cloud';
 import { CONFIG } from './config';
 import { ART_SHEET, QA_MODE, QA_NORENDER, TREE_MOCK } from './debug';
 import { t } from './i18n';
@@ -20,6 +22,8 @@ import { installFontAudit } from './qaFonts';
 async function boot(): Promise<void> {
   // SDK площадки подключается до создания игры: язык берётся из него при запуске (требование 2.14), `LoadingAPI.ready()` — когда игра нарисована (1.19.2)
   await initSdk();
+  // Облачное сохранение: прогресс с другого устройства — до засчитывания прерванных попыток и до меню
+  await initCloud();
 
   // Язык страницы (для тега <html lang> и заголовка вкладки)
   setLang(getLang());
@@ -80,6 +84,9 @@ async function boot(): Promise<void> {
     if (held) scene.pauseByPlatform();
     else scene.resumeByPlatform();
   });
+
+  // Меню браузера («Сохранить картинку» и т. п.) по правой кнопке и долгому нажатию — нигде в игре (требование площадки 1.6.1); сам экран партии отключает его и без этого
+  window.addEventListener('contextmenu', (event) => event.preventDefault());
 
   // Поворот телефона и смена размера окна. Phaser иногда уже знает новый размер страницы, но не
   // перестраивает поле (так было при повороте телефона в эмуляции), поэтому перестраиваем сами:
