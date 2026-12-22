@@ -108,9 +108,9 @@
     "towers_only": ""
   },
   {
-    "group": "Улучшения и древо (meta-save, meta-shop, meta-effects, tree-effects, tree-shop, level-waves, progress-save, dna-cap)",
+    "group": "Улучшения и древо (meta-save, meta-shop, meta-effects, tree-effects, tree-shop, tree-result, level-waves, progress-save, dna-cap)",
     "key": "meta-tree",
-    "scenarios": "meta-save meta-shop meta-effects tree-effects tree-shop level-waves progress-save dna-cap",
+    "scenarios": "meta-save meta-shop meta-effects tree-effects tree-shop tree-result level-waves progress-save dna-cap",
     "towers_only": ""
   },
   {
