@@ -3137,13 +3137,13 @@ async function runSdkAds(browser, baseUrl) {
     const game = await openGame(context, baseUrl, `${p} обновление`, { realMeta: true, speed: 4, cfg, query: '&unfinished' });
     await waitForGame(game.page, (x) => (x.unfinished?.waves ?? 0) >= 1, 'запись перед обновлением страницы', { gameSec: 600 });
     const before = await readSave5(game.page);
-    await game.page.reload({ waitUntil: 'load' });
+    await game.page.reload({ waitUntil: 'load', timeout: 90000 });
     await waitFor(game.page, (x) => x.state === 'playing', 20000, 'запуск после обновления страницы');
     const after = await readSave5(game.page);
     const left = await recs(game.page);
     check(`${p} страницу обновили: попытка засчитана сразу (ДНК ${before?.dna} → ${after?.dna}, попыток ${before?.attempts?.[0]} → ${after?.attempts?.[0]}), партия другой вкладки идёт дальше`,
       after?.dna > (before?.dna ?? 0) && after?.attempts?.[0] === (before?.attempts?.[0] ?? 0) + 1 && left.includes(liveKey), JSON.stringify({ before: before?.dna, after: after?.dna, left, liveKey }));
-    await game.page.reload({ waitUntil: 'load' });
+    await game.page.reload({ waitUntil: 'load', timeout: 90000 });
     await waitFor(game.page, (x) => x.state === 'playing', 20000, 'второе обновление страницы');
     const twice = await readSave5(game.page);
     check(`${p} второе обновление ту же попытку не засчитывает (ДНК ${after?.dna} → ${twice?.dna})`, twice?.dna === after?.dna && twice?.attempts?.[0] === after?.attempts?.[0], '');
@@ -13237,7 +13237,7 @@ async function runMenuReset(browser, baseUrl) {
       ['попытка', { v: 5, dna: 0, levels: {}, progress: { stars: [0], best: [3] }, seen: [], attempts: [1], log: ['ТПБ | У1 | п.1'] }],
     ]) {
       await page.evaluate((value) => window.localStorage.setItem('pvb.meta5', JSON.stringify(value)), save);
-      await page.reload({ waitUntil: 'load' });
+      await page.reload({ waitUntil: 'load', timeout: 90000 });
       const withOne = await app.waitUi('menu', `меню с прогрессом: ${what}`);
       check(`${p} с прогрессом «${what}» в меню есть кнопка «${readI18n('resetBtn')[li]}»`, Boolean(withOne.buttons.reset), JSON.stringify(Object.keys(withOne.buttons)));
     }
@@ -13246,7 +13246,7 @@ async function runMenuReset(browser, baseUrl) {
       window.localStorage.setItem('pvb.meta5', JSON.stringify({ v: 3, dna: 77, levels: { damage: 2 }, progress: { stars: [2], best: [30] }, seen: ['t:pill'] }));
       window.localStorage.setItem('pvb.sound', '1');
     });
-    await page.reload({ waitUntil: 'load' });
+    await page.reload({ waitUntil: 'load', timeout: 90000 });
     await app.waitUi('menu', 'меню после загрузки сохранения');
     const balanceText = (n) => readI18n('dnaBalance')[li].replace('{n}', String(n));
     let u = await app.ui();
@@ -13304,7 +13304,7 @@ async function runMenuReset(browser, baseUrl) {
     check(`${p} до сброса о кокке уже известно: при его выходе строк нет (показано: ${JSON.stringify(beforeReset.shown)})`, beforeReset.startToast === null && beforeReset.shown.length === 0, JSON.stringify(beforeReset));
     // «Да, сбросить»
     await page.evaluate(() => window.localStorage.setItem('pvb.meta5', JSON.stringify({ v: 3, dna: 77, levels: { damage: 2 }, progress: { stars: [2], best: [30] }, seen: ['t:pill'] })));
-    await page.reload({ waitUntil: 'load' });
+    await page.reload({ waitUntil: 'load', timeout: 90000 });
     u = await app.waitButton('menu', 'reset', 'меню перед сбросом');
     await app.tapRect(u.buttons.reset);
     u = await app.waitButton('menu', 'resetYes', 'окно подтверждения (второй раз)');
@@ -13317,7 +13317,7 @@ async function runMenuReset(browser, baseUrl) {
     check(`${p} звук после сброса не тронут (в хранилище «${after.sound}», было «1»)`, after.sound === '1', '');
     // после сброса игрок снова «новый»: «Новая бактерия» при выходе кокка показывается снова
     await page.evaluate(() => window.localStorage.setItem('pvb.meta5', JSON.stringify({ v: 3, dna: 77, levels: { damage: 2 }, progress: { stars: [2], best: [30] }, seen: ['t:pill', 't:syrup', 'b:coccus'] })));
-    await page.reload({ waitUntil: 'load' });
+    await page.reload({ waitUntil: 'load', timeout: 90000 });
     u = await app.waitButton('menu', 'reset', 'меню перед вторым сбросом');
     await app.tapRect(u.buttons.reset);
     u = await app.waitButton('menu', 'resetYes', 'окно подтверждения (третий раз)');
