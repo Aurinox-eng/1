@@ -1,6 +1,7 @@
 import Phaser from 'phaser';
 import { CONFIG } from '../config';
 import { QA_MODE } from '../debug';
+import { fullscreenAvailable, fullscreenOn, onFullscreenChange, toggleFullscreen } from '../fullscreen';
 import { t } from '../i18n';
 import { clampVolume, setCalm, setMusic, setVolume, settings } from '../settings';
 import { sfx } from '../sound';
@@ -22,6 +23,8 @@ export interface SettingsInfo {
   volume: number;
   music: number;
   calm: boolean;
+  /** Включён ли полный экран. */
+  fullscreen: boolean;
   /** Громкость шины музыки сейчас (null — звук ещё не запущен). */
   musicGain: number | null;
   /** Громкость общего усилителя звука сейчас (null — звук ещё не запущен), сколько звуков сыграно, выключен ли звук. */
@@ -38,6 +41,8 @@ export interface SettingsInfo {
     musicPlus?: Rect;
     musicTrack?: Rect & { x0: number; x1: number };
     calm?: Rect;
+    /** «На весь экран»: нет, если браузер не поддерживает полный экран. */
+    fullscreen?: Rect;
   };
   /** Надписи окна. */
   texts: string[];
@@ -62,19 +67,21 @@ const HIT = 84;
 const TRACK = { x0: LEFT + HIT + 24, x1: RIGHT - HIT - 24, h: 12, knob: 24 };
 /** Переключатель «Без вспышек и тряски». */
 const SWITCH = { w: 112, h: 56 };
+/** Нижние кнопки: «На весь экран» и «Закрыть» рядом; без первой «Закрыть» стоит по центру. */
+const BOTTOM = { w: 320, h: 80, gap: 20 };
 
 let current: SettingsWindow | null = null;
 
 if (QA_MODE) {
   window.__pvbSettings = {
     get: () =>
-      current?.info() ?? { open: false, volume: settings.volume, music: settings.music, calm: settings.calm, gain: sfx.gain, musicGain: sfx.musicGain, played: sfx.played, muted: sfx.muted, rects: {}, texts: [] },
+      current?.info() ?? { open: false, volume: settings.volume, music: settings.music, calm: settings.calm, fullscreen: fullscreenOn(), gain: sfx.gain, musicGain: sfx.musicGain, played: sfx.played, muted: sfx.muted, rects: {}, texts: [] },
   };
 }
 
 /**
  * Окно «Настройки» (этап 8, пп. 2–4; решение владельца 20 ноября 2026, сообщение 1, п. 6): громкость — ползунок 0–100 % шагом 10 % с кнопками «−» и «+», переключатель «Без вспышек и тряски»,
- * строка клавиш и «Закрыть». Открывается из главного меню и из паузы (вместо прежней кнопки «Звук»). Затемнение на весь экран глушит нажатия под окном и не пропускает их к сцене
+ * строка клавиш, «На весь экран» (решение владельца 22 декабря 2026, сообщение N, п. 6) и «Закрыть». Открывается из главного меню и из паузы (вместо прежней кнопки «Звук»). Затемнение на весь экран глушит нажатия под окном и не пропускает их к сцене
  * (на паузе тап по свободному месту не продолжает игру, пока окно открыто). Вид — как у окна сброса прогресса и паузы.
  */
 export class SettingsWindow {
@@ -91,6 +98,9 @@ export class SettingsWindow {
   /** Указатель, который тянет ползунок (null — никто). */
   private dragId: number | null = null;
   private closed = false;
+  /** Кнопка «На весь экран» (null — браузер полный экран не поддерживает) и отписка от смены режима. */
+  private fullGfx: Phaser.GameObjects.Graphics | null = null;
+  private readonly offFullscreen: () => void;
 
   constructor(
     private readonly scene: Phaser.Scene,
@@ -179,8 +189,38 @@ export class SettingsWindow {
     const keys = this.label(PLATE.x, ROW.keys, t('settingsKeys'), 24, TEXT_COLORS.soft, 0.5).setWordWrapWidth(PLATE.w - 50).setAlign('center');
     items.push(keys);
 
+    // «На весь экран»: включает и возвращает обычный экран
+    const full = fullscreenAvailable();
+    const shift = full ? (BOTTOM.w + BOTTOM.gap) / 2 : 0;
+    if (full) {
+      const r: Rect = { x: PLATE.x - shift, y: ROW.close, w: BOTTOM.w, h: BOTTOM.h };
+      this.fullGfx = scene.add.graphics();
+      let downId: number | null = null;
+      items.push(
+        this.fullGfx,
+        this.label(r.x, r.y, t('settingsFullscreen'), 34, TEXT_COLORS.main, 0.5),
+        scene.add
+          .zone(r.x, r.y, r.w, r.h)
+          .setInteractive({ useHandCursor: true })
+          .on('pointerdown', (pointer: Phaser.Input.Pointer, _x: number, _y: number, e: Phaser.Types.Input.EventData) => {
+            stop(e);
+            downId = pointer.id;
+            sfx.uiTap();
+          })
+          .on('pointerout', () => (downId = null))
+          // по отпусканию: касание браузер считает действием игрока, только когда палец поднят
+          .on('pointerup', (pointer: Phaser.Input.Pointer) => {
+            if (pointer.id !== downId) return;
+            downId = null;
+            void toggleFullscreen().then(() => this.redraw());
+          }),
+      );
+      this.rects.fullscreen = r;
+    }
+    this.offFullscreen = onFullscreenChange(() => this.redraw());
+
     // «Закрыть»
-    const close: Rect = { x: PLATE.x, y: ROW.close, w: 320, h: 80 };
+    const close: Rect = { x: PLATE.x + shift, y: ROW.close, w: BOTTOM.w, h: BOTTOM.h };
     const g = scene.add.graphics();
     g.fillStyle(0x2a3550, 1).fillRoundedRect(close.x - close.w / 2, close.y - close.h / 2, close.w, close.h, 18);
     g.lineStyle(4, 0x4a5c82, 1).strokeRoundedRect(close.x - close.w / 2, close.y - close.h / 2, close.w, close.h, 18);
@@ -211,6 +251,7 @@ export class SettingsWindow {
     if (this.closed) return;
     this.closed = true;
     if (current === this) current = null;
+    this.offFullscreen();
     this.scene.input.off('pointermove', this.onMove, this);
     this.scene.input.off('pointerup', this.onUp, this);
     this.scene.input.off('pointerupoutside', this.onUp, this);
@@ -224,6 +265,7 @@ export class SettingsWindow {
       volume: settings.volume,
       music: settings.music,
       calm: settings.calm,
+      fullscreen: fullscreenOn(),
       gain: sfx.gain,
       musicGain: sfx.musicGain,
       played: sfx.played,
@@ -245,6 +287,7 @@ export class SettingsWindow {
     if (r.musicPlus) out.musicPlus = r.musicPlus;
     if (r.musicTrack) out.musicTrack = { x: r.musicTrack.x, y: r.musicTrack.y, w: r.musicTrack.w, h: r.musicTrack.h };
     if (r.calm) out.calmToggle = r.calm;
+    if (r.fullscreen) out.fullscreenToggle = r.fullscreen;
     return out;
   }
 
@@ -280,6 +323,8 @@ export class SettingsWindow {
 
   /** Ползунок, значение и переключатель по текущим настройкам. */
   private redraw(): void {
+    if (this.closed) return;
+    this.drawFullscreenButton();
     this.valueText.setText(t('settingsVolumeValue', { n: settings.volume }));
     this.musicText.setText(t('settingsVolumeValue', { n: settings.music }));
     this.drawSlider(this.sliderGfx, ROW.slider, settings.volume);
@@ -292,6 +337,16 @@ export class SettingsWindow {
     s.lineStyle(4, on ? COLORS.merge : 0x4a5c82, 1).strokeRoundedRect(sx, sy, SWITCH.w, SWITCH.h, SWITCH.h / 2);
     const r = SWITCH.h / 2 - 8;
     s.fillStyle(on ? 0xffffff : 0x9fb3d9, 1).fillCircle(on ? sx + SWITCH.w - SWITCH.h / 2 : sx + SWITCH.h / 2, ROW.calm, r);
+  }
+
+  /** Кнопка «На весь экран»: в полном экране — зелёная, как включённый переключатель. */
+  private drawFullscreenButton(): void {
+    const r = this.rects.fullscreen;
+    if (!this.fullGfx || !r) return;
+    const on = fullscreenOn();
+    this.fullGfx.clear();
+    this.fullGfx.fillStyle(on ? 0x2a8a4a : 0x2a3550, 1).fillRoundedRect(r.x - r.w / 2, r.y - r.h / 2, r.w, r.h, 18);
+    this.fullGfx.lineStyle(4, on ? COLORS.merge : 0x4a5c82, 1).strokeRoundedRect(r.x - r.w / 2, r.y - r.h / 2, r.w, r.h, 18);
   }
 
   /** Ползунок: полоса, заливка до значения, отметки шагов 0, 10, …, 100 %, ручка. */
