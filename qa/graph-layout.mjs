@@ -40,6 +40,8 @@ export const AIM_STEPS = 16;
 /** Первый Шприц: сколько разных мест бот может попробовать на карте и насколько они удалены друг от друга, клеток. */
 const FIRST_BEAM_PLACES = 4;
 const FIRST_BEAM_GAP = 5;
+/** Первое из мест — ближайшее к главной обороне среди лучей не хуже этой доли лучшего (проба speed/beam-near). */
+const FIRST_BEAM_SHARE = 0.85;
 
 export function graphLayout({ graph, map, cols, rows, ranges, beam, toothRadius = 0.42, firstBeam = 0 }) {
   const tile = map.tile;
@@ -276,7 +278,8 @@ export function graphLayout({ graph, map, cols, rows, ranges, beam, toothRadius 
     }
     if (best && key === 'syringeA') {
       // места первого Шприца по порядку: лучшее, затем лучшее из тех, что не ближе FIRST_BEAM_GAP клеток к уже названным; бот берёт место номер firstBeam
-      const places = [best];
+      const near = options.filter((o) => o.v >= FIRST_BEAM_SHARE * best.v);
+      const places = [near.reduce((m, o) => (dist(o.c, a1.cell) < dist(m.c, a1.cell) - 1e-6 || (Math.abs(dist(o.c, a1.cell) - dist(m.c, a1.cell)) <= 1e-6 && o.v > m.v) ? o : m))];
       options.sort((p, q) => q.v - p.v);
       while (places.length < FIRST_BEAM_PLACES) {
         const next = options.find((o) => places.every((q) => dist(o.c, q.c) >= FIRST_BEAM_GAP * tile));

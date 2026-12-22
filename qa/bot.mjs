@@ -337,7 +337,7 @@ const REVIEW_GROUPS = {
 let FIRST_BEAM = 0; // место первого Шприца в этой партии (номер по порядку graph-layout.mjs)
 let FIRST_BEAMS = 1; // сколько мест нашлось на карте
 /**
- * Смена места первого Шприца, как у человека: две попытки подряд на одном месте с гибелью в первой четверти волн — следующая попытка на другом месте;
+ * Смена места первого Шприца, как у человека: две попытки подряд на одном месте с гибелью в первых 35 % волн — следующая попытка на другом месте;
  * все места испробованы — остаётся то, где волна гибели в среднем дальше. rec — запись уровня: waves — волны гибели, beams — места по попыткам.
  */
 function nextFirstBeam(rec, waveTotal = 50) {
@@ -346,7 +346,7 @@ function nextFirstBeam(rec, waveTotal = 50) {
   const cur = beams.at(-1);
   const at = (k) => rec.waves.filter((_, i) => beams[i] === k);
   const last = at(cur).slice(-2);
-  if (last.length < 2 || last.some((w) => w > waveTotal / 4)) return cur;
+  if (last.length < 2 || last.some((w) => w > waveTotal * 0.35)) return cur;
   const tried = new Set(beams);
   for (let k = 0; k < (rec.beamPlaces ?? 1); k++) if (!tried.has(k)) return k;
   const mean = (k) => at(k).reduce((a, w) => a + w, 0) / at(k).length;
