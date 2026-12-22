@@ -3,6 +3,7 @@ import { CONFIG } from './config';
 import { t } from './i18n';
 import { getLang } from './lang';
 import { BLOCKED_TILES, EDGES, LEVEL, MAP_ID, PATH_TILES, WORLD, cellKey } from './level';
+import { organPalette, paintPattern } from './organTheme';
 import { FONT, MAP_COLORS } from './theme';
 
 /** Во сколько раз текстура плотнее мира: при самом сильном приближении карта остаётся чёткой. */
@@ -27,22 +28,23 @@ function roundRectPath(ctx: CanvasRenderingContext2D, x: number, y: number, w: n
 function paintMap(ctx: CanvasRenderingContext2D): void {
   const { orgW, tile, pathWidth } = CONFIG.map;
   const { cols, rows } = LEVEL;
+  const look = organPalette();
   const path = (pts: { x: number; y: number }[]): void => {
     ctx.beginPath();
     ctx.moveTo(pts[0].x, pts[0].y);
     for (let i = 1; i < pts.length; i++) ctx.lineTo(pts[i].x, pts[i].y);
   };
 
-  // Фон: тёмно-синий с мягким светлым пятном в середине и россыпью «клеточек» (одинаковая для всех кусков: зерно фиксировано)
+  // Фон: тёмный, цвета органа, с мягким светлым пятном в середине и россыпью «клеточек» (одинаковая для всех кусков: зерно фиксировано)
   const bg = ctx.createRadialGradient(WORLD.w * 0.55, WORLD.h * 0.5, 80, WORLD.w * 0.55, WORLD.h * 0.5, WORLD.w * 0.75);
-  bg.addColorStop(0, '#1a2d52');
-  bg.addColorStop(1, '#0e1a33');
+  bg.addColorStop(0, look.backInner);
+  bg.addColorStop(1, look.backOuter);
   ctx.fillStyle = bg;
   ctx.fillRect(0, 0, WORLD.w, WORLD.h);
   let seed = 12345;
   const rnd = (): number => ((seed = (seed * 16807) % 2147483647) / 2147483647);
   for (let i = 0; i < 260; i++) {
-    ctx.fillStyle = `rgba(120,170,255,${0.02 + rnd() * 0.035})`;
+    ctx.fillStyle = look.speck(0.02 + rnd() * 0.035);
     ctx.beginPath();
     ctx.arc(orgW + rnd() * (WORLD.w - orgW), rnd() * WORLD.h, 4 + rnd() * 16, 0, Math.PI * 2);
     ctx.fill();
@@ -58,11 +60,11 @@ function paintMap(ctx: CanvasRenderingContext2D): void {
       const size = tile - 6;
       if (BLOCKED_TILES.has(key)) {
         roundRectPath(ctx, x, y, size, size, 12);
-        ctx.fillStyle = '#0d1830';
+        ctx.fillStyle = look.blocked;
         ctx.fill();
         ctx.save();
         ctx.clip();
-        ctx.strokeStyle = 'rgba(70,105,165,0.22)';
+        ctx.strokeStyle = look.blockedHatch;
         ctx.lineWidth = 3;
         for (let k = -size; k < size * 2; k += 16) {
           ctx.beginPath();
@@ -72,25 +74,25 @@ function paintMap(ctx: CanvasRenderingContext2D): void {
         }
         ctx.restore();
         roundRectPath(ctx, x, y, size, size, 12);
-        ctx.strokeStyle = 'rgba(40,70,125,0.7)';
+        ctx.strokeStyle = look.blockedLine;
         ctx.lineWidth = 1.5;
         ctx.stroke();
         continue;
       }
       roundRectPath(ctx, x, y, size, size, 12);
       const g = ctx.createLinearGradient(0, y, 0, y + size);
-      g.addColorStop(0, '#2a4c85');
-      g.addColorStop(1, '#1d3a6a');
+      g.addColorStop(0, look.cellTop);
+      g.addColorStop(1, look.cellBottom);
       ctx.fillStyle = g;
       ctx.fill();
-      ctx.strokeStyle = MAP_COLORS.tissueLine;
+      ctx.strokeStyle = look.cellLine;
       ctx.lineWidth = 1.8;
       ctx.stroke();
       // светлая кромка сверху и «+» в центре
       ctx.beginPath();
       ctx.moveTo(x + 12, y + 2.5);
       ctx.lineTo(x + size - 12, y + 2.5);
-      ctx.strokeStyle = 'rgba(190,220,255,0.16)';
+      ctx.strokeStyle = look.cellRim;
       ctx.lineWidth = 2;
       ctx.stroke();
       ctx.fillStyle = 'rgba(255,255,255,0.18)';
@@ -100,27 +102,30 @@ function paintMap(ctx: CanvasRenderingContext2D): void {
     }
   }
 
+  // Узор ткани органа: поверх клеток и под дорожками
+  paintPattern(ctx);
+
   // Дорожки: сначала контуры со свечением, потом их внутренность — на стыках и слияниях не остаётся швов
   ctx.lineCap = 'round';
   ctx.lineJoin = 'round';
   ctx.save();
-  ctx.shadowColor = 'rgba(110,170,255,0.35)';
+  ctx.shadowColor = look.laneGlow;
   ctx.shadowBlur = 18;
-  ctx.strokeStyle = MAP_COLORS.laneOuter;
+  ctx.strokeStyle = look.laneEdge;
   ctx.lineWidth = pathWidth + 12;
   for (const edge of EDGES) {
     path(edge.pts);
     ctx.stroke();
   }
   ctx.restore();
-  ctx.strokeStyle = MAP_COLORS.lane;
+  ctx.strokeStyle = look.lane;
   ctx.lineWidth = pathWidth;
   for (const edge of EDGES) {
     path(edge.pts);
     ctx.stroke();
   }
   // мягкий светлый «ручей» по центру дорожки и пунктир
-  ctx.strokeStyle = 'rgba(80,130,210,0.10)';
+  ctx.strokeStyle = look.laneMiddle;
   ctx.lineWidth = pathWidth * 0.5;
   for (const edge of EDGES) {
     path(edge.pts);

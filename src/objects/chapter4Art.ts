@@ -1,4 +1,5 @@
 import Phaser from 'phaser';
+import { currentOrgan, organPalette } from '../organTheme';
 import { artImage, bakeCanvasArt, squareBox, type ArtBox } from '../art';
 import { cellBase, css, darken, lighten, roundBody, type BodyColors } from './chapter2Art';
 
@@ -218,9 +219,10 @@ export function ch4BodyImage(scene: Phaser.Scene, which: Ch4Body, r: number, sw 
 
 /** Рубец — непроходимое препятствие на одну клетку: выпуклая розовато-бежевая полоса рубцовой ткани по диагонали со стежками. size — сторона клетки. */
 export function scarImage(scene: Phaser.Scene, size: number): Phaser.GameObjects.Image {
+  const look = organPalette();
   const box = squareBox(size / 2 + 4);
-  const key = bakeCanvasArt(scene, `ch4-scar-${Math.round(size)}`, box, (ctx, d) => {
-    cellBase(ctx, size);
+  const key = bakeCanvasArt(scene, `ch4-scar-${currentOrgan()}-${Math.round(size)}`, box, (ctx, d) => {
+    cellBase(ctx, size, look.blocked, look.blockedLine);
     const L = size * 0.4;
     const w = size * 0.2;
     const shape = (): void => {

@@ -389,11 +389,11 @@ export function rr(ctx: Ctx, x: number, y: number, w: number, h: number, r: numb
 }
 
 /** Клетка-основа препятствия (как закрытая клетка карты: тёмная, со скруглением). */
-export function cellBase(ctx: Ctx, size: number): void {
+export function cellBase(ctx: Ctx, size: number, fill = '#0d1830', line = 'rgba(40,70,125,0.7)'): void {
   rr(ctx, -size / 2, -size / 2, size, size, 12);
-  ctx.fillStyle = '#0d1830';
+  ctx.fillStyle = fill;
   ctx.fill();
-  ctx.strokeStyle = 'rgba(40,70,125,0.7)';
+  ctx.strokeStyle = line;
   ctx.lineWidth = 1.5;
   ctx.stroke();
 }

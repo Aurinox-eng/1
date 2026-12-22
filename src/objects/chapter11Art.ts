@@ -23,6 +23,8 @@ export const CH11_COLORS = {
   rbc: 0xd83242,
   rbcDark: 0x6a0c16,
   current: 0xff6a72,
+  /** Стрелки течения: светлые, на красной ткани «Крови» и «Сердца» красные терялись. */
+  currentArrow: 0xffdcd8,
 };
 
 /** Радиус вида «Ныряльщица», пикселей мира (средний вид). */
@@ -166,7 +168,7 @@ export function rbcSchoolImage(scene: Phaser.Scene, r: number): Phaser.GameObjec
   return artImage(scene, key, box);
 }
 
-/** Клетка зоны «течение» в крови (поверх дорожки, под бактериями): красноватая заливка и три струи-стрелки по ходу. size — сторона клетки. */
+/** Клетка зоны «течение» в крови (поверх дорожки, под бактериями): красноватая заливка и три светлые струи-стрелки по ходу. size — сторона клетки. */
 export function bloodCurrentTileImage(scene: Phaser.Scene, size: number): Phaser.GameObjects.Image {
   const box = squareBox(size / 2 + 2);
   const key = bakeCanvasArt(scene, `ch11-current-${Math.round(size)}`, box, (ctx) => {
@@ -183,7 +185,7 @@ export function bloodCurrentTileImage(scene: Phaser.Scene, size: number): Phaser
       ctx.lineTo((x0 + 0.25) * size, y * size);
       ctx.lineTo((x0 + 0.13) * size, (y + 0.07) * size);
       ctx.lineWidth = Math.max(2, size * 0.05);
-      ctx.strokeStyle = css(CH11_COLORS.current, 0.55);
+      ctx.strokeStyle = css(CH11_COLORS.currentArrow, 0.8);
       ctx.stroke();
     }
   });
