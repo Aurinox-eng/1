@@ -1,10 +1,10 @@
 {
- "note": "Уровень 24 при 8,25 с лучом на 16 направлений",
+ "note": "Первый Шприц рядом с обороной: уровни 24 (8,25) и 26 (7,5)",
  "stateRun": "51063494402",
- "maxParallelJobs": 2,
+ "maxParallelJobs": 4,
  "jobs": [
   {
-   "id": "n16-L24-1",
+   "id": "near-L24-1",
    "level": 24,
    "prev": 23,
    "lanes": "1 2 3",
@@ -13,10 +13,10 @@
    "games": 20,
    "replays": 3,
    "run": "51063494402",
-   "ref": "bec8230428091162a00c6662c23bcbd387166796"
+   "ref": "aa57a817607fac59f9e6daba847905dcc8ce6659"
   },
   {
-   "id": "n16-L24-4",
+   "id": "near-L24-4",
    "level": 24,
    "prev": 23,
    "lanes": "4 5",
@@ -25,7 +25,31 @@
    "games": 20,
    "replays": 3,
    "run": "51063494402",
-   "ref": "bec8230428091162a00c6662c23bcbd387166796"
+   "ref": "aa57a817607fac59f9e6daba847905dcc8ce6659"
+  },
+  {
+   "id": "near-L26-1",
+   "level": 26,
+   "prev": 25,
+   "lanes": "1 2 3",
+   "procs": 3,
+   "extra": "--step",
+   "games": 20,
+   "replays": 3,
+   "run": "51078860727",
+   "ref": "aa57a817607fac59f9e6daba847905dcc8ce6659"
+  },
+  {
+   "id": "near-L26-4",
+   "level": 26,
+   "prev": 25,
+   "lanes": "4 5",
+   "procs": 3,
+   "extra": "--step",
+   "games": 20,
+   "replays": 3,
+   "run": "51078860727",
+   "ref": "aa57a817607fac59f9e6daba847905dcc8ce6659"
   }
  ]
 }
