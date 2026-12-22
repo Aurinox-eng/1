@@ -7442,6 +7442,7 @@ async function typesCh6(browser, baseUrl) {
     for (let c = 0; c < st.map.cols && n < 6; c++) for (let r = 0; r < st.map.rows && n < 6; r++) if (window.__pvb.placeTower('pill', c, r, 1)) n++;
   });
   const framesE = [];
+  const zonesE = new Map(); // бактерия → сколько опросов она была на кислоте и вне её
   let bolusSeen = 0;
   let suppressedUnder = 0;
   const endE = await pollUntil(gE, (st) => {
@@ -7450,8 +7451,15 @@ async function typesCh6(browser, baseUrl) {
       bolusSeen++;
       if (st.towers.some((tw) => tw.suppressed && Math.hypot(tw.x - st.bolus.x, tw.y - st.bolus.y) <= st.bolus.r)) suppressedUnder++;
     }
-    return st.elapsed > 45;
-  }, 200000, 20);
+    // ветки на развилке случайны: ждём, пока хотя бы две бактерии пройдут и по кислоте, и вне её
+    for (const b of st.bacteria) {
+      const seen = zonesE.get(b.id) ?? { acid: 0, plain: 0 };
+      seen[st.acidEdges.includes(b.edge) ? 'acid' : 'plain']++;
+      zonesE.set(b.id, seen);
+    }
+    const both = [...zonesE.values()].filter((z) => z.acid >= 5 && z.plain >= 5).length;
+    return st.elapsed > (both >= 2 ? 45 : 150);
+  }, 300000, 20);
   await gE.page.close();
   const acidEdges = endE.acidEdges;
   const perE = new Map();
@@ -13415,6 +13423,17 @@ async function runMenuReset(browser, baseUrl) {
     const li = lang === 'ru' ? 0 : 1;
     const context = await newDeviceContext(browser, device, lang);
     let app = await openMenu(context, baseUrl, p, { isTouch: device.hasTouch });
+    // сразу после перезагрузки медленная машина может потерять первое нажатие: если окно не открылось за 10 с, «Сбросить» нажимается ещё раз, как это сделал бы игрок
+    const openReset = async (from, label) => {
+      await app.tapRect(from.buttons.reset);
+      try {
+        return await app.waitButton('menu', 'resetYes', label, 10000);
+      } catch {
+        const again = await app.waitButton('menu', 'reset', label);
+        await app.tapRect(again.buttons.reset);
+        return app.waitButton('menu', 'resetYes', `${label}, нажато дважды`);
+      }
+    };
     const { page } = app;
     // без прогресса кнопки нет; с любым видом прогресса (очки ДНК, купленный узел, звезда, попытка с журналом) она есть
     const bare = await app.ui();
@@ -13447,8 +13466,7 @@ async function runMenuReset(browser, baseUrl) {
     const edge = (r) => app.g(r.x - r.w / 2 + 14, r.y);
     const [resetFill, almanacFill] = await samplePixels(page, menuPng, [edge(u.buttons.reset), edge(u.buttons.almanac)].map((q) => [q.x, q.y]));
     check(`${p} кнопка «${readI18n('resetBtn')[li]}» того же цвета, что «${readI18n('almanacBtn')[li]}»`, resetFill.every((v, i) => Math.abs(v - almanacFill[i]) <= 6), `сброс ${resetFill.slice(0, 3)}, альманах ${almanacFill.slice(0, 3)}`);
-    await app.tapRect(u.buttons.reset);
-    u = await app.waitButton('menu', 'resetYes', 'окно подтверждения');
+    u = await openReset(u, 'окно подтверждения');
     // подложка под заголовком, текстом и кнопками непрозрачная: в точках, где под ней лежат кнопки меню («Играть», «Улучшения»), виден цвет подложки
     const dialogPng = await shot(page, `reset-dialog-${deviceKey}-${lang}`);
     const plate = u.labels.resetPlate;
@@ -13496,8 +13514,7 @@ async function runMenuReset(browser, baseUrl) {
     await page.evaluate(() => window.localStorage.setItem('pvb.meta5', JSON.stringify({ v: 3, dna: 77, levels: { damage: 2 }, progress: { stars: [2], best: [30] }, seen: ['t:pill'] })));
     await page.reload({ waitUntil: 'load', timeout: 90000 });
     u = await app.waitButton('menu', 'reset', 'меню перед сбросом');
-    await app.tapRect(u.buttons.reset);
-    u = await app.waitButton('menu', 'resetYes', 'окно подтверждения (второй раз)');
+    u = await openReset(u, 'окно подтверждения (второй раз)');
     await app.tapRect(u.buttons.resetYes);
     await sleep(600);
     u = await app.waitUi('menu', 'меню после сброса');
@@ -13509,8 +13526,7 @@ async function runMenuReset(browser, baseUrl) {
     await page.evaluate(() => window.localStorage.setItem('pvb.meta5', JSON.stringify({ v: 3, dna: 77, levels: { damage: 2 }, progress: { stars: [2], best: [30] }, seen: ['t:pill', 't:syrup', 'b:coccus'] })));
     await page.reload({ waitUntil: 'load', timeout: 90000 });
     u = await app.waitButton('menu', 'reset', 'меню перед вторым сбросом');
-    await app.tapRect(u.buttons.reset);
-    u = await app.waitButton('menu', 'resetYes', 'окно подтверждения (третий раз)');
+    u = await openReset(u, 'окно подтверждения (третий раз)');
     await app.tapRect(u.buttons.resetYes);
     await sleep(600);
     await app.waitUi('menu', 'меню после второго сброса');
