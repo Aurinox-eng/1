@@ -27,7 +27,7 @@ on:
         type: string
         default: ''
       lanes:
-        description: 'Сколько дорожек (независимых игроков), 1–10'
+        description: 'Сколько дорожек (независимых игроков), 1–12'
         type: string
         default: '6'
       k:

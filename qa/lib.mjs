@@ -10,6 +10,7 @@ import { chromium } from 'playwright';
 import { preview } from 'vite';
 // прибавка силы от Шприца — одно число для модели и лестницы ботов (решение владельца 19 октября 2026, сообщение 4, п. 2)
 import { SYRINGE_GAIN } from '../docs/redesign-model-2026-10-19.mjs';
+import { advance, clock } from './step-clock.mjs';
 
 export const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 
@@ -113,7 +114,8 @@ export function parseArgs(argv) {
   return args;
 }
 
-export const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
+/** Ждать ms миллисекунд; в пошаговом режиме бота (qa/step-clock.mjs) — просчитать столько времени игры. */
+export const sleep = (ms) => (clock.page ? advance(ms) : new Promise((resolve) => setTimeout(resolve, ms)));
 
 // ------------------------------------------------------------------ данные игры (читаем из исходников)
 
@@ -412,6 +414,9 @@ export function makeGraphGeometry(graph, map, cols, rows) {
 
 // ------------------------------------------------------------------ ввод
 
+/** Сколько времени игры занимает тап в пошаговом режиме, мс (кадр при 120 кадрах в секунду). */
+const TAP_MS = 8;
+
 /**
  * Ввод игрока. Координаты — на странице (пиксели окна браузера).
  * На компьютере — мышь, на телефоне — настоящие касания браузера (Input.dispatchTouchEvent, в том числе два пальца сразу).
@@ -426,6 +431,7 @@ export function createInput(page, cdp, isTouch) {
     async tap(p) {
       if (isTouch) await page.touchscreen.tap(p.x, p.y);
       else await page.mouse.click(p.x, p.y);
+      if (clock.page) await advance(TAP_MS); // настоящий тап тоже занимает время: в обычном режиме проходит около кадра
     },
     /** Нажатие и удержание на месте (без сдвига) заданное время, мс. */
     async hold(p, ms) {
