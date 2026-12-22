@@ -169,7 +169,7 @@ export class UpgradesScene extends Phaser.Scene {
   private towerIcons = new Map<string, Phaser.GameObjects.Container>();
   /** Надписи улучшений (создаются один раз) и те, что стоят на экране: кольцо, центр в мире сети и размер при масштабе 1 (пикселей мира). */
   private labelTexts = new Map<UpgradeId, Phaser.GameObjects.Text>();
-  private labels: { text: Phaser.GameObjects.Text; ring: number; cx: number; cy: number; w: number; h: number }[] = [];
+  private labels: { text: Phaser.GameObjects.Text; ring: number; cx: number; cy: number; w: number; h: number; dx: number; dy: number }[] = [];
   /** Узлы и ядро сети (прямоугольники в мире сети): подпись, увеличенная до 21 px на экране, на них не налезает. */
   private nodeBoxes: Phaser.Geom.Rectangle[] = [];
   private coreText: Phaser.GameObjects.Text | null = null;
@@ -333,10 +333,15 @@ export class UpgradesScene extends Phaser.Scene {
     const k = grow(LABEL_PX);
     const shown: Phaser.Geom.Rectangle[] = [];
     for (const l of this.labels) {
-      const box = new Phaser.Geom.Rectangle(l.cx - (l.w * k) / 2, l.cy - (l.h * k) / 2, l.w * k, l.h * k);
-      const free = this.zoom >= LABEL_MIN_ZOOM && ![...this.nodeBoxes, ...shown].some((b) => Phaser.Geom.Intersects.RectangleToRectangle(box, b));
-      l.text.setScale(k).setVisible(free);
-      if (free) shown.push(box);
+      // увеличенная подпись может задеть свой узел — тогда её место дальше от узла на величину роста
+      const places = [0, 1].map((m) => ({ x: l.cx + (m * l.dx * l.w * (k - 1)) / 2, y: l.cy + (m * l.dy * l.h * (k - 1)) / 2 }));
+      const boxAt = (c: { x: number; y: number }): Phaser.Geom.Rectangle => new Phaser.Geom.Rectangle(c.x - (l.w * k) / 2, c.y - (l.h * k) / 2, l.w * k, l.h * k);
+      const place = this.zoom < LABEL_MIN_ZOOM ? undefined : places.find((c) => ![...this.nodeBoxes, ...shown].some((b) => Phaser.Geom.Intersects.RectangleToRectangle(boxAt(c), b)));
+      l.text.setScale(k).setVisible(place !== undefined);
+      if (place) {
+        l.text.setPosition(place.x, place.y);
+        shown.push(boxAt(place));
+      }
     }
     for (const s of this.stars) s.setScale(grow(STAR_PX));
     const core = this.coreText;
@@ -461,7 +466,11 @@ export class UpgradesScene extends Phaser.Scene {
       // по центру места: при увеличении (отдаление сети) подпись растёт от своего центра
       text.setPosition(spot.x + w / 2, spot.y + h / 2);
       boxes.push(new Phaser.Geom.Rectangle(spot.x, spot.y, w, h));
-      this.labels.push({ text, ring: chain.ring, cx: spot.x + w / 2, cy: spot.y + h / 2, w, h });
+      const from = spot === spots[1] ? first : last;
+      const cx = spot.x + w / 2;
+      const cy = spot.y + h / 2;
+      const d = Math.hypot(cx - from.x, cy - from.y) || 1;
+      this.labels.push({ text, ring: chain.ring, cx, cy, w, h, dx: (cx - from.x) / d, dy: (cy - from.y) / d });
     }
     this.nodeBoxes = boxes.slice(0, nodeCount + this.starKeys.length);
     this.layoutLabels();
