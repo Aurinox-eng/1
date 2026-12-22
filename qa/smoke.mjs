@@ -2565,6 +2565,8 @@ async function runSound(browser, baseUrl) {
   // ---- звук включён: стресс-сценарий
   let context = await newDeviceContext(browser, VIEWPORTS.desktop, 'ru');
   await context.addInitScript(OSC_SPY);
+  // музыка выключена: ограничитель тонов действует на звуки игры, ноты музыки он не считает
+  await context.addInitScript(() => window.localStorage.setItem('pvb.settings', JSON.stringify({ volume: 70, music: 0, calm: false })));
   let game = await openGame(context, baseUrl, p, { query: '&stress', speed: 1 });
   await game.input.tap(game.g(640, 300)); // касание запускает звук
   await sleep(1500);
@@ -5494,7 +5496,9 @@ async function beamBurst(context, baseUrl, p, { wave, mode, needOn, extraCfg = [
       lastTrace = Date.now();
       console.log(`   · ${p}: игровое время ${f1(st.elapsed)}, волна ${st.wave}, вышло ${st.spawned}, бактерий ${st.bacteria.length}, на луче ${st.bacteria.filter((b) => onBeam(b, twPos, spot.k, 4)).length}, башня (${f1(twPos.x)};${f1(twPos.y)}) направление ${spot.k}, первая бактерия ${st.bacteria[0] ? `(${f1(st.bacteria[0].x)};${f1(st.bacteria[0].y)}) ${st.bacteria[0].kind}` : '—'}`);
     }
-    if (st.bacteria.filter((b) => onBeam(b, twPos, spot.k, 4)).length >= needOn) {
+    // 'far': среди бактерий на луче должна быть и дальняя (≥ 620 px) — иначе очередь уходит, когда на луче только ближний участок дорожки
+    const on = st.bacteria.filter((b) => onBeam(b, twPos, spot.k, 4));
+    if (on.length >= needOn && (mode !== 'far' || on.some((b) => Math.hypot(b.x - twPos.x, b.y - twPos.y) >= 620))) {
       pre = st;
       break;
     }
