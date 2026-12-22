@@ -35,6 +35,9 @@
         -webkit-tap-highlight-color: transparent;
       }
       #game {
+        /* над узором фона: иначе его точки ложатся на саму игру */
+        position: relative;
+        z-index: 1;
         width: 100vw;
         height: 100vh;
         height: 100dvh;
