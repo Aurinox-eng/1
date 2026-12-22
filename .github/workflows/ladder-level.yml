@@ -92,7 +92,9 @@ jobs:
           PLAYWRIGHT_SKIP_BROWSER_DOWNLOAD: '1'
         run: |
           npm ci
-          npx playwright install --with-deps chromium
+          npx playwright install chromium
+          # системные пакеты — только если браузер без них не запускается: зеркало Ubuntu иногда отдаёт их по 5–15 минут, и весь уровень ждёт одну дорожку
+          node -e "require('playwright').chromium.launch().then((b) => b.close())" || npx playwright install-deps chromium
       - name: Собрать тестовую версию игры
         run: npm run build:qa
       - name: Состояние дорожки с прошлого уровня
@@ -179,7 +181,9 @@ jobs:
           PLAYWRIGHT_SKIP_BROWSER_DOWNLOAD: '1'
         run: |
           npm ci
-          npx playwright install --with-deps chromium
+          npx playwright install chromium
+          # системные пакеты — только если браузер без них не запускается: зеркало Ubuntu иногда отдаёт их по 5–15 минут, и весь уровень ждёт одну дорожку
+          node -e "require('playwright').chromium.launch().then((b) => b.close())" || npx playwright install-deps chromium
       - name: Собрать тестовую версию игры
         run: npm run build:qa
       - name: Состояние дорожки после первой задачи уровня
