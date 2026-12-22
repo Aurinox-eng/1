@@ -523,7 +523,7 @@ export function plaqueObstacleImage(scene: Phaser.Scene, cells: number, size: nu
   return artImage(scene, key, box);
 }
 
-export type ConditionIcon = 'sweet' | 'nosell' | 'congestion' | 'reserve' | 'swelling' | 'crust' | 'sneeze' | 'breath' | 'acidic' | 'hunger' | 'flora' | 'peristalsis' | 'flush' | 'resistance' | 'filter' | 'dehydration' | 'detox' | 'exacerbation' | 'heat' | 'thrombus' | 'lymphnodes' | 'immune';
+export type ConditionIcon = 'sweet' | 'nosell' | 'congestion' | 'reserve' | 'swelling' | 'crust' | 'sneeze' | 'breath' | 'acidic' | 'hunger' | 'flora' | 'peristalsis' | 'flush' | 'resistance' | 'filter' | 'dehydration' | 'detox' | 'exacerbation' | 'heat' | 'thrombus' | 'lymphnodes' | 'immune' | 'fragility' | 'fracture' | 'arrhythmia' | 'tachycardia' | 'barrier' | 'migraine';
 
 /** Значок условия уровня (круглая плашка радиуса r): «Сладкое» — конфета в обёртке; «Без продажи» — монета, перечёркнутая красным кругом;
  *  «Заложенность» (глава 3) — ухо, звуковые дуги у него приглушены; «Запас» (глава 3) — три башни-кружка под чертой предела. */
@@ -1095,6 +1095,161 @@ export function conditionIconImage(scene: Phaser.Scene, id: ConditionIcon, r: nu
       ctx.moveTo(k * 0.44, k * 0.55);
       ctx.lineTo(k * 0.8, k * 0.55);
       ctx.lineWidth = Math.max(2, r * 0.09);
+      ctx.stroke();
+    } else if (id === 'fragility') {
+      // ломкость: снежинка (Холод держит дольше) и стрелка вперёд (бактерии быстрее)
+      const k = r * 0.5;
+      ctx.lineCap = 'round';
+      ctx.lineJoin = 'round';
+      ctx.lineWidth = Math.max(2, r * 0.09);
+      ctx.strokeStyle = '#bfeaff';
+      ctx.save();
+      ctx.translate(-k * 0.2, -k * 0.2);
+      for (let i = 0; i < 3; i++) {
+        ctx.rotate(Math.PI / 3);
+        ctx.beginPath();
+        ctx.moveTo(-k * 0.85, 0);
+        ctx.lineTo(k * 0.85, 0);
+        for (const e of [-1, 1]) {
+          ctx.moveTo(e * k * 0.8, -k * 0.24);
+          ctx.lineTo(e * k * 0.52, 0);
+          ctx.lineTo(e * k * 0.8, k * 0.24);
+        }
+        ctx.stroke();
+      }
+      ctx.restore();
+      ctx.beginPath();
+      ctx.moveTo(-k * 0.35, k * 0.92);
+      ctx.lineTo(k * 0.95, k * 0.92);
+      ctx.moveTo(k * 0.58, k * 0.58);
+      ctx.lineTo(k * 0.95, k * 0.92);
+      ctx.lineTo(k * 0.58, k * 1.26);
+      ctx.lineWidth = Math.max(2.4, r * 0.11);
+      ctx.strokeStyle = '#ffb45a';
+      ctx.stroke();
+    } else if (id === 'fracture') {
+      // перелом: сломанная кость и половина монеты (стартовых монет вдвое меньше)
+      const k = r * 0.5;
+      ctx.lineCap = 'round';
+      ctx.lineJoin = 'round';
+      ctx.save();
+      ctx.translate(-k * 0.05, -k * 0.3);
+      ctx.rotate(-0.5);
+      for (const e of [-1, 1]) {
+        ctx.save();
+        ctx.scale(e, 1);
+        ctx.rotate(0.16);
+        ctx.beginPath();
+        ctx.moveTo(k * 0.14, -k * 0.2);
+        ctx.lineTo(k * 0.78, -k * 0.2);
+        ctx.arc(k * 0.98, -k * 0.24, k * 0.25, Math.PI * 0.95, Math.PI * 2.3);
+        ctx.arc(k * 0.98, k * 0.24, k * 0.25, -Math.PI * 0.3, Math.PI * 1.05);
+        ctx.lineTo(k * 0.2, k * 0.2);
+        ctx.lineTo(k * 0.32, 0);
+        ctx.closePath();
+        ctx.fillStyle = '#f5ecd2';
+        ctx.fill();
+        ctx.lineWidth = Math.max(1.4, r * 0.05);
+        ctx.strokeStyle = '#6a5a38';
+        ctx.stroke();
+        ctx.restore();
+      }
+      ctx.restore();
+      ctx.beginPath();
+      ctx.arc(k * 0.3, k * 0.8, k * 0.46, Math.PI / 2, Math.PI * 1.5);
+      ctx.closePath();
+      ctx.fillStyle = '#ffd35a';
+      ctx.fill();
+      ctx.lineWidth = Math.max(1.4, r * 0.05);
+      ctx.strokeStyle = '#7a5208';
+      ctx.stroke();
+    } else if (id === 'arrhythmia' || id === 'tachycardia') {
+      // аритмия: сердце и кривая с неровными промежутками; тахикардия: сердце, частая кривая и монета (бактерии быстрее, монет больше)
+      const k = r * 0.5;
+      ctx.lineJoin = 'round';
+      ctx.lineCap = 'round';
+      ctx.beginPath();
+      ctx.moveTo(0, k * 0.55);
+      ctx.bezierCurveTo(-k * 1.35, -k * 0.3, -k * 0.75, -k * 1.35, 0, -k * 0.62);
+      ctx.bezierCurveTo(k * 0.75, -k * 1.35, k * 1.35, -k * 0.3, 0, k * 0.55);
+      ctx.closePath();
+      ctx.fillStyle = '#ff4d6d';
+      ctx.fill();
+      ctx.lineWidth = Math.max(1.4, r * 0.05);
+      ctx.strokeStyle = '#6a0c20';
+      ctx.stroke();
+      const beats = id === 'arrhythmia' ? [-0.95, -0.55, 0.75] : [-1, -0.6, -0.2, 0.2];
+      const y = k * 0.86;
+      ctx.beginPath();
+      ctx.moveTo(-k * 1.4, y);
+      for (const b of beats) {
+        ctx.lineTo(b * k - k * 0.12, y);
+        ctx.lineTo(b * k, y - k * 0.5);
+        ctx.lineTo(b * k + k * 0.12, y + k * 0.28);
+        ctx.lineTo(b * k + k * 0.2, y);
+      }
+      ctx.lineTo(id === 'arrhythmia' ? k * 1.4 : k * 0.6, y);
+      ctx.lineWidth = Math.max(2, r * 0.08);
+      ctx.strokeStyle = '#ffffff';
+      ctx.stroke();
+      if (id === 'tachycardia') {
+        circle(ctx, k * 0.98, k * 0.72, k * 0.4);
+        ctx.fillStyle = '#ffd35a';
+        ctx.fill();
+        ctx.lineWidth = Math.max(1.4, r * 0.05);
+        ctx.strokeStyle = '#7a5208';
+        ctx.stroke();
+      }
+    } else if (id === 'barrier') {
+      // барьер: снаряд слева упирается в стенку из клеток, за стенкой — ослабленный след
+      const k = r * 0.5;
+      ctx.lineJoin = 'round';
+      ctx.lineCap = 'round';
+      for (const [y, shift] of [[-0.95, 0], [-0.32, 0.16], [0.31, 0], [0.94, 0.16]]) {
+        ctx.beginPath();
+        ctx.roundRect(k * (0.02 + shift - 0.16), k * (y - 0.27), k * 0.56, k * 0.54, k * 0.14);
+        ctx.fillStyle = '#e0a8c4';
+        ctx.fill();
+        ctx.lineWidth = Math.max(1.4, r * 0.05);
+        ctx.strokeStyle = '#5c2c52';
+        ctx.stroke();
+      }
+      ctx.lineWidth = Math.max(2, r * 0.09);
+      ctx.strokeStyle = '#ffffff';
+      ctx.beginPath();
+      ctx.moveTo(-k * 1.4, 0);
+      ctx.lineTo(-k * 0.4, 0);
+      ctx.moveTo(-k * 0.72, -k * 0.32);
+      ctx.lineTo(-k * 0.38, 0);
+      ctx.lineTo(-k * 0.72, k * 0.32);
+      ctx.stroke();
+      ctx.lineWidth = Math.max(1.4, r * 0.05);
+      ctx.strokeStyle = 'rgba(255,255,255,0.55)';
+      ctx.beginPath();
+      ctx.moveTo(k * 0.85, 0);
+      ctx.lineTo(k * 1.35, 0);
+      ctx.stroke();
+    } else if (id === 'migraine') {
+      // мигрень: башня-кружок под жёлтой молнией
+      const k = r * 0.5;
+      ctx.lineJoin = 'round';
+      circle(ctx, 0, k * 0.55, k * 0.72);
+      ctx.fillStyle = '#8c98b0';
+      ctx.fill();
+      ctx.lineWidth = Math.max(1.4, r * 0.05);
+      ctx.strokeStyle = '#2a3142';
+      ctx.stroke();
+      ctx.beginPath();
+      ctx.moveTo(k * 0.34, -k * 1.4);
+      ctx.lineTo(-k * 0.5, -k * 0.2);
+      ctx.lineTo(-k * 0.04, -k * 0.2);
+      ctx.lineTo(-k * 0.3, k * 0.86);
+      ctx.lineTo(k * 0.56, -k * 0.5);
+      ctx.lineTo(k * 0.08, -k * 0.5);
+      ctx.closePath();
+      ctx.fillStyle = '#ffd35a';
+      ctx.fill();
+      ctx.strokeStyle = '#7a5208';
       ctx.stroke();
     } else if (id === 'exacerbation') {
       // обострение: две стрелки вперёд (волны чаще) и язычок пламени над ними

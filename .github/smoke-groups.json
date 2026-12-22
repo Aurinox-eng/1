@@ -60,6 +60,24 @@
     "towers_only": "ch12"
   },
   {
+    "group": "Глава 13: Бурильщик, Крот, Костолом, ходы, карта «Кости и суставы», условия «Ломкость» и «Перелом» (towers, часть 8)",
+    "key": "towers-h",
+    "scenarios": "towers",
+    "towers_only": "ch13"
+  },
+  {
+    "group": "Глава 14: Наседка, яйца, Кладка, Колосс, Мотор, карта «Сердце», клапан, условия «Аритмия» и «Тахикардия» (towers, часть 9)",
+    "key": "towers-i",
+    "scenarios": "towers",
+    "towers_only": "ch14"
+  },
+  {
+    "group": "Глава 15: Падальщик, Стервятник, Разум, карта «Мозг», извилины, условия «Барьер» и «Мигрень» (towers, часть 10)",
+    "key": "towers-j",
+    "scenarios": "towers",
+    "towers_only": "ch15"
+  },
+  {
     "group": "Карточка, слияние, мутации, «Продолжить» в режиме постройки, клавиши (card, merge, mutations, sell, special, strip, sell-gap, resume-tap, keys)",
     "key": "card",
     "scenarios": "card merge mutations sell special strip sell-gap resume-tap keys",

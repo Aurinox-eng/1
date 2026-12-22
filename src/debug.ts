@@ -113,7 +113,7 @@ export const TIME_SCALE: number = QA_MODE ? Math.min(10, Math.max(0.1, Number(pa
  * Журнал пишет сама игра в тот кадр, когда событие случилось, поэтому проверкам не нужно «ловить» его опросом состояния, а реальное время (и скорость сервера) на него не влияет.
  */
 export interface QaEvent {
-  type: 'spawn' | 'kill' | 'blast' | 'beam' | 'latch' | 'chip' | 'leak' | 'boss' | 'fever' | 'menuExit' | 'unfinished' | 'adRewarded' | 'adFullscreen' | 'plugBroken' | 'slime' | 'steal' | 'sneeze' | 'capsule' | 'bolus' | 'merge' | 'engulf' | 'push' | 'stone' | 'branch' | 'resist' | 'hit' | 'thrombusOpen';
+  type: 'spawn' | 'kill' | 'blast' | 'beam' | 'latch' | 'chip' | 'leak' | 'boss' | 'fever' | 'menuExit' | 'unfinished' | 'adRewarded' | 'adFullscreen' | 'plugBroken' | 'slime' | 'steal' | 'sneeze' | 'capsule' | 'bolus' | 'merge' | 'engulf' | 'push' | 'stone' | 'branch' | 'resist' | 'hit' | 'thrombusOpen' | 'tunnel' | 'egg' | 'hatch' | 'quake' | 'pulse' | 'valve' | 'feed' | 'migraine';
   t: number;
   [key: string]: unknown;
 }
@@ -274,7 +274,7 @@ export interface DebugSnapshot {
   /** Выбрана ли башня на панели (её название) и цена. */
   selected: string | null;
   /** Поставленные башни: клетка и центр в пикселях мира; заглушена ли (спорой); расстояние до организма по дорожкам (для «вперёд/назад»);
-   *  aim — номер направления луча 0…7 (0 — вправо, дальше по часовой стрелке; у башен без луча всегда 0);
+   *  aim — номер направления луча 0…15 (0 — вправо, дальше по часовой стрелке; у башен без луча всегда 0);
    *  level — уровень (слияние), picks — выбранные мутации (id), pending — какой порог мутации ждёт выбора (0/1) или null,
    *  stats — итоговые числа (урон, пауза мс, радиус, ударов в очереди) с учётом уровня и мутаций. */
   towers: {
@@ -410,6 +410,9 @@ export interface DebugSnapshot {
     /** Глава 12: прибавка к броне от Щитоносца рядом; сколько брони даёт соседям сама. */
     armorGift: number;
     shieldGives: number;
+    /** Глава 13: идёт ходом; сколько ходов прорыла. */
+    inTunnel: boolean;
+    tunnelsDug: number;
     /** Скорость без замедлений и рывков, пикселей в секунду (с условием уровня «Сладкое»). */
     speed: number;
     latchedTo: { col: number; row: number } | null;

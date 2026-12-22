@@ -29,7 +29,8 @@ type GameSceneInternals = any;
 const { width: W, height: H } = CONFIG.screen;
 /** Самое сильное отдаление камеры (то же число, что `ZOOM_MIN` в GameScene). */
 const ZOOM_MIN = Math.min(VIEW.w / WORLD.w, VIEW.h / WORLD.h);
-const KINDS = Object.keys(CONFIG.types) as BacteriumKind[];
+/** Виды стресс-сценария: яйцо (глава 14) само не ходит. */
+const STRESS_KINDS = (Object.keys(CONFIG.types) as BacteriumKind[]).filter((kind) => kind !== 'egg');
 
 /** Стресс-сценарий (`?qa&stress`; второй — `?qa&stress=fizz`, см. ниже): сколько башен, сколько бактерий держится на карте, скорость игры, во сколько раз прочнее бактерии (чтобы жили дольше). */
 const STRESS_TOWERS = 40;
@@ -318,6 +319,8 @@ export function qaSnapshot(s: GameSceneInternals): DebugSnapshot {
       dives: b.dives,
       armorGift: b.armorGift,
       shieldGives: b.shieldGives,
+      inTunnel: b.tunnel !== null,
+      tunnelsDug: b.tunnelsDug,
       latchedTo: b.latchedTo ? { col: b.latchedTo.col, row: b.latchedTo.row } : null,
       latchedCount: (b.latchedTo ? 1 : 0) + b.latchedMore.length,
       lead: b.leadPlan?.radius ?? 0,
@@ -454,7 +457,7 @@ function setupStressFizz(s: GameSceneInternals, free: [number, number][]): void 
 /** Добавляет бактерий случайных типов в случайные места сети (не больше `limit` за раз), пока их меньше STRESS_BACTERIA. */
 function refillStress(s: GameSceneInternals, limit: number): void {
   for (let n = 0; n < limit && s.bacteria.length < STRESS_BACTERIA; n++) {
-    const kind = KINDS[Math.floor(Math.random() * KINDS.length)];
+    const kind = STRESS_KINDS[Math.floor(Math.random() * STRESS_KINDS.length)];
     // Место — случайная точка сети не ближе STRESS_ORGANISM_GAP_TILES клеток к организму (иначе потеря жизни шла бы каждый кадр)
     let edge = EDGES[0];
     let along = 0;

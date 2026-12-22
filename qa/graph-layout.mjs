@@ -13,7 +13,7 @@
  *     по охвату путей (с весом и скидкой за уже накрытое) не ближе MIN_GAP_PX к остальным.
  *  4. Сиропы — лужа на каждом пути до схождения: у каждой клетки обороны свой Сироп — клетка, лужа из которой ложится на пути этой обороны там, где их достаёт Таблетка
  *     (бегуна ранят только в луже, решение 20 октября 2026); syrupA — у pillA, syrupB — у pillB (или вторая лужа на пути pillA), syrupC — третий канал или лужа выше по путям.
- *  5. Шприцы — линия луча через карту (8 направлений) с наибольшей длиной путей под лучом с весом доли бактерий; луч обрывается на зубе (глава 2); syringeB — вторая линия со
+ *  5. Шприцы — линия луча через карту (16 направлений) с наибольшей длиной путей под лучом с весом доли бактерий; луч обрывается на зубе (глава 2); syringeB — вторая линия со
  *     скидкой за уже накрытое первым лучом.
  *  7. Канал группы (для правки бота К1, решение владельца 22 ноября 2026, сообщение 1, п. 2.3): номер клетки обороны (anchors), пути которой группа бьёт; Таблетки pillA/pillB — канал
  *     своей обороны; остальные — по длине путей канала в радиусе башни (у Шприца — под лучом): группа в канале, если на пути других каналов приходится не больше CHANNEL_SIDE_SHARE
@@ -35,6 +35,8 @@ const OVERLAP = 0.4;
  * (7,17) идёт вдоль нижнего канала и задевает верхний (437 и 69 px, 16 %) — нижний; Ампула (1512 и 1444 px), Шипучки D, E (76 %, 74 %) бьют оба канала — общие.
  */
 export const CHANNEL_SIDE_SHARE = 0.25;
+/** Сколько направлений у луча Шприца (как AIM_STEPS в src/level.ts). */
+export const AIM_STEPS = 16;
 
 export function graphLayout({ graph, map, cols, rows, ranges, beam, toothRadius = 0.42 }) {
   const tile = map.tile;
@@ -231,7 +233,7 @@ export function graphLayout({ graph, map, cols, rows, ranges, beam, toothRadius 
   }
 
   // 5. Шприцы: луч через карту, обрывается на зубе
-  const dirs = Array.from({ length: 8 }, (_, i) => [Math.cos((i * Math.PI) / 4), Math.sin((i * Math.PI) / 4)]);
+  const dirs = Array.from({ length: AIM_STEPS }, (_, i) => [Math.cos((i * 2 * Math.PI) / AIM_STEPS), Math.sin((i * 2 * Math.PI) / AIM_STEPS)]);
   const toothR = toothRadius * tile;
   const rayList = (c, d) => {
     const [dx, dy] = dirs[d];
@@ -258,7 +260,7 @@ export function graphLayout({ graph, map, cols, rows, ranges, beam, toothRadius 
     let best = null;
     for (const c of cells) {
       if (used.has(keyOf(c))) continue;
-      for (let d = 0; d < 8; d++) {
+      for (let d = 0; d < AIM_STEPS; d++) {
         const list = rayList(c, d);
         // первый Шприц — главный урон начала партии: длина путей под лучом умножается на долю бактерий, которые под лучом проходят (луч вдоль одной ветки пропускал остальные — уровень 24)
         const passing = key === 'syringeA' ? routes.reduce((s, rt) => s + (list.some((si) => rt.segs.has(si)) ? rt.w : 0), 0) : 1;

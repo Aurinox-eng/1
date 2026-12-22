@@ -9,8 +9,10 @@ import { COLORS, TOWER_MARK } from '../theme';
 import { artDensity, artImage, bakeArt, discImage, ringImage, setArt, squareBox, type ArtBox } from '../art';
 import type { Tower } from './Tower';
 import { bodyHalfSize, crackCount, drawCracks, drawShape, hasRadialCracks, shellWidth, SPLITTER_LOBE_OFFSET } from './bacteriumArt';
-import { BLINK_EVERY_SEC, BLINK_SEC, BREATH_AMP, EYES_DRAWN, BREATH_SEC, BREATH_STEP, type Eyes, styleBodyBox, styleBodyKey, styleCh2BossKey, styleCh3BossKey, styleCh4BossKey, styleCh5BossKey, styleCh6BossKey, styleCh7BossKey, styleCh8BossKey, styleCh9BossKey, styleCh10Key, styleCh11Key, styleCh12Key, styleMergedKey } from './styleArt';
-import { BOSS_TINT, CH2_BOSS_ART, CH3_BOSS_ART, CH4_BOSS_ART, CH5_BOSS_ART, CH6_BOSS_ART, CH7_BOSS_ART, CH8_BOSS_ART, CH9_BOSS_ART, CH10_BOSS_ART, CH11_BOSS_ART, CH12_BOSS_ART, bossDecorImage } from './bossDecor';
+import { eggImage } from './chapter14Art';
+import { fedRingImage } from './chapter15Art';
+import { BLINK_EVERY_SEC, BLINK_SEC, BREATH_AMP, EYES_DRAWN, BREATH_SEC, BREATH_STEP, type Eyes, styleBodyBox, styleBodyKey, styleCh2BossKey, styleCh3BossKey, styleCh4BossKey, styleCh5BossKey, styleCh6BossKey, styleCh7BossKey, styleCh8BossKey, styleCh9BossKey, styleCh10Key, styleCh11Key, styleCh12Key, styleCh13Key, styleCh14Key, styleCh15Key, styleMergedKey } from './styleArt';
+import { BOSS_TINT, CH2_BOSS_ART, CH3_BOSS_ART, CH4_BOSS_ART, CH5_BOSS_ART, CH6_BOSS_ART, CH7_BOSS_ART, CH8_BOSS_ART, CH9_BOSS_ART, CH10_BOSS_ART, CH11_BOSS_ART, CH12_BOSS_ART, CH13_BOSS_ART, CH14_BOSS_ART, CH15_BOSS_ART, bossDecorImage } from './bossDecor';
 import { mergedScale } from './chapter7Art';
 import { armorAuraImage } from './chapter12Art';
 import { shadowHaloImage } from './chapter2Art';
@@ -117,6 +119,13 @@ export type BranchPicker = (b: Bacterium, node: string, options: ReadonlyArray<E
 let branchPicker: BranchPicker | null = null;
 export function setBranchPicker(picker: BranchPicker | null): void {
   branchPicker = picker;
+}
+
+/** Ход Бурильщика (глава 13): сцена выбирает выход хода от развилки `node` (и рисует ход); null — рыть некуда, идёт по ветке. */
+export type TunnelPicker = (b: Bacterium, node: string) => { edge: Edge; s: number } | null;
+let tunnelPicker: TunnelPicker | null = null;
+export function setTunnelPicker(picker: TunnelPicker | null): void {
+  tunnelPicker = picker;
 }
 
 /**
@@ -309,7 +318,7 @@ export class Bacterium {
     this.boss = this.bossId ? (extra.bossTune ? { ...CONFIG.bosses[this.bossId], ...extra.bossTune } : CONFIG.bosses[this.bossId]) : null;
     this.armorMul = extra.armorMul ?? 1;
     this.reward = extra.reward ?? cfg.reward;
-    this.visual = this.boss ? CONFIG.bossRules.scale : 1;
+    this.visual = this.boss ? CONFIG.bossRules.scale * (this.boss.sizeMul ?? 1) : 1;
     // «Флора» (уровень 13): прочность бактерий и боссов больше; «Лимфоузлы» (уровень 23) — мини-боссов
     this.maxHp = (this.boss ? this.boss.hp * (this.boss.lifeDamage >= 0 ? conditionMiniBossHpMul() : 1) : cfg.hp * hpMul) * conditionHpMul();
     this.hp = this.maxHp;
@@ -370,7 +379,7 @@ export class Bacterium {
 
   /** Сколько пикселей осталось до организма по самому короткому пути (чем меньше, тем бактерия опаснее). */
   get remaining(): number {
-    return this.edge.length - this.s + this.edge.remainingAtEnd;
+    return this.edge.length - this.s + this.edge.remainingAtEnd + (this.tunnel ? this.tunnel.length - this.tunnel.done : 0);
   }
 
   /** Идёт ли бактерия замедленной (попала под «Сироп»). */
@@ -451,7 +460,7 @@ export class Bacterium {
 
   /** Можно ли заморозить сейчас: вид замерзает, бактерия не заморожена и с оттаивания прошло не меньше `mutationCaps.refreezeSec` (окно неуязвимости, документ дизайна, п. 4.2). */
   get freezable(): boolean {
-    return this.hp > 0 && this.freezeLeft <= 0 && CONFIG.types[this.kind].freezeImmune === 0 && this.sinceThaw >= CONFIG.mutationCaps.refreezeSec;
+    return this.hp > 0 && !this.tunnel && this.freezeLeft <= 0 && CONFIG.types[this.kind].freezeImmune === 0 && this.sinceThaw >= CONFIG.mutationCaps.refreezeSec;
   }
 
   /** Заморозка: бактерия стоит на месте `seconds` секунд (только если `freezable`); `brittle` — во сколько раз сильнее удары по ней, пока заморожена (ключ «Хрупкость»). */
@@ -481,7 +490,7 @@ export class Bacterium {
 
   /** Ловушка: бактерия приклеена на `seconds` секунд и теряет `dps` HP в секунду (броню не учитывает). Не действует на тех, кто не липнет (`trapImmune`). */
   trap(seconds: number, dps: number): void {
-    if (seconds <= 0 || this.hp <= 0 || CONFIG.types[this.kind].trapImmune > 0) return;
+    if (seconds <= 0 || this.hp <= 0 || this.tunnel || CONFIG.types[this.kind].trapImmune > 0) return;
     this.trapLeft = Math.max(this.trapLeft, seconds);
     this.trapDps = Math.max(this.trapDps, dps);
     if (!this.trapRing) {
@@ -653,7 +662,7 @@ export class Bacterium {
 
   /** Стянута Сорбентом: встаёт в ту же точку дорожки, что и бактерия `to` (ребро, место на нём и пройденный путь). */
   moveTo(to: Bacterium): void {
-    if (this.hp <= 0 || to === this) return;
+    if (this.hp <= 0 || to === this || this.tunnel || to.tunnel) return;
     this.edge = to.edge;
     this.s = to.s;
     this.travel = to.travel;
@@ -662,7 +671,7 @@ export class Bacterium {
 
   /** Отброс назад по дорожке на `distance` пикселей (Спрей): через начала рёбер и слияния — на случайное входящее ребро; у входа карты — не дальше начала. */
   pushBack(distance: number): void {
-    if (distance <= 0 || this.hp <= 0) return;
+    if (distance <= 0 || this.hp <= 0 || this.tunnel) return;
     this.s -= distance;
     this.travel = Math.max(0, this.travel - distance);
     while (this.s < 0) {
@@ -1076,6 +1085,15 @@ export class Bacterium {
     // Цитадель в последней фазе — без стены
     const ch12 = this.bossId ? CH12_BOSS_ART[this.bossId] : undefined;
     if (ch12) return styleCh12Key(this.scene, this.kind, ch12 === 'citadel' && this.inFinalPhase ? 'citadelBare' : ch12, sw);
+    // Костолом в фазе брони — в костном панцире
+    const ch13 = this.bossId ? CH13_BOSS_ART[this.bossId] : undefined;
+    const ch15 = this.bossId ? CH15_BOSS_ART[this.bossId] : undefined;
+    // Разум, пока глушит башни, — в разрядах
+    if (ch15) return styleCh15Key(this.scene, this.kind, ch15 === 'mind' && this.quakeEvery > 0 ? 'mindCharged' : ch15, sw);
+    const ch14 = this.bossId ? CH14_BOSS_ART[this.bossId] : undefined;
+    // Мотор в фазе брони — стянут обручами
+    if (ch14) return styleCh14Key(this.scene, this.kind, ch14 === 'motor' && (this.phase()?.armor ?? 0) > 0 ? 'motorArmored' : ch14, sw);
+    if (ch13) return styleCh13Key(this.scene, this.kind, ch13 === 'bonebreaker' && (this.phase()?.armor ?? 0) > 0 ? 'bonebreakerArmored' : ch13, sw);
     if (this.kind === 'resistant' && this.resistLayers > 0) return styleCh10Key(this.scene, this.kind, 'resistant', sw, this.resistLayers);
     if (this.merges > 1) return styleMergedKey(this.scene, this.merges, sw);
     return bodyTexture(this.scene, this.kind, sw, false, this.eyes());
@@ -1101,8 +1119,8 @@ export class Bacterium {
     const armor = this.armor;
     this.sinceHit = 0;
     this.justAbsorbed = false;
-    if (this.capsuleLeft > 0 || (this.hidden && this.dives)) {
-      // Капсула и ныряние (глава 11): удар не проходит
+    if (this.capsuleLeft > 0 || (this.hidden && this.dives) || this.tunnel) {
+      // Капсула, ныряние (глава 11) и ход (глава 13): удар не проходит
       this.lastDealt = 0;
       return false;
     }
@@ -1238,8 +1256,11 @@ export class Bacterium {
    */
   stepHide(dt: number): void {
     const dives = this.dives;
-    const every = this.boss?.hideEverySec ?? (dives ? CONFIG.dive.everySec : 0);
-    const sec = this.boss?.hideSec ?? (dives ? CONFIG.dive.sec : 0);
+    // у Разума (глава 15) ныряние — только в своей фазе: у босса с фазами, где оно задано, числа берутся из фазы
+    const phased = this.boss?.phases?.some((p) => p.hideEverySec !== undefined) ? this.phase() : undefined;
+    const own = this.boss?.phases?.some((p) => p.hideEverySec !== undefined) ? { every: phased?.hideEverySec ?? 0, sec: phased?.hideSec ?? 0 } : null;
+    const every = own ? own.every : (this.boss?.hideEverySec ?? (dives ? CONFIG.dive.everySec : 0));
+    const sec = own ? own.sec : (this.boss?.hideSec ?? (dives ? CONFIG.dive.sec : 0));
     if (every <= 0 || sec <= 0 || this.hp <= 0) return;
     const held = dives && (this.frozen || this.trapLeft > 0);
     if (!held) this.hideClock = (this.hideClock + dt) % (every + sec);
@@ -1265,6 +1286,7 @@ export class Bacterium {
 
   destroy(): void {
     if (CONFIG.types[this.kind].leapEverySec > 0) this.scene.tweens.killTweensOf(this.container);
+    if (this.fedRing) this.scene.tweens.killTweensOf(this.fedRing);
     this.container.destroy();
   }
 
@@ -1275,6 +1297,20 @@ export class Bacterium {
 
   /** Двигает вперёд на distance пикселей; в конце ребра на развилке ветку выбирает сцена (Следопыт и идущие за ним, глава 9), иначе — случайно. */
   private advance(distance: number): void {
+    if (this.tunnel) {
+      const step = distance * CONFIG.drillRules.speedMul;
+      const left = this.tunnel.length - this.tunnel.done;
+      this.travel += Math.min(step, left);
+      if (step < left) {
+        this.tunnel.done += step;
+        this.place();
+        return;
+      }
+      distance = (step - left) / CONFIG.drillRules.speedMul;
+      this.tunnel = null;
+      this.hidden = false;
+      this.shape.setAlpha(1);
+    }
     this.s += distance;
     this.travel += distance;
     while (this.s >= this.edge.length) {
@@ -1283,6 +1319,13 @@ export class Bacterium {
         this.s = this.edge.length;
         break;
       }
+      if (next.length > 1 && this.canDrill && tunnelPicker) {
+        const exit = tunnelPicker(this, this.edge.to);
+        if (exit) {
+          this.startTunnel(exit);
+          return;
+        }
+      }
       this.s -= this.edge.length;
       const picked = next.length > 1 && branchPicker ? branchPicker(this, this.edge.to, next) : null;
       this.edge = picked ?? next[Math.floor(Math.random() * next.length)];
@@ -1290,13 +1333,122 @@ export class Bacterium {
     this.place();
   }
 
+  /** Ход, которым бактерия идёт сейчас (глава 13): прямая от развилки до точки выхода, пикселей. */
+  tunnel: { x: number; y: number; toX: number; toY: number; length: number; done: number } | null = null;
+  /** Сколько ходов прорыла (Бурильщик роет один раз; для проверок). */
+  tunnelsDug = 0;
+
+  /** Глава 14. Часы кладки яиц (Наседка, Кладка), сотрясения (Колосс) и удара сердца (Мотор), секунд. */
+  layClock = 0;
+  quakeClock = 0;
+  pulseClock = 0;
+  /** Сколько секунд бактерия ещё ускорена ударом сердца Мотора. */
+  pulseLeft = 0;
+  /** Яйцо: сколько секунд до вылупления (у остальных — 0). */
+  hatchLeft = 0;
+  private hatchCrack: Phaser.GameObjects.Image | null = null;
+
+  /** Сколько яиц кладёт за раз: Наседка — одно, Кладка — из таблицы боссов, остальные — нисколько. */
+  get eggsAtOnce(): number {
+    return this.boss ? (this.boss.eggCount ?? 0) : this.kind === 'nester' ? 1 : 0;
+  }
+
+  /** Как часто бьётся Мотор (с учётом фазы), секунд; 0 — не бьётся. */
+  get pulseEvery(): number {
+    if (!this.boss) return 0;
+    // в фазе берётся чаще из двух: усиленный Мотор (уровень 28) бьётся часто с самого начала
+    const own = this.boss.pulseEverySec ?? 0;
+    const inPhase = this.phase()?.pulseEverySec ?? 0;
+    return own > 0 && inPhase > 0 ? Math.min(own, inPhase) : own || inPhase;
+  }
+
+  /** Как часто глушит башни рядом (Колосс — всегда, Разум — в своих фазах), секунд; 0 — не глушит. */
+  get quakeEvery(): number {
+    return this.boss ? (this.phase()?.quakeEverySec ?? this.boss.quakeEverySec ?? 0) : 0;
+  }
+
+  /** Глава 15: во сколько раз прочность уже выросла от гибелей (1 — не росла). */
+  fedMul = 1;
+  private fedRing: Phaser.GameObjects.Image | null = null;
+
+  /** Крепнет ли от гибелей и как: доля за одну, предел, на каком расстоянии (0 — на всём поле); null — не крепнет. Разум — только до своей второй фазы. */
+  get feastPlan(): { share: number; maxMul: number; radiusPx: number } | null {
+    if (this.boss) {
+      const share = this.boss.feedShare ?? 0;
+      return share > 0 && this.phaseIndex === 0 ? { share, maxMul: this.boss.feedMaxMul ?? 1, radiusPx: this.boss.feedRadius ?? 0 } : null;
+    }
+    return this.kind === 'scavenger' ? CONFIG.feastRules : null;
+  }
+
+  /** Рядом погибла бактерия: прочность (полная и оставшаяся) больше на долю начальной, не выше предела; тело чуть растёт, вокруг — короткая вспышка-кольцо. Вернёт, выросла ли. */
+  feast(share: number, maxMul: number): boolean {
+    const next = Math.min(maxMul, this.fedMul + share);
+    if (next <= this.fedMul + 1e-9 || this.hp <= 0) return false;
+    const base = this.maxHp / this.fedMul;
+    const add = base * (next - this.fedMul);
+    this.fedMul = next;
+    this.maxHp += add;
+    this.hp += add;
+    const k = 1 + (CONFIG.feastRules.growMax * (next - 1)) / Math.max(0.01, maxMul - 1);
+    this.radius = extentOf(this.kind) * this.visual * k;
+    this.shape.setScale(this.visual * k);
+    if (!this.fedRing) {
+      this.fedRing = fedRingImage(this.scene, CONFIG.types[this.kind].radius);
+      this.shape.add(this.fedRing);
+    }
+    this.scene.tweens.killTweensOf(this.fedRing);
+    this.fedRing.setAlpha(1);
+    this.scene.tweens.add({ targets: this.fedRing, alpha: 0, duration: 500 });
+    this.drawnHp = this.hp;
+    this.redraw();
+    this.updateBar();
+    return true;
+  }
+
+  /** Яйцо треснуло: вот-вот вылупится (рисунок поверх целого). */
+  showCrack(): void {
+    if (this.hatchCrack) return;
+    this.hatchCrack = eggImage(this.scene, this.radius, true);
+    this.shape.add(this.hatchCrack);
+  }
+
+  /** Роет ли ход на развилке: Бурильщик — один раз; Крот — на каждой; Костолом — пока не началась вторая фаза; замёрзшие и прилипшие — нет. */
+  get canDrill(): boolean {
+    if (this.kind !== 'driller' || this.hp <= 0 || this.frozen || this.trapLeft > 0) return false;
+    return this.boss ? this.boss.drills === true && !this.phase() : this.tunnelsDug === 0;
+  }
+
+  /** Ушла в ход: место на дорожке — уже точка выхода, на поле — под землёй между развилкой и выходом; не видна башням и неуязвима. */
+  private startTunnel(exit: { edge: Edge; s: number }): void {
+    const from = pointAt(this.edge, this.edge.length);
+    const to = pointAt(exit.edge, exit.s);
+    this.edge = exit.edge;
+    this.s = exit.s;
+    this.tunnel = { x: from.x, y: from.y, toX: to.x, toY: to.y, length: Math.max(1, Math.hypot(to.x - from.x, to.y - from.y)), done: 0 };
+    this.tunnelsDug++;
+    this.hidden = true;
+    this.shape.setAlpha(DIVE_ALPHA);
+    this.place();
+  }
+
   private place(): void {
+    if (this.tunnel) {
+      const t = this.tunnel;
+      const k = t.done / t.length;
+      this.x = t.x + (t.toX - t.x) * k;
+      this.y = t.y + (t.toY - t.y) * k;
+      this.container.setPosition(this.x, this.y);
+      this.container.setRotation(Math.atan2(t.toY - t.y, t.toX - t.x) - Math.PI);
+      return;
+    }
     const p = pointAt(this.edge, this.s);
     this.x = p.x;
     this.y = p.y;
     this.container.setPosition(p.x, p.y);
     // Палочка вытянута вдоль движения
     if (this.kind === 'rod' || this.kind === 'runner') this.container.setRotation(p.angle + Math.PI / 2);
+    // Бур смотрит по ходу (рисунок — влево)
+    if (this.kind === 'driller') this.container.setRotation(p.angle - Math.PI);
   }
 
   /** Полоска прочности: видна, пока HP меньше полного; цвет от зелёного к красному, ширина — по размеру бактерии. */

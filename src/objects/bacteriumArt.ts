@@ -7,7 +7,7 @@ type Kind = keyof typeof CONFIG.types;
 /** Какую долю радиуса (у палочки — половины ширины) занимает оболочка при полном HP (у кокка и споры оболочка тонкая и не меняется).
  *  Доля меньше половины, поэтому тело внутри не исчезает при любом числе HP в config.ts (раньше толщина росла на фиксированное число
  *  пикселей за каждое HP, и у бронированной с 14 HP радиус тела выходил отрицательным — режим canvas на этом падал). */
-const SHELL_MAX_SHARE: Record<Kind, number> = { coccus: 0, rod: 0.45, splitter: 0.4, armored: 0.45, spore: 0, swarm: 0, runner: 0.4, healer: 0.3, slick: 0.25, regen: 0.3, commander: 0.3, brood: 0.3, giant: 0.4, leaper: 0.3, phago: 0.35, stealth: 0.2, toxin: 0.3, mutant: 0.3, parasite: 0.3, film: 0.25, spitter: 0.25, thief: 0.3, carrier: 0.25, ram: 0.25, merger: 0.25, popper: 0.25, tracker: 0.25, resistant: 0.3, diver: 0.3, shielder: 0.3 };
+const SHELL_MAX_SHARE: Record<Kind, number> = { coccus: 0, rod: 0.45, splitter: 0.4, armored: 0.45, spore: 0, swarm: 0, runner: 0.4, healer: 0.3, slick: 0.25, regen: 0.3, commander: 0.3, brood: 0.3, giant: 0.4, leaper: 0.3, phago: 0.35, stealth: 0.2, toxin: 0.3, mutant: 0.3, parasite: 0.3, film: 0.25, spitter: 0.25, thief: 0.3, carrier: 0.25, ram: 0.25, merger: 0.25, popper: 0.25, tracker: 0.25, resistant: 0.3, diver: 0.3, shielder: 0.3, driller: 0.3, nester: 0.3, egg: 0, scavenger: 0.3 };
 const SHELL_BASE = 4;
 /** Самая тонкая и самая толстая оболочка вида, пикселей (при 1 HP и при полном HP): по ним картинки тела округляются до немногих толщин (`styleBodyKey`). */
 export function shellRange(kind: Kind): [number, number] {
@@ -166,6 +166,13 @@ export function bodyHalfSize(kind: Kind): { hx: number; hy: number } {
   if (kind === 'diver') return { hx: r * 1.45 + pad, hy: r * 1.45 + pad };
   // глава 12: зубцы Бастиона и стена Цитадели
   if (kind === 'shielder') return { hx: r * 1.4 + pad, hy: r * 1.4 + pad };
+  // глава 13: буры и лапы
+  if (kind === 'driller') return { hx: r * 1.68 + pad, hy: r * 1.68 + pad };
+  // глава 14: яйца за спиной, сосуды Мотора, тень яйца
+  if (kind === 'nester') return { hx: r * 1.5 + pad, hy: r * 1.5 + pad };
+  if (kind === 'egg') return { hx: r * 1.25 + pad, hy: r * 1.25 + pad };
+  // глава 15: бахрома, перья, разряды Разума
+  if (kind === 'scavenger') return { hx: r * 1.52 + pad, hy: r * 1.52 + pad };
   if (kind === 'mutant') return { hx: r * 1.2 + pad, hy: r * 1.2 + pad };
   return { hx: r + pad, hy: r + pad };
 }
