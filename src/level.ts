@@ -37,6 +37,8 @@ export interface MapSpec {
   septa?: ReadonlyArray<PlaqueSpec>;
   /** Кости (глава 13): каждая — клетки подряд в ряд или в столбец; строить нельзя, луч и свет не проходят (как зуб), рисуется одной костью. */
   bones?: ReadonlyArray<PlaqueSpec>;
+  /** Извилины (глава 15): каждая — клетки подряд в ряд или в столбец; строить нельзя, луч и свет не проходят (как зуб), рисуется одной складкой. */
+  gyri?: ReadonlyArray<PlaqueSpec>;
   /** Клапан (глава 14): два ребра (откуда, куда) — открыто всегда одно, меняются каждые `valveRules.everyWaves` волн. */
   valve?: readonly [readonly [string, string], readonly [string, string]];
   /** Желчный проток (глава 10): зона `acid` рисуется потёками желчи — действует так же, как кислота. */
@@ -295,6 +297,26 @@ const HEART_FLOW: ReadonlyArray<readonly [string, string]> = [['U1', 'U2'], ['L1
 /** Клапан: у начала верхнего и нижнего путей. */
 const HEART_VALVE = [['S1', 'U1'], ['S1', 'L1']] as const;
 
+/**
+ * Узлы карты «Мозг» (глава 15, уровни 29–30; план docs/levels30-enemies-plan-2026-10-26.md, п. 7; состав — docs/chapter15-build-2026-12-22.md): вход справа (A),
+ * B — второй вход сверху справа (уровень 30, сразу в верхнюю ветку). Верхнее полушарие U1 → U2 → U3 → K и нижнее D1 → D2 → D3; между ними — перемычка C (в неё — из U2 и D2).
+ * Пути сходятся в J; изгиб у выхода G1–G2 — по правилу карт.
+ */
+const BRAIN_NODES: Record<string, readonly [number, number]> = {
+  A: [18.6, 7.0], B: [18.6, 1.8],
+  S1: [16.4, 7.0], U1: [14.2, 2.4], U2: [11.8, 4.2], U3: [9.0, 1.8], K: [6.4, 4.0], C: [9.0, 7.0], D1: [14.2, 11.6], D2: [11.8, 9.8], D3: [9.0, 12.2],
+  J: [5.0, 8.0], G1: [3.2, 11.2], G2: [1.6, 5.8],
+  X: [-1, 6.6],
+};
+/** Общая часть карты «Мозг»: два полушария, перемычка, слияние и изгиб у выхода. */
+const BRAIN_BODY: ReadonlyArray<readonly [string, string]> = [
+  ['A', 'S1'], ['S1', 'U1'], ['U1', 'U2'], ['U2', 'U3'], ['U3', 'K'], ['K', 'J'], ['S1', 'D1'], ['D1', 'D2'], ['D2', 'D3'], ['D3', 'J'], ['U2', 'C'], ['D2', 'C'], ['C', 'J'], ['J', 'G1'], ['G1', 'G2'], ['G2', 'X'],
+];
+/** Извилины карты «Мозг» (клетки поля): между полушариями и перемычкой. */
+const BRAIN_GYRI: ReadonlyArray<PlaqueSpec> = [{ cells: [[16, 8], [17, 8], [18, 8]] }, { cells: [[11, 6], [12, 6]] }, { cells: [[11, 12], [12, 12]] }];
+/** Темнота карты «Мозг»: у нижнего полушария. */
+const BRAIN_DARK: ReadonlyArray<readonly [number, number, number, number]> = [[14, 13, 18, 14]];
+
 const fromMockup = (col: number, row: number): readonly [number, number] => [col * 0.75 - 0.5, (row + 0.5) * 0.75 - 0.5];
 
 /**
@@ -304,7 +326,7 @@ const fromMockup = (col: number, row: number): readonly [number, number] => [col
  *  nose — «Нос» уровня 2 (план docs/level2-plan-2026-10-23.md, раздел 2.5; макет `?map=2`): два входа, два канала до организма, перемычка из верхнего канала в нижний; три маршрута, верхний канал получает 25 % бактерий, нижний — 75 %.
  *   У спусков каналов — изгибы (узлы UD и LD; решение владельца 18 ноября 2026, сообщение 1, п. 3): по правилу карт (docs/td-rules.md) для каждого пути есть клетка, где одна бактерия проходит под Таблеткой ≥ 700 px (qa/map-check.mjs).
  */
-export const MAPS: Record<'roots' | 'throat' | 'nose' | 'mouth3' | 'mouth4' | 'ear5' | 'ear6' | 'skin7' | 'skin8' | 'lungs9' | 'lungs10' | 'stomach11' | 'stomach12' | 'intestine13' | 'intestine14' | 'bladder15' | 'bladder16' | 'kidney17' | 'kidney18' | 'liver19' | 'liver20' | 'blood21' | 'blood22' | 'lymph23' | 'lymph24' | 'bones25' | 'bones26' | 'heart27' | 'heart28', MapSpec> = {
+export const MAPS: Record<'roots' | 'throat' | 'nose' | 'mouth3' | 'mouth4' | 'ear5' | 'ear6' | 'skin7' | 'skin8' | 'lungs9' | 'lungs10' | 'stomach11' | 'stomach12' | 'intestine13' | 'intestine14' | 'bladder15' | 'bladder16' | 'kidney17' | 'kidney18' | 'liver19' | 'liver20' | 'blood21' | 'blood22' | 'lymph23' | 'lymph24' | 'bones25' | 'bones26' | 'heart27' | 'heart28' | 'brain29' | 'brain30', MapSpec> = {
   roots: {
     cols: 24,
     rows: 19,
@@ -629,13 +651,35 @@ export const MAPS: Record<'roots' | 'throat' | 'nose' | 'mouth3' | 'mouth4' | 'e
     blood: true,
     valve: HEART_VALVE,
   },
+  /** «Мозг» уровня 29 (глава 15): один вход справа, два полушария и перемычка между ними; извилины, темнота, эритроциты. */
+  brain29: {
+    cols: 24,
+    rows: 19,
+    nodes: BRAIN_NODES,
+    edges: BRAIN_BODY,
+    startCenter: [9.0, 7.0],
+    gyri: BRAIN_GYRI,
+    dark: BRAIN_DARK,
+    rbc: true,
+  },
+  /** «Мозг» уровня 30: та же карта, второй вход сверху справа — сразу в верхнее полушарие (узел U1). */
+  brain30: {
+    cols: 24,
+    rows: 19,
+    nodes: BRAIN_NODES,
+    edges: [['B', 'U1'], ...BRAIN_BODY],
+    startCenter: [9.0, 7.0],
+    gyri: BRAIN_GYRI,
+    dark: BRAIN_DARK,
+    rbc: true,
+  },
 };
 
 /** Какая карта у уровня: уровень 1 — «Горло», уровень 2 — «Нос», уровни 3–4 — «Рот», остальные пока «корни» (свои карты уровней 3–4 — после макетов, решение владельца 18 октября 2026).
  *  В режиме проверки без `&levelwaves` — всегда «корни»: прежний тестовый уровень, на котором построены проверки механик. */
 export function mapOfLevel(level: number): keyof typeof MAPS {
   if (!LEVEL_WAVES) return 'roots';
-  return level === 1 ? 'throat' : level === 2 ? 'nose' : level === 3 ? 'mouth3' : level === 4 ? 'mouth4' : level === 5 ? 'ear5' : level === 6 ? 'ear6' : level === 7 ? 'skin7' : level === 8 ? 'skin8' : level === 9 ? 'lungs9' : level === 10 ? 'lungs10' : level === 11 ? 'stomach11' : level === 12 ? 'stomach12' : level === 13 ? 'intestine13' : level === 14 ? 'intestine14' : level === 15 ? 'bladder15' : level === 16 ? 'bladder16' : level === 17 ? 'kidney17' : level === 18 ? 'kidney18' : level === 19 ? 'liver19' : level === 20 ? 'liver20' : level === 21 ? 'blood21' : level === 22 ? 'blood22' : level === 23 ? 'lymph23' : level === 24 ? 'lymph24' : level === 25 ? 'bones25' : level === 26 ? 'bones26' : level === 27 ? 'heart27' : level === 28 ? 'heart28' : 'roots';
+  return level === 1 ? 'throat' : level === 2 ? 'nose' : level === 3 ? 'mouth3' : level === 4 ? 'mouth4' : level === 5 ? 'ear5' : level === 6 ? 'ear6' : level === 7 ? 'skin7' : level === 8 ? 'skin8' : level === 9 ? 'lungs9' : level === 10 ? 'lungs10' : level === 11 ? 'stomach11' : level === 12 ? 'stomach12' : level === 13 ? 'intestine13' : level === 14 ? 'intestine14' : level === 15 ? 'bladder15' : level === 16 ? 'bladder16' : level === 17 ? 'kidney17' : level === 18 ? 'kidney18' : level === 19 ? 'liver19' : level === 20 ? 'liver20' : level === 21 ? 'blood21' : level === 22 ? 'blood22' : level === 23 ? 'lymph23' : level === 24 ? 'lymph24' : level === 25 ? 'bones25' : level === 26 ? 'bones26' : level === 27 ? 'heart27' : level === 28 ? 'heart28' : level === 29 ? 'brain29' : level === 30 ? 'brain30' : 'roots';
 }
 
 /** Карта, по которой сейчас идёт партия (меняется `useLevelMap` перед стартом уровня); все таблицы ниже пересчитываются вместе с ней. */
@@ -869,11 +913,11 @@ export function useLevelMap(level: number): void {
   ACID_TILES = acid;
   ACID_EDGES = new Set([...acidEdges].filter((id) => id >= 0));
   PLUG_LOCKED = plugLocked;
-  const obstacles = QA_OBSTACLES && id === 'roots' ? qaObstacles(path, blocked) : { teeth: [...(LEVEL.teeth ?? []), ...(LEVEL.bones ?? []).flatMap((p) => p.cells)], plaque: LEVEL.plaque ?? [] };
+  const obstacles = QA_OBSTACLES && id === 'roots' ? qaObstacles(path, blocked) : { teeth: [...(LEVEL.teeth ?? []), ...[...(LEVEL.bones ?? []), ...(LEVEL.gyri ?? [])].flatMap((p) => p.cells)], plaque: LEVEL.plaque ?? [] };
   // клетка с препятствием рисуется самим препятствием, а не штриховкой закрытой клетки
   for (const [c, r] of [...obstacles.teeth, ...obstacles.plaque.flatMap((p) => p.cells), ...(LEVEL.cartilage ?? []), ...(LEVEL.scars ?? []), ...septumCells()]) blocked.delete(cellKey(c, r));
   CARTILAGE_TILES = new Set([...(LEVEL.cartilage ?? []), ...(LEVEL.scars ?? []), ...septumCells()].map(([c, r]) => cellKey(c, r)));
-  BONE_TILES = new Set((LEVEL.bones ?? []).flatMap((p) => p.cells).map(([c, r]) => cellKey(c, r)));
+  BONE_TILES = new Set([...(LEVEL.bones ?? []), ...(LEVEL.gyri ?? [])].flatMap((p) => p.cells).map(([c, r]) => cellKey(c, r)));
   SEPTUM_TILES = new Set(septumCells().map(([c, r]) => cellKey(c, r)));
   SCAR_TILES = new Set((LEVEL.scars ?? []).map(([c, r]) => cellKey(c, r)));
   const dark = new Set<string>();

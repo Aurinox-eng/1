@@ -13,12 +13,13 @@ import { LEVEL_WAVES, QA_CONDITION } from './debug';
  * «Жар» — бактерии и башни быстрее; «Тромб» — ветка с тромбом закрыта до волны `thrombus.untilWave`;
  * «Лимфоузлы» — мини-боссы прочнее, ДНК за первую победу над ними больше; «Иммунный ответ» — жизней больше, награда меньше;
  * «Ломкость» — Холод держит дольше, бактерии быстрее; «Перелом» — стартовых монет меньше;
- * «Аритмия» — паузы между волнами случайные; «Тахикардия» — бактерии быстрее, награда больше.
+ * «Аритмия» — паузы между волнами случайные; «Тахикардия» — бактерии быстрее, награда больше;
+ * «Барьер» — первые волны урон башен меньше; «Мигрень» — раз в `migraine.everySec` секунд все башни ненадолго заглушены.
  * Условие берётся по таблице `conditions.byLevel` (в режиме проверки — только с `&levelwaves`, как карта и волны уровня); `?qa&cond=…` ставит условие на любом уровне.
  */
-export type ConditionId = 'sweet' | 'nosell' | 'congestion' | 'reserve' | 'swelling' | 'crust' | 'sneeze' | 'breath' | 'acidic' | 'hunger' | 'flora' | 'peristalsis' | 'flush' | 'resistance' | 'filter' | 'dehydration' | 'detox' | 'exacerbation' | 'heat' | 'thrombus' | 'lymphnodes' | 'immune' | 'fragility' | 'fracture' | 'arrhythmia' | 'tachycardia';
+export type ConditionId = 'sweet' | 'nosell' | 'congestion' | 'reserve' | 'swelling' | 'crust' | 'sneeze' | 'breath' | 'acidic' | 'hunger' | 'flora' | 'peristalsis' | 'flush' | 'resistance' | 'filter' | 'dehydration' | 'detox' | 'exacerbation' | 'heat' | 'thrombus' | 'lymphnodes' | 'immune' | 'fragility' | 'fracture' | 'arrhythmia' | 'tachycardia' | 'barrier' | 'migraine';
 
-const IDS: ReadonlyArray<ConditionId> = ['sweet', 'nosell', 'congestion', 'reserve', 'swelling', 'crust', 'sneeze', 'breath', 'acidic', 'hunger', 'flora', 'peristalsis', 'flush', 'resistance', 'filter', 'dehydration', 'detox', 'exacerbation', 'heat', 'thrombus', 'lymphnodes', 'immune', 'fragility', 'fracture', 'arrhythmia', 'tachycardia'];
+const IDS: ReadonlyArray<ConditionId> = ['sweet', 'nosell', 'congestion', 'reserve', 'swelling', 'crust', 'sneeze', 'breath', 'acidic', 'hunger', 'flora', 'peristalsis', 'flush', 'resistance', 'filter', 'dehydration', 'detox', 'exacerbation', 'heat', 'thrombus', 'lymphnodes', 'immune', 'fragility', 'fracture', 'arrhythmia', 'tachycardia', 'barrier', 'migraine'];
 const QA_PICK: ConditionId | null = IDS.find((id) => id === QA_CONDITION) ?? null;
 
 /** Условие уровня `level` (нет — null). */
@@ -89,7 +90,23 @@ export function conditionLives(): number {
 
 /** «Резистентность» (уровень 16): множитель урона башни вида `towerId` (удар и яд); у остальных башен и без условия — 1. */
 export function conditionTowerDamageMul(towerId: string): number {
-  return active === 'resistance' && towerId === CONFIG.conditions.resistance.tower ? CONFIG.conditions.resistance.damageMul : 1;
+  return (active === 'resistance' && towerId === CONFIG.conditions.resistance.tower ? CONFIG.conditions.resistance.damageMul : 1) * conditionBarrierMul();
+}
+
+/** Номер волны, которая идёт сейчас (сцена ставит его в начале каждой волны; нужен «Барьеру»). */
+let currentWave = 1;
+export function setConditionWave(wave: number): void {
+  currentWave = wave;
+}
+
+/** «Барьер» (уровень 29): множитель урона всех башен в первые `barrier.waves` волн; дальше и без условия — 1. */
+export function conditionBarrierMul(): number {
+  return active === 'barrier' && currentWave <= CONFIG.conditions.barrier.waves ? CONFIG.conditions.barrier.damageMul : 1;
+}
+
+/** «Мигрень» (уровень 30): как часто и на сколько секунд глушатся все башни; null — условия нет. */
+export function conditionMigraine(): { everySec: number; sec: number } | null {
+  return active === 'migraine' ? CONFIG.conditions.migraine : null;
 }
 
 /** «Фильтр» (уровень 17): сколько жизней отнимает дошедшая обычная бактерия вида `kind`, у которой без условия `damage` (боссы сюда не попадают). */
@@ -230,6 +247,8 @@ export function conditionLine(id: ConditionId): string {
   if (id === 'fragility') return t('condFragility', { mul: CONFIG.conditions.fragility.freezeMul, pct: Math.round((CONFIG.conditions.fragility.speedMul - 1) * 100) });
   if (id === 'arrhythmia') return t('condArrhythmia', { min: CONFIG.conditions.arrhythmia.pauseMinSec, max: CONFIG.conditions.arrhythmia.pauseMaxSec });
   if (id === 'tachycardia') return t('condTachycardia', { pct: Math.round((CONFIG.conditions.tachycardia.speedMul - 1) * 100), coins: Math.round((CONFIG.conditions.tachycardia.rewardMul - 1) * 100) });
+  if (id === 'barrier') return t('condBarrier', { n: CONFIG.conditions.barrier.waves, pct: Math.round((1 - CONFIG.conditions.barrier.damageMul) * 100) });
+  if (id === 'migraine') return t('condMigraine', { every: CONFIG.conditions.migraine.everySec, sec: CONFIG.conditions.migraine.sec });
   if (id === 'fracture') return t('condFracture', { pct: Math.round((1 - CONFIG.conditions.fracture.startCoinsMul) * 100) });
   return t('condNoSell');
 }

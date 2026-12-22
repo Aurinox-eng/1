@@ -30,8 +30,9 @@ import { Plug } from '../objects/Plug';
 import { cartilageImage, spitBlobImage } from '../objects/chapter3Art';
 import { septumImage } from '../objects/chapter9Art';
 import { boneImage, tunnelMoundImage, tunnelMouthImage } from '../objects/chapter13Art';
+import { CH15_COLORS, gyrusImage } from '../objects/chapter15Art';
 import { CH14_COLORS, pulseRingImage, valveImage } from '../objects/chapter14Art';
-import { activeCondition, canSell, conditionFlush, conditionIncomeMul, conditionHealShare, conditionLifeDamage, conditionLives, conditionFreezeMul, conditionStartCoinsMul, conditionPauseMul, conditionRandomPause, conditionPoisonMul, conditionTowerDamageMul, conditionRangeMul, conditionPuddleSecMul, conditionRewardMul, conditionSneeze, conditionSpawnGapMul, conditionStartCoins, conditionThrombusUntil, conditionTowerSpeedMul, conditionWaveMul, levelCondition, setActiveCondition, towerLimit } from '../conditions';
+import { activeCondition, canSell, conditionFlush, conditionIncomeMul, conditionHealShare, conditionLifeDamage, conditionLives, conditionFreezeMul, conditionStartCoinsMul, conditionPauseMul, conditionRandomPause, conditionPoisonMul, conditionTowerDamageMul, conditionBarrierMul, conditionMigraine, setConditionWave, conditionRangeMul, conditionPuddleSecMul, conditionRewardMul, conditionSneeze, conditionSpawnGapMul, conditionStartCoins, conditionThrombusUntil, conditionTowerSpeedMul, conditionWaveMul, levelCondition, setActiveCondition, towerLimit } from '../conditions';
 import { conditionIconImage, toothImage } from '../objects/chapter2Art';
 import { Trap } from '../objects/Trap';
 import { Antibody } from '../objects/Antibody';
@@ -186,6 +187,7 @@ export class GameScene extends Phaser.Scene {
   coinsStolen = 0;
   /** «Чих» (уровень 9): секунд с прошлого чиха и сколько чихов было за партию (для проверок). */
   private sneezeClock = 0;
+  private migraineClock = 0;
   /** Пищевой комок (глава 6): часы до следующего, сам комок (картинка, центр, сдвиг за всё время, сколько секунд висит) и счётчики для проверок. */
   private bolusClock = 0;
   private bolus: { img: Phaser.GameObjects.Image; x: number; y: number; x0: number; dx: number; left: number } | null = null;
@@ -457,6 +459,7 @@ export class GameScene extends Phaser.Scene {
     this.rewardPool = 0;
     this.coinsStolen = 0;
     this.sneezeClock = 0;
+    this.migraineClock = 0;
     this.sneezes = 0;
     this.bolusClock = 0;
     this.bolus = null;
@@ -532,6 +535,7 @@ export class GameScene extends Phaser.Scene {
     // перезапуск на той же карте: пробки снова целы, ветки закрыты
     closePlugs();
     setValve(0);
+    setConditionWave(1);
     this.traps = [];
     this.antibodies = [];
     this.drips = [];
@@ -616,6 +620,13 @@ export class GameScene extends Phaser.Scene {
       const last = tileCenter(bone.cells[bone.cells.length - 1][0], bone.cells[bone.cells.length - 1][1]);
       const vertical = bone.cells.length > 1 && bone.cells[0][0] === bone.cells[1][0];
       mapLayer.add(boneImage(this, bone.cells.length, CONFIG.map.tile - 8, CONFIG.map.tile, vertical).setPosition((first.x + last.x) / 2, (first.y + last.y) / 2));
+    }
+    // Извилины (глава 15): одна складка — на все свои клетки
+    for (const gyrus of LEVEL.gyri ?? []) {
+      const first = tileCenter(gyrus.cells[0][0], gyrus.cells[0][1]);
+      const last = tileCenter(gyrus.cells[gyrus.cells.length - 1][0], gyrus.cells[gyrus.cells.length - 1][1]);
+      const vertical = gyrus.cells.length > 1 && gyrus.cells[0][0] === gyrus.cells[1][0];
+      mapLayer.add(gyrusImage(this, gyrus.cells.length, CONFIG.map.tile - 6, CONFIG.map.tile, vertical).setPosition((first.x + last.x) / 2, (first.y + last.y) / 2));
     }
     // Перегородки (глава 9): одна перегородка — полоса через свои клетки (в ряд или в столбец)
     for (const septum of LEVEL.septa ?? []) {
@@ -833,6 +844,7 @@ export class GameScene extends Phaser.Scene {
     this.applyShields(dt);
     this.applySteals();
     this.applySneeze(dt);
+    this.applyMigraine(dt);
     this.applyMerges();
     for (const bacterium of this.bacteria) {
       const leaps = bacterium.leaps;
@@ -928,6 +940,7 @@ export class GameScene extends Phaser.Scene {
     const w = CONFIG.waves;
     this.dissolveThrombus(this.waveIdx + 1);
     this.turnValve(this.waveIdx + 1);
+    setConditionWave(this.waveIdx + 1);
     this.payProbiotics();
     // Улучшение «Подкрепление»: монеты в начале каждой волны (число бактерий на сумму не влияет)
     const reinforcement = waveCoinsBonus();
@@ -1303,7 +1316,7 @@ export class GameScene extends Phaser.Scene {
     } else if (st.targeting === 'trap') {
       // Пластырь: ловушка на дорожке под этой бактерией (первой из подходящих; с мутацией «Две ловушки» — и под следующей)
       if (target.trapped || CONFIG.types[target.kind].trapImmune > 0) return false;
-      target.trap(st.trapSec, st.trapDps);
+      target.trap(st.trapSec, st.trapDps * conditionBarrierMul()); // «Барьер» (уровень 29): слабее и ловушка
       this.traps.push(new Trap(this, this.puddleLayer, target.x, target.y, pointAt(target.edge, target.s).angle, target));
       this.trapsMade++;
       this.effects.flash(target.x, target.y, target.radius * 0.8, COLORS.patch);
@@ -1469,7 +1482,7 @@ export class GameScene extends Phaser.Scene {
     for (const bacterium of [...this.bacteria]) {
       for (const puddle of this.puddles) {
         if (bacterium.hp <= 0 || !puddle.covers(bacterium)) continue;
-        if (puddle.poison > 0 && bacterium.drain(puddle.poison * dt)) {
+        if (puddle.poison > 0 && bacterium.drain(puddle.poison * conditionBarrierMul() * dt)) {
           this.killBacterium(bacterium);
           break;
         }
@@ -1973,6 +1986,37 @@ export class GameScene extends Phaser.Scene {
     if (QA_MODE) qaLog(this, 'sneeze', { n: this.sneezes, wave: this.waveIdx, count: this.bacteria.length });
   }
 
+  /** «Мигрень» (уровень 30): раз в `migraine.everySec` секунд все башни заглушены на `migraine.sec` секунд (кроме защищённых от глушения). */
+  private applyMigraine(dt: number): void {
+    const migraine = conditionMigraine();
+    if (!migraine) return;
+    this.migraineClock += dt;
+    if (this.migraineClock < migraine.everySec) return;
+    this.migraineClock -= migraine.everySec;
+    let hit = 0;
+    for (const tower of this.towers) {
+      if (tower.isDisabled || tower.immune) continue;
+      tower.disable(migraine.sec);
+      this.disables++;
+      this.effects.zap(tower.x, tower.y);
+      hit++;
+    }
+    if (hit > 0) sfx.disabled();
+    if (QA_MODE) qaLog(this, 'migraine', { towers: hit, wave: this.waveIdx });
+  }
+
+  /** Глава 15: погибла бактерия — Падальщики рядом, Стервятник и Разум крепнут. Яйцо (глава 14) за гибель не считается. */
+  private feedOn(dead: Bacterium): void {
+    if (dead.kind === 'egg') return;
+    for (const b of this.bacteria) {
+      if (b === dead || b.hp <= 0) continue;
+      const plan = b.feastPlan;
+      if (!plan) continue;
+      if (plan.radiusPx > 0 && Math.hypot(b.x - dead.x, b.y - dead.y) > plan.radiusPx) continue;
+      if (b.feast(plan.share, plan.maxMul) && QA_MODE) qaLog(this, 'feed', { id: b.id, boss: b.bossId ?? null, mul: b.fedMul, maxHp: b.maxHp });
+    }
+  }
+
   /** Носитель и Сундук (глава 5) убиты: капсула ДНК к очкам партии (`carrierRules.capsuleDna` × `capsuleDnaMul` босса). */
   private dropCapsule(b: Bacterium): void {
     const n = Math.round(CONFIG.carrierRules.capsuleDna * (b.boss?.capsuleDnaMul ?? 1));
@@ -2323,11 +2367,11 @@ export class GameScene extends Phaser.Scene {
     this.tweens.add({ targets: ring, scale: 1, alpha: 0, duration: 450, ease: 'Quad.easeOut', onComplete: () => ring.destroy() });
   }
 
-  /** Глава 14: сотрясение Колосса глушит башни рядом, удар Мотора ненадолго ускоряет всех бактерий на поле. */
+  /** Главы 14–15: сотрясение Колосса и разряды Разума глушат башни рядом, удар Мотора ненадолго ускоряет всех бактерий на поле. */
   private updateHeartBosses(boss: Bacterium, dt: number): void {
     const spec = boss.boss;
     if (!spec || boss.held) return;
-    const quakeEvery = spec.quakeEverySec ?? 0;
+    const quakeEvery = boss.quakeEvery;
     if (quakeEvery > 0) {
       boss.quakeClock += dt;
       if (boss.quakeClock >= quakeEvery) {
@@ -2342,7 +2386,7 @@ export class GameScene extends Phaser.Scene {
           hit++;
         }
         if (hit > 0) sfx.disabled();
-        this.pulseRing(boss.x, boss.y, radius, CH14_COLORS.colossusRing);
+        this.pulseRing(boss.x, boss.y, radius, boss.bossId === 'mind' ? CH15_COLORS.mindRing : CH14_COLORS.colossusRing);
         if (QA_MODE) qaLog(this, 'quake', { id: boss.id, towers: hit });
       }
     }
@@ -2637,6 +2681,7 @@ export class GameScene extends Phaser.Scene {
     this.splitIntoChildren(bacterium);
     this.leaveCloud(bacterium);
     this.popPush(bacterium);
+    this.feedOn(bacterium);
     if (bacterium.boss) {
       sfx.bossDown();
       this.bossDefeated(bacterium);

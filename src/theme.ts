@@ -101,6 +101,8 @@ export const COLORS = {
     /** Наседка и её яйцо (глава 14; лист главы 14, `src/objects/chapter14Art.ts`). */
     nester: { body: 0xf0c4b0, shell: 0x8a5a4c, crack: 0x5a3428 },
     egg: { body: 0xfff4dc, shell: 0x8a6a4c, crack: 0x4a2c18 },
+    /** Падальщик (глава 15; лист главы 15, `src/objects/chapter15Art.ts`). */
+    scavenger: { body: 0x9aa07c, shell: 0x3c4030, crack: 0x20241a },
   } satisfies Record<Kind, { body: number; shell: number; crack: number }>,
   /** Крест лекаря, аура лекаря, лужа сиропа и луч шприца. */
   cross: 0xe0457a,

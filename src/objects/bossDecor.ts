@@ -31,6 +31,9 @@ export const CH11_BOSS_ART: Partial<Record<BossId, 'deep' | 'clot'>> = { deep: '
 /** Боссы главы 12 со своим рисунком тела по листу главы (`chapter12Art.ts`). */
 export const CH12_BOSS_ART: Partial<Record<BossId, 'bastion' | 'citadel'>> = { bastion: 'bastion', citadel: 'citadel' };
 
+/** Боссы главы 15 со своим рисунком тела по листу главы (`chapter15Art.ts`). */
+export const CH15_BOSS_ART: Partial<Record<BossId, 'vulture' | 'mind'>> = { vulture: 'vulture', mind: 'mind' };
+
 /** Боссы главы 14 со своим рисунком тела по листу главы (`chapter14Art.ts`). */
 export const CH14_BOSS_ART: Partial<Record<BossId, 'clutch' | 'colossus' | 'motor'>> = { clutch: 'clutch', colossus: 'colossus', motor: 'motor' };
 

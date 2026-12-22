@@ -72,6 +72,12 @@
     "towers_only": "ch14"
   },
   {
+    "group": "Глава 15: Падальщик, Стервятник, Разум, карта «Мозг», извилины, условия «Барьер» и «Мигрень» (towers, часть 10)",
+    "key": "towers-j",
+    "scenarios": "towers",
+    "towers_only": "ch15"
+  },
+  {
     "group": "Карточка, слияние, мутации, «Продолжить» в режиме постройки, клавиши (card, merge, mutations, sell, special, strip, sell-gap, resume-tap, keys)",
     "key": "card",
     "scenarios": "card merge mutations sell special strip sell-gap resume-tap keys",

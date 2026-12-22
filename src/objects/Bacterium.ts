@@ -10,8 +10,9 @@ import { artDensity, artImage, bakeArt, discImage, ringImage, setArt, squareBox,
 import type { Tower } from './Tower';
 import { bodyHalfSize, crackCount, drawCracks, drawShape, hasRadialCracks, shellWidth, SPLITTER_LOBE_OFFSET } from './bacteriumArt';
 import { eggImage } from './chapter14Art';
-import { BLINK_EVERY_SEC, BLINK_SEC, BREATH_AMP, EYES_DRAWN, BREATH_SEC, BREATH_STEP, type Eyes, styleBodyBox, styleBodyKey, styleCh2BossKey, styleCh3BossKey, styleCh4BossKey, styleCh5BossKey, styleCh6BossKey, styleCh7BossKey, styleCh8BossKey, styleCh9BossKey, styleCh10Key, styleCh11Key, styleCh12Key, styleCh13Key, styleCh14Key, styleMergedKey } from './styleArt';
-import { BOSS_TINT, CH2_BOSS_ART, CH3_BOSS_ART, CH4_BOSS_ART, CH5_BOSS_ART, CH6_BOSS_ART, CH7_BOSS_ART, CH8_BOSS_ART, CH9_BOSS_ART, CH10_BOSS_ART, CH11_BOSS_ART, CH12_BOSS_ART, CH13_BOSS_ART, CH14_BOSS_ART, bossDecorImage } from './bossDecor';
+import { fedRingImage } from './chapter15Art';
+import { BLINK_EVERY_SEC, BLINK_SEC, BREATH_AMP, EYES_DRAWN, BREATH_SEC, BREATH_STEP, type Eyes, styleBodyBox, styleBodyKey, styleCh2BossKey, styleCh3BossKey, styleCh4BossKey, styleCh5BossKey, styleCh6BossKey, styleCh7BossKey, styleCh8BossKey, styleCh9BossKey, styleCh10Key, styleCh11Key, styleCh12Key, styleCh13Key, styleCh14Key, styleCh15Key, styleMergedKey } from './styleArt';
+import { BOSS_TINT, CH2_BOSS_ART, CH3_BOSS_ART, CH4_BOSS_ART, CH5_BOSS_ART, CH6_BOSS_ART, CH7_BOSS_ART, CH8_BOSS_ART, CH9_BOSS_ART, CH10_BOSS_ART, CH11_BOSS_ART, CH12_BOSS_ART, CH13_BOSS_ART, CH14_BOSS_ART, CH15_BOSS_ART, bossDecorImage } from './bossDecor';
 import { mergedScale } from './chapter7Art';
 import { armorAuraImage } from './chapter12Art';
 import { shadowHaloImage } from './chapter2Art';
@@ -1086,6 +1087,9 @@ export class Bacterium {
     if (ch12) return styleCh12Key(this.scene, this.kind, ch12 === 'citadel' && this.inFinalPhase ? 'citadelBare' : ch12, sw);
     // Костолом в фазе брони — в костном панцире
     const ch13 = this.bossId ? CH13_BOSS_ART[this.bossId] : undefined;
+    const ch15 = this.bossId ? CH15_BOSS_ART[this.bossId] : undefined;
+    // Разум, пока глушит башни, — в разрядах
+    if (ch15) return styleCh15Key(this.scene, this.kind, ch15 === 'mind' && this.quakeEvery > 0 ? 'mindCharged' : ch15, sw);
     const ch14 = this.bossId ? CH14_BOSS_ART[this.bossId] : undefined;
     // Мотор в фазе брони — стянут обручами
     if (ch14) return styleCh14Key(this.scene, this.kind, ch14 === 'motor' && (this.phase()?.armor ?? 0) > 0 ? 'motorArmored' : ch14, sw);
@@ -1252,8 +1256,11 @@ export class Bacterium {
    */
   stepHide(dt: number): void {
     const dives = this.dives;
-    const every = this.boss?.hideEverySec ?? (dives ? CONFIG.dive.everySec : 0);
-    const sec = this.boss?.hideSec ?? (dives ? CONFIG.dive.sec : 0);
+    // у Разума (глава 15) ныряние — только в своей фазе: у босса с фазами, где оно задано, числа берутся из фазы
+    const phased = this.boss?.phases?.some((p) => p.hideEverySec !== undefined) ? this.phase() : undefined;
+    const own = this.boss?.phases?.some((p) => p.hideEverySec !== undefined) ? { every: phased?.hideEverySec ?? 0, sec: phased?.hideSec ?? 0 } : null;
+    const every = own ? own.every : (this.boss?.hideEverySec ?? (dives ? CONFIG.dive.everySec : 0));
+    const sec = own ? own.sec : (this.boss?.hideSec ?? (dives ? CONFIG.dive.sec : 0));
     if (every <= 0 || sec <= 0 || this.hp <= 0) return;
     const held = dives && (this.frozen || this.trapLeft > 0);
     if (!held) this.hideClock = (this.hideClock + dt) % (every + sec);
@@ -1279,6 +1286,7 @@ export class Bacterium {
 
   destroy(): void {
     if (CONFIG.types[this.kind].leapEverySec > 0) this.scene.tweens.killTweensOf(this.container);
+    if (this.fedRing) this.scene.tweens.killTweensOf(this.fedRing);
     this.container.destroy();
   }
 
@@ -1352,6 +1360,49 @@ export class Bacterium {
     const own = this.boss.pulseEverySec ?? 0;
     const inPhase = this.phase()?.pulseEverySec ?? 0;
     return own > 0 && inPhase > 0 ? Math.min(own, inPhase) : own || inPhase;
+  }
+
+  /** Как часто глушит башни рядом (Колосс — всегда, Разум — в своих фазах), секунд; 0 — не глушит. */
+  get quakeEvery(): number {
+    return this.boss ? (this.phase()?.quakeEverySec ?? this.boss.quakeEverySec ?? 0) : 0;
+  }
+
+  /** Глава 15: во сколько раз прочность уже выросла от гибелей (1 — не росла). */
+  fedMul = 1;
+  private fedRing: Phaser.GameObjects.Image | null = null;
+
+  /** Крепнет ли от гибелей и как: доля за одну, предел, на каком расстоянии (0 — на всём поле); null — не крепнет. Разум — только до своей второй фазы. */
+  get feastPlan(): { share: number; maxMul: number; radiusPx: number } | null {
+    if (this.boss) {
+      const share = this.boss.feedShare ?? 0;
+      return share > 0 && this.phaseIndex === 0 ? { share, maxMul: this.boss.feedMaxMul ?? 1, radiusPx: this.boss.feedRadius ?? 0 } : null;
+    }
+    return this.kind === 'scavenger' ? CONFIG.feastRules : null;
+  }
+
+  /** Рядом погибла бактерия: прочность (полная и оставшаяся) больше на долю начальной, не выше предела; тело чуть растёт, вокруг — короткая вспышка-кольцо. Вернёт, выросла ли. */
+  feast(share: number, maxMul: number): boolean {
+    const next = Math.min(maxMul, this.fedMul + share);
+    if (next <= this.fedMul + 1e-9 || this.hp <= 0) return false;
+    const base = this.maxHp / this.fedMul;
+    const add = base * (next - this.fedMul);
+    this.fedMul = next;
+    this.maxHp += add;
+    this.hp += add;
+    const k = 1 + (CONFIG.feastRules.growMax * (next - 1)) / Math.max(0.01, maxMul - 1);
+    this.radius = extentOf(this.kind) * this.visual * k;
+    this.shape.setScale(this.visual * k);
+    if (!this.fedRing) {
+      this.fedRing = fedRingImage(this.scene, CONFIG.types[this.kind].radius);
+      this.shape.add(this.fedRing);
+    }
+    this.scene.tweens.killTweensOf(this.fedRing);
+    this.fedRing.setAlpha(1);
+    this.scene.tweens.add({ targets: this.fedRing, alpha: 0, duration: 500 });
+    this.drawnHp = this.hp;
+    this.redraw();
+    this.updateBar();
+    return true;
   }
 
   /** Яйцо треснуло: вот-вот вылупится (рисунок поверх целого). */
