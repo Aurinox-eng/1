@@ -11786,18 +11786,72 @@ async function runLevelsLock(browser, baseUrl) {
   check(`${p} звёзды 1 и 3 на уровнях 1–2 открывают уровни 1, 2 и 3 (уровень открыт, когда предыдущий пройден); остальные закрыты`, open === '1110000000', `открыты: ${open}`);
   check(`${p} на карточках звёзды уровней 1–3: 1, 3, 0`, u.levels[0].stars === 1 && u.levels[1].stars === 3 && u.levels[2].stars === 0, u.levels.slice(0, 3).map((c) => c.stars).join());
   await shot(app.page, 'levels-stars');
-  // Все десять уровней открыты: «Открыто: …» и «Новая: …» не заходят на звёзды и строку «Лучшая волна» ни на одной карточке (на 5 и 6 раньше наезжали)
+  // Все уровни на всех страницах, с условиями (`&levelwaves`; сообщение владельца N от 22 декабря 2026, п. 7), RU и EN: строка условия, «Лучшая волна» и звёзды не заходят друг на друга, текст не шире карточки.
+  // «Лучшая волна» есть только у открытого уровня без звёзд, а он открыт, когда пройден предыдущий, поэтому проходов три: все со звёздами, без звёзд чётные, без звёзд нечётные.
   {
-    const all = await openMenu(context, baseUrl, p, { query: '&stars=1,1,1,1,1,1,1,1,1,0' });
-    let ua = await all.ui();
-    await all.tapRect(ua.buttons.play);
-    ua = await all.waitUi('levels', 'выбор уровня, все открыты');
-    const clash = ua.levels.filter((c) => c.open && c.textsBottom > c.lowerTop - 2).map((c) => `${c.level}: низ текста ${f1(c.textsBottom)} > верх нижней части ${f1(c.lowerTop)}`);
-    const backRect = ua.buttons.back;
-    const lowest = Math.max(...ua.levels.map((c) => c.rect.y + c.rect.h / 2));
-    check(`${p} карточки уровней: надписи «Открыто» и «Новая» кончаются выше звёзд на каждой из ${ua.levels.filter((c) => c.open).length} открытых карточек; карточки не заходят на кнопку «Назад» (низ ${f1(lowest)}, верх кнопки ${f1(backRect.y - backRect.h / 2)})`, ua.levels.filter((c) => c.open).length >= 9 && clash.length === 0 && lowest <= backRect.y - backRect.h / 2, clash.join('; '));
-    await shot(all.page, 'levels-all-open');
-    await all.page.close();
+    const per = (fn) => Array.from({ length: LEVEL_COUNT }, (_, i) => fn(i + 1)).join(',');
+    const sets = [['все пройдены', per(() => 1), 'all'], ['чётные проиграны', per((n) => n % 2), 'best-even'], ['нечётные проиграны', per((n) => 1 - (n % 2)), 'best-odd']];
+    for (const lang of ['ru', 'en']) {
+      const ctx = lang === 'ru' ? context : await newDeviceContext(browser, VIEWPORTS.desktop, lang);
+      for (const [what, stars, tag] of sets) {
+        const q = `${p} ${lang}, ${what}:`;
+        const all = await openMenu(ctx, baseUrl, q, { query: `&levelwaves&stars=${stars}&best=${per(() => 49)}` });
+        let ua = await all.ui();
+        await all.tapRect(ua.buttons.play);
+        ua = await all.waitUi('levels', 'выбор уровня, условия');
+        const pageFrom = async (from, button) => {
+          await all.tapRect(ua.buttons[button]);
+          const started = Date.now();
+          do {
+            ua = await all.waitUi('levels', `страница с уровня ${from}`);
+            if (ua.levels[0]?.level === from) return;
+            await sleep(60);
+          } while (Date.now() - started < 15000);
+          throw new Error(`${q} не открылась страница с уровня ${from}`);
+        };
+        while (ua.buttons.pagePrev) await pageFrom(ua.levels[0].level - 10, 'pagePrev');
+        const cards = [];
+        let lowGap = Infinity;
+        for (;;) {
+          cards.push(...ua.levels);
+          lowGap = Math.min(lowGap, ua.buttons.back.y - ua.buttons.back.h / 2 - Math.max(...ua.levels.map((c) => c.rect.y + c.rect.h / 2)));
+          await shot(all.page, `levels-cond-${tag}-${lang}-${ua.levels[0].level}`);
+          if (!ua.buttons.pageNext) break;
+          await pageFrom(ua.levels[0].level + 10, 'pageNext');
+        }
+        const open = cards.filter((c) => c.open);
+        const withCond = open.filter((c) => c.textsBottom > 0);
+        const withBest = open.filter((c) => c.bestBottom > 0);
+        const clash = open.filter((c) => c.textsBottom > c.lowerTop || c.bestBottom > c.starsTop || c.starsTop > c.rect.y + c.rect.h / 2 || c.textsWidth > c.rect.w - 8)
+          .map((c) => `${c.level}: низ условия ${f1(c.textsBottom)}, «Лучшая волна» ${f1(c.lowerTop)}–${f1(c.bestBottom)}, верх звёзд ${f1(c.starsTop)}, ширина ${f1(c.textsWidth)} из ${c.rect.w}`);
+        const wantOpen = tag === 'all' ? LEVEL_COUNT : LEVEL_COUNT / 2 + (tag === 'best-even' ? 1 : 0);
+        const wantBest = tag === 'all' ? 0 : LEVEL_COUNT / 2;
+        const noCond = open.filter((c) => c.level >= 3 && !(c.textsBottom > 0)).map((c) => c.level);
+        check(`${q} карточек ${cards.length} из ${LEVEL_COUNT}, открыто ${open.length}, с «Лучшей волной» ${withBest.length}; строка условия есть на каждой открытой карточке с уровня 3 (${withCond.length})`,
+          cards.length === LEVEL_COUNT && open.length === wantOpen && withBest.length === wantBest && noCond.length === 0, `ждали открытых ${wantOpen}, «Лучшая волна» ${wantBest}; без условия: ${noCond.join(', ')}`);
+        check(`${q} условие, «Лучшая волна» и звёзды не налезают друг на друга, карточки не заходят на кнопку «Назад» (просвет ${f1(lowGap)})`, clash.length === 0 && lowGap >= 0, clash.join('; '));
+        // дробные числа: по-английски с точкой («×1.5»), по-русски с запятой (сообщение владельца N от 22 декабря 2026, 20:53 UTC, п. 1)
+        if (tag !== 'all') {
+          const [good, bad] = lang === 'ru' ? [/\d,\d/, /\d\.\d/] : [/\d\.\d/, /\d,\d/];
+          const texts = open.flatMap((c) => c.texts);
+          const wrong = texts.filter((x) => bad.test(x));
+          check(`${q} дробные числа на карточках через ${lang === 'ru' ? 'запятую' : 'точку'}`, texts.some((x) => good.test(x)) && wrong.length === 0, wrong.join('; ') || 'дробных чисел не нашлось');
+        }
+        await all.page.close();
+      }
+      if (ctx !== context) await ctx.close();
+    }
+  }
+  // Дроби во всех текстах игры: в таблицах src/i18n.ts и в коде — число подставляет только `num()` из i18n.ts, запятая вручную в других файлах уйдёт и в английский текст
+  {
+    const src = path.join(ROOT, 'src');
+    const lines = fs.readFileSync(path.join(src, 'i18n.ts'), 'utf8').split('\n').map((l) => l.trim()).filter((l) => !/^(\/\/|\/\*|\*)/.test(l));
+    const enFrom = lines.findIndex((l) => /^const en\b/.test(l));
+    const badRu = lines.slice(0, enFrom).filter((l) => /\d\.\d/.test(l));
+    const badEn = lines.slice(enFrom).filter((l) => /\d,\d/.test(l));
+    const byHand = fs.readdirSync(src, { recursive: true }).map(String).filter((f) => f.endsWith('.ts') && f !== 'i18n.ts')
+      .filter((f) => /replace\((['"]\.['"]|\/\\\.\/g?), ?['"],['"]\)/.test(fs.readFileSync(path.join(src, f), 'utf8')));
+    check(`${p} дроби в текстах игры: в английских нет запятой, в русских нет точки, вручную запятую не ставит ни один файл, кроме i18n.ts`, enFrom > 0 && badRu.length === 0 && badEn.length === 0 && byHand.length === 0, [...badRu, ...badEn, ...byHand].join('; ') || 'не найдена таблица en');
   }
   // Готовые уровни (`levels.ready`, в тестовой сборке — `&ready=N`): остальные закрыты строкой «Скоро», даже если все предыдущие пройдены
   {
