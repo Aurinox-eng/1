@@ -71,6 +71,7 @@ jobs:
             name="ladder-state-L${PREV}-lane${n}-b"
             id=$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/$RUN/artifacts?name=$name" --jq '.artifacts[0].id')
             gh api "repos/$GITHUB_REPOSITORY/actions/artifacts/$id/zip" > "$name.zip"
+            mkdir -p "state-in/$name"
             unzip -q -d "state-in/$name" "$name.zip"
           done
           ls state-in
