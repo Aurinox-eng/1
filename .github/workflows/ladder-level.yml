@@ -130,7 +130,8 @@ jobs:
           if [ -n "$CFG" ]; then args+=(--cfg="$CFG"); fi
           if [ -n "$MUT" ]; then args+=(--mut="$MUT"); fi
           if [ "$FARM" = "1" ]; then args+=(--farm); fi
-          if [ "$NORENDER" = "1" ]; then args+=(--norender); fi
+          # без рисования время игры считается подряд, без ожидания настоящих часов (--step: docs/step-mode-2026-12-22.md)
+          if [ "$NORENDER" = "1" ]; then args+=(--norender --step); fi
           if [ "$CHUNKED" = "true" ]; then args+=(--ladder-total="$KTOT" --ladder-budget-sec="$BUDGET"); fi
           node qa/bot.mjs "${args[@]}" 2>&1 | tee bot.log
       - name: Сохранить состояние дорожки
@@ -205,7 +206,8 @@ jobs:
           if [ -n "$CFG" ]; then args+=(--cfg="$CFG"); fi
           if [ -n "$MUT" ]; then args+=(--mut="$MUT"); fi
           if [ "$FARM" = "1" ]; then args+=(--farm); fi
-          if [ "$NORENDER" = "1" ]; then args+=(--norender); fi
+          # без рисования время игры считается подряд, без ожидания настоящих часов (--step: docs/step-mode-2026-12-22.md)
+          if [ "$NORENDER" = "1" ]; then args+=(--norender --step); fi
           node qa/bot.mjs "${args[@]}" 2>&1 | tee bot.log
       - name: Сохранить состояние дорожки
         if: always()
