@@ -39,7 +39,7 @@ jobs:
     needs: plan
     name: ${{ matrix.id }} · уровень ${{ matrix.level }}${{ matrix.to && format('–{0}', matrix.to) || '' }} · дорожки ${{ matrix.lanes }} · по ${{ matrix.procs }} · ${{ matrix.extra }}
     runs-on: ubuntu-latest
-    timeout-minutes: 180
+    timeout-minutes: 350
     strategy:
       fail-fast: false
       max-parallel: ${{ fromJSON(needs.plan.outputs.parallel) }}
@@ -90,10 +90,25 @@ jobs:
           GAMES: ${{ matrix.games || 12 }}
           REPLAYS: ${{ matrix.replays || 3 }}
           TO: ${{ matrix.to || matrix.level }}
+          CHAIN: ${{ matrix.chain || 0 }}
         run: |
           set +e
           start=$(date +%s)
+          chain() {
+            ST=""; [ "$PREV" = 0 ] || ST="--state-in=state-in/ladder-state-L${PREV}-lane$1-b/state-out.json"
+            for L in $(seq "$LEVEL" "$TO"); do
+              # shellcheck disable=SC2086
+              node qa/bot.mjs --strategy=review --runs=1 --run-offset=$(($1 - 1)) --speed=2 --canvas --norender $EXTRA \
+                --ladder="$GAMES" --ladder-total="$GAMES" --ladder-budget-sec=9000 --from-level="$L" --to-level="$L" --mut="fx:v;replays:$REPLAYS" \
+                $ST --state-out="state-out-$1-L$L.json" --max-real-sec=7200 --tag="chain-L$L-lane$1" >> "lane-$1.log" 2>&1 || { echo "дорожка $1: остановка на уровне $L"; break; }
+              ST="--state-in=state-out-$1-L$L.json"
+              # не победила за GAMES партий: уровень засчитан как пройденный без ДНК за победу, чтобы замерить следующие
+              node -e 'const fs=require("fs");const [f,L]=[process.argv[1],Number(process.argv[2])];const s=JSON.parse(fs.readFileSync(f));for(const l of Object.values(s.lanes))if(l.stuckAt===L){l.stuckAt=null;l.nextLevel=L+1;l.stars[L-1]=1;console.log(`ДАЛЬШЕ БЕЗ ПОБЕДЫ: уровень ${L}`);}fs.writeFileSync(f,JSON.stringify(s));' "state-out-$1-L$L.json" "$L" >> "lane-$1.log"
+            done
+            echo "дорожка $1: прошло $(($(date +%s) - start)) с"
+          }
           lane() {
+            if [ "$CHAIN" = 1 ]; then chain "$1"; return; fi
             ST=""; [ "$PREV" = 0 ] || ST="--state-in=state-in/ladder-state-L${PREV}-lane$1-b/state-out.json"
             # shellcheck disable=SC2086
             node qa/bot.mjs --strategy=review --runs=1 --run-offset=$(($1 - 1)) --speed=2 --canvas --norender $EXTRA \
@@ -102,7 +117,7 @@ jobs:
               --tag="trial-L${LEVEL}-lane$1" > "lane-$1.log" 2>&1
             echo "дорожка $1: код $?, прошло $(($(date +%s) - start)) с"
           }
-          export -f lane
+          export -f lane chain
           export start
           printf '%s\n' $LANES | xargs -P "$PROCS" -I{} bash -c 'lane {}'
           for n in $LANES; do echo "=== уровень $LEVEL дорожка $n"; cat "lane-$n.log"; done
