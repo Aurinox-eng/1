@@ -1,103 +1,31 @@
 {
- "note": "«Горло» при 16 направлениях луча: прежний луч, клетки рецензента, клетка владельца 11,2, клетка 6,15",
- "stateRun": "0",
- "maxParallelJobs": 8,
+ "note": "Уровень 24 при 8,25 с лучом на 16 направлений",
+ "stateRun": "51063494402",
+ "maxParallelJobs": 2,
  "jobs": [
   {
-   "id": "old8-L1-1",
-   "level": 1,
-   "prev": "0",
+   "id": "n16-L24-1",
+   "level": 24,
+   "prev": 23,
    "lanes": "1 2 3",
    "procs": 3,
    "extra": "--step",
    "games": 20,
    "replays": 3,
-   "run": "0",
-   "ref": "e9f916cb3c2320d459306132e82df5ccc0c4739a"
+   "run": "51063494402",
+   "ref": "bec8230428091162a00c6662c23bcbd387166796"
   },
   {
-   "id": "old8-L1-4",
-   "level": 1,
-   "prev": "0",
-   "lanes": "4 5 6",
+   "id": "n16-L24-4",
+   "level": 24,
+   "prev": 23,
+   "lanes": "4 5",
    "procs": 3,
    "extra": "--step",
    "games": 20,
    "replays": 3,
-   "run": "0",
-   "ref": "e9f916cb3c2320d459306132e82df5ccc0c4739a"
-  },
-  {
-   "id": "rev16-L1-1",
-   "level": 1,
-   "prev": "0",
-   "lanes": "1 2 3",
-   "procs": 3,
-   "extra": "--step",
-   "games": 20,
-   "replays": 3,
-   "run": "0",
-   "ref": "1259750033d08b26da11dce66c936fe9c5daec84"
-  },
-  {
-   "id": "rev16-L1-4",
-   "level": 1,
-   "prev": "0",
-   "lanes": "4 5 6",
-   "procs": 3,
-   "extra": "--step",
-   "games": 20,
-   "replays": 3,
-   "run": "0",
-   "ref": "1259750033d08b26da11dce66c936fe9c5daec84"
-  },
-  {
-   "id": "own16-L1-1",
-   "level": 1,
-   "prev": "0",
-   "lanes": "1 2 3",
-   "procs": 3,
-   "extra": "--step",
-   "games": 20,
-   "replays": 3,
-   "run": "0",
-   "ref": "119544655d8c47a9d2e38977e4ca6bd1e5b99d81"
-  },
-  {
-   "id": "own16-L1-4",
-   "level": 1,
-   "prev": "0",
-   "lanes": "4 5 6",
-   "procs": 3,
-   "extra": "--step",
-   "games": 20,
-   "replays": 3,
-   "run": "0",
-   "ref": "119544655d8c47a9d2e38977e4ca6bd1e5b99d81"
-  },
-  {
-   "id": "alt16-L1-1",
-   "level": 1,
-   "prev": "0",
-   "lanes": "1 2 3",
-   "procs": 3,
-   "extra": "--step",
-   "games": 20,
-   "replays": 3,
-   "run": "0",
-   "ref": "f8dd447d2bb1f3d8ab72ae3755761f1d1083e28d"
-  },
-  {
-   "id": "alt16-L1-4",
-   "level": 1,
-   "prev": "0",
-   "lanes": "4 5 6",
-   "procs": 3,
-   "extra": "--step",
-   "games": 20,
-   "replays": 3,
-   "run": "0",
-   "ref": "f8dd447d2bb1f3d8ab72ae3755761f1d1083e28d"
+   "run": "51063494402",
+   "ref": "bec8230428091162a00c6662c23bcbd387166796"
   }
  ]
 }
