@@ -5,7 +5,7 @@ export const kidney: Organ = {
   wall: ['#5b1a2b', '#93384a', 'rgba(255,205,190,0.18)'],
   shade: '24,0,12',
   ground(ctx, W, H, x0) {
-    const cx = x0 - 60;
+    const cx = x0 + 150;
     const cy = H * 0.5;
     ctx.fillStyle = '#5d1a2d';
     ctx.fillRect(0, 0, W, H);
