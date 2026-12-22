@@ -194,6 +194,19 @@ export function nodeAvailable(key: string): boolean {
   return false;
 }
 
+/**
+ * Виден ли узел на экране «Улучшения» (решение владельца 22 декабря 2026, сообщение N, п. 5): купленный; в открытом кольце — соседний с купленным (или с ядром) и тот, что был виден до сброса сети.
+ * Узел башни и её сектор до первого уровня её главы (`fromLevel`) не видны.
+ */
+export function nodeVisible(key: string): boolean {
+  if (nodeBought(key)) return true;
+  const node = NET.nodes.get(key);
+  if (!node || !isRingOpen(node.ring) || !towerGateOpen(node.upgrade)) return false;
+  if (!isBranchOpen(CONFIG.meta.upgrades[node.upgrade].branch) && !towerGateOpen(node.upgrade, 0, true)) return false;
+  for (const q of NET.adj.get(key) ?? []) if (nodeBought(q)) return true;
+  return state.shown.includes(key);
+}
+
 /** Узел улучшения, который купит `buyUpgrade`: наименьший не купленный уровень, который можно взять по сети; null — такого нет. */
 export function nextNodeOf(id: UpgradeId): string | null {
   for (let L = 1; L <= maxLevel(id); L++) {
@@ -273,9 +286,11 @@ export function resetNetwork(): number {
   const refund = networkRefund();
   if (refund <= 0) return 0;
   const keep = state.nodes.filter((key) => (NET.nodes.get(key)?.ring ?? 1) === 0);
+  // покупка узлов только добавляет соседей, поэтому всё, что игрок видел, видно и сейчас: запомнить достаточно здесь
+  const shown = [...NET.nodes.keys()].filter(nodeVisible);
   const levels = { ...state.levels };
   for (const id of UPGRADE_IDS) if (CONFIG.meta.upgrades[id].branch !== 'towers') levels[id] = 0;
-  state = { ...state, dna: state.dna + refund, levels, nodes: keep };
+  state = { ...state, dna: state.dna + refund, levels, nodes: keep, shown };
   persist();
   return refund;
 }
@@ -629,7 +644,9 @@ export interface MetaScreenInfo {
   labels?: Rect[];
   respec?: Rect | null;
   refund?: number;
-  nodes: { id: UpgradeId; level: number; max: number; price: number | null; canBuy: boolean; open: boolean; onScreen: boolean; rect: Rect; /** Подпись под кружком (название узла): центр и размер на экране игры. */ label: Rect; recommended: boolean }[];
+  /** Доля появления новых колец (1 — стоят на месте). */
+  appear?: number;
+  nodes: { id: UpgradeId; level: number; max: number; price: number | null; canBuy: boolean; open: boolean; /** Нарисован ли узел (древо открывается постепенно). */ visible: boolean; onScreen: boolean; rect: Rect; /** Подпись под кружком (название узла): центр и размер на экране игры. */ label: Rect; recommended: boolean }[];
   /** Карточка выбранного узла: тексты (название, уровень, что даст дальше, условие, кнопка), кнопка покупки, помещаются ли тексты. */
   detail: { texts: string[]; buy: Rect; fits: boolean; /** «★ рекомендуем» у узла с меткой (иначе пусто). */ hint: string } | null;
   play: Rect | null;
@@ -650,6 +667,8 @@ export interface MetaDebugSnapshot {
   nodes: string[];
   available: string[];
   rings: number[];
+  /** Узлы, видимые на экране «Улучшения». */
+  visible: string[];
   /** Связи сети по орбите между соседними секторами (`src/treeNet.ts`). */
   orbit: [string, string][];
   flawless: number[];
@@ -663,7 +682,7 @@ declare global {
 
 /** Делает состояние очков и улучшений доступным проверкам (`window.__pvbMeta`); `screen` отдаёт описание экрана «Улучшения» (или «не показан»). */
 export function exposeMetaDebug(screen: () => MetaScreenInfo): void {
-  if (QA_MODE) window.__pvbMeta = { getMeta: () => ({ log: [...state.log], logMax: MAX_LOG_LEN, dna: state.dna, levels: metaLevels(), progress: { stars: [...state.progress.stars], best: [...state.progress.best] }, seen: [...state.seen], bossWins: [...state.bossWins], flawless: [...state.flawless], screen: screen(), nodes: [...state.nodes], dnaCap: dnaCap(), atCap: dnaAtCap(), available: [...NET.nodes.keys()].filter(nodeAvailable), rings: [1, 2, 3, 4, 5, 6].filter(isRingOpen), orbit: NET.orbit.map(([a, b]) => [a, b] as [string, string]) }), dnaFor: dnaParts, starsFor: starsForLoss };
+  if (QA_MODE) window.__pvbMeta = { getMeta: () => ({ log: [...state.log], logMax: MAX_LOG_LEN, dna: state.dna, levels: metaLevels(), progress: { stars: [...state.progress.stars], best: [...state.progress.best] }, seen: [...state.seen], bossWins: [...state.bossWins], flawless: [...state.flawless], screen: screen(), nodes: [...state.nodes], dnaCap: dnaCap(), atCap: dnaAtCap(), available: [...NET.nodes.keys()].filter(nodeAvailable), rings: [1, 2, 3, 4, 5, 6].filter(isRingOpen), visible: [...NET.nodes.keys()].filter(nodeVisible), orbit: NET.orbit.map(([a, b]) => [a, b] as [string, string]) }), dnaFor: dnaParts, starsFor: starsForLoss };
 }
 
 export const HIDDEN_SCREEN: MetaScreenInfo = { visible: false, sound: {}, balance: '', selected: '', scroll: 0, view: { x: 0, y: 0, w: 0, h: 0 }, nodes: [], detail: null, play: null };

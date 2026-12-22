@@ -39,6 +39,8 @@ export interface MetaSave {
   flawless: number[];
   /** Засчитанные попытки (последние `MAX_SETTLED`), строки «id:волн:ДНК:номер попытки»: другое устройство с этим же прогрессом доплатит только разницу или ничего (`src/unfinished.ts`, `src/cloud.ts`). */
   settled: string[];
+  /** Узлы древа, которые игрок уже видел до бесплатного сброса сети (пишутся только при сбросе): остаются видимыми без купленного соседа (решение владельца 22 декабря 2026, сообщение N, п. 5.3). */
+  shown: string[];
 }
 
 /** Наибольшие допустимые значения при чтении сохранения: больше — значит запись чужая или испорченная. */
@@ -68,7 +70,7 @@ export function maxLevel(id: UpgradeId): number {
 
 export function emptyMeta(): MetaSave {
   const zeros = (): number[] => Array.from({ length: CONFIG.levels.count }, () => 0);
-  return { v: 5, dna: 0, levels: Object.fromEntries(UPGRADE_IDS.map((id) => [id, 0])), nodes: [], progress: { stars: zeros(), best: zeros() }, seen: [], attempts: zeros(), log: [], bought: [], bossWins: zeros(), flawless: zeros(), settled: [] };
+  return { v: 5, dna: 0, levels: Object.fromEntries(UPGRADE_IDS.map((id) => [id, 0])), nodes: [], progress: { stars: zeros(), best: zeros() }, seen: [], attempts: zeros(), log: [], bought: [], bossWins: zeros(), flawless: zeros(), settled: [], shown: [] };
 }
 
 /** Уровни улучшений по купленным узлам сети: число узлов каждого улучшения. */
@@ -92,7 +94,7 @@ export function nodesOfLevels(levels: Record<UpgradeId, number>): string[] {
 export function sanitizeMeta(raw: unknown): MetaSave {
   const out = emptyMeta();
   if (typeof raw !== 'object' || raw === null) return out;
-  const r = raw as { dna?: unknown; levels?: unknown; nodes?: unknown; progress?: unknown; seen?: unknown; attempts?: unknown; log?: unknown; bought?: unknown; bossWins?: unknown; flawless?: unknown; settled?: unknown };
+  const r = raw as { dna?: unknown; levels?: unknown; nodes?: unknown; progress?: unknown; seen?: unknown; attempts?: unknown; log?: unknown; bought?: unknown; bossWins?: unknown; flawless?: unknown; settled?: unknown; shown?: unknown };
   if (typeof r.dna === 'number' && Number.isFinite(r.dna) && r.dna > 0) out.dna = Math.min(MAX_DNA, Math.floor(r.dna));
   if (typeof r.levels === 'object' && r.levels !== null) {
     const lv = r.levels as Record<string, unknown>;
@@ -136,6 +138,7 @@ export function sanitizeMeta(raw: unknown): MetaSave {
   if (Array.isArray(r.log)) out.log = r.log.filter((x): x is string => typeof x === 'string' && x.length > 0 && x.length <= MAX_LOG_LEN).slice(-MAX_LOG);
   if (Array.isArray(r.bought)) out.bought = r.bought.filter((x): x is string => typeof x === 'string' && UPGRADE_IDS.includes(x)).slice(-MAX_BOUGHT);
   if (Array.isArray(r.settled)) out.settled = r.settled.filter((x): x is string => typeof x === 'string' && x.length > 0 && x.length <= MAX_SEEN_LEN).slice(-MAX_SETTLED);
+  if (Array.isArray(r.shown)) out.shown = [...new Set(r.shown.filter((k): k is string => typeof k === 'string' && NET.nodes.has(k)))];
   if (Array.isArray(r.seen)) {
     out.seen = r.seen.filter((k): k is string => typeof k === 'string' && k.length > 0 && k.length <= MAX_SEEN_LEN).slice(0, MAX_SEEN);
   }

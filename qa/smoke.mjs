@@ -1360,6 +1360,8 @@ function towerClearance(s, prefix) {
  * 31 октября 2026, «пробка» — 2 ноября 2026), пропускаются: новые имена — владельцу с листом главы, где объект появляется; после замены — убрать из списка.
  */
 const PLAN_NAMES_PENDING = new Set(['колония', 'флора', 'фильтр', 'иммунитет', 'хрупкость', 'кислота', 'частая', 'тромб', 'барьер', 'пробка']);
+/** Одна мутация у разных башен под одним именем — решение владельца 22 декабря 2026 (отзыв тестировщика, п. 2.2): «Бронебойность»; в проверку имён идёт первая. */
+const SHARED_MUTATIONS = ['mutPillPierce', 'mutSyringePierce', 'mutAmpulePierce'];
 /** Раздел `## N.` (или `### N.`) документа: от заголовка до следующего заголовка того же уровня. */
 function docSection(doc, n, level = '##') {
   const a = doc.indexOf(`\n${level} ${n}.`);
@@ -1425,7 +1427,9 @@ function runNames() {
   const cap = (x) => x[0].toUpperCase() + x.slice(1);
   const texts = (key) => [...src.matchAll(new RegExp(`\\b${key}:\\s*(?:'([^']*)'|"([^"]*)")`, 'g'))].map((m) => m[1] ?? m[2]);
   const names = [];
-  for (const list of Object.values(readMutationIds())) for (const ids of list) for (const id of ids) names.push(['мутация', `mut${cap(id)}`]);
+  for (const list of Object.values(readMutationIds())) for (const ids of list) for (const id of ids) if (!SHARED_MUTATIONS.slice(1).includes(`mut${cap(id)}`)) names.push(['мутация', `mut${cap(id)}`]);
+  const shared = [0, 1].map((li) => new Set(SHARED_MUTATIONS.map((key) => texts(key)[li])));
+  check(`${p} бронебойные мутации Таблетки, Шприца и Ампулы названы одинаково, RU и EN`, shared.every((x) => x.size === 1 && !x.has(undefined)), shared.map((x) => [...x].join(' | ')).join('; '));
   // перемычки «Связка» / «Link» — одно имя на все сектора (план этапа 7, п. 9.3, принят 4 декабря 2026): в проверку идёт одна
   const ups = readMetaTable().upgrades;
   const firstLink = Object.keys(ups).find((id) => ups[id].effect === 'link');
@@ -1441,13 +1445,14 @@ function runNames() {
     for (const [kind, key] of names) {
       const v = texts(key)[li];
       if (v === undefined) continue;
-      const n = v.trim().toLowerCase();
+      // имя условия — до двоеточия («Жар: кровь течёт быстрее…» — «жар»): иначе повтор с умением или мутацией не виден (решение владельца 22 декабря 2026)
+      const n = (kind === 'условие' ? v.split(':')[0] : v).trim().toLowerCase();
       seen.set(n, [...(seen.get(n) ?? []), `${kind} ${key}`]);
     }
     // в план глав имена записаны по-русски: они — только в проверке RU
-    // вид или босс плана, уже введённый в игру под тем же именем, — тот же объект, не повтор (вид и босс в игре одни; мутации, узлы и условия бывают у разных башен и уровней — их сравниваем всегда)
-    // с этапа 7 башни плана введены в игру: их мутации, узел башни и ключевой узел — те же объекты
-    const SAME = { 'вид (план)': ['вид'], 'мини-босс (план)': ['босс'], 'босс главы (план)': ['босс'], 'мутация (план)': ['мутация'], 'башня (план)': ['узел'], 'ключевой узел (план)': ['узел'] };
+    // вид или босс плана, уже введённый в игру под тем же именем, — тот же объект, не повтор (вид и босс в игре одни)
+    // с этапа 7 башни плана введены в игру: их мутации, узел башни и ключевой узел — те же объекты; условия всех 30 уровней введены — тоже
+    const SAME = { 'вид (план)': ['вид'], 'мини-босс (план)': ['босс'], 'босс главы (план)': ['босс'], 'мутация (план)': ['мутация'], 'башня (план)': ['узел'], 'ключевой узел (план)': ['узел'], 'условие (план)': ['условие'] };
     if (lang === 'RU') for (const [kind, name] of readPlanNames()) {
       const n = name.trim().toLowerCase();
       const have = seen.get(n) ?? [];
@@ -2641,6 +2646,41 @@ async function runSettings(browser, baseUrl) {
   await sleep(300);
   w = await info(app.page);
   check(`${p} переключатель «Без вспышек и тряски» включается (${w.calm}), записано в хранилище`, w.calm === true && (await stored(app.page))?.calm === true, JSON.stringify(await stored(app.page)));
+  // «На весь экран» (решение владельца 22 декабря 2026, сообщение N, п. 6): тап включает полный экран, повторный возвращает обычный
+  const isFull = () => app.page.evaluate(() => document.fullscreenElement !== null);
+  check(`${p} есть кнопка «${readI18n('settingsFullscreen')[0]}», внутри экрана, не налезает на «Закрыть»`, Boolean(w.rects.fullscreen) && insideScreen(w.rects.fullscreen) && !overlaps(w.rects.fullscreen, w.rects.close) && w.texts.includes(readI18n('settingsFullscreen')[0]), JSON.stringify(w.rects));
+  await app.tapRect(w.rects.fullscreen);
+  await sleep(700);
+  const fullOn = [await isFull(), (await info(app.page)).fullscreen];
+  await app.tapRect((await info(app.page)).rects.fullscreen);
+  await sleep(700);
+  const fullOff = [await isFull(), (await info(app.page)).fullscreen];
+  check(`${p} «На весь экран»: тап включает (${fullOn}), повторный тап возвращает (${fullOff})`, fullOn.every(Boolean) && !fullOff.some(Boolean), JSON.stringify({ fullOn, fullOff }));
+  // браузер без полного экрана: кнопки нет, «Закрыть» по центру; на Яндексе — через ysdk.screen.fullscreen
+  for (const mode of ['нет', 'площадка']) {
+    const own = await newDeviceContext(browser, VIEWPORTS.desktop, 'ru');
+    await own.addInitScript((platform) => {
+      Object.defineProperty(Document.prototype, 'fullscreenEnabled', { get: () => false });
+      if (!platform) return;
+      const full = (window.__full = { status: 'off', calls: [], request: async () => { full.calls.push('request'); full.status = 'on'; }, exit: async () => { full.calls.push('exit'); full.status = 'off'; } });
+      window.YaGames = { init: async () => ({ environment: { i18n: { lang: 'ru' } }, on() {}, screen: { fullscreen: full } }) };
+    }, mode === 'площадка');
+    const other = await openMenu(own, baseUrl, `${p} полный экран: ${mode}`);
+    await other.tapRect((await other.ui()).buttons.settings);
+    await other.waitButton('menu', 'settingsClose', 'окно «Настройки»');
+    const rects = (await info(other.page)).rects;
+    if (mode === 'нет') check(`${p} браузер без полного экрана: кнопки «На весь экран» нет, «Закрыть» по центру`, !rects.fullscreen && rects.close.x === W / 2, JSON.stringify(rects));
+    else {
+      check(`${p} площадка: кнопка «На весь экран» есть`, Boolean(rects.fullscreen), JSON.stringify(rects));
+      for (let i = 0; i < 2 && rects.fullscreen; i++) {
+        await other.tapRect(rects.fullscreen);
+        await sleep(400);
+      }
+      const fullCalls = await other.page.evaluate(() => window.__full.calls.join());
+      check(`${p} площадка: тапы вызывают ysdk.screen.fullscreen (${fullCalls})`, fullCalls === 'request,exit', fullCalls);
+    }
+    await own.close();
+  }
   // ползунок «Музыка» (план звука 4 декабря 2026, вариант Б): по умолчанию settings.musicDefault, «−» убавляет шаг, отдельно от «Звуков»
   const musicDef = readConfigNumber('settings', 'musicDefault');
   check(`${p} музыка по умолчанию ${w.music} % (в config.ts ${musicDef}); у ползунка «Музыка» есть «−», «+» и полоса`, w.music === musicDef && Boolean(w.rects.musicMinus && w.rects.musicPlus && w.rects.musicTrack), JSON.stringify(w));
@@ -2910,7 +2950,8 @@ async function runSdkCloud(browser, baseUrl) {
     }
     return c;
   };
-  const seed = { v: 5, dna: 321, progress: { stars: [3, 1], best: [50, 50] }, attempts: [4, 2], log: ['строка попытки'] };
+  const shown = ['damage#1', 'coins#1'];
+  const seed = { v: 5, dna: 321, progress: { stars: [3, 1], best: [50, 50] }, attempts: [4, 2], log: ['строка попытки'], shown };
   const first = await device(seed);
   let game = await launch(first, {});
   let c = await waitCloud(game.page, (x) => x.sets > 0);
@@ -2923,6 +2964,7 @@ async function runSdkCloud(browser, baseUrl) {
   game = await launch(second, c.data, { cfg: lose });
   let m = await metaOf(game.page);
   check(`${p} второе устройство: тот же прогресс (ДНК ${m.dna}, звёзды ${m.progress.stars.slice(0, 2)})`, m.dna === 321 && m.progress.stars[0] === 3 && m.progress.stars[1] === 1, JSON.stringify({ dna: m.dna, progress: m.progress }));
+  check(`${p} второе устройство: узлы древа, виденные до сброса, пришли из облака`, shown.every((k) => m.visible.includes(k)), m.visible.join(', '));
   await waitFor(game.page, (x) => x.state === 'lost', WAIT_MS, 'проигрыш на втором устройстве');
   c = await waitCloud(game.page, (x) => x.data.pvb5?.meta?.attempts?.[0] === 5);
   check(`${p} проигрыш на втором устройстве: в облаке попыток ${c.data.pvb5?.meta?.attempts?.[0]} (было 4)`, c.data.pvb5?.meta?.attempts?.[0] === 5, JSON.stringify(c.data.pvb5?.meta));
@@ -2932,6 +2974,15 @@ async function runSdkCloud(browser, baseUrl) {
   let save = await readSave5(game.page);
   check(`${p} первое устройство получило попытку второго (${save?.attempts?.[0]}), свой журнал попыток остался`, save?.attempts?.[0] === 5 && save?.log?.[0] === 'строка попытки', JSON.stringify(save));
   await first.close();
+
+  // сохранение и основа прежней сборки (поля `shown` ещё нет): отпечаток записи не меняется, ложного расхождения нет
+  const plain = { ...seed };
+  delete plain.shown;
+  const oldDevice = await device(plain);
+  game = await launch(oldDevice, {});
+  c = await waitCloud(game.page, (x) => x.sets > 0);
+  check(`${p} без сброса древа списка виденных узлов в облачной записи нет: она такая же, как у прежней сборки`, c.sets > 0 && !('shown' in c.data.pvb5.meta), JSON.stringify(c.data.pvb5?.meta));
+  await oldDevice.close();
 
   const offline = await device(seed);
   game = await launch(offline, {}, { cfg: lose, broken: true });
@@ -11045,9 +11096,10 @@ async function scrollToNode(app, id) {
   return m;
 }
 
-/** Выбирает узел тапом по его кругу (при необходимости прокрутив дерево); до трёх попыток (на медленном сервере первый тап изредка не доходит). Покупки при этом нет. */
+/** Выбирает узел тапом по его кругу (при необходимости прокрутив дерево); до трёх попыток (на медленном сервере первый тап изредка не доходит). Покупки при этом нет. Скрытый узел не выбирается. */
 async function selectNode(app, id) {
   let m = await scrollToNode(app, id);
+  if (!nodeOf(m, id)?.visible) return m;
   for (let attempt = 1; attempt <= 3 && m.screen.selected !== id; attempt++) {
     const n = nodeOf(m, id);
     if (!n || !n.onScreen) break;
@@ -11061,6 +11113,7 @@ async function selectNode(app, id) {
 async function buyNode(app, id, { expectBuy = true } = {}) {
   const before = await selectNode(app, id);
   let after = before;
+  if (before.screen.selected !== id) return { before, after }; // узел скрыт или не выбрался: кнопка купила бы другой
   for (let attempt = 1; attempt <= (expectBuy ? 3 : 1) && after.screen.detail; attempt++) {
     const b = after.screen.detail.buy;
     await app.input.tap(app.g(b.x, b.y));
@@ -11788,7 +11841,7 @@ async function runLevelsLock(browser, baseUrl) {
     const uu = await win2.page.evaluate(() => window.__pvbUi?.get() ?? null);
     const meta2 = await win2.page.evaluate(() => window.__pvbMeta.getMeta());
     const recommended = meta2.screen.nodes.filter((n) => n.recommended).map((n) => n.id).sort();
-    check(`${p} метка «рекомендуем» после партии с двумя Таблетками: «Сильное вещество» (ниже 3-го уровня) и первый узел ветки Таблетки (метки: ${recommended.join(', ')})`, recommended.join() === 'damage,pillPower', recommended.join());
+    check(`${p} метка «рекомендуем» после партии с двумя Таблетками: только «Сильное вещество»: первый узел ветки Таблетки ещё скрыт (метки: ${recommended.join(', ')})`, recommended.join() === 'damage', recommended.join());
     await win2.input.tap(win2.g(uu.buttons.play.x, uu.buttons.play.y));
     const next = await waitFreshRun(win2.page, 'партия после «Улучшения» → «Играть»');
     check(`${p} «Играть» на экране «Улучшения» после победы на уровне 1 начинает уровень ${next.level} (следующий открытый), а не повтор уровня 1`, uu.scene === 'upgrades' && next.level === 2, `экран ${uu && uu.scene}, уровень ${next.level}`);
@@ -12189,10 +12242,17 @@ async function runTreeShop(browser, baseUrl) {
       }
       return bad;
     };
-    /** Каждый узел по очереди: карточка, тексты помещаются, название на месте; у закрытого в открытом кольце — условие. */
+    /** Какие узлы должны быть видны (решение владельца 22 декабря 2026, сообщение N, п. 5): купленные и те, что можно взять рядом с ними; сектор некупленной башни — с уровня `fromLevel` (открыт уровень `top`). */
+    const wantVisible = (m, top) => new Set([...m.nodes, ...m.available.filter((k) => {
+      const id = k.split('#')[0];
+      return branchOpen(UP[id].branch, m.levels) || (UP[towerNodeId(UP[id].branch)]?.fromLevel ?? 1) <= top;
+    })]);
+    const sameSet = (list, set) => list.length === set.size && list.every((k) => set.has(k));
+    /** Каждый видимый узел по очереди: карточка, тексты помещаются, название на месте; у закрытого в открытом кольце — условие. */
     const checkAllNodes = async (app) => {
       const problems = [];
-      for (const id of ids) {
+      const start = await metaOf(app.page);
+      for (const id of ids.filter((x) => nodeOf(start, x).visible)) {
         const m = await selectNode(app, id);
         const d = m.screen.detail;
         const n = nodeOf(m, id);
@@ -12232,40 +12292,37 @@ async function runTreeShop(browser, baseUrl) {
     const labels = m.screen.labels ?? [];
     let clash = '';
     labels.forEach((a, i) => labels.slice(i + 1).forEach((b, j) => { if (overlaps(a, b)) clash += ` ${i}×${i + 1 + j};`; }));
-    for (const n of m.screen.nodes.filter((x) => x.onScreen)) for (const [i, l] of labels.entries()) if (overlaps(l, n.rect)) clash += ` подпись ${i} на «${n.id}»;`;
-    check(`${p} начальный масштаб ×${f2(m.screen.zoom)}: подписи видны (${labels.length}) и не налезают друг на друга и на узлы`, labels.length >= 8 && clash === '', clash.slice(0, 300));
+    for (const n of m.screen.nodes.filter((x) => x.onScreen && x.visible)) for (const [i, l] of labels.entries()) if (overlaps(l, n.rect)) clash += ` подпись ${i} на «${n.id}»;`;
+    check(`${p} начальный масштаб ×${f2(m.screen.zoom)}: подписи видны (${labels.length}) и не налезают друг на друга и на узлы`, labels.length >= 1 && clash === '', clash.slice(0, 300));
     await shot(app.page, `tree-net-start-${deviceKey}-${lang}`);
 
-    // ---- закрытое кольцо: узел кольца 2 серый, купить нельзя, текста нет
-    m = await selectNode(app, 'lives');
-    check(`${p} «Иммунный запас» в закрытом кольце 2: выбран, закрыт, купить нельзя; в карточке нет условия и подписи кнопки (кольцо серое, без текста)`, m.screen.selected === 'lives' && !nodeOf(m, 'lives').open && !nodeOf(m, 'lives').canBuy && m.screen.detail.texts[3] === '' && m.screen.detail.texts[4] === '', JSON.stringify(m.screen.detail.texts));
-    let r = await buyNode(app, 'lives', { expectBuy: false });
-    check(`${p} тап по кнопке у закрытого кольца ничего не покупает: очки ${dnaA}, уровень 0`, r.after.dna === dnaA && r.after.levels.lives === 0, `очки ${r.after.dna}`);
-
-    // ---- сектор башни до её уровня (fromLevel): узел сектора серый, без условия и подписи кнопки (решение владельца 5 декабря 2026, сообщение 2, п. 3)
-    const gatedTower = Object.keys(UP).find((uid) => UP[uid].effect === 'tower' && (UP[uid].fromLevel ?? 1) > 1);
-    const gatedNode = gatedTower ? ids.find((uid) => UP[uid].requires?.id === gatedTower && UP[uid].effect !== 'tower') : undefined;
-    if (gatedNode) {
-      m = await selectNode(app, gatedNode);
-      check(`${p} «${gatedNode}» — сектор башни «${gatedTower}» до уровня ${UP[gatedTower].fromLevel}: выбран, закрыт, купить нельзя; в карточке нет условия и подписи кнопки`, m.screen.selected === gatedNode && !nodeOf(m, gatedNode).canBuy && m.screen.detail.texts[3] === '' && m.screen.detail.texts[4] === '', JSON.stringify(m.screen.detail.texts));
-    }
+    // ---- древо открывается постепенно (решение владельца 22 декабря 2026, сообщение N, п. 5): у новой игры видны только соседи ядра
+    const wantA = [keyOf('damage', 1), keyOf(towerNodeId('syrup'), 1)].sort().join();
+    check(`${p} новая игра: видны только соседи ядра (${m.visible.join(', ')}); закрытое кольцо, дальние узлы и ветки башен скрыты`, [...m.visible].sort().join() === wantA, m.visible.join(', '));
+    check(`${p} кольцо 1 стоит сразу, без анимации (${m.screen.appear})`, m.screen.appear === 1, String(m.screen.appear));
+    // тап по месту скрытого узла ничего не выбирает: «Питательная среда» 1 стоит рядом с «Сильным веществом» 1
+    const hiddenRect = nodeOf(m, 'coins').rect;
+    await app.input.tap(app.g(hiddenRect.x + hiddenRect.w, hiddenRect.y + hiddenRect.h));
+    await sleep(300);
+    m = await metaOf(app.page);
+    check(`${p} тап по месту скрытого узла «Питательная среда» его не выбирает (выбран «${m.screen.selected}»)`, !nodeOf(m, 'coins').visible && m.screen.selected !== 'coins', m.screen.selected);
+    let r;
 
     // ---- родитель → потомок: «Питательная среда» открывается, когда куплено «Сильное вещество» 1
-    r = await buyNode(app, 'coins', { expectBuy: false });
-    check(`${p} «Питательная среда» закрыта, пока не куплено «Сильное вещество» 1: покупки нет, в карточке условие`, r.after.levels.coins === 0 && r.after.dna === dnaA && r.after.screen.detail.texts[3] === i18nText('upgRequires', li, { name: upgName('damage', li), n: 1 }), JSON.stringify(r.after.screen.detail.texts));
     r = await buyNode(app, 'damage');
-    check(`${p} покупка «Сильное вещество» 1 за ${UP.damage.prices[0]}: уровень 1, узел «damage#1» куплен, «Питательная среда» 1 теперь можно взять`, r.after.levels.damage === 1 && r.after.dna === dnaA - UP.damage.prices[0] && r.after.nodes.includes(keyOf('damage', 1)) && r.after.available.includes(keyOf('coins', 1)), JSON.stringify({ lv: r.after.levels.damage, dna: r.after.dna }));
+    check(`${p} покупка «Сильное вещество» 1 за ${UP.damage.prices[0]}: уровень 1, узел «damage#1» куплен, «Питательная среда» 1 теперь видна, и её можно взять`, nodeOf(r.after, 'coins').visible && r.after.levels.damage === 1 && r.after.dna === dnaA - UP.damage.prices[0] && r.after.nodes.includes(keyOf('damage', 1)) && r.after.available.includes(keyOf('coins', 1)), JSON.stringify({ lv: r.after.levels.damage, dna: r.after.dna }));
     r = await buyNode(app, 'coins');
     check(`${p} покупка «Питательная среда» 1 за ${UP.coins.prices[0]}`, r.after.levels.coins === 1 && r.after.dna === dnaA - UP.damage.prices[0] - UP.coins.prices[0], `уровень ${r.after.levels.coins}, очки ${r.after.dna}`);
 
     // ---- ветка башни: «Сила» Сиропа закрыта до узла Сиропа
     const syrupRoot = ids.find((id) => UP[id].branch === 'syrup' && UP[id].requires?.id === towerNodeId('syrup'));
-    r = await buyNode(app, syrupRoot, { expectBuy: false });
-    check(`${p} «${syrupRoot}» закрыт, пока не куплен узел Сиропа: покупки нет`, r.after.levels[syrupRoot] === 0, JSON.stringify(r.after.screen.detail.texts));
+    check(`${p} «${syrupRoot}» скрыт, пока не куплен узел Сиропа`, !nodeOf(r.after, syrupRoot).visible, r.after.visible.join(', '));
     r = await buyNode(app, towerNodeId('syrup'));
     const r2 = await buyNode(app, syrupRoot);
     check(`${p} узел Сиропа куплен — «${syrupRoot}» 1 куплен`, r.after.levels[towerNodeId('syrup')] === 1 && r2.after.levels[syrupRoot] === 1, JSON.stringify({ t: r.after.levels[towerNodeId('syrup')], s: r2.after.levels[syrupRoot] }));
     m = r2.after;
+    check(`${p} видны ровно купленные узлы и соседние с ними (${m.visible.length})`, sameSet(m.visible, wantVisible(m, 1)), m.visible.join(', '));
+    const seenBefore = m.visible;
     const spentNet = UP.damage.prices[0] + UP.coins.prices[0] + UP[syrupRoot].prices[0];
     const towerSpent = UP[towerNodeId('syrup')].prices[0];
 
@@ -12292,6 +12349,7 @@ async function runTreeShop(browser, baseUrl) {
     await app.input.tap(app.g(md.screen.respec.x, md.screen.respec.y));
     const mr = await waitMeta(app.page, (x) => x.dna !== dnaBeforeReset, 2000);
     check(`${p} сброс: очки ${dnaBeforeReset} → ${mr.dna} (= ${dnaA} − узел Сиропа ${towerSpent}), малые узлы обнулены, узел Сиропа остался`, mr.dna === dnaA - towerSpent && mr.levels.damage === 0 && mr.levels.coins === 0 && mr.levels[syrupRoot] === 0 && mr.levels[towerNodeId('syrup')] === 1 && mr.screen.refund === 0, JSON.stringify({ dna: mr.dna, lv: [mr.levels.damage, mr.levels.coins, mr.levels[syrupRoot], mr.levels[towerNodeId('syrup')]] }));
+    check(`${p} после бесплатного сброса всё, что было видно (${seenBefore.length}), осталось видно; нового не появилось (${mr.visible.length})`, sameSet(mr.visible, new Set(seenBefore)), JSON.stringify({ before: seenBefore, after: mr.visible }));
     // звуки древа (план звука 4 декабря 2026, п. 2): покупка узла — свой «щелчок», сброс — тон вниз
     check(`${p} звуки древа: покупка узла — nodeBuy (${mr.screen.sound?.nodeBuy ?? 0}), сброс — treeReset (${mr.screen.sound?.treeReset ?? 0})`, (mr.screen.sound?.nodeBuy ?? 0) >= 1 && (mr.screen.sound?.treeReset ?? 0) >= 1, JSON.stringify(mr.screen.sound ?? null));
     await shot(app.page, `tree-net-reset-${deviceKey}-${lang}`);
@@ -12301,6 +12359,7 @@ async function runTreeShop(browser, baseUrl) {
     app = await openScreen(`&meta=dna:2000,damage:1,coins:3&stars=1,1`);
     m = await waitMeta(app.page, (x) => x.screen.visible, 5000);
     check(`${p} победа на уровне 2: открыты кольца 1–2 (${m.rings.join(', ')}), «Иммунный запас» 1 можно взять`, m.rings.join() === '1,2' && m.available.includes(keyOf('lives', 1)), JSON.stringify(m.rings));
+    check(`${p} видны ровно купленные узлы и соседние с ними в кольцах 1–2 (${m.visible.length})`, sameSet(m.visible, wantVisible(m, 3)), m.visible.join(', '));
     r = await buyNode(app, 'lives');
     check(`${p} покупка «Иммунный запас» 1 за ${UP.lives.prices[0]} в открытом кольце 2`, r.after.levels.lives === 1, `уровень ${r.after.levels.lives}`);
     await shot(app.page, `tree-net-ring2-${deviceKey}-${lang}`);
@@ -12323,10 +12382,55 @@ async function runTreeShop(browser, baseUrl) {
     const again = await buyNode(app, 'damage', { expectBuy: false });
     check(`${p} на наибольшем уровне повторная покупка ничего не делает`, again.after.dna === r.after.dna && again.after.levels.damage === maxLv, `очки ${again.after.dna}`);
     const problems = await checkAllNodes(app);
-    check(`${p} все ${ids.length} улучшений по очереди: тап выбирает, тексты помещаются, название как в i18n, у закрытых есть условие, сырых ключей нет`, problems.length === 0, problems.slice(0, 4).join(' || '));
+    check(`${p} все видимые улучшения по очереди (${m.screen.nodes.filter((n) => n.visible).length} из ${ids.length}): тап выбирает, тексты помещаются, название как в i18n, у закрытых есть условие, сырых ключей нет`, problems.length === 0, problems.slice(0, 4).join(' || '));
     await shot(app.page, `tree-net-all-${deviceKey}-${lang}`);
     await app.page.close();
     await context.close();
+
+    // ================= часть Г: настоящее сохранение — новое кольцо появляется один раз анимацией (до 1,5 с), в режиме «Без вспышек и тряски» без неё; виденное до сброса переживает перезагрузку
+    for (const calm of [false, true]) {
+      const own = await newDeviceContext(browser, device, lang);
+      await own.addInitScript(([save, quiet]) => {
+        if (window.localStorage.getItem('pvb.meta5')) return;
+        window.localStorage.setItem('pvb.meta5', save);
+        window.localStorage.setItem('pvb.settings', JSON.stringify({ calm: quiet }));
+      }, [JSON.stringify({ v: 5, dna: 900, nodes: [keyOf('damage', 1), keyOf('coins', 1)], progress: { stars: [1, 1], best: [50, 50] } }), calm]);
+      const openSaved = async () => {
+        const saved = await openMenu(own, baseUrl, p, { isTouch: device.hasTouch, query: '&persistseen' });
+        // доля появления по кадрам: самое малое значение за показ экрана и время до полного показа
+        await saved.page.evaluate(() => {
+          const log = (window.__appear = { min: 1, from: 0, ms: 0 });
+          const step = () => {
+            const k = window.__pvbUi?.get()?.scene === 'upgrades' ? window.__pvbMeta?.getMeta().screen.appear : undefined;
+            if (k !== undefined) {
+              if (k < 1 && !log.from) log.from = performance.now();
+              log.min = Math.min(log.min, k);
+              if (k === 1 && log.from && !log.ms) log.ms = performance.now() - log.from;
+            }
+            requestAnimationFrame(step);
+          };
+          requestAnimationFrame(step);
+        });
+        const su = await saved.ui();
+        await saved.tapRect(su.buttons.upgrades);
+        await saved.waitUi('upgrades', 'экран «Улучшения» с сохранением');
+        // на медленной машине кадры длиннее и анимация по часам тянется дольше: ждём полного показа, а не заданное время
+        await sleep(1000);
+        await waitMeta(saved.page, (x) => x.screen.appear === 1, 30000);
+        await sleep(300);
+        return { saved, log: await saved.page.evaluate(() => window.__appear), meta: await metaOf(saved.page) };
+      };
+      const one = await openSaved();
+      check(`${p} новое кольцо 2, ${calm ? '«Без вспышек и тряски»: без анимации' : 'анимация'} (наименьшая доля ${f2(one.log.min)}, ${Math.round(one.log.ms)} мс), показ записан (${one.meta.seen.join()})`,
+        one.meta.screen.appear === 1 && one.meta.seen.includes('ring:2') && (calm ? one.log.min === 1 : one.log.min < 1), JSON.stringify(one.log));
+      const before = one.meta.visible;
+      await one.saved.input.tap(one.saved.g(one.meta.screen.respec.x, one.meta.screen.respec.y));
+      await waitMeta(one.saved.page, (x) => x.nodes.length === 0, 2000);
+      await one.saved.page.close();
+      const two = await openSaved();
+      check(`${p} повторный показ — без анимации (${two.log.min}); виденные до сброса узлы (${before.length}) видны и после перезагрузки`, two.log.min === 1 && two.meta.nodes.length === 0 && sameSet(two.meta.visible, new Set(before)), JSON.stringify({ log: two.log, before, after: two.meta.visible }));
+      await own.close();
+    }
   }
 }
 
@@ -12663,6 +12767,26 @@ function almanacRows(tab, li, open = () => true, owned = () => true) {
     return `${parts.length ? `${name}: ${parts.join('. ')}` : name}${notes.map((n) => ` | ${n}`).join('')}`;
   });
 }
+/**
+ * Ряды значков бактерий (решение владельца 22 декабря 2026, сообщение N, п. 2.3): «Плохо бьют» — купленные башни, у которых вид в «слаба против» (таблица src/almanac.ts и Шприц против Слизня: луч проходит насквозь);
+ * у Бронированной — слова «все остальные»; башня не стоит в обоих рядах сразу.
+ */
+function marksProblems(marks, open, owned) {
+  const src = fs.readFileSync(path.join(ROOT, 'src/almanac.ts'), 'utf8');
+  const weakOf = Object.fromEntries([...src.matchAll(/^  (\w+): \{ strong: \[.*?\], weak: \[(.*?)\] \}/gm)].map((m) => [m[1], [...m[2].matchAll(/'(\w+)'/g)].map((x) => x[1])]));
+  weakOf.syringe.push('slick');
+  const bad = [];
+  for (const kind of KINDS) {
+    const row = marks[kind];
+    if (Boolean(row) !== open(kind)) bad.push(`${kind}: ряд ${row ? 'есть' : 'нет'}`);
+    if (!row) continue;
+    const want = kind === 'armored' ? 'all' : TOWER_ORDER.filter((tw) => owned(tw) && weakOf[tw]?.includes(kind));
+    if (String(row.bad) !== String(want)) bad.push(`${kind}: «плохо бьют» ${row.bad}, ждали ${want}`);
+    if (Array.isArray(row.bad) && row.good.some((tw) => row.bad.includes(tw))) bad.push(`${kind}: башня в обоих рядах`);
+    if (!row.good.every((tw) => owned(tw))) bad.push(`${kind}: некупленная башня в «бьют»`);
+  }
+  return bad;
+}
 const rowsMatch = (texts, rows) => texts.length === rows.length && rows.every((r, i) => texts[i] === r);
 
 /**
@@ -12687,7 +12811,7 @@ async function runAttemptLine(browser, baseUrl) {
   const head = /^ТПБ [0-9a-z]{3,12} \| У1 \| п\.1 \| гибель (\d+)\/(\d+) \| жизни 0\/1 \| /.exec(line);
   check(`${p} начало строки: версия, уровень 1, попытка 1, «гибель N/30», «жизни 0/1» — «${line.slice(0, 70)}…»`, Boolean(head) && Number(head[1]) === s.wave && Number(head[2]) === 30, line);
   const fields = line.split(' | ');
-  const want = [/^ск ×\d+ \d+ %/, /^\d+:\d\d$/, /^башни /, /^слияний \d+, мутаций \d+, постройки \d+, продажи \d+$/, /^ДНК \+\d+$/, /^вход damage 2$/, /^куплено после прошлой: —$/];
+  const want = [/^ск ×\d+ \d+ %/, /^\d+:\d\d$/, /^башни /, /^слияний \d+, модификаций \d+, постройки \d+, продажи \d+$/, /^ДНК \+\d+$/, /^вход damage 2$/, /^куплено после прошлой: —$/];
   for (const re of want) check(`${p} есть поле ${re}`, fields.some((f) => re.test(f)), JSON.stringify(fields));
   check(`${p} строка — одна, поля через « | », без переводов строки (${fields.length} полей)`, !line.includes('\n') && fields.length >= 12, String(fields.length));
   let meta = await readMeta();
@@ -13002,6 +13126,11 @@ async function runAlmanac(browser, baseUrl) {
         const want = almanacRows(tab, li, (id) => open(tab, id), owned);
         check(`${p} ${label}, вкладка «${tab}»: ${want.filter((r) => r !== readI18n('almBacClosed')[li]).length} открытых записей из ${want.length}, закрытые — только «${readI18n('almBacClosed')[li]}», чисел нет`,
           u.scene === 'almanac' && rowsMatch(u.texts, want) && !u.texts.some((r) => /\d/.test(r)), `экран ${u.scene}: ${JSON.stringify(u.texts).slice(0, 400)}`);
+        if (tab === 'bacteria') {
+          check(`${p} ${label}: вверху вкладки «Бактерии» строка о сером кольце`, u.hint === readI18n('almRingHint')[li], String(u.hint));
+          const marksBad = marksProblems(u.marks ?? {}, (id) => open(tab, id), owned);
+          check(`${p} ${label}: ряды «${readI18n('almBeatenBy')[li]}» и «${readI18n('almResists')[li]}» — купленные башни по таблице; у Бронированной — «${readI18n('almAllOthers')[li]}»`, marksBad.length === 0, marksBad.slice(0, 4).join('; '));
+        }
         await frames(page, 3);
         await shot(page, `almanac-${shotName}-${tab}-${deviceKey}-${lang}`);
       }
