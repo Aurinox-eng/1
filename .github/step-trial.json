@@ -1,31 +1,55 @@
 {
- "note": "«Горло»: первый Шприц по общему правилу (смена места)",
- "stateRun": "0",
+ "note": "Уровни 24 и 26 на новых картах, первый Шприц — вариант A",
+ "stateRun": "51063494402",
  "maxParallelJobs": 8,
  "jobs": [
   {
-   "id": "rule-L1-1",
-   "level": 1,
-   "prev": "0",
+   "id": "A-L24-1",
+   "level": 24,
+   "prev": 23,
    "lanes": "1 2 3",
    "procs": 3,
    "extra": "--step",
    "games": 20,
    "replays": 3,
-   "run": "0",
-   "ref": "f3f90e77cb9fc425c29de4f2ae70a3829a51ec5a"
+   "run": "51063494402",
+   "ref": "f2ebc7de407fbb35f917cc24985defb145dcaded"
   },
   {
-   "id": "rule-L1-4",
-   "level": 1,
-   "prev": "0",
-   "lanes": "4 5 6",
+   "id": "A-L24-4",
+   "level": 24,
+   "prev": 23,
+   "lanes": "4 5",
    "procs": 3,
    "extra": "--step",
    "games": 20,
    "replays": 3,
-   "run": "0",
-   "ref": "f3f90e77cb9fc425c29de4f2ae70a3829a51ec5a"
+   "run": "51063494402",
+   "ref": "f2ebc7de407fbb35f917cc24985defb145dcaded"
+  },
+  {
+   "id": "A-L26-1",
+   "level": 26,
+   "prev": 25,
+   "lanes": "1 2 3",
+   "procs": 3,
+   "extra": "--step",
+   "games": 20,
+   "replays": 3,
+   "run": "51078860727",
+   "ref": "f2ebc7de407fbb35f917cc24985defb145dcaded"
+  },
+  {
+   "id": "A-L26-4",
+   "level": 26,
+   "prev": 25,
+   "lanes": "4 5",
+   "procs": 3,
+   "extra": "--step",
+   "games": 20,
+   "replays": 3,
+   "run": "51078860727",
+   "ref": "f2ebc7de407fbb35f917cc24985defb145dcaded"
   }
  ]
 }
