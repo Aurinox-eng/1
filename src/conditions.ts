@@ -9,12 +9,13 @@ import { LEVEL_WAVES, QA_CONDITION } from './debug';
  * «Глубокий вдох» — каждая `breath.every`-я волна больше и приносит больше монет; «Кислая среда» — лужи Сиропа живут меньше; «Голод» — награда меньше, стартовых монет больше;
  * «Флора» — бактерии прочнее, Пробиотик приносит больше; «Перистальтика» — бактерии быстрее; «Промывание» — волны выходят плотными пачками; «Резистентность» — одна башня бьёт слабее;
  * «Фильтр» — рой и споры не отнимают жизни, остальные отнимают больше; «Обезвоживание» — паузы между волнами короче;
- * «Детокс» — яд Антибиотика сильнее, бактерии лечатся; «Обострение» — с волны `exacerbation.fromWave` паузы между волнами короче.
+ * «Детокс» — яд Антибиотика сильнее, бактерии лечатся; «Обострение» — с волны `exacerbation.fromWave` паузы между волнами короче;
+ * «Жар» — бактерии и башни быстрее; «Тромб» — ветка с тромбом закрыта до волны `thrombus.untilWave`.
  * Условие берётся по таблице `conditions.byLevel` (в режиме проверки — только с `&levelwaves`, как карта и волны уровня); `?qa&cond=…` ставит условие на любом уровне.
  */
-export type ConditionId = 'sweet' | 'nosell' | 'congestion' | 'reserve' | 'swelling' | 'crust' | 'sneeze' | 'breath' | 'acidic' | 'hunger' | 'flora' | 'peristalsis' | 'flush' | 'resistance' | 'filter' | 'dehydration' | 'detox' | 'exacerbation';
+export type ConditionId = 'sweet' | 'nosell' | 'congestion' | 'reserve' | 'swelling' | 'crust' | 'sneeze' | 'breath' | 'acidic' | 'hunger' | 'flora' | 'peristalsis' | 'flush' | 'resistance' | 'filter' | 'dehydration' | 'detox' | 'exacerbation' | 'heat' | 'thrombus';
 
-const IDS: ReadonlyArray<ConditionId> = ['sweet', 'nosell', 'congestion', 'reserve', 'swelling', 'crust', 'sneeze', 'breath', 'acidic', 'hunger', 'flora', 'peristalsis', 'flush', 'resistance', 'filter', 'dehydration', 'detox', 'exacerbation'];
+const IDS: ReadonlyArray<ConditionId> = ['sweet', 'nosell', 'congestion', 'reserve', 'swelling', 'crust', 'sneeze', 'breath', 'acidic', 'hunger', 'flora', 'peristalsis', 'flush', 'resistance', 'filter', 'dehydration', 'detox', 'exacerbation', 'heat', 'thrombus'];
 const QA_PICK: ConditionId | null = IDS.find((id) => id === QA_CONDITION) ?? null;
 
 /** Условие уровня `level` (нет — null). */
@@ -37,7 +38,18 @@ export function activeCondition(): ConditionId | null {
 /** Множитель скорости бактерий от условия партии. */
 export function conditionSpeedMul(): number {
   if (active === 'peristalsis') return CONFIG.conditions.peristalsis.speedMul;
+  if (active === 'heat') return CONFIG.conditions.heat.speedMul;
   return active === 'sweet' ? CONFIG.conditions.sweet.speedMul : 1;
+}
+
+/** «Жар» (уровень 21): множитель хода часов башен (паузы между выстрелами, конус, лучи); без условия — 1. */
+export function conditionTowerSpeedMul(): number {
+  return active === 'heat' ? CONFIG.conditions.heat.towerMul : 1;
+}
+
+/** «Тромб» (уровень 22): до какой волны (номер с 1) ветка с тромбом закрыта; без условия — 0 (тромба нет). */
+export function conditionThrombusUntil(): number {
+  return active === 'thrombus' ? CONFIG.conditions.thrombus.untilWave : 0;
 }
 
 /** Множитель прочности бактерий и боссов от условия партии («Флора»). */
@@ -172,5 +184,7 @@ export function conditionLine(id: ConditionId): string {
   if (id === 'dehydration') return t('condDehydration', { pct: Math.round((1 - CONFIG.conditions.dehydration.pauseMul) * 100) });
   if (id === 'detox') return t('condDetox', { mul: CONFIG.conditions.detox.poisonMul, pct: String(CONFIG.conditions.detox.healShare * 100).replace('.', ',') });
   if (id === 'exacerbation') return t('condExacerbation', { n: CONFIG.conditions.exacerbation.fromWave, mul: Math.round(1 / CONFIG.conditions.exacerbation.pauseMul) });
+  if (id === 'heat') return t('condHeat', { pct: Math.round((CONFIG.conditions.heat.speedMul - 1) * 100) });
+  if (id === 'thrombus') return t('condThrombus', { n: CONFIG.conditions.thrombus.untilWave });
   return t('condNoSell');
 }

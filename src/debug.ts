@@ -113,7 +113,7 @@ export const TIME_SCALE: number = QA_MODE ? Math.min(10, Math.max(0.1, Number(pa
  * Журнал пишет сама игра в тот кадр, когда событие случилось, поэтому проверкам не нужно «ловить» его опросом состояния, а реальное время (и скорость сервера) на него не влияет.
  */
 export interface QaEvent {
-  type: 'spawn' | 'kill' | 'blast' | 'beam' | 'latch' | 'chip' | 'leak' | 'boss' | 'fever' | 'menuExit' | 'unfinished' | 'adRewarded' | 'adFullscreen' | 'plugBroken' | 'slime' | 'steal' | 'sneeze' | 'capsule' | 'bolus' | 'merge' | 'engulf' | 'push' | 'stone' | 'branch' | 'resist' | 'hit';
+  type: 'spawn' | 'kill' | 'blast' | 'beam' | 'latch' | 'chip' | 'leak' | 'boss' | 'fever' | 'menuExit' | 'unfinished' | 'adRewarded' | 'adFullscreen' | 'plugBroken' | 'slime' | 'steal' | 'sneeze' | 'capsule' | 'bolus' | 'merge' | 'engulf' | 'push' | 'stone' | 'branch' | 'resist' | 'hit' | 'thrombusOpen';
   t: number;
   [key: string]: unknown;
 }
@@ -328,7 +328,7 @@ export interface DebugSnapshot {
   /** Глава 3: клетки с хрящом; целые пробки (номер, центр, радиус, удары, клетки у ветки, капсула ДНК); клетки, которые они ещё закрывают; сколько разбито; закрытые рёбра;
    *  очки ДНК из капсул этой партии; комков слизи в полёте; плевков и попаданий слизи за партию; предел башен условия «Запас» (null — без предела). */
   cartilage: string[];
-  plugs: { index: number; x: number; y: number; r: number; hits: number; keys: string[]; capsule: boolean }[];
+  plugs: { index: number; x: number; y: number; r: number; hits: number; keys: string[]; capsule: boolean; thrombus: boolean; broken: boolean }[];
   plugTiles: string[];
   plugsBroken: number;
   closedEdges: number[];
@@ -350,7 +350,7 @@ export interface DebugSnapshot {
   acid: string[];
   acidEdges: number[];
   boluses: number;
-  bolus: { x: number; y: number; r: number } | null;
+  bolus: { x: number; y: number; r: number; rbc: boolean } | null;
   puddlesErased: number;
   trapsFreed: number;
   bossClouds: number;
@@ -405,6 +405,8 @@ export interface DebugSnapshot {
     memory: string | null;
     /** Глава 10, Перевёртыш: вид башни, ударившей перед последней. */
     memory2: string | null;
+    diveCount: number;
+    dives: boolean;
     /** Скорость без замедлений и рывков, пикселей в секунду (с условием уровня «Сладкое»). */
     speed: number;
     latchedTo: { col: number; row: number } | null;

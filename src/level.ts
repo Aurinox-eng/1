@@ -37,11 +37,17 @@ export interface MapSpec {
   septa?: ReadonlyArray<PlaqueSpec>;
   /** Желчный проток (глава 10): зона `acid` рисуется потёками желчи — действует так же, как кислота. */
   bile?: boolean;
+  /** Кровь (глава 11): зона `flow` рисуется красными струями — действует так же, как течение главы 5. */
+  blood?: boolean;
+  /** Эритроциты (глава 11): над картой проплывает стайка и на время заслоняет выстрелы башен под собой (`rbc`; механика пищевого комка). */
+  rbc?: boolean;
 }
 /** Пробка на карте: ребро (из узла, в узел), которое она закрывает; dna — в пробке редкая капсула ДНК (`obstacles.plugDna`). */
 export interface PlugSpec {
   edge: readonly [string, string];
   dna?: boolean;
+  /** Тромб (глава 11, условие «Тромб» уровня 22): башни его не бьют, ветка открывается сама с волны `conditions.thrombus.untilWave`; без условия ветка открыта с начала. */
+  thrombus?: boolean;
 }
 /** Один налёт на карте: клетки, которые он закрывает. */
 export interface PlaqueSpec {
@@ -207,6 +213,24 @@ const LIVER_BODY: ReadonlyArray<readonly [string, string]> = [
 /** Желчный проток (зона «кислота») карты «Печень»: конец нижнего пути. */
 const LIVER_BILE: ReadonlyArray<readonly [string, string]> = [['L2', 'L3'], ['L3', 'P']];
 
+/**
+ * Узлы карты «Кровь» (глава 11, уровни 21–22; план docs/levels30-enemies-plan-2026-10-26.md, п. 7; состав — docs/chapter11-build-2026-12-20.md): вход сверху справа (A),
+ * B — второй вход снизу справа (уровень 22, сразу в нижний сосуд). У V1 три пути: верхний сосуд V1 → U1 → U2, нижний V1 → W1 → W2 → W3 и короткий средний V1 → C
+ * (на уровне 22 его закрывает тромб до 25-й волны); все сходятся в узле J; изгиб у выхода G1–G2 — по правилу карт.
+ */
+const BLOOD_NODES: Record<string, readonly [number, number]> = {
+  A: [18.6, 3.0], B: [18.6, 12.4],
+  V1: [15.0, 4.0], U1: [11.4, 2.0], U2: [7.6, 3.4], C: [11.0, 7.0], W1: [14.6, 11.2], W2: [10.4, 12.2], W3: [7.0, 10.8],
+  J: [5.2, 7.0], G1: [3.3, 4.4], G2: [1.5, 9.6],
+  X: [-1, 7.0],
+};
+/** Общая часть карты «Кровь»: три пути, слияние и изгиб у выхода. */
+const BLOOD_BODY: ReadonlyArray<readonly [string, string]> = [
+  ['V1', 'U1'], ['U1', 'U2'], ['U2', 'J'], ['V1', 'C'], ['C', 'J'], ['V1', 'W1'], ['W1', 'W2'], ['W2', 'W3'], ['W3', 'J'], ['J', 'G1'], ['G1', 'G2'], ['G2', 'X'],
+];
+/** Течение в крови: середины верхнего и нижнего сосудов. */
+const BLOOD_FLOW: ReadonlyArray<readonly [string, string]> = [['U1', 'U2'], ['W2', 'W3']];
+
 const fromMockup = (col: number, row: number): readonly [number, number] => [col * 0.75 - 0.5, (row + 0.5) * 0.75 - 0.5];
 
 /**
@@ -216,7 +240,7 @@ const fromMockup = (col: number, row: number): readonly [number, number] => [col
  *  nose — «Нос» уровня 2 (план docs/level2-plan-2026-10-23.md, раздел 2.5; макет `?map=2`): два входа, два канала до организма, перемычка из верхнего канала в нижний; три маршрута, верхний канал получает 25 % бактерий, нижний — 75 %.
  *   У спусков каналов — изгибы (узлы UD и LD; решение владельца 18 ноября 2026, сообщение 1, п. 3): по правилу карт (docs/td-rules.md) для каждого пути есть клетка, где одна бактерия проходит под Таблеткой ≥ 700 px (qa/map-check.mjs).
  */
-export const MAPS: Record<'roots' | 'throat' | 'nose' | 'mouth3' | 'mouth4' | 'ear5' | 'ear6' | 'skin7' | 'skin8' | 'lungs9' | 'lungs10' | 'stomach11' | 'stomach12' | 'intestine13' | 'intestine14' | 'bladder15' | 'bladder16' | 'kidney17' | 'kidney18' | 'liver19' | 'liver20', MapSpec> = {
+export const MAPS: Record<'roots' | 'throat' | 'nose' | 'mouth3' | 'mouth4' | 'ear5' | 'ear6' | 'skin7' | 'skin8' | 'lungs9' | 'lungs10' | 'stomach11' | 'stomach12' | 'intestine13' | 'intestine14' | 'bladder15' | 'bladder16' | 'kidney17' | 'kidney18' | 'liver19' | 'liver20' | 'blood21' | 'blood22', MapSpec> = {
   roots: {
     cols: 24,
     rows: 19,
@@ -456,13 +480,36 @@ export const MAPS: Record<'roots' | 'throat' | 'nose' | 'mouth3' | 'mouth4' | 'e
     bile: true,
     plugs: [{ edge: ['H1', 'M'], dna: true }],
   },
+  /** «Кровь» уровня 21 (глава 11): один вход сверху справа; три пути — верхний и нижний сосуды с течением и короткий средний; над башнями проплывают эритроциты. */
+  blood21: {
+    cols: 24,
+    rows: 19,
+    nodes: BLOOD_NODES,
+    edges: [['A', 'V1'], ...BLOOD_BODY],
+    startCenter: [9.0, 7.0],
+    flow: BLOOD_FLOW,
+    blood: true,
+    rbc: true,
+  },
+  /** «Кровь» уровня 22: та же карта, второй вход снизу справа — сразу в нижний сосуд (узел W1); короткий средний путь закрыт тромбом до 25-й волны (условие «Тромб»). */
+  blood22: {
+    cols: 24,
+    rows: 19,
+    nodes: BLOOD_NODES,
+    edges: [['A', 'V1'], ['B', 'W1'], ...BLOOD_BODY],
+    startCenter: [9.0, 7.0],
+    flow: BLOOD_FLOW,
+    blood: true,
+    rbc: true,
+    plugs: [{ edge: ['V1', 'C'], thrombus: true }],
+  },
 };
 
 /** Какая карта у уровня: уровень 1 — «Горло», уровень 2 — «Нос», уровни 3–4 — «Рот», остальные пока «корни» (свои карты уровней 3–4 — после макетов, решение владельца 18 октября 2026).
  *  В режиме проверки без `&levelwaves` — всегда «корни»: прежний тестовый уровень, на котором построены проверки механик. */
 export function mapOfLevel(level: number): keyof typeof MAPS {
   if (!LEVEL_WAVES) return 'roots';
-  return level === 1 ? 'throat' : level === 2 ? 'nose' : level === 3 ? 'mouth3' : level === 4 ? 'mouth4' : level === 5 ? 'ear5' : level === 6 ? 'ear6' : level === 7 ? 'skin7' : level === 8 ? 'skin8' : level === 9 ? 'lungs9' : level === 10 ? 'lungs10' : level === 11 ? 'stomach11' : level === 12 ? 'stomach12' : level === 13 ? 'intestine13' : level === 14 ? 'intestine14' : level === 15 ? 'bladder15' : level === 16 ? 'bladder16' : level === 17 ? 'kidney17' : level === 18 ? 'kidney18' : level === 19 ? 'liver19' : level === 20 ? 'liver20' : 'roots';
+  return level === 1 ? 'throat' : level === 2 ? 'nose' : level === 3 ? 'mouth3' : level === 4 ? 'mouth4' : level === 5 ? 'ear5' : level === 6 ? 'ear6' : level === 7 ? 'skin7' : level === 8 ? 'skin8' : level === 9 ? 'lungs9' : level === 10 ? 'lungs10' : level === 11 ? 'stomach11' : level === 12 ? 'stomach12' : level === 13 ? 'intestine13' : level === 14 ? 'intestine14' : level === 15 ? 'bladder15' : level === 16 ? 'bladder16' : level === 17 ? 'kidney17' : level === 18 ? 'kidney18' : level === 19 ? 'liver19' : level === 20 ? 'liver20' : level === 21 ? 'blood21' : level === 22 ? 'blood22' : 'roots';
 }
 
 /** Карта, по которой сейчас идёт партия (меняется `useLevelMap` перед стартом уровня); все таблицы ниже пересчитываются вместе с ней. */
