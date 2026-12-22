@@ -11255,7 +11255,8 @@ const [PLAN, PLAN2, PLAN3, PLAN4, PLAN5, PLAN6, PLAN7, PLAN8, PLAN9, PLAN10, PLA
     if (at < 0) throw new Error(`В config.ts нет комментария «${mark.slice(3)}» перед планом уровня`);
     return at;
   });
-  return [rows(src.slice(0, marks[0])), rows(src.slice(marks[0], marks[1])), rows(src.slice(marks[1], marks[2])), rows(src.slice(marks[2], marks[3])), rows(src.slice(marks[3], marks[4])), rows(src.slice(marks[4], marks[5])), rows(src.slice(marks[5], marks[6])), rows(src.slice(marks[6], marks[7])), rows(src.slice(marks[7], marks[8])), rows(src.slice(marks[8], marks[9])), rows(src.slice(marks[9], marks[10])), rows(src.slice(marks[10], marks[11])), rows(src.slice(marks[11], marks[12])), rows(src.slice(marks[12], marks[13])), rows(src.slice(marks[13], marks[14])), rows(src.slice(marks[14], marks[15])), rows(src.slice(marks[15], marks[16])), rows(src.slice(marks[16], marks[17])), rows(src.slice(marks[17], marks[18])), rows(src.slice(marks[18], marks[19])), rows(src.slice(marks[19], marks[20])), rows(src.slice(marks[20], marks[21])), rows(src.slice(marks[21], marks[22])), rows(src.slice(marks[22], marks[23])), rows(src.slice(marks[23], marks[24])), rows(src.slice(marks[24]))];
+  const edges = [0, ...marks, src.length];
+  return edges.slice(0, -1).map((from, i) => rows(src.slice(from, edges[i + 1])));
 })();
 
 /** Прогресс по уровням в сохранении версии 2 и показанные уведомления (этап 5, шаг 2). */
