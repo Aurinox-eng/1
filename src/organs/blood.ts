@@ -1,4 +1,4 @@
-import { along, arrows, ball, blob, pad, plus, rng, roadShadow, strokeAll, TAU, type Organ } from './kit';
+import { along, arrows, ball, blob, blurOf, pad, plus, rng, roadShadow, strokeAll, TAU, type Organ } from './kit';
 
 /** КРОВЬ: мазок под микроскопом — светлая плазма, красные диски, лейкоциты; клетки — эритроциты, дорожка — сосуд. */
 export const blood: Organ = {
@@ -41,7 +41,7 @@ export const blood: Organ = {
       const y = H * v;
       ctx.save();
       ctx.shadowColor = 'rgba(90,30,60,0.4)';
-      ctx.shadowBlur = 18;
+      ctx.shadowBlur = blurOf(ctx, 18);
       blob(ctx, x, y, r, 9, 0.04, u * 9);
       ctx.fillStyle = '#e8d3e2';
       ctx.fill();

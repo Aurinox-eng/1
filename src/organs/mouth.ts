@@ -1,4 +1,4 @@
-import { along, arrows, blob, castShadow, css, hex, mix, pad, plus, rng, roadShadow, strokeAll, TAU, type Organ } from './kit';
+import { along, arrows, blob, blurOf, castShadow, css, hex, mix, pad, plus, rng, roadShadow, strokeAll, TAU, type Organ } from './kit';
 
 /** РОТ: тёмная полость, две дуги дёсен, язык посередине. Клетки — сосочки, дорожка — влажная борозда. */
 export const mouth: Organ = {
@@ -118,7 +118,7 @@ export const mouth: Organ = {
     ctx.arc(x, y, s * 0.55, 0, TAU);
     ctx.fill();
     ctx.shadowColor = 'rgba(40,0,10,0.7)';
-    ctx.shadowBlur = 12;
+    ctx.shadowBlur = blurOf(ctx, 12);
     ctx.shadowOffsetY = 6;
     const g = ctx.createLinearGradient(0, y - s * 0.5, 0, y + s * 0.5);
     g.addColorStop(0, '#ffffff');

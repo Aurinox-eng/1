@@ -1,40 +1,72 @@
 import Phaser from 'phaser';
+import { artImage, bakeCanvasArt, squareBox, type ArtBox } from '../art';
+import { BODY, isNet, ORGAN_ART, ORGAN_DEPTH, ORGAN_SPOT, paintBody, paintNet, type OrganId } from '../bodyArt';
 import { CONFIG } from '../config';
 import { conditionLine, levelCondition } from '../conditions';
 import { conditionIconImage } from '../objects/chapter2Art';
 import { t, type TextKey } from '../i18n';
-import { isLevelOpen, isLevelReady, levelBest, levelStars } from '../meta';
+import { paintCardBase, paintCardMap, paintDish, paintGo, paintLightbox, type CardLook } from '../levelsArt';
+import { levelShade, mapViewFor, paintLevelMap } from '../mapPicture';
+import { farLevel, isLevelOpen, isLevelReady, levelBest, levelStars } from '../meta';
 import { META_KEY } from '../save';
-import { addButton, drawLock, drawStar, setScreenInfo, textStyle, type LevelCardInfo, type Rect } from '../screens';
+import { addButton, setScreenInfo, textStyle, titleText, type LevelCardInfo, type Rect } from '../screens';
+import { settings } from '../settings';
+import { FPS_ENABLED, FpsMeter } from '../perf';
 import { sfx } from '../sound';
 import { music } from '../music';
-import { COLORS, MIN_FONT, TEXT_COLORS, fs } from '../theme';
+import { MIN_FONT, TEXT_COLORS, fs } from '../theme';
+import { lockImage, starImage } from '../ui/skin';
 
-const { width: W } = CONFIG.screen;
+const { width: W, height: H } = CONFIG.screen;
 
-/** Раскладка: пять карточек в ряд, два ряда (страница — 10 уровней); сверху заголовок, снизу «Назад» и стрелки страниц. Координаты — экран игры 1280×720. */
-const CARD = { w: 234, h: 270, gap: 15, cols: 5, left: 25, top: 88, rowGap: 12 };
-/** Кнопки под карточками: центр по вертикали. */
-const BUTTONS_Y = 678;
-/** Внутри карточки, от её верха: номер уровня (значок условия — слева от него), название, начало строки условия; `side` — поле слева и справа от текста. */
-const INNER = { label: 8, name: 41, body: 75, side: 9 };
-const COND_ICON_R = 16;
-/** Ряд звёзд: радиус, шаг и расстояние центра от низа карточки; `air` — просвет между строкой условия, «Лучшей волной» и звёздами. */
-const STARS = { r: 17, step: 46, fromBottom: 24, air: 4 };
-/** Уровней на странице выбора (уровней в игре больше 10 — с главы 6). */
-const PER_PAGE = 10;
-/** Открытая страница: запоминается до перезапуска игры; при первом входе — страница самого дальнего открытого уровня. */
-let shownPage: number | null = null;
+/** Органы по порядку уровней: на каждый по два уровня («Горло» — уровень 1, «Нос» — уровень 2). */
+const ORGANS: readonly OrganId[] = ['throat', 'mouth', 'ear', 'skin', 'lungs', 'stomach', 'intestine', 'bladder', 'kidney', 'liver', 'blood', 'lymph', 'bones', 'heart', 'brain'];
+const PER_ORGAN = 2;
+const firstLevel = (organ: number): number => organ * PER_ORGAN + 1;
+const levelsOf = (organ: number): number[] => Array.from({ length: PER_ORGAN }, (_, i) => firstLevel(organ) + i);
+
+/** Тело: середина по горизонтали и верх головы. */
+const FIGURE = { x: 324, y: 72 };
+/** Кружки органов: два столбца по бокам тела, `rows` в столбце; r — радиус, w × h — зона нажатия. */
+const DISH = { left: 92, right: 560, top: 111, step: 79, r: 31, rows: 8, w: 164, h: 78 };
+/** Карточки двух уровней органа справа; карта — от `map` до правого края карточки, `fade` — на какой ширине она тает под текстом. */
+const CARD = { x: 660, y: 86, w: 602, h: 300, gap: 14, map: 190, fade: 96 };
+/** Внутри карточки, от её угла: поле слева, номер уровня, название, условие; `wrap` — ширина строк. */
+const INNER = { left: 26, label: 14, name: 49, body: 82, wrap: 254 };
+const COND_ICON_R = 17;
+/** Звёзды: радиус, шаг, расстояние центра от низа; `air` — просвет между условием, «Лучшей волной» и звёздами. */
+const STARS = { r: 20, step: 48, fromBottom: 36, air: 6 };
+/** Кнопка «играть» в углу карточки. */
+const GO = { r: 34, right: 54, bottom: 52 };
+
+/** Выбранный орган: запоминается до перезапуска игры; при первом входе — орган самого дальнего открытого уровня. */
+let shownOrgan: number | null = null;
 
 const levelName = (level: number): string => t(`levelName${level}` as TextKey);
+/** Подпись кружка: название уровней органа; у первой главы их два — «Горло и нос». */
+function organName(organ: number): string {
+  const names = [...new Set(levelsOf(organ).map(levelName))];
+  return names.length === 1 ? names[0] : `${names[0]} ${t('listAnd')} ${names[1].toLowerCase()}`;
+}
 
 /** Число и единица не расходятся по строкам: «20 %», «8 с» (неразрывный пробел). */
 const keepUnits = (text: string): string => text.replace(/(\d) (?=(%|с|s)(\s|$|,))/g, '$1\u00a0');
 
-/** Выбор уровня: по 10 карточек на странице (номер, название, что нового, звёзды или замок), тап по открытой начинает партию, по закрытой — «нельзя»; стрелки внизу листают страницы. */
+/**
+ * Выбор уровня: тело на просвет, вокруг — органы (кольцо кружка — звёзды двух уровней), справа — карточки двух уровней выбранного органа с их настоящими картами.
+ * Тап по органу показывает его уровни, по открытой карточке — начинает партию, по закрытой — «нельзя».
+ */
 export class LevelsScene extends Phaser.Scene {
   private cards: LevelCardInfo[] = [];
-  private back!: Rect;
+  private organ = 0;
+  private side: Phaser.GameObjects.Container | null = null;
+  private figure!: Phaser.GameObjects.Container;
+  private organs = new Map<OrganId, Phaser.GameObjects.Image>();
+  private dishes: { ring: Phaser.GameObjects.Image; label: Phaser.GameObjects.Text }[] = [];
+  private lead!: Phaser.GameObjects.Graphics;
+  private pulse: Phaser.Tweens.Tween | null = null;
+  /** Карты карточек рисуются по одной за кадр: рисунок одной занимает десятки миллисекунд. */
+  private paints: (() => void)[] = [];
 
   constructor() {
     super('Levels');
@@ -45,33 +77,25 @@ export class LevelsScene extends Phaser.Scene {
     music.play('menu');
     music.duck(false);
     this.cards = [];
-    this.cameras.main.setBackgroundColor(COLORS.background);
-    const title = this.add.text(W / 2, 46, t('levelsTitle'), textStyle(50, TEXT_COLORS.accent)).setOrigin(0.5);
-    const pages = Math.ceil(CONFIG.levels.count / PER_PAGE);
-    if (shownPage === null) {
-      let far = 1;
-      for (let level = 1; level <= CONFIG.levels.count; level++) if (isLevelOpen(level)) far = level;
-      shownPage = Math.floor((far - 1) / PER_PAGE);
-    }
-    const page = Math.min(pages - 1, Math.max(0, shownPage));
-    const first = page * PER_PAGE + 1;
-    const last = Math.min(CONFIG.levels.count, first + PER_PAGE - 1);
-    for (let level = first; level <= last; level++) this.addCard(level);
-    this.back = addButton(this, { x: 150, y: BUTTONS_Y, w: 240, h: 60, label: t('back'), fontSize: 30, fill: 0x2a3550, line: 0x4a5c82, onTap: () => this.scene.start('Menu') });
-    const buttons: Record<string, Rect> = { back: this.back };
-    const texts = [title.text];
-    if (pages > 1) {
-      const turn = (to: number): void => {
-        shownPage = to;
-        this.scene.restart();
-      };
-      const pageText = this.add.text(W / 2, BUTTONS_Y, t('levelsPage', { a: first, b: last }), textStyle(28, TEXT_COLORS.soft)).setOrigin(0.5);
-      texts.push(pageText.text);
-      if (page > 0) buttons.pagePrev = addButton(this, { x: W / 2 - 230, y: BUTTONS_Y, w: 110, h: 60, label: t('pagePrev'), fontSize: 34, fill: 0x2a3550, line: 0x4a5c82, onTap: () => turn(page - 1) });
-      if (page < pages - 1) buttons.pageNext = addButton(this, { x: W / 2 + 230, y: BUTTONS_Y, w: 110, h: 60, label: t('pageNext'), fontSize: 34, fill: 0x2a3550, line: 0x4a5c82, onTap: () => turn(page + 1) });
-    }
-    setScreenInfo(() => (this.scene.isActive() ? { scene: 'levels', buttons, texts, levels: this.cards } : null));
-    // сохранение изменили в другой вкладке — карточки перерисовываются (находка аудита MASTER-0064)
+    this.side = null;
+    this.pulse = null;
+    this.paints = [];
+    this.dishes = [];
+    this.organs.clear();
+    const all: ArtBox = { x: 0, y: 0, w: W, h: H };
+    artImage(this, bakeCanvasArt(this, 'levels-lightbox', all, (ctx) => paintLightbox(ctx, W, H, FIGURE.x, FIGURE.y + 260), 0.5), all);
+    shownOrgan ??= Math.floor((farLevel() - 1) / PER_ORGAN);
+    this.buildFigure();
+    const title = titleText(this, CARD.x + CARD.w / 2, 43, t('levelsTitle'), 44);
+    const buttons: Record<string, Rect> = {};
+    buttons.back = addButton(this, { x: 96, y: 42, w: 164, h: 60, label: t('back'), fontSize: 28, look: 'calm', onTap: () => this.scene.start('Menu') });
+    ORGANS.forEach((_, i) => (buttons[`organ${i + 1}`] = this.addDish(i)));
+    this.show(shownOrgan, false);
+    if (FPS_ENABLED) new FpsMeter(this, 'bottom');
+    setScreenInfo(() =>
+      this.scene.isActive() ? { scene: 'levels', buttons, texts: [title.text, ...this.dishes.map((d) => d.label.text)], levels: this.cards, organ: this.organ + 1 } : null,
+    );
+    // сохранение изменили в другой вкладке — экран строится заново (находка аудита MASTER-0064)
     const onStorage = (event: StorageEvent): void => {
       if (event.key === META_KEY || event.key === null) this.scene.restart();
     };
@@ -79,78 +103,218 @@ export class LevelsScene extends Phaser.Scene {
     this.events.once(Phaser.Scenes.Events.SHUTDOWN, () => window.removeEventListener('storage', onStorage));
   }
 
-  private addCard(level: number): void {
-    const i = (level - 1) % PER_PAGE;
-    const col = i % CARD.cols;
-    const row = Math.floor(i / CARD.cols);
-    const x0 = CARD.left + col * (CARD.w + CARD.gap);
-    const y0 = CARD.top + row * (CARD.h + CARD.rowGap);
-    const cx = x0 + CARD.w / 2;
+  update(): void {
+    this.paints.shift()?.();
+  }
+
+  // ───────────── тело ─────────────
+
+  /** Тело и органы в нём: открытые — в цвете, закрытые — тенью, как всё остальное на просвет. */
+  private buildFigure(): void {
+    const box: ArtBox = { x: -BODY.half - 46, y: -40, w: (BODY.half + 46) * 2, h: BODY.h + 40 };
+    this.figure = this.add.container(FIGURE.x, FIGURE.y);
+    this.figure.add(artImage(this, bakeCanvasArt(this, 'levels-body', box, paintBody, 1), box));
+    for (const id of ORGAN_DEPTH) {
+      const spot = ORGAN_SPOT[id];
+      const own = squareBox(60);
+      const image = isNet(id)
+        ? artImage(this, bakeCanvasArt(this, `levels-net-${id}`, box, (ctx) => paintNet(ctx, id), 1), box)
+        : artImage(this, bakeCanvasArt(this, `levels-organ-${id}`, own, ORGAN_ART[id]), own);
+      image.setPosition(spot.x, spot.y).setScale(image.scaleX * spot.s);
+      this.organs.set(id, image);
+      this.figure.add(image);
+    }
+    this.lead = this.add.graphics();
+  }
+
+  private organOpen(organ: number): boolean {
+    return levelsOf(organ).some(isLevelOpen);
+  }
+
+  /** Вид органов в теле и выноска от кружка к выбранному. */
+  private lightOrgan(): void {
+    this.pulse?.stop();
+    this.pulse = null;
+    ORGANS.forEach((id, i) => {
+      const image = this.organs.get(id)!;
+      const spot = ORGAN_SPOT[id];
+      const on = i === this.organ;
+      const open = this.organOpen(i);
+      const net = isNet(id);
+      image.setScale(spot.s / (net ? 1 : 1.5));
+      image.setVisible(on || !spot.hidden);
+      if (open) image.clearTint();
+      else image.setTint(on ? 0x9db4ff : 0x7f92e6);
+      image.setAlpha(on ? (open ? 1 : 0.75) : net ? (open ? 0.34 : 0.1) : open ? 0.92 : 0.26);
+    });
+    for (const id of ORGAN_DEPTH) this.figure.bringToTop(this.organs.get(id)!);
+    const id = ORGANS[this.organ];
+    const image = this.organs.get(id)!;
+    this.figure.bringToTop(image);
+    if (!settings.calm) {
+      const base = image.scaleX;
+      const target = isNet(id) ? { alpha: { from: image.alpha, to: image.alpha * 0.55 } } : { scale: { from: base, to: base * 1.09 } };
+      this.pulse = this.tweens.add({ targets: image, ...target, duration: 720, yoyo: true, repeat: -1, ease: 'Sine.easeInOut' });
+    }
+    const c = this.dishCenter(this.organ);
+    const left = this.organ < DISH.rows;
+    const [tx, ty] = ORGAN_SPOT[id].tip;
+    const from = { x: c.x + (left ? 1 : -1) * (DISH.r + 3), y: c.y };
+    const to = { x: FIGURE.x + tx, y: FIGURE.y + ty };
+    const bend = { x: from.x + (left ? 1 : -1) * 22, y: from.y };
+    const g = this.lead;
+    g.clear();
+    for (const [w, color, alpha] of [[7, 0x0b0820, 0.65], [3, 0xdcebff, 1]] as const) {
+      g.lineStyle(w, color, alpha).beginPath().moveTo(from.x, from.y).lineTo(bend.x, bend.y).lineTo(to.x, to.y).strokePath();
+      g.fillStyle(color, alpha).fillCircle(to.x, to.y, w === 7 ? 8 : 5.5);
+    }
+  }
+
+  // ───────────── кружки органов ─────────────
+
+  private dishCenter(organ: number): { x: number; y: number } {
+    const left = organ < DISH.rows;
+    return { x: left ? DISH.left : DISH.right, y: DISH.top + (organ % DISH.rows) * DISH.step };
+  }
+
+  private addDish(organ: number): Rect {
+    const { x, y } = this.dishCenter(organ);
+    const open = this.organOpen(organ);
+    const levels = levelsOf(organ);
+    const earned = levels.reduce((sum, level) => sum + levelStars(level), 0);
+    const box = squareBox(DISH.r + 8);
+    artImage(this, bakeCanvasArt(this, `levels-dish-${organ}-${open}-${earned}`, box, (ctx) => paintDish(ctx, ORGANS[organ], DISH.r, open, earned, levels.length * 3)), box).setPosition(x, y);
+    const ringBox = squareBox(DISH.r + 10);
+    const ring = artImage(this, bakeCanvasArt(this, 'levels-pick', ringBox, (ctx) => {
+      for (const [w, style] of [[9, 'rgba(180,214,255,0.28)'], [3.5, '#ffffff']] as const) {
+        ctx.beginPath();
+        ctx.arc(0, 0, DISH.r + 4, 0, Math.PI * 2);
+        ctx.lineWidth = w;
+        ctx.strokeStyle = style;
+        ctx.stroke();
+      }
+    }), ringBox).setPosition(x, y).setVisible(false);
+    const label = this.add.text(x, y + DISH.r - 8, organName(organ), textStyle(MIN_FONT, open ? TEXT_COLORS.main : TEXT_COLORS.dim)).setOrigin(0.5, 0).setDepth(1);
+    this.dishes.push({ ring, label });
+    const zone: Rect = { x, y: y + 6, w: DISH.w, h: DISH.h };
+    this.add
+      .zone(zone.x, zone.y, zone.w, zone.h)
+      .setInteractive({ useHandCursor: true })
+      .on('pointerdown', () => {
+        if (organ === this.organ) return;
+        sfx.uiTap();
+        this.show(organ, true);
+      });
+    return zone;
+  }
+
+  // ───────────── карточки уровней ─────────────
+
+  private show(organ: number, slide: boolean): void {
+    this.organ = shownOrgan = organ;
+    this.dishes.forEach(({ ring, label }, i) => {
+      ring.setVisible(i === organ);
+      label.setColor(i === organ ? TEXT_COLORS.accent : this.organOpen(i) ? TEXT_COLORS.main : TEXT_COLORS.dim);
+    });
+    this.lightOrgan();
+    this.paints = [];
+    this.cards = [];
+    this.side?.destroy();
+    this.side = this.add.container(0, 0);
+    levelsOf(organ).forEach((level, i) => this.addCard(level, CARD.y + i * (CARD.h + CARD.gap)));
+    if (slide && !settings.calm) {
+      this.side.setAlpha(0).setX(26);
+      this.tweens.add({ targets: this.side, alpha: 1, x: 0, duration: 170, ease: 'Quad.easeOut' });
+    }
+  }
+
+  private addCard(level: number, y0: number): void {
+    const side = this.side!;
+    const x0 = CARD.x;
     const open = isLevelOpen(level);
     const stars = levelStars(level);
     const best = levelBest(level);
-    const g = this.add.graphics();
-    g.fillStyle(open ? 0x14264b : 0x1a1f2e, 1).fillRoundedRect(x0, y0, CARD.w, CARD.h, 20);
-    g.lineStyle(4, !open ? 0x2c3448 : stars > 0 ? COLORS.gold : 0x3a5f9c, 1).strokeRoundedRect(x0, y0, CARD.w, CARD.h, 20);
+    const look: CardLook = { open, beaten: stars > 0, shade: levelShade(level) };
+    const box: ArtBox = { x: 0, y: 0, w: CARD.w, h: CARD.h };
+    const state = `${level}-${open}-${stars > 0}`;
+    side.add(artImage(this, bakeCanvasArt(this, `levels-base-${look.shade}-${open}-${stars > 0}`, box, (ctx) => paintCardBase(ctx, CARD.w, CARD.h, look), 1), box).setPosition(x0, y0));
+
+    // карта: готовая — сразу, иначе в одном из следующих кадров
+    const mapKey = `levels-map-${state}`;
+    const mapImage = (fresh: boolean): void => {
+      const image = artImage(this, bakeCanvasArt(this, mapKey, box, (ctx) => {
+        paintCardMap(ctx, CARD.w, CARD.h, look, CARD.map, CARD.fade, (c) => paintLevelMap(c, level, mapViewFor(CARD.w - CARD.map, CARD.h, CONFIG.map.orgW), CARD.w - CARD.map, CARD.h));
+      }, 1), box).setPosition(x0, y0);
+      side.addAt(image, side.getIndex(mark) + 1);
+      if (fresh && !settings.calm) this.tweens.add({ targets: image.setAlpha(0), alpha: 1, duration: 200 });
+    };
+    const mark = this.add.zone(0, 0, 1, 1);
+    side.add(mark);
+    if (this.textures.exists(mapKey)) mapImage(false);
+    else this.paints.push(() => mapImage(true));
 
     const texts: string[] = [];
     let textsBottom = 0;
-    let lowerTopOut = 0;
+    let lowerTop = 0;
     let textsWidth = 0;
     let bestBottom = 0;
-    let starsTopOut = 0;
-    const add = (y: number, text: string, size: number, color: string, wrap = false): Phaser.GameObjects.Text => {
-      const obj = this.add.text(cx, y, text, textStyle(size, color, false)).setOrigin(0.5, 0);
-      if (wrap) obj.setWordWrapWidth(CARD.w - INNER.side * 2).setAlign('center');
+    let starsTop = 0;
+    const add = (dy: number, text: string, size: number, color: string, wrap = false): Phaser.GameObjects.Text => {
+      const obj = this.add.text(x0 + INNER.left, y0 + dy, text, textStyle(size, color));
+      if (wrap) obj.setLineSpacing(-3).setWordWrapWidth(INNER.wrap);
       texts.push(text);
+      side.add(obj);
       return obj;
     };
-    const label = add(y0 + INNER.label, t('levelLabel', { n: level }), 30, open ? TEXT_COLORS.main : TEXT_COLORS.dim);
-    add(y0 + INNER.name, levelName(level), 26, open ? TEXT_COLORS.accent : TEXT_COLORS.dim);
+    const label = add(INNER.label, t('levelLabel', { n: level }), 32, open ? TEXT_COLORS.main : TEXT_COLORS.dim);
+    add(INNER.name, levelName(level), 26, open ? TEXT_COLORS.accent : TEXT_COLORS.dim);
 
     if (!open) {
-      add(y0 + 100, t(isLevelReady(level) ? 'levelLocked' : 'levelSoon', { n: level - 1 }), fs(20, 22), TEXT_COLORS.dim, true);
-      drawLock(g, cx, y0 + CARD.h - 50, 44);
+      add(INNER.body + 8, t(isLevelReady(level) ? 'levelLocked' : 'levelSoon', { n: level - 1 }), fs(20, 22), TEXT_COLORS.soft, true);
+      side.add(lockImage(this, x0 + CARD.map + (CARD.w - CARD.map) / 2 + 20, y0 + CARD.h / 2 + 8, 74));
     } else {
       // Снизу вверх: звёзды, «Лучшая волна» (если уровень проигран); строка условия идёт сверху вниз по реальной высоте текста и сжимается по размеру шрифта, пока не уместится над ними.
       // Башни открываются в древе улучшений, поэтому строки «Открыто» на карточке уровня нет (документ дизайна docs/redesign-2026-10-19.md, раздел 5.1)
-      const starsY = y0 + CARD.h - STARS.fromBottom;
-      const starsTop = starsY - STARS.r;
-      let lowerTop = starsTop;
+      const starsY = CARD.h - STARS.fromBottom;
+      const top = starsY - STARS.r - 2;
+      let lower = top;
       if (stars === 0 && best > 0) {
         const bestText = add(0, t('levelBest', { n: best }), fs(20, 22), TEXT_COLORS.bad);
-        lowerTop = starsTop - STARS.air - bestText.height;
-        bestText.setY(lowerTop);
-        bestBottom = lowerTop + bestText.height;
+        lower = top - STARS.air - bestText.height;
+        bestText.setY(y0 + lower);
+        bestBottom = y0 + lower + bestText.height;
       }
       // строки «Новая: …» нет: она называла бактерий до встречи, а Альманах и игра показывают только встреченное (находка аудита MASTER-0108, решение владельца 28 октября 2026, сообщение 2, п. 5.4)
-      // особое условие уровня (с 3-го; план docs/content-plan-2026-10-26.md, раздел 5): значок слева от номера уровня и строка под названием
+      // особое условие уровня (с 3-го; план docs/content-plan-2026-10-26.md, раздел 5): значок справа от номера уровня и строка под названием
       const cond = levelCondition(level);
       if (cond) {
-        const iconW = COND_ICON_R * 2 + 8;
-        label.setX(cx + iconW / 2);
-        conditionIconImage(this, cond, COND_ICON_R).setPosition(label.x - label.width / 2 - 8 - COND_ICON_R, label.y + label.height / 2);
+        side.add(conditionIconImage(this, cond, COND_ICON_R).setPosition(label.x + label.width + 10 + COND_ICON_R, label.y + label.height / 2));
         let size = fs(20, 22);
-        const line = add(y0 + INNER.body, keepUnits(conditionLine(cond)), size, TEXT_COLORS.soft, true);
-        while (line.y + line.height > lowerTop - STARS.air && size > MIN_FONT) line.setFontSize(--size);
+        const line = add(INNER.body, keepUnits(conditionLine(cond)), size, TEXT_COLORS.main, true);
+        while (line.y + line.height > y0 + lower - STARS.air && size > MIN_FONT) line.setFontSize(--size);
         textsBottom = line.y + line.height;
         textsWidth = line.width;
       }
-      lowerTopOut = lowerTop;
-      starsTopOut = starsTop;
-      for (let s = 0; s < 3; s++) drawStar(g, cx + (s - 1) * STARS.step, starsY, STARS.r, s < stars);
+      lowerTop = y0 + lower;
+      starsTop = y0 + top;
+      for (let s = 0; s < 3; s++) side.add(starImage(this, x0 + INNER.left + STARS.r + s * STARS.step, y0 + starsY, STARS.r, s < stars));
+      const goBox = squareBox(GO.r + 8);
+      side.add(artImage(this, bakeCanvasArt(this, 'levels-go', goBox, (ctx) => paintGo(ctx, GO.r)), goBox).setPosition(x0 + CARD.w - GO.right, y0 + CARD.h - GO.bottom));
     }
-    this.add
-      .zone(cx, y0 + CARD.h / 2, CARD.w, CARD.h)
-      .setInteractive({ useHandCursor: true })
-      .on('pointerdown', () => {
-        if (isLevelOpen(level)) {
-          sfx.uiTap();
-          this.scene.start('Game', { level });
-        } else {
-          sfx.denied();
-        }
-      });
-    this.cards.push({ level, open, stars, best, rect: { x: cx, y: y0 + CARD.h / 2, w: CARD.w, h: CARD.h }, texts, textsBottom, lowerTop: lowerTopOut, textsWidth, bestBottom, starsTop: starsTopOut });
+    const rect: Rect = { x: x0 + CARD.w / 2, y: y0 + CARD.h / 2, w: CARD.w, h: CARD.h };
+    side.add(
+      this.add
+        .zone(rect.x, rect.y, rect.w, rect.h)
+        .setInteractive({ useHandCursor: true })
+        .on('pointerdown', () => {
+          if (isLevelOpen(level)) {
+            sfx.uiTap();
+            this.scene.start('Game', { level });
+          } else {
+            sfx.denied();
+          }
+        }),
+    );
+    this.cards.push({ level, open, stars, best, rect, texts, textsBottom, lowerTop, textsWidth, bestBottom, starsTop });
   }
 }
