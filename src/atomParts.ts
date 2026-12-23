@@ -24,7 +24,6 @@ export const COLOR = {
   night: '#04060c',
   cream: '#fff6dc',
   gold: '#ffd27a',
-  amber: '#e8a144',
   ready: '#56efa0',
   copper: '#c4813f',
   bronze: '#9a8759',
@@ -32,7 +31,7 @@ export const COLOR = {
 };
 
 /** Металл обода по состоянию узла: блик, свет, середина, тень. */
-export const METAL: Record<NodeState, readonly [string, string, string, string]> = {
+const METAL: Record<NodeState, readonly [string, string, string, string]> = {
   bought: ['#fffdf0', '#ffdc8c', '#b87b2c', '#4c2d0a'],
   ready: ['#e2fff1', '#55e6a0', '#1d8054', '#08301f'],
   idle: ['#b9b09a', '#7a7260', '#3f3a2f', '#16140f'],
@@ -62,7 +61,7 @@ function bevel(c: C2, r: number, colors: readonly string[]): CanvasGradient {
   return g;
 }
 
-export function canvasOf(w: number, h: number): [HTMLCanvasElement, C2] {
+function canvasOf(w: number, h: number): [HTMLCanvasElement, C2] {
   const art = document.createElement('canvas');
   art.width = Math.ceil(w);
   art.height = Math.ceil(h);
@@ -422,7 +421,7 @@ function plasma(): HTMLCanvasElement {
       const bent = Math.min(n - 1, Math.max(0, Math.round(y + (wave[i] - 0.5) * 90))) * n + Math.min(n - 1, Math.max(0, Math.round(x + (wave[n * n - 1 - i] - 0.5) * 90)));
       const thread = 1 - Math.abs(fine[bent] * 2 - 1);
       const light = Math.sqrt(Math.max(0, 1 - d * d));
-      const v = Math.min(0.999, Math.max(0, 0.1 + 0.62 * light + 0.75 * (thread - 0.72) + 0.12 * wave[i] - 0.1 * (dx + dy) * light)) * (FIRE.length - 1);
+      const v = Math.min(0.999, Math.max(0, 0.02 + 0.74 * light + 0.52 * (thread - 0.74) + 0.14 * wave[i] - 0.1 * (dx + dy) * light)) * (FIRE.length - 1);
       const [k, f] = [Math.floor(v), v % 1];
       for (let q = 0; q < 3; q++) image.data[i * 4 + q] = FIRE[k][q] + (FIRE[k + 1][q] - FIRE[k][q]) * f;
       image.data[i * 4 + 3] = 255 * Math.min(1, Math.max(0, (1 - d) * n * 0.35));

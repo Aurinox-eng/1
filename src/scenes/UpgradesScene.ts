@@ -492,7 +492,9 @@ export class UpgradesScene extends Phaser.Scene {
     this.canvas.refresh();
     this.painted = { zoom, x: pan.x, y: pan.y, at: this.time.now };
     this.placeField();
-    this.breath.place([...this.visible].filter((key) => this.nodeState(key) === 'ready').map((key) => { const n = this.nodes.get(key)!; return { x: n.x, y: n.y, r: (this.radiusOf(n) * (n.track === 'center' ? 1.05 : 1)) / this.zoom }; }));
+    // у новой башни места в древе ещё нет, пока оно не начало перестраиваться
+    const ready = [...this.visible].filter((key) => this.nodeState(key) === 'ready').flatMap((key) => this.nodes.get(key) ?? []);
+    this.breath.place(ready.map((n) => ({ x: n.x, y: n.y, r: (this.radiusOf(n) * (n.track === 'center' ? 1.05 : 1)) / this.zoom })));
   }
 
   update(): void {
@@ -586,7 +588,8 @@ export class UpgradesScene extends Phaser.Scene {
     const at = { x: (sx - this.world.x) / this.zoom, y: (sy - this.world.y) / this.zoom };
     const found: [string, number][] = [];
     for (const key of this.visible) {
-      const n = this.nodes.get(key)!;
+      const n = this.nodes.get(key);
+      if (!n) continue;
       const d = Math.hypot(n.x - at.x, n.y - at.y) * this.zoom;
       if (d <= this.radiusOf(n) + reach) found.push([key, d / (n.r === ATOM.tower ? 2 : 1)]);
     }

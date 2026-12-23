@@ -224,5 +224,3 @@ export function paintGlyph(c: C2, glyph: Glyph, r: number, color: string): void 
   GLYPHS[glyph](c);
   c.restore();
 }
-
-export const GLYPH_NAMES = Object.keys(GLYPHS) as Glyph[];

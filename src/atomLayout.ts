@@ -24,7 +24,7 @@ const RIM = 24;
 const DEG = Math.PI / 180;
 
 /** Где стоит узел: на орбите ядра, на внутренней орбите башни, на контуре лекарства, на внешней орбите; рисунок башни — в середине. */
-export type Track = 'core' | 'inner' | 'outline' | 'ring' | 'center';
+type Track = 'core' | 'inner' | 'outline' | 'ring' | 'center';
 
 export interface AtomNode {
   key: string;
@@ -54,7 +54,7 @@ export interface TowerAtom {
 }
 
 /** Место созвездия, которое ещё не открыто: на фоне, без узлов и имени. */
-export interface FarAtom {
+interface FarAtom {
   dist: number;
   angle: number;
 }
@@ -195,7 +195,7 @@ export function mixLayout(from: AtomLayout, to: AtomLayout, k: number): AtomLayo
 }
 
 /** Перевод из местных координат башни в мир; башни слева зеркальны башням справа. */
-export function towerFrame(t: { dist: number; angle: number; grow?: number }): (p: Pt) => Pt {
+function towerFrame(t: { dist: number; angle: number; grow?: number }): (p: Pt) => Pt {
   const [cx, cy] = place(t);
   const side = cx < -1 ? -1 : 1;
   const [ux, uy] = [Math.cos(t.angle), Math.sin(t.angle)];
@@ -240,7 +240,7 @@ const near = (a: number, b: number): number => b + 360 * Math.round((a - b) / 36
 const curve = (a: Pt, c: Pt, b: Pt, n = 7): Pt[] => Array.from({ length: n + 1 }, (_, i) => { const t = i / n; const u = 1 - t; return [u * u * a[0] + 2 * u * t * c[0] + t * t * b[0], u * u * a[1] + 2 * u * t * c[1] + t * t * b[1]] as const; });
 
 /** Часть контура между углами `a` и `b`: через все его вершины. */
-export function outlinePart(f: Figure, a: number, b: number): Pt[] {
+function outlinePart(f: Figure, a: number, b: number): Pt[] {
   const sign = Math.sign(b - a) || 1;
   const marks: number[] = [];
   for (const [x, y] of f.half) {
