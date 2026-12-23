@@ -1,8 +1,8 @@
 import Phaser from 'phaser';
-import { ellipseReach, LABEL, nodeRadius, paintAtom, paintEmblem, type AtomLabel } from '../atomArt';
+import { ellipseReach, LABEL, linkTo, nodeRadius, paintAtom, paintEmblem, type AtomLabel } from '../atomArt';
 import { placeLabels, type LabelWish } from '../atomLabels';
-import { ATOM, ATOM_TOWERS, atomLayout, atomNodes, atomRim, mixLayout, towerNodeKey, type AtomLayout, type AtomNode, type AtomTower } from '../atomLayout';
-import { ELLIPSE, paintSpace, TILTS, type NodeState } from '../atomParts';
+import { ATOM, ATOM_TOWERS, atomLayout, atomNodes, mixLayout, towerNodeKey, type AtomLayout, type AtomNode, type AtomTower } from '../atomLayout';
+import { COLOR, ELLIPSE, TILTS, type NodeState } from '../atomParts';
 import { CONFIG, type UpgradeEffect } from '../config';
 import { QA_MODE } from '../debug';
 import { exposeMetaDebug, buyNode, canBuy, dnaAtCap, isBranchOpen, isLevelBeaten, isLevelOpen, isNodeOpen, isRingOpen, markSeen, towerGateOpen, metaDna, metaLevel, networkRefund, nextNodeOf, nextPrice, nodeAvailable, nodeBought, nodeVisible, requirementMet, requirementOf, resetNetwork, towerNodeId, towerOwned, wasMet, type MetaScreenInfo } from '../meta';
@@ -16,15 +16,15 @@ import { music } from '../music';
 import { currentLevel, favoriteBranch } from '../progress';
 import { setScreenInfo } from '../screens';
 import { settings } from '../settings';
-import { COLORS, FONT, TEXT_COLORS } from '../theme';
-import { DETAIL, DETAIL_MID, HEAD_Y, MENU_BTN, MID, PLAY_BTN, sceneCanvas, spaceBackdrop, Sparks, Tip, VIEW, viewFrame, viewMask } from '../ui/atomUi';
-import { buttonImage, panelImage } from '../ui/skin';
+import { FONT, TEXT_COLORS } from '../theme';
+import { Breath, Comets, DETAIL, DETAIL_MID, HEAD_Y, MENU_BTN, MID, PLAY_BTN, sceneCanvas, Sky, spacePage, Tip, VIEW, viewFade, viewMask } from '../ui/atomUi';
+import { buttonImage, flourish, panelImage } from '../ui/skin';
 
 const { width: W } = CONFIG.screen;
 
 /** Кнопка покупки внизу карточки. */
-const BUY = { w: 334, h: 64 };
-const BUY_CENTER = { x: DETAIL_MID, y: DETAIL.y + DETAIL.h - 18 - BUY.h / 2 };
+const BUY = { w: 316, h: 64 };
+const BUY_CENTER = { x: DETAIL_MID, y: DETAIL.y + DETAIL.h - 22 - BUY.h / 2 };
 /** Кнопка сброса сети (бесплатный сброс между попытками; решение владельца 26 октября 2026, сообщение 3, п. 4.2; с надписью — сообщение 6, п. 3): вне окна сети — узлы под ней не закрываются (сообщение 1 от 28 октября 2026, п. 5). */
 const RESPEC = { x: 104, y: HEAD_Y, w: 168, h: 48 };
 /** «Весь атом»: возвращает общий вид, когда древо приближено. */
@@ -32,13 +32,14 @@ const WHOLE = { x: VIEW.x + 46, y: VIEW.y + VIEW.h - 46, r: 32 };
 /** Картинка древа больше окна на этот запас с каждой стороны: небольшой сдвиг обходится без перерисовки. */
 const SPARE = 90;
 const FIELD = { key: 'atom-field', w: VIEW.w + SPARE * 2, h: VIEW.h + SPARE * 2 };
-/** Эмблема выбранного улучшения вверху карточки: высота, центр и радиус орбиты. */
-const EMBLEM = { key: 'atom-emblem', h: 168, y: 86, r: 56 };
+/** Эмблема выбранного улучшения вверху карточки: высота, центр и радиус круга уровней. */
+const EMBLEM = { key: 'atom-emblem', h: 172, y: 88, r: 54 };
 /** Касание, сдвинувшееся не дальше этого, — тап (выбор узла), иначе — перетаскивание сети, пикселей экрана. */
 const TAP_MAX_MOVE = CONFIG.camera.tapMaxMovePx; // как у карты: порог в пикселях игры, на маленьком экране не сжимается до 6 px (находка аудита MASTER-0088)
-/** Самый крупный масштаб; самый мелкий — весь атом в окне. Крупнее `START_MAX` весь атом не показывается: в начале игры он небольшой. */
+/** Самый крупный масштаб; самый мелкий — всё древо в окне с полями `MARGIN`. Крупнее `START_MAX` всё древо не показывается: в начале игры оно небольшое. */
 const ZOOM_MAX = 2.2;
 const START_MAX = 1.3;
+const MARGIN = 26;
 /** Не мельче этого масштаба подписаны узлы, которые можно взять, и башни без узлов (решение владельца 26 октября 2026, сообщение 1, п. 6.2–6.3); мельче подписям тесно, имя — в карточке и под мышью. */
 const LABEL_MIN_ZOOM = 1;
 const TOWER_LABEL_MIN_ZOOM = 0.4;
@@ -46,10 +47,11 @@ const TOWER_LABEL_MIN_ZOOM = 0.4;
 const FINGER = 21;
 /** Мышь попадает по узлу с запасом, пикселей экрана игры. */
 const MOUSE = 12;
-/** Длительности, мс: перелёт камеры, перестройка атома после покупки башни, появление узла, вспышка покупки. */
+/** Длительности, мс: перелёт камеры, перестройка древа после покупки башни, появление узла, свет по связи к купленному узлу и вспышка на нём. */
 const FLY_MS = 360;
 const MOVE_MS = 700;
 const GROW_MS = 380;
+const RUN_MS = 260;
 const FLASH_MS = 520;
 /** Перерисовка во время щипка и перелёта — не чаще, мс: между ними картинка растягивается. */
 const REPAINT_MS = 70;
@@ -198,9 +200,11 @@ export class UpgradesScene extends Phaser.Scene {
   private labels: AtomLabel[] = [];
   /** Для какого масштаба и древа расставлены подписи. */
   private labelsFor = '';
-  /** Поверх картинки: электроны, волна нового кольца, вспышка покупки, обод узла под мышью. */
+  /** Поверх картинки: кометы, дыхание доступных узлов, волна нового кольца, вспышка покупки, обод узла под мышью; под ней — небо. */
   private world!: Phaser.GameObjects.Container;
-  private sparks!: Sparks;
+  private sky!: Sky;
+  private comets!: Comets;
+  private breath!: Breath;
   private hoverRing!: Phaser.GameObjects.Graphics;
   private hoverKey: string | null = null;
   private tip!: Tip;
@@ -268,12 +272,13 @@ export class UpgradesScene extends Phaser.Scene {
     this.appear = { k: 1 };
     this.selected = 'damage';
     this.selectedKey = representative('damage');
-    this.cameras.main.setBackgroundColor(COLORS.background);
-    spaceBackdrop(this);
-    this.add.text(MID.x, HEAD_Y, t('upgradesTitle'), this.style(42, TEXT_COLORS.accent)).setOrigin(0.5);
-    this.balance = this.add.text(DETAIL_MID, HEAD_Y, '', this.style(30)).setOrigin(0.5);
-
+    this.cameras.main.setBackgroundColor(COLOR.night);
+    spacePage(this);
+    this.sky = new Sky(this);
     this.buildField();
+    const title = this.add.text(MID.x, HEAD_Y, t('upgradesTitle'), this.style(42, COLOR.gold)).setOrigin(0.5);
+    for (const side of [-1, 1]) flourish(this, MID.x + side * (title.width / 2 + 18), HEAD_Y, side);
+    this.balance = this.add.text(DETAIL_MID, HEAD_Y, '', this.style(30)).setOrigin(0.5);
     this.listen();
     this.buildRespec();
     this.buildDetail();
@@ -296,17 +301,18 @@ export class UpgradesScene extends Phaser.Scene {
     const mask = viewMask(this);
     this.field = this.add.image(MID.x, MID.y, FIELD.key).setMask(mask);
     this.world = this.add.container(MID.x, MID.y).setMask(mask);
-    this.sparks = new Sparks(this);
+    this.comets = new Comets(this);
     this.hoverRing = this.add.graphics();
-    this.world.add([...this.sparks.images, this.hoverRing]);
-    viewFrame(this);
+    this.world.add([...this.comets.images, this.hoverRing]);
+    this.breath = new Breath(this, this.world);
+    viewFade(this);
 
     this.wholeButton = this.add.container(WHOLE.x, WHOLE.y).setVisible(false);
     const icon = this.add.graphics();
-    icon.fillStyle(0x14264f, 0.92).fillCircle(0, 0, WHOLE.r).lineStyle(3, 0x6f9de6, 1).strokeCircle(0, 0, WHOLE.r);
-    icon.lineStyle(2.5, 0xdfeaff, 1);
-    for (const tilt of TILTS) icon.strokePoints(this.ellipse(20, tilt), true);
-    icon.fillStyle(COLORS.gold, 1).fillCircle(0, 0, 5);
+    icon.fillStyle(0x07090f, 0.92).fillCircle(0, 0, WHOLE.r).lineStyle(2.4, 0xc8a55f, 1).strokeCircle(0, 0, WHOLE.r).lineStyle(1, 0x94804f, 0.7).strokeCircle(0, 0, WHOLE.r - 5);
+    icon.lineStyle(2.2, 0xf4efe2, 1);
+    for (const tilt of TILTS) icon.strokePoints(this.ellipse(19, tilt), true);
+    icon.fillStyle(0xffc24a, 1).fillCircle(0, 0, 5.5);
     this.wholeButton.add(icon);
 
     this.tip = new Tip(this);
@@ -374,16 +380,17 @@ export class UpgradesScene extends Phaser.Scene {
     });
   }
 
-  /** Масштаб, при котором весь атом помещается в окно. */
+  /** Масштаб, при котором всё древо помещается в окно. */
   private fit(): number {
-    return Math.min(START_MAX, VIEW.h / (2 * (atomRim(this.layout) + 12)));
+    const { w, h } = this.layout.half;
+    return Math.min(START_MAX, VIEW.w / (2 * (w + MARGIN)), VIEW.h / (2 * (h + MARGIN)));
   }
 
   /** Масштаб и сдвиг; сдвиг ограничен так, чтобы атом не уходил из окна целиком. */
   private setView(zoom: number, pan: Point): void {
     this.zoom = Phaser.Math.Clamp(zoom, Math.min(this.fit(), ZOOM_MAX), ZOOM_MAX);
-    const reach = atomRim(this.layout) * this.zoom;
-    this.pan = { x: Phaser.Math.Clamp(pan.x, -reach, reach), y: Phaser.Math.Clamp(pan.y, -reach, reach) };
+    const reach = { x: this.layout.half.w * this.zoom, y: this.layout.half.h * this.zoom };
+    this.pan = { x: Phaser.Math.Clamp(pan.x, -reach.x, reach.x), y: Phaser.Math.Clamp(pan.y, -reach.y, reach.y) };
     this.world.setScale(this.zoom).setPosition(MID.x + this.pan.x, MID.y + this.pan.y);
     this.wholeButton.setVisible(!this.whole && this.zoom > this.fit() * 1.12);
     this.dirty = true;
@@ -429,8 +436,8 @@ export class UpgradesScene extends Phaser.Scene {
   /** Показывает атом башни (null — ядра) во весь размер окна. */
   private flyTo(tower: AtomTower | null): void {
     const at = this.layout.towers.find((a) => a.id === tower);
-    const r = at ? Math.max(at.radius, 110) : this.layout.coreRadius;
-    const zoom = Math.min(ZOOM_MAX * 0.95, VIEW.h / (2 * (r + 12)));
+    const r = at ? ATOM.ring + ATOM.key : this.layout.coreRadius;
+    const zoom = Math.min(ZOOM_MAX * 0.95, VIEW.h / (2 * (r + 10)));
     this.fly(zoom, at ? { x: -Math.cos(at.angle) * at.dist * zoom, y: -Math.sin(at.angle) * at.dist * zoom } : { x: 0, y: 0 });
   }
 
@@ -461,7 +468,7 @@ export class UpgradesScene extends Phaser.Scene {
     this.dirty = false;
     const c = this.canvas.getContext();
     c.setTransform(1, 0, 0, 1, 0, 0);
-    paintSpace(c, FIELD.w, FIELD.h);
+    c.clearRect(0, 0, FIELD.w, FIELD.h);
     const { zoom, pan } = this;
     c.font = `800 ${LABEL.px}px ${FONT}`;
     const words = t('upgDamage').split(' ');
@@ -485,6 +492,7 @@ export class UpgradesScene extends Phaser.Scene {
     this.canvas.refresh();
     this.painted = { zoom, x: pan.x, y: pan.y, at: this.time.now };
     this.placeField();
+    this.breath.place([...this.visible].filter((key) => this.nodeState(key) === 'ready').map((key) => { const n = this.nodes.get(key)!; return { x: n.x, y: n.y, r: (this.radiusOf(n) * (n.track === 'center' ? 1.05 : 1)) / this.zoom }; }));
   }
 
   update(): void {
@@ -492,7 +500,7 @@ export class UpgradesScene extends Phaser.Scene {
       this.dirty = true;
       if (this.time.now - at >= GROW_MS) this.born.delete(key);
     }
-    this.moveSparks();
+    this.moveSky();
     if (!this.dirty) return;
     // палец ведёт или камера летит: картинка едет сама, перерисовка — когда она отстала
     const moving = this.flight !== null || this.pinchFrom !== null || (this.dragFrom?.moved ?? false);
@@ -505,11 +513,13 @@ export class UpgradesScene extends Phaser.Scene {
     this.paint();
   }
 
-  /** Электроны бегут по наклонным орбитам и проходят за атомами. */
-  private moveSparks(): void {
-    this.sparks.move(0, 0, ellipseReach(this.layout, this.zoom), this.zoom, (x, y) => {
+  /** Небо едет вслед за древом медленнее его; кометы бегут по наклонным орбитам и проходят за созвездиями; доступные узлы дышат. */
+  private moveSky(): void {
+    this.sky.move(this.pan, this.zoom / this.fit());
+    this.breath.update();
+    this.comets.move(ellipseReach(this.layout), this.zoom, (x, y) => {
       let room = Math.hypot(x, y) - this.layout.coreRadius;
-      for (const at of this.layout.towers) room = Math.min(room, Math.hypot(x - Math.cos(at.angle) * at.dist, y - Math.sin(at.angle) * at.dist) - at.radius * 0.94);
+      for (const at of this.layout.towers) room = Math.min(room, Math.hypot(x - Math.cos(at.angle) * at.dist, y - Math.sin(at.angle) * at.dist) - ATOM.ring);
       return room;
     });
   }
@@ -530,9 +540,9 @@ export class UpgradesScene extends Phaser.Scene {
     const wishes: LabelWish[] = [];
     for (const at of this.layout.towers) {
       // вокруг башни с узлами места для имени нет
-      if (at.orbits.length > 0) continue;
+      if (at.open) continue;
       const [x, y] = [Math.cos(at.angle) * at.dist, Math.sin(at.angle) * at.dist];
-      wishes.push({ node: { key: at.id, x, y, r: ATOM.tower, cx: x, cy: y, orbit: 0, a: at.angle }, text: t(`tower${at.id[0].toUpperCase()}${at.id.slice(1)}` as TextKey), tower: true });
+      wishes.push({ node: { key: at.id, x, y, r: ATOM.tower, cx: x, cy: y, orbit: 0, a: at.angle, track: 'center', deg: 0 }, text: t(`tower${at.id[0].toUpperCase()}${at.id.slice(1)}` as TextKey), tower: true });
     }
     const named = new Set<string>();
     for (const key of this.zoom < LABEL_MIN_ZOOM ? [] : this.visible) {
@@ -599,7 +609,7 @@ export class UpgradesScene extends Phaser.Scene {
     const near = this.nodesNear(sx, sy, touch ? this.finger() * 0.6 : MOUSE);
     if (touch && this.zoom < 1.4 && (near.length > 1 || near.length === 0)) {
       const at = { x: (sx - this.world.x) / this.zoom, y: (sy - this.world.y) / this.zoom };
-      const home = this.layout.towers.find((a) => a.orbits.length > 0 && Math.hypot(at.x - Math.cos(a.angle) * a.dist, at.y - Math.sin(a.angle) * a.dist) <= a.radius);
+      const home = this.layout.towers.find((a) => a.open && Math.hypot(at.x - Math.cos(a.angle) * a.dist, at.y - Math.sin(a.angle) * a.dist) <= a.radius);
       if (home) return this.flyTo(home.id);
       if (near.length > 1 && towerOf(near[0]) === null) return this.flyTo(null);
     }
@@ -689,21 +699,63 @@ export class UpgradesScene extends Phaser.Scene {
     const step = (): void => {
       const k = this.appear.k;
       this.dirty = true;
-      wave.clear().lineStyle(10 * (1 - k) + 2, 0xffe39a, 0.8 * (1 - k)).strokeCircle(0, 0, ATOM.core + (atomRim(this.layout) - ATOM.core) * k);
+      wave.clear().lineStyle(10 * (1 - k) + 2, 0xffe39a, 0.8 * (1 - k)).strokeCircle(0, 0, ATOM.core + (this.layout.rim - ATOM.core) * k);
     };
     this.tweens.add({ targets: this.appear, k: 1, duration: RING_APPEAR_MS, ease: 'Cubic.easeOut', onUpdate: step, onComplete: () => { step(); wave.destroy(); } });
   }
 
-  /** Вспышка покупки: расходящееся кольцо на месте купленного узла. */
+  /** Вспышка покупки: свет пробегает по связи к купленному узлу, там расходятся кольцо и лучи. */
   private flash(key: string): void {
     const n = this.nodes.get(key);
     if (!n || settings.calm) return;
-    const ring = this.add.graphics();
-    this.world.add(ring);
-    const r = this.radiusOf(n) / this.zoom;
-    const p = { k: 0 };
-    const step = (): void => void ring.clear().lineStyle((7 * (1 - p.k) + 1.5) / this.zoom, 0xffe39a, 1 - p.k).strokeCircle(this.nodes.get(key)!.x, this.nodes.get(key)!.y, r * (1 + 2.6 * p.k) + 4 / this.zoom);
-    this.tweens.add({ targets: p, k: 1, duration: FLASH_MS, ease: 'Cubic.easeOut', onUpdate: step, onComplete: () => ring.destroy() });
+    const art = this.add.graphics();
+    this.world.add(art);
+    const path = linkTo(this.layout, this.nodes, key);
+    const long = path.slice(1).map(([x, y], i) => Math.hypot(x - path[i][0], y - path[i][1]));
+    const total = long.reduce((a, b) => a + b, 0);
+    /** Точка пути на доле `k` его длины. */
+    const along = (k: number): Point => {
+      let rest = Phaser.Math.Clamp(k, 0, 1) * total;
+      let i = 0;
+      while (i < long.length - 1 && rest > long[i]) rest -= long[i++];
+      const f = long[i] ? rest / long[i] : 1;
+      return { x: path[i][0] + (path[i + 1][0] - path[i][0]) * f, y: path[i][1] + (path[i + 1][1] - path[i][1]) * f };
+    };
+    const run = { k: 0 };
+    const boom = { k: 0 };
+    this.tweens.add({
+      targets: run,
+      k: 1,
+      duration: RUN_MS,
+      ease: 'Sine.easeIn',
+      onUpdate: () => {
+        art.clear();
+        for (let i = 0; i < 9; i++) {
+          const at = along(run.k - i * 0.045);
+          art.fillStyle(i === 0 ? 0xffffff : 0xffd98a, 0.9 * (1 - i / 9)).fillCircle(at.x, at.y, (6.5 - i * 0.55) / this.zoom);
+        }
+      },
+      onComplete: () => {
+        this.tweens.add({
+          targets: boom,
+          k: 1,
+          duration: FLASH_MS,
+          ease: 'Cubic.easeOut',
+          onUpdate: () => {
+            const at = this.nodes.get(key)!;
+            const r = this.radiusOf(at) / this.zoom;
+            const k = boom.k;
+            art.clear().lineStyle((7 * (1 - k) + 1.2) / this.zoom, 0xffe3a6, 1 - k).strokeCircle(at.x, at.y, r * (1 + 2.4 * k) + 4 / this.zoom);
+            for (let i = 0; i < 12; i++) {
+              const a = (i * Math.PI) / 6 + 0.2;
+              const [from, to] = [r * (1.1 + 2.2 * k), r * (1.4 + (i % 2 ? 2.7 : 3.6) * k)];
+              art.lineStyle((3 * (1 - k) + 0.6) / this.zoom, 0xfff2cf, 1 - k).lineBetween(at.x + Math.cos(a) * from, at.y + Math.sin(a) * from, at.x + Math.cos(a) * to, at.y + Math.sin(a) * to);
+            }
+          },
+          onComplete: () => art.destroy(),
+        });
+      },
+    });
   }
 
   // ───────────── карточка и кнопки ─────────────
@@ -719,11 +771,11 @@ export class UpgradesScene extends Phaser.Scene {
   }
 
   private buildDetail(): void {
-    panelImage(this, DETAIL.x, DETAIL.y, DETAIL.w, DETAIL.h);
+    panelImage(this, DETAIL.x, DETAIL.y, DETAIL.w, DETAIL.h, [EMBLEM.h - 3]);
     this.add.image(DETAIL_MID, DETAIL.y + EMBLEM.h / 2, EMBLEM.key);
     const wrap = { align: 'center', wordWrap: { width: DETAIL.w - 32 } };
     const line = (size: number, color: string): Phaser.GameObjects.Text => this.add.text(DETAIL_MID, 0, '', { ...this.style(size, color, false), ...wrap }).setOrigin(0.5, 0);
-    this.detailName = this.add.text(DETAIL_MID, 0, '', { ...this.style(28, TEXT_COLORS.accent), ...wrap, lineSpacing: -2 }).setOrigin(0.5, 0);
+    this.detailName = this.add.text(DETAIL_MID, 0, '', { ...this.style(28, COLOR.gold), ...wrap, lineSpacing: -2 }).setOrigin(0.5, 0);
     this.detailLevel = line(22, TEXT_COLORS.soft);
     this.detailEffect = line(22, TEXT_COLORS.main);
     this.detailResult = line(22, TEXT_COLORS.accent);
@@ -776,7 +828,7 @@ export class UpgradesScene extends Phaser.Scene {
     this.toast?.destroy();
     const text = this.add.text(0, 0, message, this.style(28, TEXT_COLORS.accent)).setOrigin(0.5);
     const w = text.width + 44;
-    const box = this.add.graphics().fillStyle(0x0b1638, 0.94).fillRoundedRect(-w / 2, -24, w, 48, 14).lineStyle(2.5, COLORS.gold, 1).strokeRoundedRect(-w / 2, -24, w, 48, 14);
+    const box = this.add.graphics().fillStyle(0x07090f, 0.95).fillRect(-w / 2, -24, w, 48).lineStyle(2, 0xe9bd68, 1).strokeRect(-w / 2, -24, w, 48);
     const toast = this.add.container(MID.x, VIEW.y + 38, [box, text]).setDepth(10);
     this.toast = toast;
     this.tweens.add({ targets: toast, alpha: 0, delay: 1800, duration: 500, onComplete: () => toast.destroy() });
@@ -866,7 +918,7 @@ export class UpgradesScene extends Phaser.Scene {
     this.drawEmblem(id);
   }
 
-  /** Эмблема карточки: маленький атом выбранного улучшения, на орбите — его уровни. */
+  /** Эмблема карточки: крупный узел выбранного улучшения, вокруг него — уровни. */
   private drawEmblem(id: UpgradeId): void {
     const c = this.emblem.getContext();
     c.setTransform(1, 0, 0, 1, 0, 0);
@@ -874,7 +926,7 @@ export class UpgradesScene extends Phaser.Scene {
     c.translate(DETAIL.w / 2, EMBLEM.y);
     const levels = Array.from({ length: maxLevel(id) }, (_, i): NodeState => this.nodeState(nodeKey(id, i + 1)) ?? 'idle');
     const tower = towerOf(nodeKey(id, 1));
-    paintEmblem(c, EMBLEM.r, levels, INFO_EFFECTS.has(CONFIG.meta.upgrades[id].effect), tower ? { tower, source: medicineArt(this, tower) } : null);
+    paintEmblem(c, EMBLEM.r, id, levels, tower ? { id: tower, source: medicineArt(this, tower) } : null, CONFIG.meta.upgrades[id].effect === 'tower');
     this.emblem.refresh();
   }
 

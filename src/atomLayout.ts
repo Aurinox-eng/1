@@ -1,9 +1,11 @@
+import { FIGURES, polar, reach, type Figure, type Pt } from './atomFigures';
 import { CONFIG } from './config';
 import { isKeyNode, NET, nodeKey } from './treeNet';
 
 /**
- * Раскладка древа «Атом» (экран «Улучшения»). В середине ядро «Сильное вещество» со своими электронами, вокруг на оболочках — башни, каждая сама атом: рисунок башни и узлы на её орбитах.
- * Башни стоят через равные углы, сколько бы их ни было открыто: рисунок зеркален относительно вертикали в любой момент игры. Только расчёт мест: какие узлы видны и куплены — `src/meta.ts`, рисунок — `src/atomArt.ts`.
+ * Раскладка древа «Атом» (экран «Улучшения»). В середине ядро «Сильное вещество» со своими электронами, вокруг на оболочках — башни. Каждая башня — созвездие: рисунок башни в середине, узлы на
+ * внутренней орбите, на контуре лекарства (`src/atomFigures.ts`) и на внешней орбите. Башни стоят через равные углы, сколько бы их ни было открыто: рисунок зеркален относительно вертикали в любой
+ * момент игры. Только расчёт мест: какие узлы видны и куплены — `src/meta.ts`, рисунок — `src/atomArt.ts`.
  */
 
 /** Башни в том порядке, в котором открываются: первые `INNER_SHELL` стоят на внутренней оболочке, остальные — на внешней. */
@@ -11,57 +13,71 @@ export const ATOM_TOWERS = ['pill', 'syrup', 'fizz', 'syringe', 'ampule', 'lamp'
 export type AtomTower = (typeof ATOM_TOWERS)[number];
 const INNER_SHELL = 8;
 
-/** Радиусы, пикселей мира при масштабе 1: ядро и три его орбиты, рисунок башни (половина диагонали ромба) и три орбиты башни, узлы. */
-export const ATOM = { core: 50, coreOrbits: [84, 118, 152], tower: 46, orbits: [70, 101, 129], node: 10.5, key: 15 } as const;
-/** Зазоры: от крайнего узла до края атома, между атомами, от внешнего атома до края поля. */
-const EDGE = 15;
-const GAP = 6;
-const RIM = 10;
+/** Радиусы, пикселей мира при масштабе 1: ядро и три его орбиты; рисунок башни, внутренняя и внешняя орбиты башни; узлы — обычный, «Связка» и ключевой. */
+export const ATOM = { core: 50, coreOrbits: [84, 118, 152], tower: 44, inner: 68, ring: 140, node: 10.5, link: 12.5, key: 19 } as const;
+/** Сколько места занимает созвездие: внешняя орбита и половина зазора до соседнего. */
+const SPAN = ATOM.ring + 6;
+/** От крайней орбиты ядра до его обода, от обода до созвездия, от крайнего созвездия до края поля. */
+const EDGE = 16;
+const CORE_GAP = 20;
+const RIM = 24;
 const DEG = Math.PI / 180;
+
+/** Где стоит узел: на орбите ядра, на внутренней орбите башни, на контуре лекарства, на внешней орбите; рисунок башни — в середине. */
+export type Track = 'core' | 'inner' | 'outline' | 'ring' | 'center';
 
 export interface AtomNode {
   key: string;
   x: number;
   y: number;
   r: number;
-  /** Орбита узла: центр, радиус и угол на ней; у рисунка башни радиус 0. */
+  /** Середина своего атома, расстояние до неё и угол на экране. */
   cx: number;
   cy: number;
   orbit: number;
   a: number;
+  track: Track;
+  /** Угол от оси башни (у ядра — от верха) по часовой, градусы; у зеркальной башни — до отражения. */
+  deg: number;
 }
 
 export interface TowerAtom {
   id: AtomTower;
-  /** Место: радиус оболочки и угол (0 — вправо, по часовой), радиус самого атома; `grow` — доля размера, когда башня только появляется. */
+  /** Место: радиус оболочки и угол (0 — вправо, по часовой); `grow` — доля размера, когда башня только появляется. */
   shell: 1 | 2;
   dist: number;
   angle: number;
   radius: number;
   grow: number;
-  /** Орбиты, на которых есть видимые узлы. */
-  orbits: number[];
+  /** У башни есть видимые узлы. */
+  open: boolean;
+}
+
+/** Место созвездия, которое ещё не открыто: на фоне, без узлов и имени. */
+export interface FarAtom {
+  dist: number;
+  angle: number;
 }
 
 export interface AtomLayout {
   towers: TowerAtom[];
+  far: FarAtom[];
   /** Видимые орбиты ядра и радиус атома ядра. */
   coreOrbits: number[];
   coreRadius: number;
-  /** Радиусы оболочек, на которых стоят башни (0 — оболочки ещё нет), и края поля вокруг них. */
+  /** Радиусы оболочек, на которых стоят башни (0 — оболочки ещё нет), и край поля. */
   shells: [number, number];
-  rims: [number, number];
+  rim: number;
+  /** Половина ширины и высоты всего древа. */
+  half: { w: number; h: number };
 }
 
 const cap = (s: string): string => s[0].toUpperCase() + s.slice(1);
 /** Узел башни (`towerSyrup#1`); у Таблетки его нет: она открыта с начала. */
 export const towerNodeKey = (id: string): string => nodeKey(`tower${cap(id)}`, 1);
 
-/** Место на орбите: номер орбиты, угол от верха (у башни — от наружной стороны) по часовой, градусы. */
-type Seat = [orbit: number, deg: number];
-
-/** Электроны ядра. Первая орбита — уровни «Сильного вещества», две другие — общие улучшения; каждая занята целиком через равные углы, соседние по сети узлы стоят рядом. */
-const CORE_SEATS: Record<string, (level: number) => Seat> = {
+/** Электроны ядра: номер орбиты и угол от верха. Первая орбита — уровни «Сильного вещества», две другие — общие улучшения; каждая занята целиком через равные углы, соседние по сети узлы стоят рядом. */
+const CORE_SEATS: Record<string, (level: number) => [orbit: number, deg: number]> = {
   damage: (L) => [0, 36 * (L - 1)],
   coins: (L) => [1, -11.25 - 22.5 * (L - 1)],
   recycle: (L) => [1, -146.25 - 22.5 * (L - 1)],
@@ -73,30 +89,33 @@ const CORE_SEATS: Record<string, (level: number) => Seat> = {
   reinforce: (L) => [2, 50 + 20 * (L - 1)],
 };
 
+/** Углы узлов «Связки» и ключевого узла на внешней орбите. */
+const FOOT = 143.5;
+
 /**
- * Электроны башни: на первых двух орбитах по 12 мест через 30°. Первая — «Сила» 1, «Скорострельность» и «Дальность», вторая — остальная «Сила», ключевой узел и «Цена»; на третьей три узла «Связки».
- * Места сдвинуты на полшага, поэтому связи к ядру и к соседним башням проходят между узлами.
+ * Узлы башни. «Сила» 1 — над рисунком башни, остальная «Сила» обходит контур справа, «Скорострельность» — слева; внутри контура «Дальность» справа и «Цена» слева.
+ * Ключевой узел — на вершине внешней орбиты, «Связка» — внизу её, с той стороны, откуда открывается. У башен, где «Связка» растёт от первой «Силы», она начинается с вершины, а ключевой узел стоит рядом.
  */
-function towerSeat(tower: string, kind: string, level: number): Seat {
+function towerSeat(tower: string, f: Figure, kind: string, level: number): [Track, number] {
+  const requires = CONFIG.meta.upgrades[`${tower}Link`].requires as [string, number];
+  const early = requires[0] === `${tower}Power` && requires[1] === 1;
   switch (kind) {
     case 'Power':
-      return level === 1 ? [0, 15] : [1, 15 + 30 * (level - 2)];
+      return level === 1 ? ['inner', 0] : ['outline', f.seats[level - 2]];
     case 'Range':
-      // у Витамина нет «Скорострельности»: четыре узла и первая «Сила» делят орбиту на пять
-      return tower === 'vitamin' ? [0, 15 + 72 * level] : [0, 15 + 30 * level];
-    case 'Key':
-      return [1, -15];
+      return tower === 'vitamin' ? ['outline', -f.seats[level - 1]] : ['inner', f.inner[level - 1]];
     case 'Cheap':
-      return [1, -15 - 30 * level];
-    case 'Link': {
-      // первый узел «Связки» — у той стороны, где стоит узел, от которого она открывается
-      const [parent, at] = CONFIG.meta.upgrades[`${tower}Link`].requires as [string, number];
-      const first = parent.endsWith('Power') ? (at === 1 ? 0 : 120) : -120;
-      return [2, first + (first < 0 ? -120 : 120) * (level - 1)];
-    }
+      return ['inner', -f.inner[level - 1]];
+    case 'Key':
+      return ['ring', early ? 45 : 0];
+    case 'Link':
+      // у Витамина нет «Скорострельности»: её место на контуре занимают «Дальность» и «Связка»
+      if (tower === 'vitamin') return ['outline', -f.seats[7 - level]];
+      if (early) return ['ring', [0, -45, 180][level - 1]];
+      return ['ring', [1, 0, -1].map((side) => 180 - side * (180 - (f.foot ?? FOOT)) * (requires[0] === `${tower}Power` ? 1 : -1))[level - 1]];
     default:
       // «Скорострельность» (у Пробиотика — «Урожай»)
-      return [0, 15 - 30 * level];
+      return ['outline', -f.seats[level - 1]];
   }
 }
 
@@ -112,18 +131,11 @@ const TOWER_UPGRADES = new Map<string, [kind: string, id: string, levels: number
 
 /** Углы `n` атомов на оболочке, градусы от верха: через равные промежутки; `between` — сверху промежуток, а не атом. */
 const evenly = (n: number, between: boolean): number[] => Array.from({ length: n }, (_, i) => (360 / n) * (i + (between ? 0.5 : 0)));
+const place = (at: { dist: number; angle: number }): Pt => [Math.cos(at.angle) * at.dist, Math.sin(at.angle) * at.dist];
 
-/**
- * Раскладка для видимых узлов. `towers` — башни, которые есть на экране (куплены или их узел виден). Радиусы наименьшие, при которых атомы не касаются друг друга,
- * поэтому в начале игры атом небольшой и растёт вместе с древом.
- */
+/** Раскладка для видимых узлов. `shown` — башни, которые есть на экране (куплены или их узел виден). Радиусы наименьшие, при которых созвездия не касаются друг друга. */
 export function atomLayout(visible: ReadonlySet<string>, shown: (tower: AtomTower) => boolean): AtomLayout {
   const list = ATOM_TOWERS.filter(shown);
-  const orbitsOf = (tower: AtomTower): number[] => {
-    const set = new Set<number>();
-    for (const [kind, id, levels] of TOWER_UPGRADES.get(tower)!) for (let L = 1; L <= levels; L++) if (visible.has(nodeKey(id, L))) set.add(towerSeat(tower, kind, L)[0]);
-    return [...set].sort();
-  };
   const core = new Set<number>([0]);
   for (const id of Object.keys(CORE_SEATS)) for (let L = 1; L <= CONFIG.meta.upgrades[id].prices.length; L++) if (visible.has(nodeKey(id, L))) core.add(CORE_SEATS[id](L)[0]);
   const coreOrbits = [...core].sort();
@@ -131,39 +143,35 @@ export function atomLayout(visible: ReadonlySet<string>, shown: (tower: AtomTowe
 
   const inner = list.slice(0, INNER_SHELL);
   const outer = list.slice(INNER_SHELL);
-  const orbits = new Map(list.map((id) => [id, orbitsOf(id)]));
-  const radiusOf = (ids: AtomTower[]): number => Math.max(ATOM.tower + 8, ...ids.map((id) => (orbits.get(id)!.length ? ATOM.orbits[Math.max(...orbits.get(id)!)] + EDGE : 0)));
-  const chord = (n: number, r: number): number => (n > 1 ? (r + GAP / 2) / Math.sin(Math.PI / n) : 0);
-  const r1 = radiusOf(inner);
-  const r2 = outer.length ? radiusOf(outer) : 0;
-  const d1 = Math.max(coreRadius + GAP * 3 + r1, chord(inner.length, r1));
+  const chord = (n: number): number => (n > 1 ? SPAN / Math.sin(Math.PI / n) : 0);
+  const d1 = Math.max(coreRadius + CORE_GAP + ATOM.ring, chord(inner.length));
   const a1 = evenly(inner.length, inner.length % 2 === 0);
   const a2 = evenly(outer.length, outer.length === 2 || outer.length === 6);
-  // внешняя оболочка: каждый её атом не ближе касания к любому внутреннему
-  let d2 = 0;
-  if (outer.length) {
-    const need = r1 + r2 + GAP;
-    d2 = Math.max(d1, chord(outer.length, r2));
-    for (const b of a2)
-      for (const a of a1) {
-        const d = (((b - a + 540) % 360) - 180) * DEG;
-        const rest = need ** 2 - (d1 * Math.sin(d)) ** 2;
-        if (rest > 0) d2 = Math.max(d2, d1 * Math.cos(d) + Math.sqrt(rest));
-      }
-  }
-  const atom = (ids: AtomTower[], angles: number[], shell: 1 | 2, dist: number, radius: number): TowerAtom[] =>
-    ids.map((id, i) => ({ id, shell, dist, angle: (angles[i] - 90) * DEG, radius, grow: 1, orbits: orbits.get(id)! }));
-  return {
-    towers: [...atom(inner, a1, 1, d1, r1), ...atom(outer, a2, 2, d2, r2)],
-    coreOrbits,
-    coreRadius,
-    shells: [d1, d2],
-    rims: [d1 + r1 + RIM, d2 ? d2 + r2 + RIM : 0],
-  };
+  /** Расстояние от ядра, на котором созвездие под углом `deg` не ближе касания к башням внутренней оболочки. */
+  const beyond = (deg: number): number =>
+    a1.reduce((d, a) => {
+      const turn = (((deg - a + 540) % 360) - 180) * DEG;
+      const rest = (SPAN * 2) ** 2 - (d1 * Math.sin(turn)) ** 2;
+      // стоят почти друг за другом — нижний узел внешней башни не ложится на ключевой узел внутренней
+      const behind = Math.abs(turn) < 5 * DEG ? d1 + ATOM.ring * 2 + ATOM.key + ATOM.link + 6 : 0;
+      return rest > 0 ? Math.max(d, behind, d1 * Math.cos(turn) + Math.sqrt(rest)) : d;
+    }, d1);
+  // внешняя оболочка: каждая её башня не ближе касания к любой внутренней
+  const d2 = outer.length ? Math.max(chord(outer.length), ...a2.map(beyond)) : 0;
+  const towers = [...inner.map((id, i) => ({ id, deg: a1[i], shell: 1 as const, dist: d1 })), ...outer.map((id, i) => ({ id, deg: a2[i], shell: 2 as const, dist: d2 }))].map(
+    ({ id, deg, shell, dist }): TowerAtom => ({ id, shell, dist, angle: (deg - 90) * DEG, radius: SPAN, grow: 1, open: TOWER_UPGRADES.get(id)!.some(([, up, levels]) => Array.from({ length: levels }, (_, i) => nodeKey(up, i + 1)).some((key) => visible.has(key))) }),
+  );
+  // неоткрытые созвездия: внешняя оболочка дополнена ими до полного круга, у внутренней они стоят снаружи, посередине между башнями
+  const edge = outer.length ? a2 : a1;
+  const step = 360 / Math.max(1, edge.length);
+  const between = outer.length ? Math.round((ATOM_TOWERS.length - INNER_SHELL) / outer.length) - 1 : 1;
+  const far = edge.flatMap((deg) => Array.from({ length: between }, (_, i): FarAtom => {
+    const at = deg + (step * (i + 1)) / (between + 1);
+    return { angle: (at - 90) * DEG, dist: outer.length ? d2 : Math.max(beyond(at), coreRadius + CORE_GAP + ATOM.ring + 40) };
+  }));
+  const reachOf = (n: 0 | 1): number => Math.max(coreRadius, ...towers.map((t) => Math.abs(place(t)[n]) + ATOM.ring));
+  return { towers, far, coreOrbits, coreRadius, shells: [d1, d2], rim: Math.max(d1, d2) + ATOM.ring + RIM, half: { w: reachOf(0), h: reachOf(1) } };
 }
-
-/** Край поля атома, пикселей мира. */
-export const atomRim = (l: AtomLayout): number => Math.max(...l.rims);
 
 /** Раскладка между `from` и `to` (`k` от 0 до 1): башни переезжают по дуге, новая вылетает от ядра. */
 export function mixLayout(from: AtomLayout, to: AtomLayout, k: number): AtomLayout {
@@ -175,39 +183,99 @@ export function mixLayout(from: AtomLayout, to: AtomLayout, k: number): AtomLayo
       const was = before.get(t.id);
       if (!was) return { ...t, dist: mix(from.coreRadius, t.dist), grow: k };
       const turn = Math.atan2(Math.sin(t.angle - was.angle), Math.cos(t.angle - was.angle));
-      return { ...t, dist: mix(was.dist, t.dist), angle: was.angle + turn * k, radius: mix(was.radius, t.radius) };
+      return { ...t, dist: mix(was.dist, t.dist), angle: was.angle + turn * k };
     }),
+    far: [],
     coreOrbits: to.coreOrbits,
     coreRadius: mix(from.coreRadius, to.coreRadius),
-    shells: [mix(from.shells[0], to.shells[0]), from.shells[1] ? mix(from.shells[1], to.shells[1]) : to.shells[1] && mix(from.rims[0], to.shells[1])],
-    rims: [mix(from.rims[0], to.rims[0]), to.rims[1] && mix(from.rims[1] || from.rims[0], to.rims[1])],
+    shells: [mix(from.shells[0], to.shells[0]), from.shells[1] ? mix(from.shells[1], to.shells[1]) : to.shells[1] && mix(from.shells[0], to.shells[1])],
+    rim: mix(from.rim, to.rim),
+    half: { w: mix(from.half.w, to.half.w), h: mix(from.half.h, to.half.h) },
   };
 }
 
-/** Места всех узлов ядра и показанных башен. Башни слева зеркальны башням справа. */
+/** Перевод из местных координат башни в мир; башни слева зеркальны башням справа. */
+export function towerFrame(t: { dist: number; angle: number; grow?: number }): (p: Pt) => Pt {
+  const [cx, cy] = place(t);
+  const side = cx < -1 ? -1 : 1;
+  const [ux, uy] = [Math.cos(t.angle), Math.sin(t.angle)];
+  const k = t.grow ?? 1;
+  return ([x, y]) => [cx + k * (y * ux - side * x * uy), cy + k * (y * uy + side * x * ux)];
+}
+
+/** Места всех узлов ядра и показанных башен. */
 export function atomNodes(l: AtomLayout): Map<string, AtomNode> {
   const nodes = new Map<string, AtomNode>();
-  const put = (key: string, cx: number, cy: number, orbit: number, a: number, r: number): void => {
-    nodes.set(key, { key, x: cx + Math.cos(a) * orbit, y: cy + Math.sin(a) * orbit, r, cx, cy, orbit, a });
-  };
-  const size = (id: string): number => (isKeyNode(id) ? ATOM.key : ATOM.node);
   for (const [id, seat] of Object.entries(CORE_SEATS)) {
     for (let L = 1; L <= CONFIG.meta.upgrades[id].prices.length; L++) {
-      const [orbit, deg] = seat(L);
+      const [i, deg] = seat(L);
+      const [a, orbit] = [(deg - 90) * DEG, ATOM.coreOrbits[i]];
       // умения стоят в общем ряду третьей орбиты: чуть крупнее обычных, но не касаются соседей
-      put(nodeKey(id, L), 0, 0, ATOM.coreOrbits[orbit], (deg - 90) * DEG, isKeyNode(id) ? 13 : ATOM.node);
+      nodes.set(nodeKey(id, L), { key: nodeKey(id, L), x: Math.cos(a) * orbit, y: Math.sin(a) * orbit, r: isKeyNode(id) ? 14 : ATOM.node, cx: 0, cy: 0, orbit, a, track: 'core', deg });
     }
   }
   for (const t of l.towers) {
-    const cx = Math.cos(t.angle) * t.dist;
-    const cy = Math.sin(t.angle) * t.dist;
-    const side = cx < -1 ? -1 : 1;
+    const f = FIGURES[t.id];
+    const world = towerFrame(t);
+    const [cx, cy] = place(t);
     for (const [kind, id, levels] of TOWER_UPGRADES.get(t.id)!)
       for (let L = 1; L <= levels; L++) {
-        const [orbit, deg] = towerSeat(t.id, kind, L);
-        put(nodeKey(id, L), cx, cy, ATOM.orbits[orbit] * t.grow, t.angle + side * deg * DEG, size(id));
+        const key = nodeKey(id, L);
+        const [track, deg] = towerSeat(t.id, f, kind, L);
+        const orbit = track === 'inner' ? ATOM.inner : track === 'ring' ? ATOM.ring : reach(f, deg);
+        const [x, y] = world(polar(deg, orbit));
+        nodes.set(key, { key, x, y, r: isKeyNode(id) ? ATOM.key : kind === 'Link' ? ATOM.link : ATOM.node, cx, cy, orbit: orbit * t.grow, a: Math.atan2(y - cy, x - cx), track, deg });
       }
-    if (NET.nodes.has(towerNodeKey(t.id))) nodes.set(towerNodeKey(t.id), { key: towerNodeKey(t.id), x: cx, y: cy, r: ATOM.tower * t.grow, cx, cy, orbit: 0, a: t.angle });
+    if (NET.nodes.has(towerNodeKey(t.id))) nodes.set(towerNodeKey(t.id), { key: towerNodeKey(t.id), x: cx, y: cy, r: ATOM.tower * t.grow, cx, cy, orbit: 0, a: t.angle, track: 'center', deg: 0 });
   }
   return nodes;
+}
+
+const arcOf = (r: number, from: number, to: number): Pt[] => {
+  const n = Math.max(1, Math.ceil((Math.abs(to - from) * DEG * r) / 7));
+  return Array.from({ length: n + 1 }, (_, i) => polar(from + ((to - from) * i) / n, r));
+};
+/** Угол `b`, ближайший к `a` (±360). */
+const near = (a: number, b: number): number => b + 360 * Math.round((a - b) / 360);
+const curve = (a: Pt, c: Pt, b: Pt, n = 7): Pt[] => Array.from({ length: n + 1 }, (_, i) => { const t = i / n; const u = 1 - t; return [u * u * a[0] + 2 * u * t * c[0] + t * t * b[0], u * u * a[1] + 2 * u * t * c[1] + t * t * b[1]] as const; });
+
+/** Часть контура между углами `a` и `b`: через все его вершины. */
+export function outlinePart(f: Figure, a: number, b: number): Pt[] {
+  const sign = Math.sign(b - a) || 1;
+  const marks: number[] = [];
+  for (const [x, y] of f.half) {
+    const deg = Math.atan2(x, y) / DEG;
+    for (const d of [deg, -deg]) if ((d - a) * sign > 0.5 && (b - d) * sign > 0.5) marks.push(d);
+  }
+  marks.sort((p, q) => (p - q) * sign);
+  return [a, ...marks, b].map((d) => polar(d, reach(f, d)));
+}
+
+/** Путь связи между двумя узлами одного атома — точки мира. По своей орбите или контуру, если узлы стоят на них рядом; на внешнюю орбиту связь выходит плавно и дальше идёт по ней. */
+export function linkPath(t: TowerAtom | null, a: AtomNode, b: AtomNode): Pt[] {
+  if (t === null) return corePath(a, b);
+  const world = towerFrame(t);
+  const f = FIGURES[t.id];
+  const local = (n: AtomNode): Pt => (n.track === 'center' ? [0, 0] : polar(n.deg, n.track === 'inner' ? ATOM.inner : n.track === 'ring' ? ATOM.ring : reach(f, n.deg)));
+  const to = near(a.deg, b.deg);
+  let path: Pt[];
+  if (a.track === 'inner' && b.track === 'inner') path = arcOf(ATOM.inner, a.deg, to);
+  else if (a.track === 'ring' && b.track === 'ring') path = arcOf(ATOM.ring, a.deg, to);
+  else if (a.track === 'outline' && b.track === 'outline' && Math.abs(to - a.deg) < 60) path = outlinePart(f, a.deg, to);
+  else if (a.track === 'outline' && b.track === 'ring') {
+    const sign = Math.sign(to - a.deg);
+    const turn = a.deg + sign * Math.min(13, Math.abs(to - a.deg));
+    path = [...curve(local(a), polar(a.deg + sign * 3, ATOM.ring - 1), polar(turn, ATOM.ring)), ...arcOf(ATOM.ring, turn, to)];
+  } else if (a.track === 'ring' && b.track === 'outline') return linkPath(t, b, a).reverse();
+  else path = [local(a), local(b)];
+  return path.map(world);
+}
+
+/** Связь внутри ядра: по орбите, если узлы на ней соседи; через узел — мостиком над ним; между орбитами — прямой. */
+function corePath(a: AtomNode, b: AtomNode): Pt[] {
+  if (a.orbit !== b.orbit) return [[a.x, a.y], [b.x, b.y]];
+  const to = near(a.deg, b.deg);
+  const flip = (p: Pt): Pt => [p[0], -p[1]];
+  if (Math.abs(to - a.deg) * DEG * a.orbit <= 62) return arcOf(a.orbit, a.deg, to).map(flip);
+  return curve(polar(a.deg, a.orbit), polar((a.deg + to) / 2, a.orbit + 34), polar(to, a.orbit)).map(flip);
 }

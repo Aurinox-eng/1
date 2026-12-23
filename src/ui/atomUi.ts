@@ -1,18 +1,15 @@
 import Phaser from 'phaser';
-import { artImage, bakeCanvasArt, squareBox, type ArtBox } from '../art';
-import { ELLIPSE, paintSpace, paintSpark, TILTS } from '../atomParts';
+import { artImage, bakeCanvasArt, squareBox } from '../art';
+import { COLOR, ELLIPSE, paintComet, paintNight, paintStars, paintTwinkle, seeded, TILTS, tint } from '../atomParts';
 import { CONFIG } from '../config';
 import { textStyle } from '../screens';
 import { settings } from '../settings';
-import { TEXT_COLORS } from '../theme';
 
-/** Общее для экранов в языке «Атома»: раскладка, холст экрана, фон, имя под мышью и электроны на наклонных орбитах. */
+/** Части экрана «Улучшения», которые живут поверх и позади нарисованного древа: раскладка экрана, небо с глубиной, кометы на орбитах, мерцание узлов, имя под мышью. */
 
 const { width: W, height: H } = CONFIG.screen;
 
-/**
- * Раскладка экранов «Улучшения» и «Выбор уровня» (экран игры 1280×720): слева почти на всю высоту — окно с атомом, над ним заголовок; справа счёт, карточка выбранного, «В меню» и «Играть».
- */
+/** Раскладка экрана 1280×720: слева почти на всю высоту — древо, над ним заголовок; справа счёт, карточка выбранного, «В меню» и «Играть». */
 export const VIEW = { x: 20, y: 72, w: 850, h: 632 };
 export const MID = { x: VIEW.x + VIEW.w / 2, y: VIEW.y + VIEW.h / 2 };
 export const DETAIL = { x: 890, y: 72, w: 370, h: 538 };
@@ -21,10 +18,8 @@ export const MENU_BTN = { x: 965, y: 665, w: 150, h: 78 };
 export const PLAY_BTN = { x: 1156, y: 665, w: 208, h: 78 };
 /** Верхняя строка: заголовок над окном и счёт над карточкой. */
 export const HEAD_Y = 36;
-/** По два электрона на каждой наклонной орбите, оборот за столько секунд. */
-const PER_ORBIT = 2;
-const TURN_SEC = 26;
-const SPARK = 14;
+/** Докуда вправо видно древо: дальше карточка. */
+const SIGHT = DETAIL.x - 6;
 
 /** Холст, который живёт, пока открыт экран: картинка большая и нужна только ему. */
 export function sceneCanvas(scene: Phaser.Scene, key: string, w: number, h: number): Phaser.Textures.CanvasTexture {
@@ -33,26 +28,65 @@ export function sceneCanvas(scene: Phaser.Scene, key: string, w: number, h: numb
   return scene.textures.createCanvas(key, w, h)!;
 }
 
-/** Картинка одного окна: рисуется при его открытии, текстура исчезает вместе с ней. */
-export function windowArt(scene: Phaser.Scene, key: string, box: ArtBox, draw: (c: CanvasRenderingContext2D) => void): Phaser.GameObjects.Image {
-  if (scene.textures.exists(key)) scene.textures.remove(key);
-  const image = artImage(scene, bakeCanvasArt(scene, key, box, draw, 1), box);
-  image.once(Phaser.GameObjects.Events.DESTROY, () => scene.textures.remove(key));
-  return image;
+/** Страница по сторонам игры того же цвета, что край неба: на телефоне космос занимает весь экран. */
+export function spacePage(scene: Phaser.Scene): void {
+  const page = document.documentElement.classList;
+  page.add('space');
+  scene.events.once(Phaser.Scenes.Events.SHUTDOWN, () => page.remove('space'));
 }
 
-/** Фон на весь экран — то же тёмно-синее небо, что в окне древа. */
-export function spaceBackdrop(scene: Phaser.Scene): Phaser.GameObjects.Image {
-  const box = { x: 0, y: 0, w: W, h: H };
-  return artImage(scene, bakeCanvasArt(scene, 'atom-space', box, (c) => paintSpace(c, W, H), 0.5), box);
+/** Во сколько раз крупные звёзды сдвигаются меньше древа. */
+const DEPTH = 0.13;
+
+/** Небо: туманности и мелкие звёзды стоят, крупные звёзды и мерцающие сдвигаются вслед за древом медленнее его — видна глубина. */
+export class Sky {
+  private readonly stars: Phaser.GameObjects.TileSprite;
+  private readonly lights: { image: Phaser.GameObjects.Image; x: number; y: number; speed: number; phase: number; power: number }[];
+
+  constructor(private readonly scene: Phaser.Scene) {
+    const box = { x: 0, y: 0, w: W, h: H };
+    const night = bakeCanvasArt(scene, 'tree-night', box, (c) => {
+      paintNight(c, W, H, MID.x, MID.y);
+      paintStars(c, W, H, 820, 0.4, 0.95, 7);
+    }, 1);
+    artImage(scene, night, box);
+    const n = 512;
+    this.stars = scene.add.tileSprite(W / 2, H / 2, W, H, bakeCanvasArt(scene, 'tree-stars', { x: 0, y: 0, w: n, h: n }, (c) => paintStars(c, n, n, 46, 0.7, 1.5, 19), 1));
+    const light = squareBox(24);
+    const key = bakeCanvasArt(scene, 'tree-twinkle', light, (c) => paintTwinkle(c, 22, '#dfe9ff'), 1);
+    const random = seeded(23);
+    this.lights = Array.from({ length: 18 }, () => ({ image: artImage(scene, key, light), x: random() * W, y: random() * H, speed: 0.5 + random() * 1.1, phase: random() * 7, power: 0.25 + 0.55 * random() ** 2 }));
+    for (const l of this.lights) l.image.setScale(0.35 + 0.65 * l.power);
+  }
+
+  /** `pan` — сдвиг древа, `near` — во сколько раз оно крупнее общего вида. */
+  move(pan: { x: number; y: number }, near: number): void {
+    this.stars.setTilePosition(-pan.x * DEPTH, -pan.y * DEPTH).setTileScale(near ** 0.1);
+    const now = settings.calm ? 0 : this.scene.time.now / 1000;
+    for (const l of this.lights) {
+      const [x, y] = [l.x + pan.x * DEPTH, l.y + pan.y * DEPTH];
+      l.image.setPosition(((x % W) + W) % W, ((y % H) + H) % H).setAlpha(l.power * (0.62 + 0.38 * Math.sin(now * l.speed + l.phase)));
+    }
+  }
 }
 
-/** Рамка окна с атомом и маска: рисунок не выходит за её скруглённые углы. */
+/** Где видно древо: до карточки справа. */
 export function viewMask(scene: Phaser.Scene): Phaser.Display.Masks.GeometryMask {
-  return scene.make.graphics({ x: 0, y: 0 }, false).fillStyle(0xffffff, 1).fillRoundedRect(VIEW.x, VIEW.y, VIEW.w, VIEW.h, 18).createGeometryMask();
+  return scene.make.graphics({ x: 0, y: 0 }, false).fillStyle(0xffffff, 1).fillRect(0, 0, SIGHT, H).createGeometryMask();
 }
-export function viewFrame(scene: Phaser.Scene): void {
-  scene.add.graphics().lineStyle(3, 0x4f80d4, 1).strokeRoundedRect(VIEW.x, VIEW.y, VIEW.w, VIEW.h, 18);
+
+/** Древо гаснет у верхней строки и у карточки: рамки вокруг него нет. */
+export function viewFade(scene: Phaser.Scene): void {
+  const veil = (key: string, w: number, h: number, stops: [number, number][], down: boolean): Phaser.GameObjects.Image =>
+    artImage(scene, bakeCanvasArt(scene, key, { x: 0, y: 0, w, h }, (c) => {
+      const g = c.createLinearGradient(0, 0, down ? 0 : w, down ? h : 0);
+      for (const [k, alpha] of stops) g.addColorStop(k, tint(COLOR.night, alpha));
+      c.fillStyle = g;
+      c.fillRect(0, 0, w, h);
+    }, 1), { x: 0, y: 0, w, h });
+  veil('tree-veil-top', W, VIEW.y + 6, [[0, 0.96], [0.7, 0.86], [1, 0]], true);
+  veil('tree-veil-side', 70, H, [[0, 0], [1, 0.94]], false).setX(SIGHT - 70);
+  veil('tree-veil-card', W - SIGHT, H, [[0, 0.6], [1, 0.6]], true).setX(SIGHT);
 }
 
 /** Имя узла под мышью: плашка над узлом, у верхнего края окна — под ним. */
@@ -62,7 +96,7 @@ export class Tip {
 
   constructor(scene: Phaser.Scene) {
     this.box = scene.add.graphics();
-    this.text = scene.add.text(0, 0, '', textStyle(22, TEXT_COLORS.main, false)).setOrigin(0.5);
+    this.text = scene.add.text(0, 0, '', textStyle(22, COLOR.cream, false)).setOrigin(0.5);
     this.hide();
   }
 
@@ -74,35 +108,79 @@ export class Tip {
   /** `r` — радиус узла на экране. */
   show(name: string, x: number, y: number, r: number): void {
     this.text.setText(name).setVisible(true);
-    const w = this.text.width + 24;
-    const h = 34;
+    const w = this.text.width + 26;
+    const h = 36;
     const cx = Phaser.Math.Clamp(x, VIEW.x + w / 2 + 6, VIEW.x + VIEW.w - w / 2 - 6);
     const cy = y - r - 14 - h / 2 < VIEW.y + 4 ? y + r + 14 + h / 2 : y - r - 14 - h / 2;
     this.text.setPosition(cx, cy);
-    this.box.setVisible(true).clear().fillStyle(0x0b1638, 0.96).fillRoundedRect(cx - w / 2, cy - h / 2, w, h, 10).lineStyle(2, 0x6f9de6, 1).strokeRoundedRect(cx - w / 2, cy - h / 2, w, h, 10);
+    this.box.setVisible(true).clear().fillStyle(0x07090f, 0.95).fillRect(cx - w / 2, cy - h / 2, w, h).lineStyle(1.5, 0xa98f58, 1).strokeRect(cx - w / 2, cy - h / 2, w, h);
+    // ромбы на концах, как у рамок этого экрана
+    for (const side of [-1, 1]) {
+      const px = cx + (side * w) / 2;
+      this.box.fillStyle(0xd9b46c, 1).fillPoints([{ x: px, y: cy - 5 }, { x: px + 5, y: cy }, { x: px, y: cy + 5 }, { x: px - 5, y: cy }].map((p) => new Phaser.Math.Vector2(p.x, p.y)), true);
+    }
   }
 }
 
-/** Электроны, бегущие по трём наклонным орбитам; в режиме «Без вспышек и тряски» стоят на концах орбит. */
-export class Sparks {
+/** По две кометы на каждой наклонной орбите, оборот за столько секунд. */
+const PER_ORBIT = 2;
+const TURN_SEC = 34;
+
+/** Электроны «Атома» — кометы на трёх наклонных орбитах; в режиме «Без вспышек и тряски» стоят на месте. */
+export class Comets {
   readonly images: Phaser.GameObjects.Image[];
 
   constructor(private readonly scene: Phaser.Scene) {
-    const box = squareBox(SPARK);
-    const key = bakeCanvasArt(scene, 'atom-spark', box, (c) => paintSpark(c, SPARK), 1);
+    const box = { x: -84, y: -14, w: 98, h: 28 };
+    const key = bakeCanvasArt(scene, 'tree-comet', box, (c) => paintComet(c, 82, 26), 1);
     this.images = Array.from({ length: TILTS.length * PER_ORBIT }, () => artImage(scene, key, box));
   }
 
-  /** Ставит электроны на орбиты с длинной полуосью `reach` вокруг (x0, y0). `room` — сколько до ближайшего ядра или башни: у их края электрон гаснет и проходит за ними. */
-  move(x0: number, y0: number, reach: number, zoom: number, room: (x: number, y: number) => number): void {
-    const turn = settings.calm ? 0 : (this.scene.time.now / 1000 / TURN_SEC) * Math.PI * 2;
-    this.images.forEach((spark, i) => {
-      const a = turn + ((i % PER_ORBIT) * Math.PI * 2) / PER_ORBIT;
+  /** `reach` — длинная полуось орбит, `room` — сколько до ближайшего созвездия или ядра: у их края комета гаснет и проходит за ними. */
+  move(reach: number, zoom: number, room: (x: number, y: number) => number): void {
+    const turn = settings.calm ? 0.6 : (this.scene.time.now / 1000 / TURN_SEC) * Math.PI * 2;
+    this.images.forEach((image, i) => {
+      const a = turn + ((i % PER_ORBIT) * Math.PI * 2) / PER_ORBIT + Math.floor(i / PER_ORBIT) * 1.1;
       const tilt = (TILTS[Math.floor(i / PER_ORBIT)] * Math.PI) / 180;
-      const [ex, ey] = [Math.cos(a) * reach, Math.sin(a) * reach * ELLIPSE];
-      const x = ex * Math.cos(tilt) - ey * Math.sin(tilt);
-      const y = ex * Math.sin(tilt) + ey * Math.cos(tilt);
-      spark.setPosition(x0 + x, y0 + y).setScale(1 / zoom).setAlpha(Phaser.Math.Clamp((room(x, y) * zoom) / 12, 0, 1));
+      const turned = (ex: number, ey: number): [number, number] => [ex * Math.cos(tilt) - ey * Math.sin(tilt), ex * Math.sin(tilt) + ey * Math.cos(tilt)];
+      const [x, y] = turned(Math.cos(a) * reach, Math.sin(a) * reach * ELLIPSE);
+      const [vx, vy] = turned(-Math.sin(a), Math.cos(a) * ELLIPSE);
+      image.setPosition(x, y).setRotation(Math.atan2(vy, vx)).setScale(0.8 / zoom).setAlpha(Phaser.Math.Clamp((room(x, y) * zoom) / 16, 0, 0.9));
     });
+  }
+}
+
+/** Дыхание света у узлов, которые можно взять. */
+export class Breath {
+  private readonly images: Phaser.GameObjects.Image[] = [];
+  private readonly key: string;
+  private readonly box = squareBox(32);
+  private used = 0;
+
+  constructor(private readonly scene: Phaser.Scene, private readonly parent: Phaser.GameObjects.Container) {
+    this.key = bakeCanvasArt(scene, 'tree-breath', this.box, (c) => {
+      const g = c.createRadialGradient(0, 0, 0, 0, 0, 32);
+      for (const [k, alpha] of [[0, 0], [0.34, 0.1], [0.44, 0.8], [0.6, 0.28], [1, 0]]) g.addColorStop(k, tint(COLOR.ready, alpha));
+      c.fillStyle = g;
+      c.fillRect(-32, -32, 64, 64);
+    }, 1);
+  }
+
+  /** Узлы в координатах древа, `r` — радиус там же. */
+  place(nodes: { x: number; y: number; r: number }[]): void {
+    this.used = nodes.length;
+    nodes.forEach((n, i) => {
+      if (!this.images[i]) {
+        this.images[i] = artImage(this.scene, this.key, this.box);
+        this.parent.addAt(this.images[i], 0);
+      }
+      this.images[i].setVisible(true).setPosition(n.x, n.y).setScale((n.r * 1.25) / 14);
+    });
+    for (let i = nodes.length; i < this.images.length; i++) this.images[i].setVisible(false);
+  }
+
+  update(): void {
+    const k = settings.calm ? 0.5 : 0.5 + 0.5 * Math.sin((this.scene.time.now / 1000) * 2.4);
+    for (let i = 0; i < this.used; i++) this.images[i].setAlpha(0.15 + 0.75 * k);
   }
 }
