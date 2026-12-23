@@ -9,6 +9,7 @@ import type { BacteriumKind } from '../objects/Bacterium';
 import { styleIcon } from '../objects/styleArt';
 import { createTowerArt, type TowerId } from '../objects/Tower';
 import { isLevelOpen, wasMet } from '../meta';
+import { FPS_ENABLED, FpsMeter } from '../perf';
 import { isTowerOpen, levelKinds } from '../progress';
 import { addButton, setScreenInfo, textStyle, titleText, type Rect, type ScreenInfo } from '../screens';
 import { COLORS, SMALL_FONT, TEXT_COLORS, fitText, fs } from '../theme';
@@ -209,6 +210,7 @@ export class AlmanacScene extends Phaser.Scene {
 
     this.showTab('towers');
     this.events.once(Phaser.Scenes.Events.SHUTDOWN, () => setScreenInfo(null));
+    if (FPS_ENABLED) new FpsMeter(this, 'bottom');
     setScreenInfo(() =>
       this.scene.isActive()
         ? { scene: 'almanac', buttons: { back: this.backRect, towers: this.tabRects.towers, bacteria: this.tabRects.bacteria, bosses: this.tabRects.bosses }, texts: this.rowTexts, hint: this.hint, marks: this.marks }

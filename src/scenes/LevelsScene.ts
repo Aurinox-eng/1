@@ -11,6 +11,7 @@ import { farLevel, isLevelOpen, isLevelReady, levelBest, levelStars } from '../m
 import { META_KEY } from '../save';
 import { addButton, setScreenInfo, textStyle, titleText, type LevelCardInfo, type Rect } from '../screens';
 import { settings } from '../settings';
+import { FPS_ENABLED, FpsMeter } from '../perf';
 import { sfx } from '../sound';
 import { music } from '../music';
 import { MIN_FONT, TEXT_COLORS, fs } from '../theme';
@@ -90,6 +91,7 @@ export class LevelsScene extends Phaser.Scene {
     buttons.back = addButton(this, { x: 96, y: 42, w: 164, h: 60, label: t('back'), fontSize: 28, look: 'calm', onTap: () => this.scene.start('Menu') });
     ORGANS.forEach((_, i) => (buttons[`organ${i + 1}`] = this.addDish(i)));
     this.show(shownOrgan, false);
+    if (FPS_ENABLED) new FpsMeter(this, 'bottom');
     setScreenInfo(() =>
       this.scene.isActive() ? { scene: 'levels', buttons, texts: [title.text, ...this.dishes.map((d) => d.label.text)], levels: this.cards, organ: this.organ + 1 } : null,
     );

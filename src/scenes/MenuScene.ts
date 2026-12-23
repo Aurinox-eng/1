@@ -12,6 +12,7 @@ import { setCurrentLevel } from '../progress';
 import { addButton, addPlate, setScreenInfo, textStyle, titleText, type Rect } from '../screens';
 import { settings } from '../settings';
 import { MIN_FONT, TEXT_COLORS, fs } from '../theme';
+import { FPS_ENABLED, FpsMeter } from '../perf';
 import { signImage } from '../treeArt';
 import { SettingsWindow } from '../ui/SettingsWindow';
 import { music } from '../music';
@@ -143,6 +144,7 @@ export class MenuScene extends Phaser.Scene {
 
     // Знак авторского права — в правом нижнем углу: слева внизу мелкие кнопки
     const copyright = this.add.text(W - 104, H - 20, t('copyright'), textStyle(MIN_FONT, TEXT_COLORS.main)).setOrigin(0.5);
+    if (FPS_ENABLED) new FpsMeter(this, 'bottom');
     setScreenInfo(() =>
       this.scene.isActive()
         ? { scene: 'menu', buttons: { play, upgrades, almanac, settings: settingsBtn, ...(reset ? { reset } : {}), ...(copyAll ? { copyAll } : {}), ...(dialog ? { resetYes: dialog.yes, resetNo: dialog.no } : {}), ...(settingsWin ? settingsWin.buttons() : {}) }, texts: [t('gameTitle'), balance.text, ...(dialog ? dialog.texts : []), ...(settingsWin ? settingsWin.info().texts : [])], labels: { copyright: { x: copyright.x, y: copyright.y, w: copyright.width, h: copyright.height }, ...(dialog ? { resetPlate: dialog.plate } : {}) } }

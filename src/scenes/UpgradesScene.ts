@@ -14,6 +14,7 @@ import { maxLevel, UPGRADE_IDS, type UpgradeId } from '../save';
 import { sfx } from '../sound';
 import { music } from '../music';
 import { currentLevel, favoriteBranch } from '../progress';
+import { FPS_ENABLED, FpsMeter } from '../perf';
 import { setScreenInfo } from '../screens';
 import { settings } from '../settings';
 import { COLORS, FONT, MIN_FONT, TEXT_COLORS, fs } from '../theme';
@@ -419,6 +420,7 @@ export class UpgradesScene extends Phaser.Scene {
 
     exposeMetaDebug(() => this.describe());
     if (QA_MODE) window.__pvbUpgrades = { focus: (id: string) => this.focus(id) };
+    if (FPS_ENABLED) new FpsMeter(this, 'bottom');
     setScreenInfo(() => (this.scene.isActive() ? { scene: 'upgrades', buttons: { play: PLAY, menu: MENU, respec: { ...RESPEC } }, texts: [this.balance.text, this.respecLabel.text] } : null));
   }
 
