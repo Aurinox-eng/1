@@ -39,10 +39,19 @@ const TAP_MAX_MOVE = CONFIG.camera.tapMaxMovePx; // как у карты: пор
 const ZOOM_MIN = 0.3;
 const ZOOM_MAX = 2.2;
 const LABEL_MIN_ZOOM = 0.62;
+/** Самый мелкий начальный масштаб, при котором показывается всё видимое древо: дальше отдаляет сам игрок. */
+const START_ZOOM_LEAST = 0.82;
 /** Размер подписи узла, названий клеток и ядра, «★» рекомендации, пикселей мира (на экране — не мельче 21 px: при отдалении они увеличиваются, `layoutLabels`). */
 const LABEL_PX = 21;
 const TITLE_PX = 27;
 const STAR_PX = 30;
+/** Границы в пикселях от ядра: слева, сверху, справа, снизу. */
+interface Edges {
+  l: number;
+  t: number;
+  r: number;
+  b: number;
+}
 const LAYOUT = layoutColony();
 const RINGS = Math.max(...NET.chains.map((c) => c.ring));
 /** Появление нового кольца после победы, мс (не дольше 1,5 с — решение владельца 22 декабря 2026, сообщение N, п. 5.2), и с какой доли размера оно вырастает. */
@@ -395,48 +404,64 @@ export class UpgradesScene extends Phaser.Scene {
     return k;
   }
 
-  /** Границы нарисованных клеток вместе с ядром, пикселей мира; `own` — только клетки купленных башен, организма и защиты, вместе с подписями. */
-  private bounds(own = false): { l: number; t: number; r: number; b: number } {
-    const out = { l: -130, t: -130, r: 130, b: 130 };
-    const add = (l: number, top: number, r: number, b: number): void => {
-      out.l = Math.min(out.l, l);
-      out.t = Math.min(out.t, top);
-      out.r = Math.max(out.r, r);
-      out.b = Math.max(out.b, b);
+  /** Границы всех нарисованных клеток вместе с ядром, пикселей экрана от ядра при масштабе `zoom`. */
+  private bounds(zoom: number): Edges {
+    return this.extent(zoom, () => true, false);
+  }
+
+  /** Границы клеток, подходящих под `take`, и, если нужно, их подписей: при отдалении подпись остаётся не мельче 21 px (`layoutLabels`). */
+  private extent(zoom: number, take: (sector: string) => boolean, labels: boolean): Edges {
+    const core = 130 * zoom;
+    const out: Edges = { l: -core, t: -core, r: core, b: core };
+    const add = (x: number, y: number, w: number, h: number): void => {
+      out.l = Math.min(out.l, x);
+      out.t = Math.min(out.t, y);
+      out.r = Math.max(out.r, x + w);
+      out.b = Math.max(out.b, y + h);
     };
-    const asleep = (sector: string): boolean => {
-      const hub = LAYOUT.cells.get(sector)?.hub;
-      return own && hub != null && !nodeBought(hub);
-    };
-    for (const [sector, { box }] of this.cells) if (!asleep(sector)) add(box.x, box.y, box.x + box.w, box.y + box.h);
-    if (own) for (const l of this.labels) if (!l.sector || !asleep(l.sector)) add(l.cx - l.w / 2, l.cy - l.h / 2, l.cx + l.w / 2, l.cy + l.h / 2);
+    for (const [sector, { box }] of this.cells) if (take(sector)) add(box.x * zoom, box.y * zoom, box.w * zoom, box.h * zoom);
+    if (!labels) return out;
+    for (const l of this.labels) {
+      if (l.sector && !take(l.sector)) continue;
+      const k = Math.max(zoom, MIN_FONT / l.px);
+      add(l.cx * zoom - (l.w * k) / 2, l.cy * zoom - (l.h * k) / 2, l.w * k, l.h * k);
+    }
     return out;
   }
 
   /**
-   * Начальный вид: всё видимое древо, пока оно помещается при читаемых подписях; потом — клетки купленных башен, а когда не помещаются и они — ядро и соседние клетки.
+   * Начальный вид: всё видимое древо с подписями, а когда оно не помещается — клетки купленных башен, организма и защиты; не помещаются и они — ядро и соседние клетки.
    * На телефоне крупнее (подписи и узлы — под палец, сообщение 1 от 26 октября, п. 6.3).
    */
   private startView(): void {
     const phone = window.innerWidth < 1000;
-    const least = phone ? 1 : 0.9;
-    const fit = (b: { l: number; t: number; r: number; b: number }): number => Math.min(VIEW.w / (b.r - b.l + 20), VIEW.h / (b.b - b.t + 20));
-    const every = this.bounds();
-    const b = fit(every) >= least ? every : this.bounds(true);
-    const zoom = Phaser.Math.Clamp(fit(b), least, phone ? 1.25 : 1.1);
+    const owned = (sector: string): boolean => {
+      const hub = LAYOUT.cells.get(sector)?.hub;
+      return hub == null || nodeBought(hub);
+    };
+    for (const take of [() => true, owned]) {
+      for (let zoom = phone ? 1.25 : 1.1; zoom >= START_ZOOM_LEAST; zoom -= 0.02) {
+        const b = this.extent(zoom, take, true);
+        if (b.r - b.l > VIEW.w - 16 || b.b - b.t > VIEW.h - 16) continue;
+        this.setView(zoom, { x: -(b.l + b.r) / 2, y: -(b.t + b.b) / 2 });
+        return;
+      }
+    }
     // не помещается — середина этих клеток, но ядро остаётся на экране
+    const zoom = phone ? 1 : 0.9;
+    const b = this.extent(zoom, owned, true);
     const mid = (from: number, to: number, size: number): number => {
-      const room = Math.max(0, size / 2 / zoom - 110);
+      const room = Math.max(0, size / 2 - 110 * zoom);
       return Phaser.Math.Clamp((from + to) / 2, -room, room);
     };
-    this.setView(zoom, { x: -mid(b.l, b.r, VIEW.w) * zoom, y: -mid(b.t, b.b, VIEW.h) * zoom });
+    this.setView(zoom, { x: -mid(b.l, b.r, VIEW.w), y: -mid(b.t, b.b, VIEW.h) });
   }
 
   /** Масштаб и сдвиг сети (ядро — в середине окна плюс сдвиг); сдвиг ограничен так, чтобы сеть не уходила из окна целиком. */
   private setView(zoom: number, pan: { x: number; y: number }): void {
     this.zoom = Phaser.Math.Clamp(zoom, ZOOM_MIN, ZOOM_MAX);
-    const b = this.bounds();
-    this.pan = { x: Phaser.Math.Clamp(pan.x, -b.r * this.zoom, -b.l * this.zoom), y: Phaser.Math.Clamp(pan.y, -b.b * this.zoom, -b.t * this.zoom) };
+    const b = this.bounds(this.zoom);
+    this.pan = { x: Phaser.Math.Clamp(pan.x, -b.r, -b.l), y: Phaser.Math.Clamp(pan.y, -b.b, -b.t) };
     const cx = VIEW.x + VIEW.w / 2;
     const cy = VIEW.y + VIEW.h / 2;
     this.world.setScale(this.zoom).setPosition(cx + this.pan.x, cy + this.pan.y);
