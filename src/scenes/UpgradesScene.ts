@@ -43,8 +43,8 @@ const MARGIN = 26;
 /** Не мельче этого масштаба подписаны узлы, которые можно взять, и башни без узлов (решение владельца 26 октября 2026, сообщение 1, п. 6.2–6.3); мельче подписям тесно, имя — в карточке и под мышью. */
 const LABEL_MIN_ZOOM = 1;
 const TOWER_LABEL_MIN_ZOOM = 0.4;
-/** Половина ширины пальца, пикселей страницы: два узла под пальцем — сначала приблизить атом, потом выбирать. */
-const FINGER = 21;
+/** Насколько мимо узла может прийтись палец, пикселей страницы: два узла так близко — сначала приблизить атом, потом выбирать. */
+const FINGER = 12.6;
 /** Мышь попадает по узлу с запасом, пикселей экрана игры. */
 const MOUSE = 12;
 /** Длительности, мс: перелёт камеры, перестройка древа после покупки башни, появление узла, свет по связи к купленному узлу и вспышка на нём. */
@@ -596,7 +596,7 @@ export class UpgradesScene extends Phaser.Scene {
     return found.sort((a, b) => a[1] - b[1]).map(([key]) => key);
   }
 
-  /** Половина ширины пальца в пикселях экрана игры. */
+  /** `FINGER` в пикселях экрана игры. */
   private finger(): number {
     return (FINGER * W) / Math.max(1, this.scale.displaySize.width);
   }
@@ -604,12 +604,12 @@ export class UpgradesScene extends Phaser.Scene {
   /** Палец попадёт именно в этот узел: других рядом нет или атом уже крупный. */
   private tappable(n: AtomNode): boolean {
     const at = this.toScreen(n.x, n.y);
-    return this.zoom >= 1.4 || this.nodesNear(at.x, at.y, this.finger() * 0.5).length <= 1;
+    return this.zoom >= 1.4 || this.nodesNear(at.x, at.y, this.finger()).length <= 1;
   }
 
   /** Тап по окну: выбирает узел; пальцем по мелкому атому, где узлов под пальцем несколько, — сначала приближает его. */
   private tapAt(sx: number, sy: number, touch: boolean): void {
-    const near = this.nodesNear(sx, sy, touch ? this.finger() * 0.6 : MOUSE);
+    const near = this.nodesNear(sx, sy, touch ? this.finger() : MOUSE);
     if (touch && this.zoom < 1.4 && (near.length > 1 || near.length === 0)) {
       const at = { x: (sx - this.world.x) / this.zoom, y: (sy - this.world.y) / this.zoom };
       const home = this.layout.towers.find((a) => a.open && Math.hypot(at.x - Math.cos(a.angle) * a.dist, at.y - Math.sin(a.angle) * a.dist) <= a.radius);
@@ -936,7 +936,7 @@ export class UpgradesScene extends Phaser.Scene {
   /** Описание экрана для проверок (`window.__pvbMeta`): улучшения с узлом, которым каждое представлено на экране, выбранное улучшение и его карточка. */
   private describe(): MetaScreenInfo {
     const still = this.shift === null && this.flight === null;
-    const touch = this.sys.game.device.input.touch && this.input.pointer1.wasTouch;
+    const touch = this.sys.game.device.input.touch;
     const inside = (x: number, y: number, r: number): boolean => x - r >= VIEW.x && x + r <= VIEW.x + VIEW.w && y - r >= VIEW.y && y + r <= VIEW.y + VIEW.h;
     return {
       visible: this.scene.isActive(),

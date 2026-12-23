@@ -11152,6 +11152,7 @@ async function selectNode(app, id) {
   let m = await scrollToNode(app, id);
   if (!nodeOf(m, id)?.visible) return m;
   for (let attempt = 1; attempt <= 3 && m.screen.selected !== id; attempt++) {
+    if (attempt > 1) m = await scrollToNode(app, id); // древо ещё летит после прошлого тапа — показать узел заново
     const n = nodeOf(m, id);
     if (!n || !n.onScreen) break;
     await app.input.tap(app.g(n.rect.x, n.rect.y));
