@@ -22,7 +22,7 @@ import { sfx } from '../sound';
 const { width: W, height: H } = CONFIG.screen;
 
 /** Атом меню: центр, край круга, кольцо открытых башен, длина наклонных орбит; ядро — кнопка «Играть», на концах лежащей орбиты — «Улучшения» и «Альманах». */
-const ATOM_AT = { x: W / 2, y: 414, rim: 264, ring: 174, reach: 304, nucleus: 88 };
+const ATOM_AT = { x: W / 2, y: 414, rim: 240, ring: 174, reach: 304, nucleus: 88 };
 /** Половина диагонали ромба раздела и открытой башни. */
 const SECTION = 78;
 const TOWER = 27;
