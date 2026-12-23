@@ -145,10 +145,7 @@ export function frameReport(reset = false): PerfReport {
   return report;
 }
 
-/**
- * Число на экране, поверх всего; обновляется дважды в секунду. В партии — правый верхний угол (верхняя полоса справа от сердец пуста: слева там волна, монеты и жизни),
- * в меню, древе, выборе уровня и Альманахе — внизу посередине: наверху у них заголовки и кнопки.
- */
+/** Число на экране: правый верхний угол (верхняя полоса справа от сердец пуста: слева там волна, монеты и жизни), поверх всего. Обновляется дважды в секунду. */
 export class FpsMeter {
   private readonly label: Phaser.GameObjects.Text;
   private shownAt = 0;
@@ -156,11 +153,10 @@ export class FpsMeter {
   private worst = 0;
   private last = 0;
 
-  constructor(scene: Phaser.Scene, place: 'top' | 'bottom' = 'top') {
-    const top = place === 'top';
+  constructor(scene: Phaser.Scene) {
     this.label = scene.add
-      .text(top ? scene.scale.width - 8 : scene.scale.width / 2, top ? 6 : scene.scale.height - 4, '', { fontFamily: FONT, fontSize: '18px', fontStyle: 'bold', color: TEXT_COLORS.accent, stroke: TEXT_COLORS.stroke, strokeThickness: 4 })
-      .setOrigin(top ? 1 : 0.5, top ? 0 : 1)
+      .text(scene.scale.width - 8, 6, '', { fontFamily: FONT, fontSize: '18px', fontStyle: 'bold', color: TEXT_COLORS.accent, stroke: TEXT_COLORS.stroke, strokeThickness: 4 })
+      .setOrigin(1, 0)
       .setDepth(1000);
     scene.events.on(Phaser.Scenes.Events.UPDATE, this.tick, this);
     scene.events.once(Phaser.Scenes.Events.SHUTDOWN, () => scene.events.off(Phaser.Scenes.Events.UPDATE, this.tick, this));
