@@ -7298,11 +7298,19 @@ async function typesCh5(browser, baseUrl) {
   // бактерии волн уровня 9 (без башен): каждая сравнивается сама с собой — скорость на рёбрах течения и вне их (путь по развилкам случайный, поэтому замер — по всем бактериям волны)
   const gD = await openGame(context, baseUrl, `${p} течение и «Чих»`, { query: '&levelwaves&ready=10&level=9&towers=all', speed: 2, cfg: ['waves.firstDelaySec:1', 'lives.start:5000'].join(',') });
   const frames = [];
-  const onFlow = new Map(); // id → снимков на течении; развилки случайны, поэтому партия идёт, пока по течению не пройдут три бактерии (не дольше 120 с)
+  // id → снимков на течении и вне его; развилки случайны, поэтому партия идёт, пока три бактерии не пройдут и там, и там (не дольше 150 с);
+  // Палочка и Прыгунья движутся рывками (у Палочки ×2,5), их скорость сама с собой не сравнивается
+  const zonesD = new Map();
+  const steadyD = (b) => b.kind !== 'rod' && b.kind !== 'leaper';
   const endD = await pollUntil(gD, (st) => {
-    frames.push({ t: st.elapsed, sneezes: st.sneezes, bs: new Map(st.bacteria.map((b) => [b.id, { edge: b.edge, s: b.s }])) });
-    for (const b of st.bacteria) if (st.flowEdges.includes(b.edge)) onFlow.set(b.id, (onFlow.get(b.id) ?? 0) + 1);
-    return (st.sneezes >= 2 && [...onFlow.values()].filter((n) => n >= 4).length >= 3) || st.elapsed > 120;
+    frames.push({ t: st.elapsed, sneezes: st.sneezes, bs: new Map(st.bacteria.map((b) => [b.id, { edge: b.edge, s: b.s, steady: steadyD(b) }])) });
+    for (const b of st.bacteria) {
+      if (!steadyD(b)) continue;
+      const seen = zonesD.get(b.id) ?? { flow: 0, plain: 0 };
+      seen[st.flowEdges.includes(b.edge) ? 'flow' : 'plain']++;
+      zonesD.set(b.id, seen);
+    }
+    return (st.sneezes >= 2 && [...zonesD.values()].filter((z) => z.flow >= 6 && z.plain >= 6).length >= 3) || st.elapsed > 150;
   }, 240000, 20);
   await gD.page.close();
   const flowEdges = endD.flowEdges;
@@ -7320,6 +7328,7 @@ async function typesCh5(browser, baseUrl) {
       if (b.sneezes !== a.sneezes) { if (b.sneezes <= 2) jumps.push({ drop: nb.s - ob.s, dt }); continue; } // первые два чиха: дальше выходят виды, которые двигаются иначе
       const rate = (nb.s - ob.s) / dt;
       maxRate = Math.max(maxRate, rate);
+      if (!nb.steady) continue;
       const rec = per.get(id) ?? { flow: [], plain: [] };
       rec[flowEdges.includes(ob.edge) ? 'flow' : 'plain'].push(rate);
       per.set(id, rec);
@@ -7446,13 +7455,14 @@ async function typesCh6(browser, baseUrl) {
   let bolusSeen = 0;
   let suppressedUnder = 0;
   const endE = await pollUntil(gE, (st) => {
-    framesE.push({ t: st.elapsed, bs: new Map(st.bacteria.map((b) => [b.id, { edge: b.edge, s: b.s }])) });
+    const steady = st.bacteria.filter((b) => b.kind !== 'rod' && b.kind !== 'leaper'); // без видов, которые движутся рывками
+    framesE.push({ t: st.elapsed, bs: new Map(steady.map((b) => [b.id, { edge: b.edge, s: b.s }])) });
     if (st.bolus) {
       bolusSeen++;
       if (st.towers.some((tw) => tw.suppressed && Math.hypot(tw.x - st.bolus.x, tw.y - st.bolus.y) <= st.bolus.r)) suppressedUnder++;
     }
     // ветки на развилке случайны: ждём, пока хотя бы две бактерии пройдут и по кислоте, и вне её
-    for (const b of st.bacteria) {
+    for (const b of steady) {
       const seen = zonesE.get(b.id) ?? { acid: 0, plain: 0 };
       seen[st.acidEdges.includes(b.edge) ? 'acid' : 'plain']++;
       zonesE.set(b.id, seen);
