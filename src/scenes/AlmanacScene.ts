@@ -320,8 +320,14 @@ export class AlmanacScene extends Phaser.Scene {
     }
     if (tab === 'towers') {
       this.list.add([this.dish(cy, dyeDish(id)), this.towerIcon(ICON_X, cy, id as TowerId, 0.74)]);
-      this.addMarks(MARKS_X, cy - 20, t('almStrong'), strongAgainst(id as TowerId).map((k) => this.bacteriumIcon(k)), COLORS.merge);
-      this.addMarks(MARKS_X, cy + 20, t('almWeak'), weakAgainst(id as TowerId).map((k) => this.bacteriumIcon(k)), COLORS.loseLine);
+      const strong = strongAgainst(id as TowerId);
+      const weak = weakAgainst(id as TowerId);
+      // одна строка значков — по центру записи; две — мельче, чтобы шипы и капли не выходили за её край
+      const two = strong.length > 0 && weak.length > 0;
+      const dy = two ? 20 : 0;
+      const icons = (kinds: BacteriumKind[]): Phaser.GameObjects.Container[] => kinds.map((k) => this.bacteriumIcon(k, 0, 0, two ? 16 : MARK / 2 - 2));
+      this.addMarks(MARKS_X, cy - dy, t('almStrong'), icons(strong), COLORS.merge);
+      this.addMarks(MARKS_X, cy + dy, t('almWeak'), icons(weak), COLORS.loseLine);
     } else {
       this.list.add([this.dish(cy, DISH_LOOK.bacterium), this.bacteriumIcon(id as BacteriumKind, ICON_X, cy, 27)]);
       const kind = id as BacteriumKind;
