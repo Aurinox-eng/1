@@ -37,8 +37,11 @@ const OVERLAP = 0.4;
 export const CHANNEL_SIDE_SHARE = 0.25;
 /** Сколько направлений у луча Шприца (как AIM_STEPS в src/level.ts). */
 export const AIM_STEPS = 16;
+/** Первый Шприц: сколько разных мест бот может попробовать на карте и насколько они удалены друг от друга, клеток. */
+const FIRST_BEAM_PLACES = 4;
+const FIRST_BEAM_GAP = 5;
 
-export function graphLayout({ graph, map, cols, rows, ranges, beam, toothRadius = 0.42 }) {
+export function graphLayout({ graph, map, cols, rows, ranges, beam, toothRadius = 0.42, firstBeam = 0, occupied = [] }) {
   const tile = map.tile;
   const center = (c, r) => ({ x: map.orgW + tile * (c + 0.5), y: tile * (r + 0.5) });
   const taken = new Set([...(graph.pathCells ?? []), ...(graph.blockedCells ?? []), ...(graph.teethCells ?? [])].map(([c, r]) => `${c},${r}`));
@@ -256,17 +259,33 @@ export function graphLayout({ graph, map, cols, rows, ranges, beam, toothRadius 
   };
   const beamed = new Int32Array(segs.length);
   const beamLists = {}; // отрезки под лучом каждого Шприца (шаг 7)
+  let firstBeams = 0; // сколько мест первого Шприца нашлось
   for (const key of ['syringeA', 'syringeB']) {
     let best = null;
+    const options = [];
     for (const c of cells) {
       if (used.has(keyOf(c))) continue;
+      if (key === 'syringeA' && occupied.some(([col, row]) => col === c.col && row === c.row)) continue;
       for (let d = 0; d < AIM_STEPS; d++) {
         const list = rayList(c, d);
         // первый Шприц — главный урон начала партии: длина путей под лучом умножается на долю бактерий, которые под лучом проходят (луч вдоль одной ветки пропускал остальные — уровень 24)
         const passing = key === 'syringeA' ? routes.reduce((s, rt) => s + (list.some((si) => rt.segs.has(si)) ? rt.w : 0), 0) : 1;
         const v = passing * list.reduce((s, si) => s + segs[si].len * segs[si].w * Math.pow(OVERLAP, beamed[si]), 0);
+        if (v > 0) options.push({ c, d, v, list });
         if (v > 0 && (!best || v > best.v)) best = { c, d, v, list };
       }
+    }
+    if (best && key === 'syringeA') {
+      // места первого Шприца по порядку: лучшее, затем лучшее из тех, что не ближе FIRST_BEAM_GAP клеток к уже названным; бот берёт место номер firstBeam
+      const places = [best];
+      options.sort((p, q) => q.v - p.v);
+      while (places.length < FIRST_BEAM_PLACES) {
+        const next = options.find((o) => places.every((q) => dist(o.c, q.c) >= FIRST_BEAM_GAP * tile));
+        if (!next) break;
+        places.push(next);
+      }
+      firstBeams = places.length;
+      best = places[Math.min(firstBeam, places.length - 1)];
     }
     if (!best) continue;
     const rts = routes.filter((rt) => best.list.some((si) => rt.segs.has(si))).map((rt) => rt.idx);
@@ -368,6 +387,7 @@ export function graphLayout({ graph, map, cols, rows, ranges, beam, toothRadius 
     }
   }
   return {
+    firstBeams,
     groups,
     notes,
     channels,
