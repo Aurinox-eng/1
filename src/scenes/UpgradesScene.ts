@@ -9,6 +9,7 @@ import { CARD_DISH, cellBox, GLOW_BOX, GLOW_R, ORBIT, paintBloodCells, paintBurs
 import { COLONY, layoutColony, type ColonyCell } from '../treeColony';
 import { CORE, NET, nodeKey, type Placed } from '../treeNet';
 import { num, t, type TextKey } from '../i18n';
+import { purchaseResult } from '../purchaseEffect';
 import { maxLevel, UPGRADE_IDS, type UpgradeId } from '../save';
 import { sfx } from '../sound';
 import { music } from '../music';
@@ -27,13 +28,22 @@ const { width: W } = CONFIG.screen;
 const VIEW = { x: 0, y: 0, w: 890, h: 720 };
 const SIDE = { x: 890, w: W - 890 };
 const MID = SIDE.x + SIDE.w / 2;
-const DETAIL = { x: 906, y: 94, w: 358, h: 422 };
+const DETAIL = { x: 906, y: 94, w: 358, h: 436 };
 const BUY = { w: 326, h: 66 };
 const BUY_CENTER = { x: MID, y: DETAIL.y + DETAIL.h - 18 - BUY.h / 2 };
-const PLAY = { x: MID, y: 568, w: 358, h: 80 };
-const MENU = { x: 990, y: 655, w: 168, h: 66 };
+const BUY_TOP = BUY_CENTER.y - BUY.h / 2;
+/** Условие узла в карточке: не выше этого; ниже — если над ним стоит строка итога башни. */
+const NEED_Y = DETAIL.y + 262;
+/** Зазор между строками карточки. */
+const ROW_GAP = 8;
+/** Плашки «сейчас → станет»: высота и шрифт чисел, пикселей. */
+const CHANGE_H = 58;
+const NOW_PX = 28;
+const NEXT_PX = 32;
+const PLAY = { x: MID, y: 580, w: 358, h: 78 };
+const MENU = { x: 990, y: 665, w: 168, h: 66 };
 /** Кнопка сброса сети (бесплатный сброс между попытками; решение владельца 26 октября 2026, сообщение 3, п. 4.2; с надписью — сообщение 6, п. 3): вне окна сети — узлы под ней не закрываются (сообщение 1 от 28 октября 2026, п. 5). */
-const RESPEC = { x: 1175, y: 655, w: 178, h: 66 };
+const RESPEC = { x: 1175, y: 665, w: 178, h: 66 };
 /** Касание, сдвинувшееся не дальше этого, — тап (выбор узла), иначе — перетаскивание сети, пикселей экрана. */
 const TAP_MAX_MOVE = CONFIG.camera.tapMaxMovePx; // как у карты: порог в пикселях игры, на маленьком экране не сжимается до 6 px (находка аудита MASTER-0088)
 /** Масштаб сети: пределы и подписи — не мельче этого (решение владельца 26 октября 2026, сообщение 1, п. 6.2–6.3). */
@@ -73,8 +83,14 @@ const ORBIT_TINTS = ['#ffd84d', '#ff9f6b', '#8fe6ff'];
 /** Масштаб рисунка башни в медальоне клетки и в карточке. */
 const HUB_ART = 0.62;
 const CARD_ART = 0.74;
-/** Серая надпись на неактивной кнопке. */
-const OFF_TEXT = '#a59dbd';
+
+/** Строка итога башни шире карточки: числа уходят на свою строку целиком («ширина луча Шприца» и «28 → 32 px»). */
+const RESULT_W = DETAIL.w - 30;
+const breakResult = (text: string, label: Phaser.GameObjects.Text): string =>
+  text
+    .split('\n')
+    .map((line) => (label.context.measureText(line).width > RESULT_W ? line.replace(/ (\S+ → .*)$/, '\n$1') : line))
+    .join('\n');
 
 /** Ключ названия улучшения: `upg` + id с заглавной буквы (`lives` → `upgLives`). */
 const nameKey = (id: UpgradeId): TextKey => `upg${id[0].toUpperCase()}${id.slice(1)}` as TextKey;
@@ -280,6 +296,12 @@ export class UpgradesScene extends Phaser.Scene {
   /** «Сейчас → станет»: две плашки с числами; `effectLine` — то же строкой, для проверок. */
   private change!: { back: Phaser.GameObjects.Graphics; now: Phaser.GameObjects.Text; next: Phaser.GameObjects.Text };
   private effectLine = '';
+  /** Нижний край описания, плашек и строки итога в карточке. */
+  private cardBottom = 0;
+  /** Итог башни до и после покупки (решение владельца 22 декабря 2026, п. 2, вариант А). */
+  private detailResult!: Phaser.GameObjects.Text;
+  /** «Сейчас → станет» справа в строке уровня: когда плашкам не хватает места. */
+  private detailRow!: Phaser.GameObjects.Text;
   private detailNeed!: Phaser.GameObjects.Text;
   /** «★ рекомендуем» над кнопкой покупки (у узла с меткой). */
   private detailHint!: Phaser.GameObjects.Text;
@@ -827,11 +849,13 @@ export class UpgradesScene extends Phaser.Scene {
     const x = DETAIL.x + 18;
     const ww = DETAIL.w - 34;
     this.detailName = this.add.text(DETAIL.x + 112, DETAIL.y + 58, '', { ...this.style(27, TEXT_COLORS.accent), wordWrap: { width: DETAIL.w - 126 }, lineSpacing: -3 }).setOrigin(0, 0.5);
-    this.detailLevel = this.add.text(x, DETAIL.y + 140, '', this.style(22, TEXT_COLORS.soft, false)).setOrigin(0, 0);
-    this.detailEffect = this.add.text(x, DETAIL.y + 172, '', { ...this.style(23, TEXT_COLORS.main, false), wordWrap: { width: ww }, lineSpacing: 3 }).setOrigin(0, 0);
-    this.change = { back: this.add.graphics(), now: this.add.text(0, 0, '', this.style(28, TEXT_COLORS.soft)).setOrigin(0.5), next: this.add.text(0, 0, '', this.style(32)).setOrigin(0.5) };
-    this.detailNeed = this.add.text(x, DETAIL.y + 262, '', { ...this.style(fs(21, 22), TEXT_COLORS.bad, false), wordWrap: { width: ww } }).setOrigin(0, 0);
-    this.detailHint = this.add.text(MID, BUY_CENTER.y - BUY.h / 2 - 16, '', this.style(22, TEXT_COLORS.accent, false)).setOrigin(0.5);
+    this.detailLevel = this.add.text(x, DETAIL.y + 136, '', this.style(22, TEXT_COLORS.soft, false)).setOrigin(0, 0);
+    this.detailRow = this.add.text(DETAIL.x + DETAIL.w - 18, DETAIL.y + 136, '', this.style(22, TEXT_COLORS.main, false)).setOrigin(1, 0);
+    this.detailEffect = this.add.text(x, DETAIL.y + 164, '', { ...this.style(22, TEXT_COLORS.main, false), wordWrap: { width: ww }, lineSpacing: 1 }).setOrigin(0, 0);
+    this.change = { back: this.add.graphics(), now: this.add.text(0, 0, '', this.style(NOW_PX, TEXT_COLORS.soft)).setOrigin(0.5), next: this.add.text(0, 0, '', this.style(NEXT_PX)).setOrigin(0.5) };
+    this.detailResult = this.add.text(MID, 0, '', { ...this.style(22, TEXT_COLORS.accent), align: 'center', wordWrap: { callback: breakResult } }).setOrigin(0.5, 0);
+    this.detailNeed = this.add.text(x, NEED_Y, '', { ...this.style(fs(21, 22), TEXT_COLORS.bad, false), wordWrap: { width: ww } }).setOrigin(0, 0);
+    this.detailHint = this.add.text(MID, BUY_TOP - 16, '', this.style(22, TEXT_COLORS.accent, false)).setOrigin(0.5);
     this.buyOn = capsuleImage(this, BUY_CENTER.x, BUY_CENTER.y, BUY.w, BUY.h, BUTTON.go);
     this.buyOff = capsuleImage(this, BUY_CENTER.x, BUY_CENTER.y, BUY.w, BUY.h, BUTTON.off);
     this.buyLabel = this.add.text(BUY_CENTER.x, BUY_CENTER.y, '', this.style(28)).setOrigin(0.5);
@@ -875,26 +899,24 @@ export class UpgradesScene extends Phaser.Scene {
     this.children.moveBelow(this.cardArt as Phaser.GameObjects.GameObject, this.detailName as Phaser.GameObjects.GameObject);
   }
 
-  /** Две плашки «сейчас → станет» под описанием; null — плашек нет. */
-  private drawChange(now: string | null, next: string): void {
+  /** Две плашки «сейчас → станет» под описанием, `top` — верхний край; null — плашек нет. */
+  private drawChange(now: string | null, next: string, top: number): void {
     const { back, now: a, next: b } = this.change;
     back.clear();
     a.setVisible(now !== null);
     b.setVisible(now !== null);
     if (now === null) return;
-    const y = DETAIL.y + 280;
+    const y = top + CHANGE_H / 2;
     const left = { x: DETAIL.x + 18, w: 134 };
     const right = { x: DETAIL.x + DETAIL.w - 18 - 146, w: 146 };
-    back.fillStyle(0x0f0820, 1).fillRoundedRect(left.x, y - 27, left.w, 54, 14);
-    back.lineStyle(2, 0x5d4a86, 1).strokeRoundedRect(left.x, y - 27, left.w, 54, 14);
-    back.fillStyle(0x17452f, 1).fillRoundedRect(right.x, y - 30, right.w, 60, 16);
-    back.lineStyle(3, COLORS.merge, 1).strokeRoundedRect(right.x, y - 30, right.w, 60, 16);
+    back.fillStyle(0x0f0820, 1).fillRoundedRect(left.x, y - 26, left.w, 52, 14);
+    back.lineStyle(2, 0x5d4a86, 1).strokeRoundedRect(left.x, y - 26, left.w, 52, 14);
+    back.fillStyle(0x17452f, 1).fillRoundedRect(right.x, y - 29, right.w, CHANGE_H, 16);
+    back.lineStyle(3, COLORS.merge, 1).strokeRoundedRect(right.x, y - 29, right.w, CHANGE_H, 16);
     const mid = (left.x + left.w + right.x) / 2;
     back.fillStyle(COLORS.merge, 1).fillTriangle(mid - 7, y - 11, mid - 7, y + 11, mid + 9, y);
-    a.setText(now).setPosition(left.x + left.w / 2, y).setScale(1);
-    b.setText(next).setPosition(right.x + right.w / 2, y).setScale(1);
-    a.setScale(Math.min(1, (left.w - 14) / a.width));
-    b.setScale(Math.min(1, (right.w - 14) / b.width));
+    a.setText(now).setPosition(left.x + left.w / 2, y).setScale(Math.min(1, (left.w - 14) / a.width));
+    b.setText(next).setPosition(right.x + right.w / 2, y).setScale(Math.min(1, (right.w - 14) / b.width));
   }
 
   /** Полоска уровней улучшения: взятые — золотые, следующий — с зелёным ободом. */
@@ -1019,7 +1041,7 @@ export class UpgradesScene extends Phaser.Scene {
     this.respecOn.setVisible(on);
     this.respecOff.setVisible(!on);
     this.respecIcon.setAlpha(on ? 1 : 0.4);
-    this.respecLabel.setColor(on ? TEXT_COLORS.main : OFF_TEXT);
+    this.respecLabel.setColor(on ? TEXT_COLORS.main : TEXT_COLORS.dim);
     this.refreshDetail();
   }
 
@@ -1052,22 +1074,54 @@ export class UpgradesScene extends Phaser.Scene {
     const req = requirementOf(id);
     if (!ringClosed && req && !requirementMet(id)) lines.push(t('upgRequires', { name: t(nameKey(req.id)), n: req.level }));
     this.detailNeed.setText(lines.join('\n'));
-    // «сейчас → станет» — плашками; когда ниже стоит условие, места на них нет — той же строкой
-    const plates = !maxed && !info && now.label !== '' && lines.length === 0;
-    this.detailEffect.setText(plates ? now.label : this.effectLine);
-    this.drawChange(plates ? now.value : null, next.value);
+    this.layCard({ label: now.label, now: now.value, next: next.value, plates: !maxed && !info && now.label !== '' && lines.length === 0, result: maxed ? '' : purchaseResult(id, level).join('\n') });
     const open = buyKey !== null && nodeAvailable(buyKey) && isBranchOpen(spec.branch);
     const can = open && metaDna() >= (price ?? Infinity);
     this.buyOn.setVisible(can);
     this.buyOff.setVisible(!can);
     const priced = !maxed && !ringClosed && open;
     const label = maxed ? t('upgMax') : ringClosed ? '' : !open ? t('upgClosed') : t('upgBuy', { n: price ?? 0 });
-    this.buyLabel.setText(label).setColor(can ? TEXT_COLORS.main : OFF_TEXT);
+    this.buyLabel.setText(label).setColor(can ? TEXT_COLORS.main : TEXT_COLORS.dim);
     let size = 28;
     this.buyLabel.setFontSize(size);
     while (this.buyLabel.width > BUY.w - (priced ? 76 : 36) && size > 14) this.buyLabel.setFontSize((size -= 2));
     this.buyLabel.setPosition(BUY_CENTER.x - (priced ? 16 : 0), BUY_CENTER.y - 2);
     this.buyIcon.setVisible(priced).setAlpha(can ? 1 : 0.5).setPosition(this.buyLabel.x + this.buyLabel.width / 2 + 20, BUY_CENTER.y - 2);
+  }
+
+  /**
+   * Раскладка карточки под полоской уровней: описание, «сейчас → станет», итог башни до и после покупки («урон Шприца 4,5 → 4,8»), условие.
+   * «Сейчас → станет» — двумя плашками; когда им не хватает места (две башни у «Связки») — справа в строке уровня; длинные значения («+4 px с каждой стороны») и карточки с условием — строкой в описании.
+   */
+  private layCard(card: { label: string; now: string; next: string; plates: boolean; result: string }): void {
+    const floor = this.detailFloor();
+    const lay = (way: 'plates' | 'row' | 'text', shift = 0): void => {
+      this.detailEffect.setText(way === 'text' ? this.effectLine : card.label);
+      this.detailRow.setText(way === 'row' ? `${card.now} → ${card.next}` : '');
+      let y = this.detailEffect.y + this.detailEffect.height + ROW_GAP + shift;
+      this.drawChange(way === 'plates' ? card.now : null, card.next, y);
+      if (way === 'plates') y += CHANGE_H + ROW_GAP;
+      this.detailResult.setText(card.result).setY(y);
+      this.cardBottom = card.result === '' ? y - ROW_GAP : y + this.detailResult.height;
+    };
+    if (!card.plates) lay('text');
+    else {
+      lay('plates');
+      // числа в плашке вышли бы мельче наименьшего шрифта
+      const small = NOW_PX * this.change.now.scaleX < MIN_FONT || NEXT_PX * this.change.next.scaleX < MIN_FONT;
+      // свободное место делится поровну над плашками и под ними
+      if (!small && this.cardBottom <= floor) lay('plates', (floor - this.cardBottom) / 2);
+      else {
+        lay('row');
+        if (this.detailLevel.width + this.detailRow.width > DETAIL.w - 50) lay('text');
+      }
+    }
+    this.detailNeed.setY(Math.max(NEED_Y, this.cardBottom + ROW_GAP));
+  }
+
+  /** Нижняя граница текста карточки: над «★ рекомендуем» или над кнопкой покупки. */
+  private detailFloor(): number {
+    return this.detailHint.text === '' ? BUY_TOP - 4 : this.detailHint.y - this.detailHint.height / 2;
   }
 
   /** Описание экрана для проверок (`window.__pvbMeta`): улучшения с узлом, которым каждое представлено на экране, выбранное улучшение и его карточка. */
@@ -1110,6 +1164,7 @@ export class UpgradesScene extends Phaser.Scene {
       }),
       detail: {
         texts: [this.detailName.text, this.detailLevel.text, this.effectLine, this.detailNeed.text, this.buyLabel.text],
+        result: this.detailResult.text,
         hint: this.detailHint.text,
         buy: { x: BUY_CENTER.x, y: BUY_CENTER.y, w: BUY.w, h: BUY.h },
         fits: this.detailFits(),
@@ -1120,11 +1175,12 @@ export class UpgradesScene extends Phaser.Scene {
 
   /** Тексты карточки помещаются: название — не выше уровня, описание и условие — выше кнопки покупки, надпись кнопки — по её ширине. */
   private detailFits(): boolean {
-    const buyTop = BUY_CENTER.y - BUY.h / 2;
+    const floor = this.detailFloor();
     return (
       this.detailName.height <= 100 &&
-      this.detailEffect.y + this.detailEffect.height <= this.detailNeed.y &&
-      this.detailNeed.y + this.detailNeed.height <= buyTop - 2 &&
+      this.cardBottom <= floor &&
+      this.detailResult.width <= DETAIL.w - 20 &&
+      (this.detailNeed.text === '' || (this.detailNeed.y >= this.cardBottom && this.detailNeed.y + this.detailNeed.height <= floor)) &&
       this.buyLabel.width <= BUY.w - 12
     );
   }

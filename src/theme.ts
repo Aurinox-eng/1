@@ -310,7 +310,8 @@ export const TEXT_COLORS = {
   main: '#ffffff',
   accent: '#ffd84d',
   stroke: '#0b1020',
-  dim: '#4a5c82',
+  /** Недоступное и серое: читается и на тёмных лиловых пластинах. */
+  dim: '#9d97c6',
   soft: '#9fb3d9',
   bad: '#ff6b7a',
 } as const;

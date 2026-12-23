@@ -12,7 +12,7 @@ import { isLevelOpen, wasMet } from '../meta';
 import { isTowerOpen, levelKinds } from '../progress';
 import { addButton, setScreenInfo, textStyle, titleText, type Rect, type ScreenInfo } from '../screens';
 import { COLORS, SMALL_FONT, TEXT_COLORS, fitText, fs } from '../theme';
-import { BUTTON, capsuleImage, DIM_TEXT, plateImage } from '../ui/skin';
+import { BUTTON, capsuleImage, plateImage } from '../ui/skin';
 
 const { width: W, height: H } = CONFIG.screen;
 
@@ -273,7 +273,7 @@ export class AlmanacScene extends Phaser.Scene {
       const closed = t('almBacClosed');
       this.rowTexts.push(closed);
       this.addRowPlate(y, ROW_H, ROW_LOOK.closed);
-      this.list.add([this.dish(y + ROW_H / 2, DISH_LOOK.closed), this.add.text(NAME_X, y + ROW_H / 2, closed, { ...textStyle(24, DIM_TEXT, false), fontStyle: 'normal' }).setOrigin(0, 0.5)]);
+      this.list.add([this.dish(y + ROW_H / 2, DISH_LOOK.closed), this.add.text(NAME_X, y + ROW_H / 2, closed, { ...textStyle(24, TEXT_COLORS.dim, false), fontStyle: 'normal' }).setOrigin(0, 0.5)]);
       return ROW_H;
     }
     const plateAt = this.list.length; // пластина строки ложится под текст: её высота известна, когда текст готов

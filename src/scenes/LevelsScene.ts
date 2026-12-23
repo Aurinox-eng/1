@@ -14,7 +14,7 @@ import { settings } from '../settings';
 import { sfx } from '../sound';
 import { music } from '../music';
 import { MIN_FONT, TEXT_COLORS, fs } from '../theme';
-import { DIM_TEXT, lockImage, starImage } from '../ui/skin';
+import { lockImage, starImage } from '../ui/skin';
 
 const { width: W, height: H } = CONFIG.screen;
 
@@ -192,7 +192,7 @@ export class LevelsScene extends Phaser.Scene {
         ctx.stroke();
       }
     }), ringBox).setPosition(x, y).setVisible(false);
-    const label = this.add.text(x, y + DISH.r - 8, organName(organ), textStyle(MIN_FONT, open ? TEXT_COLORS.main : DIM_TEXT)).setOrigin(0.5, 0).setDepth(1);
+    const label = this.add.text(x, y + DISH.r - 8, organName(organ), textStyle(MIN_FONT, open ? TEXT_COLORS.main : TEXT_COLORS.dim)).setOrigin(0.5, 0).setDepth(1);
     this.dishes.push({ ring, label });
     const zone: Rect = { x, y: y + 6, w: DISH.w, h: DISH.h };
     this.add
@@ -212,7 +212,7 @@ export class LevelsScene extends Phaser.Scene {
     this.organ = shownOrgan = organ;
     this.dishes.forEach(({ ring, label }, i) => {
       ring.setVisible(i === organ);
-      label.setColor(i === organ ? TEXT_COLORS.accent : this.organOpen(i) ? TEXT_COLORS.main : DIM_TEXT);
+      label.setColor(i === organ ? TEXT_COLORS.accent : this.organOpen(i) ? TEXT_COLORS.main : TEXT_COLORS.dim);
     });
     this.lightOrgan();
     this.paints = [];
@@ -264,8 +264,8 @@ export class LevelsScene extends Phaser.Scene {
       side.add(obj);
       return obj;
     };
-    const label = add(INNER.label, t('levelLabel', { n: level }), 32, open ? TEXT_COLORS.main : DIM_TEXT);
-    add(INNER.name, levelName(level), 26, open ? TEXT_COLORS.accent : DIM_TEXT);
+    const label = add(INNER.label, t('levelLabel', { n: level }), 32, open ? TEXT_COLORS.main : TEXT_COLORS.dim);
+    add(INNER.name, levelName(level), 26, open ? TEXT_COLORS.accent : TEXT_COLORS.dim);
 
     if (!open) {
       add(INNER.body + 8, t(isLevelReady(level) ? 'levelLocked' : 'levelSoon', { n: level - 1 }), fs(20, 22), TEXT_COLORS.soft, true);

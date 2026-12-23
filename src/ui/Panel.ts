@@ -7,7 +7,7 @@ import { settings } from '../settings';
 import { towerPrice } from '../towerStats';
 import { COLORS, FONT, TEXT_COLORS, BIG_TEXT, SMALL_FONT, fitText, fs } from '../theme';
 import { barCover, bottomBar, cardFrame, cardPlate, cardVeil, coinImage, drawPlate, heartImage, topBar } from './panelArt';
-import { BUTTON, capsuleImage, DIM_TEXT, lockImage } from './skin';
+import { BUTTON, capsuleImage, lockImage } from './skin';
 import { TowerCard, type CardGeometry, type CardModel } from './TowerCard';
 
 const { width: W, height: H } = CONFIG.screen;
@@ -534,9 +534,9 @@ export class Panel {
       box.add(need);
     } else {
       // Закрытая башня: завеса, замок и подпись; название серое
-      name.setColor(DIM_TEXT);
+      name.setColor(TEXT_COLORS.dim);
       box.add([cardVeil(scene, CARD.w, CARD.h), lockImage(scene, CARD.w / 2, 44, 26)]);
-      const lock = this.text(CARD.w / 2, 74, t('lockedTree'), SMALL_FONT, DIM_TEXT).setDepth(0);
+      const lock = this.text(CARD.w / 2, 74, t('lockedTree'), SMALL_FONT, TEXT_COLORS.dim).setDepth(0);
       fitText(lock, CARD.w - 10);
       box.add(lock);
     }

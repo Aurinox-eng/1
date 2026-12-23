@@ -75,8 +75,6 @@ export function plateImage(scene: Phaser.Scene, x: number, y: number, w: number,
   return artImage(scene, key, box).setPosition(x, y);
 }
 
-/** Недоступное: прежний серо-синий на лиловых пластинах не читался. */
-export const DIM_TEXT = '#9d97c6';
 /** Цвета пластин и кнопок. */
 export const PLATE = 0x2b1c48;
 export const PLATE_EDGE = 0x8a66b4;

@@ -173,6 +173,7 @@ export function qaSnapshot(s: GameSceneInternals): DebugSnapshot {
       suppressed: tw.isSuppressed,
       auraMul: tw.auraMul,
       latchMul: tw.latchMul,
+      boughtGlow: tw.boughtGlow !== null,
       stats: {
         damage: tw.stats.damage,
         cooldownMs: tw.stats.cooldownMs,

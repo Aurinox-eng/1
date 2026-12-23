@@ -619,6 +619,37 @@ export function upgradeBonus(effect: UpgradeEffect, branch?: UpgradeBranch): num
   return sum;
 }
 
+/** Считает `fn` так, как будто у улучшения `id` уровень `level` (карточка узла: итог башни до и после покупки); сохранение и снимок прогресса не меняются. */
+export function withLevel<T>(id: UpgradeId, level: number, fn: () => T): T {
+  const real = state;
+  state = { ...real, levels: { ...real.levels, [id]: level } };
+  try {
+    return fn();
+  } finally {
+    state = real;
+  }
+}
+
+/** Башни, которым перемычка «Связка» башни `tower` прибавляет силу: своя и следующая по кругу сектора (обратное к `linkBonus`). */
+export function linkedTowers(tower: string): string[] {
+  const sectors = CONFIG.meta.network.sectors;
+  const i = sectors.indexOf(tower);
+  // за последним сектором башни по кругу идёт «Организм» — это не башня
+  return i < 0 ? [] : [tower, sectors[(i + 1) % sectors.length]].filter((id) => id in CONFIG.towers);
+}
+
+/** Башни, ветку которых игрок усилил после прошлой попытки (в первой волне они подсвечиваются); у «Связки» — обе её башни. Узел башни, «Организм», «Защита» и умения веток башен не имеют. */
+export function towersBoughtSinceLast(): Set<string> {
+  const out = new Set<string>();
+  for (const [id] of boughtSinceLast()) {
+    const spec = CONFIG.meta.upgrades[id];
+    // куплено и сброшено до начала попытки — не усилено
+    if (!spec || !(state.levels[id] > 0) || !(spec.branch in CONFIG.towers)) continue;
+    for (const tower of spec.effect === 'link' ? linkedTowers(spec.branch) : [spec.branch]) out.add(tower);
+  }
+  return out;
+}
+
 /** Бонусы партии от купленных улучшений. */
 export const livesBonus = (): number => upgradeBonus('lives');
 export const coinsBonus = (): number => upgradeBonus('coins');
@@ -655,7 +686,7 @@ export interface MetaScreenInfo {
   appear?: number;
   nodes: { id: UpgradeId; level: number; max: number; price: number | null; canBuy: boolean; open: boolean; /** Нарисован ли узел (древо открывается постепенно). */ visible: boolean; onScreen: boolean; rect: Rect; /** Подпись под кружком (название узла): центр и размер на экране игры. */ label: Rect; recommended: boolean }[];
   /** Карточка выбранного узла: тексты (название, уровень, что даст дальше, условие, кнопка), кнопка покупки, помещаются ли тексты. */
-  detail: { texts: string[]; buy: Rect; fits: boolean; /** «★ рекомендуем» у узла с меткой (иначе пусто). */ hint: string } | null;
+  detail: { texts: string[]; /** Итог башни до и после покупки («урон Шприца 3 → 3,2»; у «Связки» — две строки); пусто — нечего показать. */ result: string; buy: Rect; fits: boolean; /** «★ рекомендуем» у узла с меткой (иначе пусто). */ hint: string } | null;
   play: Rect | null;
 }
 

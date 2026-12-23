@@ -14,7 +14,7 @@ import { Effects } from '../effects';
 import { setScreenInfo, titleText } from '../screens';
 import { settings } from '../settings';
 import { BUTTON, capsuleImage, paintRays, PLATE, PLATE_EDGE, plateImage, starImage } from '../ui/skin';
-import { attemptNumber, autoWaveOwned, awardDna, boughtSinceLast, dnaParts, coinsBonus, exposeMetaDebug, feverOwned, finishAttempt, HIDDEN_SCREEN, isLevelBeaten, isLevelOpen, livesBonus, markSeen, wasMet, metaDna, metaLevels, nextBigNode, recordResult, refundBonus, replaceAttempt, rewardMul, shieldCharges, starsForLoss, waveCoinsBonus, type DnaInput, type DnaParts } from '../meta';
+import { attemptNumber, autoWaveOwned, awardDna, boughtSinceLast, dnaParts, coinsBonus, exposeMetaDebug, feverOwned, finishAttempt, HIDDEN_SCREEN, isLevelBeaten, isLevelOpen, livesBonus, markSeen, wasMet, metaDna, metaLevels, nextBigNode, recordResult, refundBonus, replaceAttempt, rewardMul, towersBoughtSinceLast, shieldCharges, starsForLoss, waveCoinsBonus, type DnaInput, type DnaParts } from '../meta';
 import { attemptLine, copyText, type AttemptRecord } from '../attempt';
 import { num, t, type TextKey } from '../i18n';
 import { ACID_TILES, aimAngle, BLOCKED_TILES, CARTILAGE_TILES, DARK_TILES, SEPTUM_TILES, BONE_TILES, tunnelExit, setValve, VALVE_CLOSED, VALVE_EDGES, FLOW_TILES, SCAR_TILES, CLOSED_EDGES, closePlugs, EDGES, ENTRANCE_EDGES, LEVEL, openPlug, PATH_TILES, PLAQUES, PLUG_LOCKED, TOOTH_TILES, WORLD, cellKey, toothCut, useLevelMap, worldToCell } from '../level';
@@ -56,6 +56,7 @@ import { CONDITION_ICON, Panel, TOP_H, VIEW } from '../ui/Panel';
 import { drawGauge } from '../ui/panelArt';
 import { SettingsWindow } from '../ui/SettingsWindow';
 
+const NO_TOWERS: ReadonlySet<string> = new Set();
 const { width: W, height: H } = CONFIG.screen;
 /** Самое сильное отдаление камеры: карта помещается целиком и по ширине, и по высоте (≈ 0,499). */
 const ZOOM_MIN = Math.min(VIEW.w / WORLD.w, VIEW.h / WORLD.h);
@@ -236,6 +237,8 @@ export class GameScene extends Phaser.Scene {
   private feverGfx: Phaser.GameObjects.Graphics | null = null;
   private feverText: Phaser.GameObjects.Text | null = null;
   private feverKey = '';
+  /** Каким башням светиться в первой волне (`towersBoughtSinceLast`); null — первая волна ещё не началась, пустой набор — она прошла. */
+  private glowFor: ReadonlySet<string> | null = null;
   /** (читает снимок режима проверки, qaTools) */ feverUses = 0;
   /** Полоса прочности босса (вверху окна карты): графика, имя; ключ нарисованного состояния. */
   private bossBarGfx!: Phaser.GameObjects.Graphics;
@@ -567,6 +570,7 @@ export class GameScene extends Phaser.Scene {
     this.phase = 'countdown';
     this.phaseTimer = CONFIG.waves.firstDelaySec;
     this.waveIdx = Math.min(QA_START_WAVE, this.waveTotal()) - 1;
+    this.glowFor = null;
     this.waveSpawned = 0;
     this.waveCount = 0;
     this.waveQueue = [];
@@ -947,7 +951,18 @@ export class GameScene extends Phaser.Scene {
     }
   }
 
+  /** Начало волны: в первой волне попытки башни, ветку которых усилили в древе после прошлой попытки, подсвечиваются; со второй волны подсветки нет. */
+  private glowBought(): void {
+    if (this.glowFor !== null) {
+      this.glowFor = NO_TOWERS;
+      return;
+    }
+    this.glowFor = towersBoughtSinceLast();
+    for (const tower of this.towers) if (this.glowFor.has(tower.id)) tower.glowBought();
+  }
+
   private startWave(): void {
+    this.glowBought();
     const w = CONFIG.waves;
     this.dissolveThrombus(this.waveIdx + 1);
     this.turnValve(this.waveIdx + 1);
@@ -3285,7 +3300,10 @@ export class GameScene extends Phaser.Scene {
     const center = tileCenter(col, row);
     this.coins -= price;
     this.occupied.add(key);
-    this.towers.push(new Tower(this, this.towerLayer, id, col, row, center.x, center.y));
+    const tower = new Tower(this, this.towerLayer, id, col, row, center.x, center.y);
+    this.towers.push(tower);
+    // поставленная уже во время первой волны — тоже подсвечивается
+    if (this.glowFor?.has(id)) tower.glowBought();
     this.builds++;
     this.effects.placed(center.x, center.y);
     sfx.place();

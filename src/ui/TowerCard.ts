@@ -3,7 +3,7 @@ import { createTowerArt, type TowerId } from '../objects/Tower';
 import { t } from '../i18n';
 import { BIG_TEXT, COLORS, FONT, fitText, fs, SMALL_FONT, TEXT_COLORS } from '../theme';
 import { drawBlock, drawPanel, turnImage } from './panelArt';
-import { BUTTON, capsuleImage, DIM_TEXT, PLATE, PLATE_EDGE } from './skin';
+import { BUTTON, capsuleImage, PLATE, PLATE_EDGE } from './skin';
 
 /** Что показывает карточка выбранной башни (тексты уже на нужном языке; считает сцена). */
 export interface CardModel {
@@ -358,7 +358,7 @@ export class TowerCard {
     this.looks.merge.setPosition(mergeX, cy).setVisible(this.mergeEnabled);
     this.looks.noMerge.setPosition(mergeX, cy).setVisible(!this.mergeEnabled);
     const mergeLabel = { ready: t('cardMerge'), active: t('cardMergeCancel'), none: t('cardNoPair'), max: t('cardMaxLevel'), cap: '' }[m.merge];
-    this.mergeText.setText(mergeLabel).setColor(this.mergeEnabled ? TEXT_COLORS.main : DIM_TEXT);
+    this.mergeText.setText(mergeLabel).setColor(this.mergeEnabled ? TEXT_COLORS.main : TEXT_COLORS.dim);
     // длинная надпись («Рядом нет пары») — в две строки, а не мельче 21 px (этап 8, п. 1)
     fitText(this.mergeText, BTN_W - 16);
     this.mergeText.setPosition(mergeX, cy - 2);
