@@ -6,6 +6,8 @@ import { t } from '../i18n';
 import { clampVolume, setCalm, setMusic, setVolume, settings } from '../settings';
 import { sfx } from '../sound';
 import { COLORS, FONT, TEXT_COLORS } from '../theme';
+import { titleText } from '../screens';
+import { BUTTON, capsuleImage, plateImage } from './skin';
 
 const { width: W, height: H } = CONFIG.screen;
 
@@ -99,7 +101,7 @@ export class SettingsWindow {
   private dragId: number | null = null;
   private closed = false;
   /** Кнопка «На весь экран» (null — браузер полный экран не поддерживает) и отписка от смены режима. */
-  private fullGfx: Phaser.GameObjects.Graphics | null = null;
+  private fullLooks: { on: Phaser.GameObjects.Image; off: Phaser.GameObjects.Image } | null = null;
   private readonly offFullscreen: () => void;
 
   constructor(
@@ -111,15 +113,17 @@ export class SettingsWindow {
     current = this;
     const stop = (event: Phaser.Types.Input.EventData): void => event.stopPropagation();
     const items: Phaser.GameObjects.GameObject[] = [];
-    items.push(scene.add.rectangle(W / 2, H / 2, W, H, 0x000000, 0.82));
+    items.push(scene.add.rectangle(W / 2, H / 2, W, H, 0x080412, 0.78));
     items.push(
       scene.add
         .zone(W / 2, H / 2, W, H)
         .setInteractive()
         .on('pointerdown', (_p: Phaser.Input.Pointer, _x: number, _y: number, e: Phaser.Types.Input.EventData) => stop(e)),
     );
-    items.push(scene.add.rectangle(PLATE.x, PLATE.y, PLATE.w, PLATE.h, COLORS.panel, 1).setStrokeStyle(4, COLORS.panelLine, 1));
-    items.push(this.label(PLATE.x, ROW.title, t('settingsTitle'), 52, TEXT_COLORS.accent, 0.5));
+    items.push(plateImage(scene, PLATE.x - PLATE.w / 2, PLATE.y - PLATE.h / 2, PLATE.w, PLATE.h, 30));
+    const title = titleText(scene, PLATE.x, ROW.title, t('settingsTitle'), 52);
+    this.texts.push(title);
+    items.push(title);
 
     // Громкость: подпись слева, значение справа; ниже «−», ползунок, «+»
     items.push(this.label(LEFT, ROW.volume, t('settingsVolume'), 34, TEXT_COLORS.main, 0));
@@ -194,11 +198,12 @@ export class SettingsWindow {
     const shift = full ? (BOTTOM.w + BOTTOM.gap) / 2 : 0;
     if (full) {
       const r: Rect = { x: PLATE.x - shift, y: ROW.close, w: BOTTOM.w, h: BOTTOM.h };
-      this.fullGfx = scene.add.graphics();
+      this.fullLooks = { on: capsuleImage(scene, r.x, r.y, r.w, r.h, BUTTON.go), off: capsuleImage(scene, r.x, r.y, r.w, r.h, BUTTON.calm) };
       let downId: number | null = null;
       items.push(
-        this.fullGfx,
-        this.label(r.x, r.y, t('settingsFullscreen'), 34, TEXT_COLORS.main, 0.5),
+        this.fullLooks.on,
+        this.fullLooks.off,
+        this.label(r.x, r.y - 2, t('settingsFullscreen'), 34, TEXT_COLORS.main, 0.5),
         scene.add
           .zone(r.x, r.y, r.w, r.h)
           .setInteractive({ useHandCursor: true })
@@ -221,10 +226,7 @@ export class SettingsWindow {
 
     // «Закрыть»
     const close: Rect = { x: PLATE.x + shift, y: ROW.close, w: BOTTOM.w, h: BOTTOM.h };
-    const g = scene.add.graphics();
-    g.fillStyle(0x2a3550, 1).fillRoundedRect(close.x - close.w / 2, close.y - close.h / 2, close.w, close.h, 18);
-    g.lineStyle(4, 0x4a5c82, 1).strokeRoundedRect(close.x - close.w / 2, close.y - close.h / 2, close.w, close.h, 18);
-    items.push(g, this.label(close.x, close.y, t('settingsClose'), 34, TEXT_COLORS.main, 0.5));
+    items.push(capsuleImage(scene, close.x, close.y, close.w, close.h, BUTTON.calm), this.label(close.x, close.y - 2, t('settingsClose'), 34, TEXT_COLORS.main, 0.5));
     items.push(
       scene.add
         .zone(close.x, close.y, close.w, close.h)
@@ -333,20 +335,26 @@ export class SettingsWindow {
     const on = settings.calm;
     const sx = RIGHT - SWITCH.w;
     const sy = ROW.calm - SWITCH.h / 2;
-    s.fillStyle(on ? 0x2a8a4a : 0x2a3550, 1).fillRoundedRect(sx, sy, SWITCH.w, SWITCH.h, SWITCH.h / 2);
-    s.lineStyle(4, on ? COLORS.merge : 0x4a5c82, 1).strokeRoundedRect(sx, sy, SWITCH.w, SWITCH.h, SWITCH.h / 2);
-    const r = SWITCH.h / 2 - 8;
-    s.fillStyle(on ? 0xffffff : 0x9fb3d9, 1).fillCircle(on ? sx + SWITCH.w - SWITCH.h / 2 : sx + SWITCH.h / 2, ROW.calm, r);
+    s.fillStyle(0x0b0716, 1).fillRoundedRect(sx - 3, sy - 3, SWITCH.w + 6, SWITCH.h + 6, SWITCH.h / 2 + 3);
+    s.fillStyle(on ? BUTTON.go : 0x1c1233, 1).fillRoundedRect(sx, sy, SWITCH.w, SWITCH.h, SWITCH.h / 2);
+    s.lineStyle(3, on ? 0x8ff0ad : 0x6a5296, 1).strokeRoundedRect(sx + 1.5, sy + 1.5, SWITCH.w - 3, SWITCH.h - 3, SWITCH.h / 2 - 1.5);
+    this.drawKnob(s, on ? sx + SWITCH.w - SWITCH.h / 2 : sx + SWITCH.h / 2, ROW.calm, SWITCH.h / 2 - 7, on ? 0xffffff : 0xb9aedb);
   }
 
   /** Кнопка «На весь экран»: в полном экране — зелёная, как включённый переключатель. */
   private drawFullscreenButton(): void {
-    const r = this.rects.fullscreen;
-    if (!this.fullGfx || !r) return;
+    if (!this.fullLooks) return;
     const on = fullscreenOn();
-    this.fullGfx.clear();
-    this.fullGfx.fillStyle(on ? 0x2a8a4a : 0x2a3550, 1).fillRoundedRect(r.x - r.w / 2, r.y - r.h / 2, r.w, r.h, 18);
-    this.fullGfx.lineStyle(4, on ? COLORS.merge : 0x4a5c82, 1).strokeRoundedRect(r.x - r.w / 2, r.y - r.h / 2, r.w, r.h, 18);
+    this.fullLooks.on.setVisible(on);
+    this.fullLooks.off.setVisible(!on);
+  }
+
+  /** Выпуклая ручка ползунка и переключателя. */
+  private drawKnob(g: Phaser.GameObjects.Graphics, x: number, y: number, r: number, color: number): void {
+    g.fillStyle(0x0b0716, 0.55).fillCircle(x, y + 3, r + 1);
+    g.fillStyle(color, 1).fillCircle(x, y, r);
+    g.fillStyle(0x000000, 0.12).slice(x, y, r, 0.1, Math.PI - 0.1, false).fillPath();
+    g.fillStyle(0xffffff, 0.8).fillEllipse(x - r * 0.24, y - r * 0.42, r * 0.8, r * 0.44);
   }
 
   /** Ползунок: полоса, заливка до значения, отметки шагов 0, 10, …, 100 %, ручка. */
@@ -354,20 +362,21 @@ export class SettingsWindow {
     const g = gfx.clear();
     const { x0, x1, h, knob } = TRACK;
     const kx = x0 + ((x1 - x0) * v) / 100;
-    g.fillStyle(0x0a1530, 1).fillRoundedRect(x0, y - h / 2, x1 - x0, h, h / 2);
-    g.lineStyle(2, 0x3a5f9c, 1).strokeRoundedRect(x0, y - h / 2, x1 - x0, h, h / 2);
-    if (v > 0) g.fillStyle(COLORS.pillBlue, 1).fillRoundedRect(x0, y - h / 2, Math.max(h, kx - x0), h, h / 2);
+    g.fillStyle(0x0b0716, 1).fillRoundedRect(x0 - 3, y - h / 2 - 3, x1 - x0 + 6, h + 6, h / 2 + 3);
+    g.fillStyle(0x3a2a5e, 1).fillRoundedRect(x0, y - h / 2, x1 - x0, h, h / 2);
+    if (v > 0) {
+      g.fillStyle(COLORS.pillBlue, 1).fillRoundedRect(x0, y - h / 2, Math.max(h, kx - x0), h, h / 2);
+      g.fillStyle(0xffffff, 0.45).fillRoundedRect(x0 + 4, y - h / 2 + 2, Math.max(4, kx - x0 - 8), 3, 1.5);
+    }
     const steps = 100 / CONFIG.settings.volumeStep;
-    for (let i = 0; i <= steps; i++) g.fillStyle(0x4a5c82, 1).fillCircle(x0 + ((x1 - x0) * i) / steps, y + h / 2 + 10, 3);
-    g.fillStyle(0xffffff, 1).fillCircle(kx, y, knob);
+    for (let i = 0; i <= steps; i++) g.fillStyle(0x8a66b4, 1).fillCircle(x0 + ((x1 - x0) * i) / steps, y + h / 2 + 12, 3);
+    this.drawKnob(g, kx, y, knob, 0xffffff);
     g.lineStyle(4, COLORS.gold, 1).strokeCircle(kx, y, knob);
   }
 
   /** Круглая кнопка «−» или «+»: видимый круг радиуса STEP_R, зона касания HIT × HIT. */
   private roundButton(x: number, y: number, sign: string, key: 'minus' | 'plus' | 'musicMinus' | 'musicPlus', onTap: () => void): Phaser.GameObjects.GameObject[] {
-    const g = this.scene.add.graphics();
-    g.fillStyle(0x1d3760, 1).fillCircle(x, y, STEP_R);
-    g.lineStyle(4, 0x4a76b8, 1).strokeCircle(x, y, STEP_R);
+    const g = capsuleImage(this.scene, x, y, STEP_R * 2, STEP_R * 2, BUTTON.calm);
     const zone = this.scene.add
       .zone(x, y, HIT, HIT)
       .setInteractive({ useHandCursor: true })
@@ -376,7 +385,7 @@ export class SettingsWindow {
         onTap();
       });
     this.rects[key] = { x, y, w: HIT, h: HIT };
-    return [g, this.label(x, y - 2, sign, 44, TEXT_COLORS.main, 0.5), zone];
+    return [g, this.label(x, y - 4, sign, 44, TEXT_COLORS.main, 0.5), zone];
   }
 
   private label(x: number, y: number, text: string, size: number, color: string, ox: number): Phaser.GameObjects.Text {

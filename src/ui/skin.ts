@@ -152,3 +152,22 @@ export function lockImage(scene: Phaser.Scene, x: number, y: number, size: numbe
   const box: ArtBox = { x: -size * 0.62, y: -size * 0.92, w: size * 1.24, h: size * 1.6 };
   return artImage(scene, bakeCanvasArt(scene, `lock-${size}`, box, (ctx) => paintLock(ctx, size)), box).setPosition(x, y);
 }
+
+/** Лучи за окном победы: круг радиуса 640 с центром в (0, 0). */
+export function paintRays(ctx: Ctx): void {
+  const g = ctx.createRadialGradient(0, 0, 30, 0, 0, 630);
+  g.addColorStop(0, 'rgba(255,214,92,0.75)');
+  g.addColorStop(0.5, 'rgba(255,170,50,0.28)');
+  g.addColorStop(1, 'rgba(255,150,40,0)');
+  ctx.fillStyle = g;
+  for (let i = 0; i < 18; i++) {
+    const a = (i / 18) * Math.PI * 2;
+    const half = i % 2 ? 0.075 : 0.105;
+    ctx.beginPath();
+    ctx.moveTo(0, 0);
+    ctx.lineTo(Math.cos(a - half) * 640, Math.sin(a - half) * 640);
+    ctx.lineTo(Math.cos(a + half) * 640, Math.sin(a + half) * 640);
+    ctx.closePath();
+    ctx.fill();
+  }
+}
