@@ -1,9 +1,13 @@
 import Phaser from 'phaser';
+import { ellipseReach, LABEL, linkTo, nodeRadius, paintAtom, paintEmblem, type AtomLabel } from '../atomArt';
+import { placeLabels, type LabelWish } from '../atomLabels';
+import { ATOM, ATOM_TOWERS, atomLayout, atomNodes, mixLayout, towerNodeKey, type AtomLayout, type AtomNode, type AtomTower } from '../atomLayout';
+import { COLOR, ELLIPSE, TILTS, type NodeState } from '../atomParts';
 import { CONFIG, type UpgradeEffect } from '../config';
 import { QA_MODE } from '../debug';
-import { exposeMetaDebug, buyNode, canBuy, dnaAtCap, isBranchOpen, isLevelBeaten, isLevelOpen, isNodeOpen, isRingOpen, markSeen, towerGateOpen, metaDna, metaLevel, networkRefund, nextNodeOf, nextPrice, nodeAvailable, nodeBought, nodeVisible, requirementMet, requirementOf, resetNetwork, towerNodeId, wasMet, type MetaScreenInfo } from '../meta';
-import { createTowerArt, type TowerId } from '../objects/Tower';
-import { CORE, isKeyNode, layoutNet, NET, NET_LAYOUT, nodeKey, ringInner, type Placed } from '../treeNet';
+import { exposeMetaDebug, buyNode, canBuy, dnaAtCap, isBranchOpen, isLevelBeaten, isLevelOpen, isNodeOpen, isRingOpen, markSeen, towerGateOpen, metaDna, metaLevel, networkRefund, nextNodeOf, nextPrice, nodeAvailable, nodeBought, nodeVisible, requirementMet, requirementOf, resetNetwork, towerNodeId, towerOwned, wasMet, type MetaScreenInfo } from '../meta';
+import { medicineArt } from '../objects/Tower';
+import { NET, nodeKey } from '../treeNet';
 import { num, t, type TextKey } from '../i18n';
 import { purchaseResult } from '../purchaseEffect';
 import { maxLevel, UPGRADE_IDS, type UpgradeId } from '../save';
@@ -12,35 +16,47 @@ import { music } from '../music';
 import { currentLevel, favoriteBranch } from '../progress';
 import { setScreenInfo } from '../screens';
 import { settings } from '../settings';
-import { COLORS, FONT, MIN_FONT, TEXT_COLORS, fs } from '../theme';
+import { FONT, TEXT_COLORS } from '../theme';
+import { Breath, Comets, DETAIL, DETAIL_MID, HEAD_Y, MENU_BTN, MID, PLAY_BTN, sceneCanvas, Sky, spacePage, Tip, VIEW, viewFade, viewMask } from '../ui/atomUi';
+import { buttonImage, flourish, panelImage } from '../ui/skin';
 
 const { width: W } = CONFIG.screen;
 
-/** Раскладка (экран игры 1280×720): сверху заголовок и очки ДНК; слева окно дерева (прокручивается пальцем и колесом), справа карточка выбранного узла; снизу «Играть» и «В меню». */
-const VIEW = { x: 20, y: 124, w: 850, h: 476 };
-const DETAIL = { x: 890, y: 124, w: 370, h: 476 };
-const BUY = { w: 330, h: 56 };
-const BUY_CENTER = { x: DETAIL.x + DETAIL.w / 2, y: DETAIL.y + DETAIL.h - 16 - BUY.h / 2 };
-const PLAY = { x: W / 2 + 190, y: 650, w: 340, h: 76 };
-const MENU = { x: W / 2 - 190, y: 650, w: 340, h: 76 };
-/** Условие узла в карточке: не выше этого; ниже — если над ним стоит строка итога башни. */
-const NEED_Y = DETAIL.y + 240;
+/** Кнопка покупки внизу карточки. */
+const BUY = { w: 316, h: 64 };
+const BUY_CENTER = { x: DETAIL_MID, y: DETAIL.y + DETAIL.h - 22 - BUY.h / 2 };
+/** Кнопка сброса сети (бесплатный сброс между попытками; решение владельца 26 октября 2026, сообщение 3, п. 4.2; с надписью — сообщение 6, п. 3): вне окна сети — узлы под ней не закрываются (сообщение 1 от 28 октября 2026, п. 5). */
+const RESPEC = { x: 104, y: HEAD_Y, w: 168, h: 48 };
+/** «Весь атом»: возвращает общий вид, когда древо приближено. */
+const WHOLE = { x: VIEW.x + 46, y: VIEW.y + VIEW.h - 46, r: 32 };
+/** Картинка древа больше окна на этот запас с каждой стороны: небольшой сдвиг обходится без перерисовки. */
+const SPARE = 90;
+const FIELD = { key: 'atom-field', w: VIEW.w + SPARE * 2, h: VIEW.h + SPARE * 2 };
+/** Эмблема выбранного улучшения вверху карточки: высота, центр и радиус круга уровней. */
+const EMBLEM = { key: 'atom-emblem', h: 172, y: 88, r: 54 };
 /** Касание, сдвинувшееся не дальше этого, — тап (выбор узла), иначе — перетаскивание сети, пикселей экрана. */
 const TAP_MAX_MOVE = CONFIG.camera.tapMaxMovePx; // как у карты: порог в пикселях игры, на маленьком экране не сжимается до 6 px (находка аудита MASTER-0088)
-/** Масштаб сети: пределы и подписи цепочек — не мельче этого (решение владельца 26 октября 2026, сообщение 1, п. 6.2–6.3). */
-const ZOOM_MIN = 0.3;
+/** Самый крупный масштаб; самый мелкий — всё древо в окне с полями `MARGIN`. Крупнее `START_MAX` всё древо не показывается: в начале игры оно небольшое. */
 const ZOOM_MAX = 2.2;
-const LABEL_MIN_ZOOM = 0.62;
-/** Размер подписи цепочки, «★» рекомендации и надписи ядра, пикселей мира (на экране — не мельче 21 px: при отдалении они увеличиваются, `layoutLabels`). */
-const LABEL_PX = 20;
-const STAR_PX = 26;
-const CORE_PX = 22;
-/** Кнопка сброса сети (бесплатный сброс между попытками; решение владельца 26 октября 2026, сообщение 3, п. 4.2; с надписью — сообщение 6, п. 3): над карточкой справа, вне окна сети — узлы под ней не закрываются (сообщение 1 от 28 октября 2026, п. 5). */
-const RESPEC = { x: DETAIL.x + DETAIL.w - 84, y: 88, w: 168, h: 48 };
-const LAYOUT = layoutNet();
-/** Появление нового кольца после победы, мс (не дольше 1,5 с — решение владельца 22 декабря 2026, сообщение N, п. 5.2), и с какой доли размера оно вырастает. */
+const START_MAX = 1.3;
+const MARGIN = 26;
+/** Не мельче этого масштаба подписаны узлы, которые можно взять, и башни без узлов (решение владельца 26 октября 2026, сообщение 1, п. 6.2–6.3); мельче подписям тесно, имя — в карточке и под мышью. */
+const LABEL_MIN_ZOOM = 1;
+const TOWER_LABEL_MIN_ZOOM = 0.4;
+/** Насколько мимо узла может прийтись палец, пикселей страницы: два узла так близко — сначала приблизить атом, потом выбирать. */
+const FINGER = 12.6;
+/** Мышь попадает по узлу с запасом, пикселей экрана игры. */
+const MOUSE = 12;
+/** Длительности, мс: перелёт камеры, перестройка древа после покупки башни, появление узла, свет по связи к купленному узлу и вспышка на нём. */
+const FLY_MS = 360;
+const MOVE_MS = 700;
+const GROW_MS = 380;
+const RUN_MS = 260;
+const FLASH_MS = 520;
+/** Перерисовка во время щипка и перелёта — не чаще, мс: между ними картинка растягивается. */
+const REPAINT_MS = 70;
+/** Появление нового кольца после победы, мс (не дольше 1,5 с — решение владельца 22 декабря 2026, сообщение N, п. 5.2). */
 const RING_APPEAR_MS = 1200;
-const RING_APPEAR_FROM = 0.8;
 
 /** Ключ названия улучшения: `upg` + id с заглавной буквы (`lives` → `upgLives`). */
 const nameKey = (id: UpgradeId): TextKey => `upg${id[0].toUpperCase()}${id.slice(1)}` as TextKey;
@@ -144,43 +160,67 @@ function recommendedIds(): UpgradeId[] {
   });
 }
 
+/** Башня узла; null — узел ядра. */
+const towerOf = (key: string): AtomTower | null => {
+  const node = NET.nodes.get(key)!;
+  const id = node.ring === 0 ? node.upgrade.charAt(5).toLowerCase() + node.upgrade.slice(6) : node.sector;
+  return (ATOM_TOWERS as readonly string[]).includes(id) ? (id as AtomTower) : null;
+};
+
+interface Point {
+  x: number;
+  y: number;
+}
+
 /**
- * Экран «Улучшения» — сеть древа в виде «Атом» (решения владельца 26 октября 2026, сообщения 2–4; макет `?qa&treemock=net` принят): ядро «Сильное вещество», кольца-орбиты
- * (только открытые), узлы башен — ромбы на границах колец. Узел можно взять, только если он соседний со взятым и его кольцо открыто
- * (зелёный обод); купленные — золотые. Древо открывается постепенно (решение владельца 22 декабря 2026, сообщение N, п. 5): нарисованы и отвечают на тап только видимые узлы (`nodeVisible`). Тап по узлу выбирает его, справа — название, что даст, условие и кнопка покупки этого узла. Сеть двигается пальцем и мышью,
- * масштаб — колесом и щипком; на телефоне начальный масштаб крупнее (подписи читаются). Кнопка со стрелкой в углу — бесплатный сброс сети между попытками.
+ * Экран «Улучшения» — древо «Атом» (решения владельца 26 октября 2026, сообщения 2–4, и 23 декабря 2026): в середине ядро «Сильное вещество» с общими улучшениями на орбитах,
+ * вокруг на оболочках — башни, каждая сама атом со своими узлами (`src/atomLayout.ts`, рисунок — `src/atomArt.ts`). Башни всегда стоят через равные углы, поэтому атом симметричен
+ * и с двумя башнями, и с шестнадцатью; в начале экрана он виден целиком. Узел можно взять, только если он соседний со взятым и его кольцо открыто (зелёный), купленные — золотые.
+ * Древо открывается постепенно (решение владельца 22 декабря 2026, сообщение N, п. 5): нарисованы и отвечают на тап только видимые узлы (`nodeVisible`). Тап по узлу выбирает его,
+ * справа — название, что даст, условие и кнопка покупки; пальцем по мелкому атому — сначала приблизить его. Кнопка со стрелкой — бесплатный сброс сети между попытками.
  */
 export class UpgradesScene extends Phaser.Scene {
   private selected: UpgradeId = UPGRADE_IDS[0];
   /** Выбранный узел сети (`id#L`). */
   private selectedKey = '';
-  private world!: Phaser.GameObjects.Container;
-  private edges!: Phaser.GameObjects.Graphics;
-  private dots!: Phaser.GameObjects.Graphics;
-  private stars: Phaser.GameObjects.Text[] = [];
-  /** Видимые узлы сети; пересчитываются после покупки и сброса. */
+  /** Видимые узлы, которые есть на рисунке; пересчитываются после покупки и сброса. */
   private visible = new Set<string>();
   /** Узлы с меткой «★ рекомендуем». */
   private starKeys: string[] = [];
-  /** Кольца, открытые победой и ещё не показанные на этом экране: появляются анимацией. Их полоса, узлы и связи — отдельными слоями; доля появления 0–1. */
+  /** Раскладка на экране и та, к которой атом перестраивается; места узлов. */
+  private layout!: AtomLayout;
+  private goal!: AtomLayout;
+  private nodes = new Map<string, AtomNode>();
+  private shift: Phaser.Tweens.Tween | null = null;
+  /** Картинка древа и вид, при котором она нарисована. */
+  private field!: Phaser.GameObjects.Image;
+  private canvas!: Phaser.Textures.CanvasTexture;
+  private painted = { zoom: 1, x: 0, y: 0, at: 0 };
+  private dirty = true;
+  private labels: AtomLabel[] = [];
+  /** Для какого масштаба и древа расставлены подписи. */
+  private labelsFor = '';
+  /** Поверх картинки: кометы, дыхание доступных узлов, волна нового кольца, вспышка покупки, обод узла под мышью; под ней — небо. */
+  private world!: Phaser.GameObjects.Container;
+  private sky!: Sky;
+  private comets!: Comets;
+  private breath!: Breath;
+  private hoverRing!: Phaser.GameObjects.Graphics;
+  private hoverKey: string | null = null;
+  private tip!: Tip;
+  /** Когда появился каждый новый узел (часы сцены): растёт за `GROW_MS`. */
+  private born = new Map<string, number>();
+  /** Кольца, открытые победой и ещё не показанные на этом экране: их узлы появляются вместе; доля появления 0–1. */
   private fresh = new Set<number>();
-  private freshBack!: Phaser.GameObjects.Graphics;
-  private freshEdges!: Phaser.GameObjects.Graphics;
-  private freshDots!: Phaser.GameObjects.Graphics;
   private appear = { k: 1 };
-  /** Рисунки башен по ключу узла. */
-  private towerIcons = new Map<string, Phaser.GameObjects.Container>();
-  /** Надписи улучшений (создаются один раз) и те, что стоят на экране: кольцо, центр в мире сети и размер при масштабе 1 (пикселей мира). */
-  private labelTexts = new Map<UpgradeId, Phaser.GameObjects.Text>();
-  private labels: { text: Phaser.GameObjects.Text; ring: number; cx: number; cy: number; w: number; h: number; dx: number; dy: number }[] = [];
-  /** Узлы и ядро сети (прямоугольники в мире сети): подпись, увеличенная до 21 px на экране, на них не налезает. */
-  private nodeBoxes: Phaser.Geom.Rectangle[] = [];
-  private coreText: Phaser.GameObjects.Text | null = null;
-  /** Масштаб, при котором подписи разложены последний раз (раскладка — только при смене масштаба, не при сдвиге). */
-  private labelsZoom = -1;
   private zoom = 1;
-  private pan = { x: 0, y: 0 };
+  /** Сдвиг ядра от середины окна, пикселей экрана; `whole` — показан весь атом: при перестройке он снова вписывается в окно. */
+  private pan: Point = { x: 0, y: 0 };
+  private whole = true;
+  private flight: Phaser.Tweens.Tween | null = null;
+  private wholeButton!: Phaser.GameObjects.Container;
   private balance!: Phaser.GameObjects.Text;
+  private emblem!: Phaser.Textures.CanvasTexture;
   private detailName!: Phaser.GameObjects.Text;
   private detailLevel!: Phaser.GameObjects.Text;
   private detailEffect!: Phaser.GameObjects.Text;
@@ -189,16 +229,19 @@ export class UpgradesScene extends Phaser.Scene {
   private detailNeed!: Phaser.GameObjects.Text;
   /** «★ рекомендуем» над кнопкой покупки (у узла с меткой). */
   private detailHint!: Phaser.GameObjects.Text;
-  private buyBg!: Phaser.GameObjects.Graphics;
+  private buyOn!: Phaser.GameObjects.Image;
+  private buyOff!: Phaser.GameObjects.Image;
   private buyLabel!: Phaser.GameObjects.Text;
-  private respecGfx!: Phaser.GameObjects.Graphics;
+  private respecOn!: Phaser.GameObjects.Image;
+  private respecOff!: Phaser.GameObjects.Image;
+  private respecIcon!: Phaser.GameObjects.Graphics;
   private respecLabel!: Phaser.GameObjects.Text;
   /** Откуда пришли: 'menu' — из главного меню («Играть» ведёт на выбор уровня); иначе с экрана конца уровня («Играть» начинает новую партию того же уровня). */
   private from: 'menu' | 'game' = 'game';
-  private dragFrom: { x: number; y: number; pan: { x: number; y: number }; moved: boolean } | null = null;
+  private dragFrom: { x: number; y: number; pan: Point; moved: boolean } | null = null;
   private pinchFrom: { dist: number; zoom: number } | null = null;
   /** Уведомление «Открыта башня» (или null). */
-  private toast: Phaser.GameObjects.Text | null = null;
+  private toast: Phaser.GameObjects.Container | null = null;
 
   constructor() {
     super('Upgrades');
@@ -213,47 +256,84 @@ export class UpgradesScene extends Phaser.Scene {
     music.play('menu');
     music.duck(true);
     this.toast = null;
-    this.stars = [];
-    this.labels = [];
-    this.labelTexts = new Map();
-    this.towerIcons = new Map();
+    this.shift = null;
+    this.flight = null;
     this.visible = new Set();
     this.starKeys = [];
-    this.nodeBoxes = [];
+    this.born = new Map();
+    this.hoverKey = null;
+    this.dragFrom = null;
+    this.pinchFrom = null;
+    this.whole = true;
+    this.labelsFor = '';
     // кольцо 1 открыто с начала — без анимации
     this.fresh = new Set();
-    for (let k = 2; k <= this.openRings(); k++) if (!wasMet(`ring:${k}`)) this.fresh.add(k);
+    for (let k = 2; k <= CONFIG.meta.network.ringOpenAfter.length && isRingOpen(k); k++) if (!wasMet(`ring:${k}`)) this.fresh.add(k);
     this.appear = { k: 1 };
-    this.labelsZoom = -1;
     this.selected = 'damage';
     this.selectedKey = representative('damage');
-    this.cameras.main.setBackgroundColor(COLORS.background);
-    this.add.text(W / 2, 40, t('upgradesTitle'), this.style(46, TEXT_COLORS.accent)).setOrigin(0.5);
-    this.balance = this.add.text(W / 2, 88, '', this.style(30)).setOrigin(0.5);
+    this.cameras.main.setBackgroundColor(COLOR.night);
+    spacePage(this);
+    this.sky = new Sky(this);
+    this.buildField();
+    const title = this.add.text(MID.x, HEAD_Y, t('upgradesTitle'), this.style(42, COLOR.gold)).setOrigin(0.5);
+    for (const side of [-1, 1]) flourish(this, MID.x + side * (title.width / 2 + 18), HEAD_Y, side);
+    this.balance = this.add.text(DETAIL_MID, HEAD_Y, '', this.style(30)).setOrigin(0.5);
+    this.listen();
+    this.buildRespec();
+    this.buildDetail();
+    this.addButton(PLAY_BTN, t('upgPlay'), 'go', 36, () => (this.from === 'menu' ? this.scene.start('Levels') : this.scene.start('Game', { level: this.nextLevelToPlay() })));
+    this.addButton(MENU_BTN, t('toMenu'), 'calm', 28, () => this.scene.start('Menu'));
+    this.refresh();
+    this.showFreshRings();
+    this.paint();
 
-    // Окно сети: рамка и сеть под маской
-    const frame = this.add.graphics();
-    frame.fillStyle(0x0b1430, 1).fillRoundedRect(VIEW.x, VIEW.y, VIEW.w, VIEW.h, 16);
-    this.world = this.add.container(0, 0);
-    const mask = this.make.graphics({ x: 0, y: 0 }, false);
-    mask.fillStyle(0xffffff, 1).fillRect(VIEW.x, VIEW.y, VIEW.w, VIEW.h);
-    this.world.setMask(mask.createGeometryMask());
-    // окно, вне которого сеть не видна (маска), — для перечня надписей режима проверки (`src/qaFonts.ts`)
-    this.world.setData('clip', { ...VIEW });
-    this.drawBackdrop();
-    this.edges = this.add.graphics();
-    this.dots = this.add.graphics();
-    this.freshEdges = this.add.graphics();
-    this.freshDots = this.add.graphics();
-    this.world.add([this.freshEdges, this.edges, this.freshDots, this.dots]);
-    this.addTowerIcons();
-    this.addCore();
-    const border = this.add.graphics();
-    border.lineStyle(3, 0x3a5f9c, 1).strokeRoundedRect(VIEW.x, VIEW.y, VIEW.w, VIEW.h, 16);
+    exposeMetaDebug(() => this.describe());
+    if (QA_MODE) window.__pvbUpgrades = { focus: (id: string) => this.focus(id) };
+    setScreenInfo(() => (this.scene.isActive() ? { scene: 'upgrades', buttons: { play: PLAY_BTN, menu: MENU_BTN, respec: { ...RESPEC } }, texts: [this.balance.text, this.respecLabel.text] } : null));
+  }
 
-    // Касание: короткое — выбор узла, движение — перетаскивание; два пальца — масштаб; колесо — масштаб
-    const area = this.add.zone(VIEW.x + VIEW.w / 2, VIEW.y + VIEW.h / 2, VIEW.w, VIEW.h).setInteractive();
+  // ───────────── окно древа ─────────────
+
+  private buildField(): void {
+    this.canvas = sceneCanvas(this, FIELD.key, FIELD.w, FIELD.h);
+    this.emblem = sceneCanvas(this, EMBLEM.key, DETAIL.w, EMBLEM.h);
+    const mask = viewMask(this);
+    this.field = this.add.image(MID.x, MID.y, FIELD.key).setMask(mask);
+    this.world = this.add.container(MID.x, MID.y).setMask(mask);
+    this.comets = new Comets(this);
+    this.hoverRing = this.add.graphics();
+    this.world.add([...this.comets.images, this.hoverRing]);
+    this.breath = new Breath(this, this.world);
+    viewFade(this);
+
+    this.wholeButton = this.add.container(WHOLE.x, WHOLE.y).setVisible(false);
+    const icon = this.add.graphics();
+    icon.fillStyle(0x07090f, 0.92).fillCircle(0, 0, WHOLE.r).lineStyle(2.4, 0xc8a55f, 1).strokeCircle(0, 0, WHOLE.r).lineStyle(1, 0x94804f, 0.7).strokeCircle(0, 0, WHOLE.r - 5);
+    icon.lineStyle(2.2, 0xf4efe2, 1);
+    for (const tilt of TILTS) icon.strokePoints(this.ellipse(19, tilt), true);
+    icon.fillStyle(0xffc24a, 1).fillCircle(0, 0, 5.5);
+    this.wholeButton.add(icon);
+
+    this.tip = new Tip(this);
+  }
+
+  /** Точки наклонной орбиты с большой полуосью `r`. */
+  private ellipse(r: number, tilt: number): Phaser.Math.Vector2[] {
+    const a = (tilt * Math.PI) / 180;
+    return Array.from({ length: 40 }, (_, i) => {
+      const p = (i * Math.PI) / 20;
+      const [x, y] = [Math.cos(p) * r, Math.sin(p) * r * ELLIPSE * 1.3];
+      return new Phaser.Math.Vector2(x * Math.cos(a) - y * Math.sin(a), x * Math.sin(a) + y * Math.cos(a));
+    });
+  }
+
+  /** Касание: короткое — выбор узла, движение — перетаскивание; два пальца — масштаб; колесо — масштаб вокруг курсора; мышь над узлом — его имя. */
+  private listen(): void {
+    const area = this.add.zone(MID.x, MID.y, VIEW.w, VIEW.h).setInteractive();
     area.on('pointerdown', (p: Phaser.Input.Pointer) => {
+      this.flight?.stop();
+      this.hover(null);
       this.dragFrom = { x: p.x, y: p.y, pan: { ...this.pan }, moved: false };
     });
     this.input.on('pointermove', (p: Phaser.Input.Pointer) => {
@@ -262,282 +342,458 @@ export class UpgradesScene extends Phaser.Scene {
       if (a.isDown && b.isDown) {
         const dist = Phaser.Math.Distance.Between(a.x, a.y, b.x, b.y);
         if (!this.pinchFrom) this.pinchFrom = { dist, zoom: this.zoom };
-        else if (this.pinchFrom.dist > 0) this.setView(this.pinchFrom.zoom * (dist / this.pinchFrom.dist), this.pan);
+        else if (this.pinchFrom.dist > 0) this.zoomAt(this.pinchFrom.zoom * (dist / this.pinchFrom.dist), (a.x + b.x) / 2, (a.y + b.y) / 2);
         if (this.dragFrom) this.dragFrom.moved = true;
         return;
       }
       this.pinchFrom = null;
       const d = this.dragFrom;
-      if (!d || !p.isDown) return;
-      if (Math.hypot(p.x - d.x, p.y - d.y) > TAP_MAX_MOVE) d.moved = true;
-      if (d.moved) this.setView(this.zoom, { x: d.pan.x + (p.x - d.x), y: d.pan.y + (p.y - d.y) });
+      if (!d || !p.isDown) {
+        if (!p.wasTouch) this.hover(p.x >= VIEW.x && p.x <= VIEW.x + VIEW.w && p.y >= VIEW.y && p.y <= VIEW.y + VIEW.h ? (this.nodesNear(p.x, p.y, MOUSE)[0] ?? null) : null);
+        return;
+      }
+      if (!d.moved && Math.hypot(p.x - d.x, p.y - d.y) <= TAP_MAX_MOVE) return;
+      d.moved = true;
+      this.whole = false;
+      this.setView(this.zoom, { x: d.pan.x + (p.x - d.x), y: d.pan.y + (p.y - d.y) });
     });
     const release = (p: Phaser.Input.Pointer): void => {
       const d = this.dragFrom;
       this.dragFrom = null;
       this.pinchFrom = null;
-      if (d && !d.moved) this.tapAt(p.x, p.y);
+      this.dirty = true;
+      if (d && !d.moved) this.tapAt(p.x, p.y, p.wasTouch);
     };
     area.on('pointerup', release);
     area.on('pointerupoutside', () => {
       this.dragFrom = null;
       this.pinchFrom = null;
     });
-    this.input.on('wheel', (_p: Phaser.Input.Pointer, _o: unknown, _dx: number, dy: number) => this.setView(this.zoom * (dy > 0 ? 0.9 : 1.1), this.pan));
+    this.input.on('wheel', (p: Phaser.Input.Pointer, _o: unknown, _dx: number, dy: number) => {
+      this.flight?.stop();
+      this.hover(null);
+      this.zoomAt(this.zoom * (dy > 0 ? 0.87 : 1.15), p.x, p.y);
+    });
+    this.add.zone(WHOLE.x, WHOLE.y, WHOLE.r * 2 + 8, WHOLE.r * 2 + 8).setInteractive({ useHandCursor: true }).on('pointerdown', (p: Phaser.Input.Pointer) => {
+      if (this.wholeButton.visible) this.fly(this.fit(), { x: 0, y: 0 }, true);
+      else this.dragFrom = { x: p.x, y: p.y, pan: { ...this.pan }, moved: false };
+    });
+  }
 
-    this.respecGfx = this.add.graphics();
-    this.respecLabel = this.add.text(RESPEC.x + 14, RESPEC.y, t('upgReset'), this.style(22)).setOrigin(0.5);
-    this.add.zone(RESPEC.x, RESPEC.y, RESPEC.w, RESPEC.h).setInteractive({ useHandCursor: true }).on('pointerdown', () => this.onRespec());
+  /** Масштаб, при котором всё древо помещается в окно. */
+  private fit(): number {
+    const { w, h } = this.layout.half;
+    return Math.min(START_MAX, VIEW.w / (2 * (w + MARGIN)), VIEW.h / (2 * (h + MARGIN)));
+  }
 
-    this.buildDetail();
-    this.addBottomButton(PLAY, t('upgPlay'), 0x2a8a4a, COLORS.merge, () => (this.from === 'menu' ? this.scene.start('Levels') : this.scene.start('Game', { level: this.nextLevelToPlay() })));
-    this.addBottomButton(MENU, t('toMenu'), 0x2a3550, 0x4a5c82, () => this.scene.start('Menu'));
-    this.setView(this.startZoom(), { x: 0, y: 0 });
+  /** Масштаб и сдвиг; сдвиг ограничен так, чтобы атом не уходил из окна целиком. */
+  private setView(zoom: number, pan: Point): void {
+    this.zoom = Phaser.Math.Clamp(zoom, Math.min(this.fit(), ZOOM_MAX), ZOOM_MAX);
+    const reach = { x: this.layout.half.w * this.zoom, y: this.layout.half.h * this.zoom };
+    this.pan = { x: Phaser.Math.Clamp(pan.x, -reach.x, reach.x), y: Phaser.Math.Clamp(pan.y, -reach.y, reach.y) };
+    this.world.setScale(this.zoom).setPosition(MID.x + this.pan.x, MID.y + this.pan.y);
+    this.wholeButton.setVisible(!this.whole && this.zoom > this.fit() * 1.12);
+    this.dirty = true;
+    this.placeField();
+  }
+
+  /** Масштаб вокруг точки экрана: то, что под пальцем или курсором, остаётся на месте. На самом мелком — снова весь атом. */
+  private zoomAt(zoom: number, x: number, y: number): void {
+    if (zoom <= this.fit() * 1.01) {
+      this.whole = true;
+      this.setView(this.fit(), { x: 0, y: 0 });
+      return;
+    }
+    this.whole = false;
+    const next = Math.min(zoom, ZOOM_MAX);
+    const k = next / this.zoom;
+    const at = { x: x - MID.x, y: y - MID.y };
+    this.setView(next, { x: at.x - (at.x - this.pan.x) * k, y: at.y - (at.y - this.pan.y) * k });
+  }
+
+  /** Перелёт камеры к виду; в режиме «Без вспышек и тряски» — сразу. */
+  private fly(zoom: number, pan: Point, whole = false): void {
+    this.flight?.stop();
+    this.hover(null);
+    this.whole = whole;
+    const from = { zoom: this.zoom, x: -this.pan.x / this.zoom, y: -this.pan.y / this.zoom };
+    const to = { x: -pan.x / zoom, y: -pan.y / zoom };
+    const step = (k: number): void => {
+      const z = from.zoom * (zoom / from.zoom) ** k;
+      // точка посередине окна едет так, что одна точка экрана стоит на месте
+      const s = Math.abs(zoom / from.zoom - 1) < 0.01 ? k : (1 - from.zoom / z) / (1 - from.zoom / zoom);
+      this.setView(z, { x: -(from.x + (to.x - from.x) * s) * z, y: -(from.y + (to.y - from.y) * s) * z });
+    };
+    if (settings.calm) {
+      step(1);
+      return;
+    }
+    const p = { k: 0 };
+    this.flight = this.tweens.add({ targets: p, k: 1, duration: FLY_MS, ease: 'Cubic.easeInOut', onUpdate: () => step(p.k), onComplete: () => step(1), onStop: () => (this.flight = null) });
+    this.flight.once('complete', () => (this.flight = null));
+  }
+
+  /** Показывает атом башни (null — ядра) во весь размер окна. */
+  private flyTo(tower: AtomTower | null): void {
+    const at = this.layout.towers.find((a) => a.id === tower);
+    const r = at ? ATOM.ring + ATOM.key : this.layout.coreRadius;
+    const zoom = Math.min(ZOOM_MAX * 0.95, VIEW.h / (2 * (r + 10)));
+    this.fly(zoom, at ? { x: -Math.cos(at.angle) * at.dist * zoom, y: -Math.sin(at.angle) * at.dist * zoom } : { x: 0, y: 0 });
+  }
+
+  /** Ставит готовую картинку под нынешний вид: сдвиг и масштаб двигают её целиком, пока не нарисована новая. */
+  private placeField(): void {
+    const k = this.zoom / this.painted.zoom;
+    this.field.setScale(k).setPosition(MID.x + this.pan.x - this.painted.x * k, MID.y + this.pan.y - this.painted.y * k);
+  }
+
+  private nodeState(key: string): NodeState | null {
+    if (!this.visible.has(key)) return null;
+    if (nodeBought(key)) return 'bought';
+    return nodeAvailable(key) && isBranchOpen(CONFIG.meta.upgrades[NET.nodes.get(key)!.upgrade].branch) ? 'ready' : 'idle';
+  }
+
+  private towerState(tower: string): NodeState {
+    return towerOwned(tower) ? 'bought' : (this.nodeState(towerNodeKey(tower)) ?? 'idle');
+  }
+
+  /** Насколько появился узел: новый после покупки вырастает, узлы нового кольца — все вместе. */
+  private shownPart(key: string): number {
+    if (this.fresh.has(NET.nodes.get(key)!.ring)) return this.appear.k;
+    const born = this.born.get(key);
+    return born === undefined ? 1 : Phaser.Math.Clamp((this.time.now - born) / GROW_MS, 0.02, 1);
+  }
+
+  private paint(): void {
+    this.dirty = false;
+    const c = this.canvas.getContext();
+    c.setTransform(1, 0, 0, 1, 0, 0);
+    c.clearRect(0, 0, FIELD.w, FIELD.h);
+    const { zoom, pan } = this;
+    c.font = `800 ${LABEL.px}px ${FONT}`;
+    const words = t('upgDamage').split(' ');
+    const fits = Math.max(...words.map((w) => c.measureText(w).width)) <= ATOM.core * 1.86 * zoom && words.length * LABEL.px * 1.12 <= ATOM.core * 1.5 * zoom;
+    this.placeNames(c);
+    c.setTransform(zoom, 0, 0, zoom, FIELD.w / 2 + pan.x, FIELD.h / 2 + pan.y);
+    paintAtom(c, {
+      layout: this.layout,
+      nodes: this.nodes,
+      state: (key) => this.nodeState(key),
+      towerState: (tower) => this.towerState(tower),
+      selected: this.selectedKey,
+      shown: (key) => this.shownPart(key),
+      zoom,
+      coreLabel: fits ? words : [],
+      labels: this.labels,
+      stars: this.starKeys,
+      medicine: (tower) => medicineArt(this, tower),
+      font: FONT,
+    });
+    this.canvas.refresh();
+    this.painted = { zoom, x: pan.x, y: pan.y, at: this.time.now };
+    this.placeField();
+    // у новой башни места в древе ещё нет, пока оно не начало перестраиваться
+    const ready = [...this.visible].filter((key) => this.nodeState(key) === 'ready').flatMap((key) => this.nodes.get(key) ?? []);
+    this.breath.place(ready.map((n) => ({ x: n.x, y: n.y, r: (this.radiusOf(n) * (n.track === 'center' ? 1.05 : 1)) / this.zoom })));
+  }
+
+  update(): void {
+    for (const [key, at] of this.born) {
+      this.dirty = true;
+      if (this.time.now - at >= GROW_MS) this.born.delete(key);
+    }
+    this.moveSky();
+    if (!this.dirty) return;
+    // палец ведёт или камера летит: картинка едет сама, перерисовка — когда она отстала
+    const moving = this.flight !== null || this.pinchFrom !== null || (this.dragFrom?.moved ?? false);
+    if (moving && this.shift === null) {
+      const k = this.zoom / this.painted.zoom;
+      const off = { x: Math.abs(this.pan.x - this.painted.x * k), y: Math.abs(this.pan.y - this.painted.y * k) };
+      const covers = (FIELD.w / 2) * k - off.x >= VIEW.w / 2 && (FIELD.h / 2) * k - off.y >= VIEW.h / 2;
+      if (covers && (k === 1 || this.time.now - this.painted.at < REPAINT_MS)) return;
+    }
+    this.paint();
+  }
+
+  /** Небо едет вслед за древом медленнее его; кометы бегут по наклонным орбитам и проходят за созвездиями; доступные узлы дышат. */
+  private moveSky(): void {
+    this.sky.move(this.pan, this.zoom / this.fit());
+    this.breath.update();
+    this.comets.move(ellipseReach(this.layout), this.zoom, (x, y) => {
+      let room = Math.hypot(x, y) - this.layout.coreRadius;
+      for (const at of this.layout.towers) room = Math.min(room, Math.hypot(x - Math.cos(at.angle) * at.dist, y - Math.sin(at.angle) * at.dist) - ATOM.ring);
+      return room;
+    });
+  }
+
+  // ───────────── подписи и узел под мышью ─────────────
+
+  /** Имена башен и улучшений, которые можно взять: расставляются заново, когда изменились масштаб или древо. */
+  private placeNames(c: CanvasRenderingContext2D): void {
+    const sign = `${this.whole}|${this.zoom.toFixed(3)}|${this.visible.size}|${metaDna()}|${this.layout.towers.length}|${this.layout.shells.map(Math.round).join()}`;
+    if (this.layout !== this.goal || this.zoom < TOWER_LABEL_MIN_ZOOM) {
+      this.labels = [];
+      this.labelsFor = '';
+      return;
+    }
+    if (sign === this.labelsFor) return;
+    this.labelsFor = sign;
+    c.font = `700 ${LABEL.px}px ${FONT}`;
+    const wishes: LabelWish[] = [];
+    for (const at of this.layout.towers) {
+      // вокруг башни с узлами места для имени нет
+      if (at.open) continue;
+      const [x, y] = [Math.cos(at.angle) * at.dist, Math.sin(at.angle) * at.dist];
+      wishes.push({ node: { key: at.id, x, y, r: ATOM.tower, cx: x, cy: y, orbit: 0, a: at.angle, track: 'center', deg: 0 }, text: t(`tower${at.id[0].toUpperCase()}${at.id.slice(1)}` as TextKey), tower: true });
+    }
+    const named = new Set<string>();
+    for (const key of this.zoom < LABEL_MIN_ZOOM ? [] : this.visible) {
+      const node = NET.nodes.get(key)!;
+      if (node.ring === 0 || node.upgrade === 'damage' || named.has(node.upgrade) || this.nodeState(key) !== 'ready') continue;
+      named.add(node.upgrade);
+      wishes.push({ node: this.nodes.get(key)!, text: t(nameKey(node.upgrade)), tower: false });
+    }
+    const seen = [...this.visible].map((key) => this.nodes.get(key)!);
+    this.labels = placeLabels(wishes, this.layout, seen, this.starKeys.map((key) => this.nodes.get(key)!), this.zoom, this.whole ? { w: VIEW.w / 2 - 6, h: VIEW.h / 2 - 6 } : null, (s) => c.measureText(s).width);
+  }
+
+  /** Обод и имя узла под мышью; null — убрать. */
+  private hover(key: string | null): void {
+    if (key === this.hoverKey) return;
+    this.hoverKey = key;
+    this.input.setDefaultCursor(key ? 'pointer' : 'default');
+    this.hoverRing.clear();
+    // имя уже подписано рядом с узлом — хватит обода
+    const named = key !== null && this.labels.some((l) => l.key === key || towerNodeKey(l.key) === key);
+    this.tip.hide();
+    if (key === null) return;
+    const n = this.nodes.get(key)!;
+    const r = this.radiusOf(n);
+    this.hoverRing.lineStyle(2.5 / this.zoom, 0xffffff, 0.9).strokeCircle(n.x, n.y, (r + 5) / this.zoom);
+    if (named) return;
+    const at = this.toScreen(n.x, n.y);
+    const tower = towerOf(key);
+    const node = NET.nodes.get(key)!;
+    const name = t(nameKey(node.upgrade));
+    this.tip.show(tower && node.ring !== 0 ? `${t(`tower${tower[0].toUpperCase()}${tower.slice(1)}` as TextKey)}: ${name}` : name, at.x, at.y, r);
+  }
+
+  /** Радиус узла на экране, пикселей. */
+  private radiusOf(n: AtomNode): number {
+    return n.r === ATOM.tower ? n.r * this.zoom : nodeRadius(n.r, this.zoom);
+  }
+
+  /** Видимые узлы не дальше `reach` пикселей экрана от точки (от края узла), ближний — первый. */
+  private nodesNear(sx: number, sy: number, reach: number): string[] {
+    const at = { x: (sx - this.world.x) / this.zoom, y: (sy - this.world.y) / this.zoom };
+    const found: [string, number][] = [];
+    for (const key of this.visible) {
+      const n = this.nodes.get(key);
+      if (!n) continue;
+      const d = Math.hypot(n.x - at.x, n.y - at.y) * this.zoom;
+      if (d <= this.radiusOf(n) + reach) found.push([key, d / (n.r === ATOM.tower ? 2 : 1)]);
+    }
+    return found.sort((a, b) => a[1] - b[1]).map(([key]) => key);
+  }
+
+  /** `FINGER` в пикселях экрана игры. */
+  private finger(): number {
+    return (FINGER * W) / Math.max(1, this.scale.displaySize.width);
+  }
+
+  /** Палец попадёт именно в этот узел: других рядом нет или атом уже крупный. */
+  private tappable(n: AtomNode): boolean {
+    const at = this.toScreen(n.x, n.y);
+    return this.zoom >= 1.4 || this.nodesNear(at.x, at.y, this.finger()).length <= 1;
+  }
+
+  /** Тап по окну: выбирает узел; пальцем по мелкому атому, где узлов под пальцем несколько, — сначала приближает его. */
+  private tapAt(sx: number, sy: number, touch: boolean): void {
+    const near = this.nodesNear(sx, sy, touch ? this.finger() : MOUSE);
+    if (touch && this.zoom < 1.4 && (near.length > 1 || near.length === 0)) {
+      const at = { x: (sx - this.world.x) / this.zoom, y: (sy - this.world.y) / this.zoom };
+      const home = this.layout.towers.find((a) => a.open && Math.hypot(at.x - Math.cos(a.angle) * a.dist, at.y - Math.sin(a.angle) * a.dist) <= a.radius);
+      if (home) return this.flyTo(home.id);
+      if (near.length > 1 && towerOf(near[0]) === null) return this.flyTo(null);
+    }
+    if (near.length === 0 || near[0] === this.selectedKey) return;
+    this.selectedKey = near[0];
+    this.selected = NET.nodes.get(near[0])!.upgrade;
+    sfx.select();
     this.refresh();
-    this.showFreshRings();
-
-    exposeMetaDebug(() => this.describe());
-    if (QA_MODE) window.__pvbUpgrades = { focus: (id: string) => this.focus(id) };
-    setScreenInfo(() => (this.scene.isActive() ? { scene: 'upgrades', buttons: { play: PLAY, menu: MENU, respec: { ...RESPEC } }, texts: [this.balance.text, this.respecLabel.text] } : null));
-  }
-
-  /** Число открытых колец (подряд от первого). */
-  private openRings(): number {
-    let k = 0;
-    while (k < LAYOUT.rings && isRingOpen(k + 1)) k++;
-    return k;
-  }
-
-  /**
-   * Начальный масштаб: ядро и открытые кольца по высоте окна, не мельче, чем нужно для чтения подписей; на телефоне — крупнее (подписи читаются, сообщение 1 от 26 октября, п. 6.3).
-   * С этапа 8 (п. 1: надписи не мельче 21 px экрана игры) нижний предел 1,0 и на компьютере: при прежних 0,72 подписи цепочек были 14 px, а увеличенные до 21 px не помещались между узлами.
-   */
-  private startZoom(): number {
-    const fit = VIEW.h / (2 * (ringInner(this.openRings() + 1) + 10));
-    const phone = window.innerWidth < 1000;
-    return Phaser.Math.Clamp(fit, 1.0, phone ? 1.3 : 1.1);
-  }
-
-  /** Масштаб и сдвиг сети (центр сети — в середине окна плюс сдвиг); сдвиг ограничен так, чтобы сеть не уходила из окна целиком. */
-  private setView(zoom: number, pan: { x: number; y: number }): void {
-    this.zoom = Phaser.Math.Clamp(zoom, ZOOM_MIN, ZOOM_MAX);
-    const reach = (ringInner(this.openRings() + 1) + 40) * this.zoom;
-    this.pan = { x: Phaser.Math.Clamp(pan.x, -reach, reach), y: Phaser.Math.Clamp(pan.y, -reach, reach) };
-    this.world.setScale(this.zoom).setPosition(VIEW.x + VIEW.w / 2 + this.pan.x, VIEW.y + VIEW.h / 2 + this.pan.y);
-    if (this.zoom !== this.labelsZoom) this.layoutLabels();
-  }
-
-  /**
-   * Надписи мира сети не мельче 21 px на экране (этап 8, п. 1): при отдалении сети подписи цепочек, «★» и надпись ядра увеличиваются обратно масштабу.
-   * Подпись, которая при этом налезла бы на узел или на уже показанную подпись, скрыта (при приближении появляется); мельче LABEL_MIN_ZOOM подписи скрыты, как раньше.
-   * Надпись ядра скрыта, если увеличенная не помещается в круг ядра.
-   */
-  private layoutLabels(): void {
-    this.labelsZoom = this.zoom;
-    const grow = (size: number): number => Math.max(1, MIN_FONT / (size * this.zoom));
-    const k = grow(LABEL_PX);
-    const shown: Phaser.Geom.Rectangle[] = [];
-    for (const l of this.labels) {
-      // увеличенная подпись может задеть свой узел — тогда её место дальше от узла на величину роста
-      const places = [0, 1].map((m) => ({ x: l.cx + (m * l.dx * l.w * (k - 1)) / 2, y: l.cy + (m * l.dy * l.h * (k - 1)) / 2 }));
-      const boxAt = (c: { x: number; y: number }): Phaser.Geom.Rectangle => new Phaser.Geom.Rectangle(c.x - (l.w * k) / 2, c.y - (l.h * k) / 2, l.w * k, l.h * k);
-      const place = this.zoom < LABEL_MIN_ZOOM ? undefined : places.find((c) => ![...this.nodeBoxes, ...shown].some((b) => Phaser.Geom.Intersects.RectangleToRectangle(boxAt(c), b)));
-      l.text.setScale(k).setVisible(place !== undefined);
-      if (place) {
-        l.text.setPosition(place.x, place.y);
-        shown.push(boxAt(place));
-      }
-    }
-    for (const s of this.stars) s.setScale(grow(STAR_PX));
-    const core = this.coreText;
-    if (core) {
-      const kc = grow(CORE_PX);
-      core.setScale(kc).setWordWrapWidth((NET_LAYOUT.coreR * 1.8) / kc);
-      core.setVisible(core.displayWidth <= NET_LAYOUT.coreR * 1.9 && core.displayHeight <= NET_LAYOUT.coreR * 1.7);
-    }
-  }
-
-  /** Сдвигает сеть так, чтобы узел улучшения оказался в середине окна (для проверок и выбора). */
-  private focus(id: string): void {
-    const placed = LAYOUT.nodes.get(representative(id));
-    if (!placed) return;
-    this.setView(this.zoom, { x: -placed.x * this.zoom, y: -placed.y * this.zoom });
   }
 
   /** Точка мира на экране. */
-  private toScreen(x: number, y: number): { x: number; y: number } {
+  private toScreen(x: number, y: number): Point {
     return { x: this.world.x + x * this.zoom, y: this.world.y + y * this.zoom };
   }
 
-  /** Фон «Атома»: полосы открытых колец, орбиты, три наклонные орбиты; закрытых колец на экране нет. Новые кольца — своим слоем под остальными. */
-  private drawBackdrop(): void {
-    this.freshBack = this.add.graphics();
-    const g = this.add.graphics();
-    const open = this.openRings();
-    for (let k = open; k >= 1; k--) {
-      const layer = this.fresh.has(k) ? this.freshBack : g;
-      layer.fillStyle(0x14295c, 1).fillCircle(0, 0, ringInner(k + 1));
-      layer.lineStyle(2, 0x3f6fc4, 1).strokeCircle(0, 0, ringInner(k + 1));
-    }
-    g.fillStyle(0x0b1430, 1).fillCircle(0, 0, ringInner(1));
-    const outer = ringInner(open + 1) + 30;
-    for (const tilt of [0, Math.PI / 3, (2 * Math.PI) / 3]) {
-      const pts: Phaser.Math.Vector2[] = [];
-      for (let i = 0; i <= 120; i++) {
-        const a = (i / 120) * 2 * Math.PI;
-        const ex = Math.cos(a) * outer;
-        const ey = Math.sin(a) * outer * 0.26;
-        pts.push(new Phaser.Math.Vector2(ex * Math.cos(tilt) - ey * Math.sin(tilt), ex * Math.sin(tilt) + ey * Math.cos(tilt)));
-      }
-      g.lineStyle(4, 0x9fd0ff, 0.1).strokePoints(pts, true);
-    }
-    this.world.add([this.freshBack, g]);
+  /** Сдвигает сеть так, чтобы узел улучшения оказался в середине окна и его можно было нажать (для проверок): без анимации. */
+  private focus(id: string): void {
+    this.flight?.stop();
+    this.settle();
+    const n = this.nodes.get(representative(id));
+    if (!n) return;
+    this.whole = false;
+    const zoom = Math.max(this.zoom, 1.5);
+    this.setView(zoom, { x: -n.x * zoom, y: -n.y * zoom });
+    this.paint();
   }
 
-  /** Новые кольца вырастают из-под прежних и проявляются; в режиме «Без вспышек и тряски» стоят сразу. Показанное кольцо запоминается в сохранении (`ring:N`), второй раз анимации нет. */
+  // ───────────── перестройка атома ─────────────
+
+  /** Заканчивает перестройку сразу. */
+  private settle(): void {
+    if (!this.shift) return;
+    this.shift.stop();
+    this.shift = null;
+    this.setLayout(this.goal);
+  }
+
+  /** Новая башня или орбита: атомы плавно переезжают на новые места, новый вылетает из ядра. */
+  private moveTo(next: AtomLayout): void {
+    this.shift?.stop();
+    this.shift = null;
+    const from = this.layout;
+    this.goal = next;
+    if (settings.calm) {
+      this.setLayout(next);
+      return;
+    }
+    const p = { k: 0 };
+    this.shift = this.tweens.add({
+      targets: p,
+      k: 1,
+      duration: MOVE_MS,
+      ease: 'Cubic.easeInOut',
+      onUpdate: () => this.setLayout(mixLayout(from, next, Math.min(p.k, 0.999))),
+      onComplete: () => {
+        this.shift = null;
+        this.setLayout(next);
+      },
+    });
+  }
+
+  /** Ставит раскладку на экран. Виден весь атом — он снова вписан в окно; приближен — башня у середины окна остаётся на месте. */
+  private setLayout(l: AtomLayout): void {
+    const place = (from: AtomLayout, id: AtomTower): Point | null => {
+      const at = from.towers.find((a) => a.id === id);
+      return at ? { x: Math.cos(at.angle) * at.dist, y: Math.sin(at.angle) * at.dist } : null;
+    };
+    const eye = { x: -this.pan.x / this.zoom, y: -this.pan.y / this.zoom };
+    const near = this.layout.towers.map((a) => ({ id: a.id, d: Math.hypot(Math.cos(a.angle) * a.dist - eye.x, Math.sin(a.angle) * a.dist - eye.y) })).sort((a, b) => a.d - b.d)[0];
+    const was = near && near.d < Math.hypot(eye.x, eye.y) ? place(this.layout, near.id) : null;
+    const now = was ? place(l, near.id) : null;
+    this.layout = l;
+    this.nodes = atomNodes(l);
+    if (this.whole) this.setView(this.fit(), { x: 0, y: 0 });
+    else if (was && now) this.setView(this.zoom, { x: this.pan.x - (now.x - was.x) * this.zoom, y: this.pan.y - (now.y - was.y) * this.zoom });
+    else this.setView(this.zoom, this.pan);
+  }
+
+  /** Новые кольца проявляются вместе с волной от ядра; в режиме «Без вспышек и тряски» стоят сразу. Показанное кольцо запоминается в сохранении (`ring:N`), второй раз анимации нет. */
   private showFreshRings(): void {
     if (this.fresh.size === 0) return;
     for (const k of this.fresh) markSeen(`ring:${k}`);
     if (settings.calm) return;
     this.appear.k = 0;
-    this.applyAppear();
-    this.tweens.add({ targets: this.appear, k: 1, duration: RING_APPEAR_MS, ease: 'Cubic.easeOut', onUpdate: () => this.applyAppear(), onComplete: () => this.applyAppear() });
+    const wave = this.add.graphics();
+    this.world.addAt(wave, 0);
+    const step = (): void => {
+      const k = this.appear.k;
+      this.dirty = true;
+      wave.clear().lineStyle(10 * (1 - k) + 2, 0xffe39a, 0.8 * (1 - k)).strokeCircle(0, 0, ATOM.core + (this.layout.rim - ATOM.core) * k);
+    };
+    this.tweens.add({ targets: this.appear, k: 1, duration: RING_APPEAR_MS, ease: 'Cubic.easeOut', onUpdate: step, onComplete: () => { step(); wave.destroy(); } });
   }
 
-  private applyAppear(): void {
-    const k = this.appear.k;
-    for (const layer of [this.freshBack, this.freshEdges, this.freshDots]) layer.setAlpha(k).setScale(RING_APPEAR_FROM + (1 - RING_APPEAR_FROM) * k);
-    for (const l of this.labels) l.text.setAlpha(this.fresh.has(l.ring) ? k : 1);
+  /** Вспышка покупки: свет пробегает по связи к купленному узлу, там расходятся кольцо и лучи. */
+  private flash(key: string): void {
+    const n = this.nodes.get(key);
+    if (!n || settings.calm) return;
+    const art = this.add.graphics();
+    this.world.add(art);
+    const path = linkTo(this.layout, this.nodes, key);
+    const long = path.slice(1).map(([x, y], i) => Math.hypot(x - path[i][0], y - path[i][1]));
+    const total = long.reduce((a, b) => a + b, 0);
+    /** Точка пути на доле `k` его длины. */
+    const along = (k: number): Point => {
+      let rest = Phaser.Math.Clamp(k, 0, 1) * total;
+      let i = 0;
+      while (i < long.length - 1 && rest > long[i]) rest -= long[i++];
+      const f = long[i] ? rest / long[i] : 1;
+      return { x: path[i][0] + (path[i + 1][0] - path[i][0]) * f, y: path[i][1] + (path[i + 1][1] - path[i][1]) * f };
+    };
+    const run = { k: 0 };
+    const boom = { k: 0 };
+    this.tweens.add({
+      targets: run,
+      k: 1,
+      duration: RUN_MS,
+      ease: 'Sine.easeIn',
+      onUpdate: () => {
+        art.clear();
+        for (let i = 0; i < 9; i++) {
+          const at = along(run.k - i * 0.045);
+          art.fillStyle(i === 0 ? 0xffffff : 0xffd98a, 0.9 * (1 - i / 9)).fillCircle(at.x, at.y, (6.5 - i * 0.55) / this.zoom);
+        }
+      },
+      onComplete: () => {
+        this.tweens.add({
+          targets: boom,
+          k: 1,
+          duration: FLASH_MS,
+          ease: 'Cubic.easeOut',
+          onUpdate: () => {
+            const at = this.nodes.get(key)!;
+            const r = this.radiusOf(at) / this.zoom;
+            const k = boom.k;
+            art.clear().lineStyle((7 * (1 - k) + 1.2) / this.zoom, 0xffe3a6, 1 - k).strokeCircle(at.x, at.y, r * (1 + 2.4 * k) + 4 / this.zoom);
+            for (let i = 0; i < 12; i++) {
+              const a = (i * Math.PI) / 6 + 0.2;
+              const [from, to] = [r * (1.1 + 2.2 * k), r * (1.4 + (i % 2 ? 2.7 : 3.6) * k)];
+              art.lineStyle((3 * (1 - k) + 0.6) / this.zoom, 0xfff2cf, 1 - k).lineBetween(at.x + Math.cos(a) * from, at.y + Math.sin(a) * from, at.x + Math.cos(a) * to, at.y + Math.sin(a) * to);
+            }
+          },
+          onComplete: () => art.destroy(),
+        });
+      },
+    });
   }
 
-  /** Рисунки башен в ромбах узлов башен; у Таблетки (открыта с начала) — свой ромб у входа в её сектор. */
-  private addTowerIcons(): void {
-    for (const [key, placed] of LAYOUT.nodes) {
-      if (NET.nodes.get(key)?.ring !== 0) continue;
-      const id = NET.nodes.get(key)!.upgrade.replace(/^tower/, '');
-      const icon = this.add.container(placed.x, placed.y).setScale(0.2);
-      createTowerArt(this, icon, (id.charAt(0).toLowerCase() + id.slice(1)) as TowerId);
-      this.world.add(icon);
-      this.towerIcons.set(key, icon);
-    }
-  }
+  // ───────────── карточка и кнопки ─────────────
 
-  private addCore(): void {
-    const g = this.add.graphics();
-    g.fillStyle(COLORS.gold, 1).fillCircle(0, 0, NET_LAYOUT.coreR);
-    g.lineStyle(6, COLORS.goldEdge, 1).strokeCircle(0, 0, NET_LAYOUT.coreR);
-    g.lineStyle(12, 0xffe9a8, 0.18).strokeCircle(0, 0, NET_LAYOUT.coreR + 14);
-    const text = this.add.text(0, 0, t('upgDamage'), { ...this.style(CORE_PX, '#3a2a00', false), align: 'center', wordWrap: { width: NET_LAYOUT.coreR * 1.8 } }).setOrigin(0.5);
-    this.world.add([g, text]);
-    this.coreText = text;
-  }
-
-  /**
-   * Подписи цепочек (название узла) — у первой цепочки каждого улучшения, в которой есть видимые узлы, снаружи последнего видимого; место, которое задевает узел, ядро или уже поставленную подпись, пропускается,
-   * пробуются другие (внутри, сбоку); подпись, которой негде встать, не выводится (сообщение 1 от 26 октября, п. 6.2). Мельче LABEL_MIN_ZOOM подписи скрыты.
-   */
-  private placeLabels(): void {
-    const boxes: Phaser.Geom.Rectangle[] = [...this.visible].map((key) => LAYOUT.nodes.get(key)!).map((n) => new Phaser.Geom.Rectangle(n.x - n.r - 2, n.y - n.r - 2, n.r * 2 + 4, n.r * 2 + 4));
-    boxes.push(new Phaser.Geom.Rectangle(-NET_LAYOUT.coreR - 16, -NET_LAYOUT.coreR - 16, (NET_LAYOUT.coreR + 16) * 2, (NET_LAYOUT.coreR + 16) * 2));
-    const nodeCount = boxes.length;
-    // место метки «★» над узлом
-    for (const key of this.starKeys) {
-      const n = LAYOUT.nodes.get(key)!;
-      boxes.push(new Phaser.Geom.Rectangle(n.x - STAR_PX / 2, n.y - n.r - 2 - STAR_PX * 1.2, STAR_PX, STAR_PX * 1.2));
-    }
-    for (const text of this.labelTexts.values()) text.setVisible(false);
-    this.labels = [];
-    const seen = new Set<string>();
-    for (const chain of NET.chains) {
-      const keys = chain.keys.filter((key) => this.visible.has(key));
-      if (keys.length === 0 || seen.has(chain.upgrade)) continue;
-      seen.add(chain.upgrade);
-      const first = LAYOUT.nodes.get(keys[0])!;
-      const last = LAYOUT.nodes.get(keys[keys.length - 1])!;
-      const text = this.labelText(chain.upgrade);
-      const w = text.width;
-      const h = text.height;
-      const out = { x: Math.cos(last.angle), y: Math.sin(last.angle) };
-      const side = { x: -out.y, y: out.x };
-      const spots = [
-        { x: last.x + out.x * (16 + w / 2) - w / 2, y: last.y + out.y * (16 + h / 2) - h / 2 },
-        { x: first.x - out.x * (16 + w / 2) - w / 2, y: first.y - out.y * (16 + h / 2) - h / 2 },
-        { x: last.x + side.x * (18 + w / 2) - w / 2, y: last.y + side.y * (18 + h / 2) - h / 2 },
-        { x: last.x - side.x * (18 + w / 2) - w / 2, y: last.y - side.y * (18 + h / 2) - h / 2 },
-        { x: last.x + out.x * (40 + w / 2) - w / 2, y: last.y + out.y * (40 + h / 2) - h / 2 },
-      ];
-      const spot = spots.find((c) => !boxes.some((b) => Phaser.Geom.Intersects.RectangleToRectangle(new Phaser.Geom.Rectangle(c.x, c.y, w, h), b)));
-      if (!spot) continue;
-      // по центру места: при увеличении (отдаление сети) подпись растёт от своего центра
-      text.setPosition(spot.x + w / 2, spot.y + h / 2);
-      boxes.push(new Phaser.Geom.Rectangle(spot.x, spot.y, w, h));
-      const from = spot === spots[1] ? first : last;
-      const cx = spot.x + w / 2;
-      const cy = spot.y + h / 2;
-      const d = Math.hypot(cx - from.x, cy - from.y) || 1;
-      this.labels.push({ text, ring: chain.ring, cx, cy, w, h, dx: (cx - from.x) / d, dy: (cy - from.y) / d });
-    }
-    this.nodeBoxes = boxes.slice(0, nodeCount + this.starKeys.length);
-    this.layoutLabels();
-    this.applyAppear();
-  }
-
-  private labelText(id: UpgradeId): Phaser.GameObjects.Text {
-    let text = this.labelTexts.get(id);
-    if (!text) {
-      text = this.add.text(0, 0, t(nameKey(id)), { ...this.style(LABEL_PX, TEXT_COLORS.main, false), align: 'center', wordWrap: { width: 150 } }).setOrigin(0.5).setVisible(false);
-      this.labelTexts.set(id, text);
-      this.world.add(text);
-    }
-    return text;
+  private buildRespec(): void {
+    this.respecOn = buttonImage(this, RESPEC, 'calm');
+    this.respecOff = buttonImage(this, RESPEC, 'off');
+    this.respecIcon = this.add.graphics();
+    this.respecLabel = this.add.text(RESPEC.x + 14, RESPEC.y, t('upgReset'), this.style(22)).setOrigin(0.5);
+    // надпись не шире кнопки
+    this.respecLabel.setScale(Math.min(1, (RESPEC.w - 56) / Math.max(1, this.respecLabel.width)));
+    this.add.zone(RESPEC.x, RESPEC.y, RESPEC.w, RESPEC.h).setInteractive({ useHandCursor: true }).on('pointerdown', () => this.onRespec());
   }
 
   private buildDetail(): void {
-    const g = this.add.graphics();
-    g.fillStyle(0x14264b, 1).fillRoundedRect(DETAIL.x, DETAIL.y, DETAIL.w, DETAIL.h, 16);
-    g.lineStyle(3, 0x3a5f9c, 1).strokeRoundedRect(DETAIL.x, DETAIL.y, DETAIL.w, DETAIL.h, 16);
-    const x = DETAIL.x + 20;
-    const ww = DETAIL.w - 40;
-    this.detailName = this.add.text(x, DETAIL.y + 18, '', { ...this.style(30, TEXT_COLORS.accent), wordWrap: { width: ww } }).setOrigin(0, 0);
-    this.detailLevel = this.add.text(x, DETAIL.y + 100, '', this.style(22, TEXT_COLORS.soft, false)).setOrigin(0, 0);
-    this.detailEffect = this.add.text(x, DETAIL.y + 136, '', { ...this.style(22, TEXT_COLORS.main, false), wordWrap: { width: ww } }).setOrigin(0, 0);
-    this.detailResult = this.add.text(x, DETAIL.y + 240, '', { ...this.style(22, TEXT_COLORS.accent, false), wordWrap: { width: ww } }).setOrigin(0, 0);
-    this.detailNeed = this.add.text(x, NEED_Y, '', { ...this.style(fs(21, 22), TEXT_COLORS.bad, false), wordWrap: { width: ww } }).setOrigin(0, 0);
-    this.detailHint = this.add.text(x, BUY_CENTER.y - BUY.h / 2 - 34, '', this.style(22, TEXT_COLORS.accent, false)).setOrigin(0, 0);
-    this.buyBg = this.add.graphics();
-    this.buyLabel = this.add.text(BUY_CENTER.x, BUY_CENTER.y, '', this.style(26)).setOrigin(0.5);
+    panelImage(this, DETAIL.x, DETAIL.y, DETAIL.w, DETAIL.h, [EMBLEM.h - 3]);
+    this.add.image(DETAIL_MID, DETAIL.y + EMBLEM.h / 2, EMBLEM.key);
+    const wrap = { align: 'center', wordWrap: { width: DETAIL.w - 32 } };
+    const line = (size: number, color: string): Phaser.GameObjects.Text => this.add.text(DETAIL_MID, 0, '', { ...this.style(size, color, false), ...wrap }).setOrigin(0.5, 0);
+    this.detailName = this.add.text(DETAIL_MID, 0, '', { ...this.style(28, COLOR.gold), ...wrap, lineSpacing: -2 }).setOrigin(0.5, 0);
+    this.detailLevel = line(22, TEXT_COLORS.soft);
+    this.detailEffect = line(22, TEXT_COLORS.main);
+    this.detailResult = line(22, TEXT_COLORS.accent);
+    this.detailNeed = line(22, TEXT_COLORS.bad);
+    this.detailHint = line(22, TEXT_COLORS.accent);
+    this.buyOn = buttonImage(this, { ...BUY_CENTER, ...BUY }, 'go');
+    this.buyOff = buttonImage(this, { ...BUY_CENTER, ...BUY }, 'off');
+    this.buyLabel = this.add.text(BUY_CENTER.x, BUY_CENTER.y, '', this.style(28)).setOrigin(0.5);
     this.add.zone(BUY_CENTER.x, BUY_CENTER.y, BUY.w, BUY.h).setInteractive({ useHandCursor: true }).on('pointerdown', () => this.onBuy());
   }
 
-  private addBottomButton(r: { x: number; y: number; w: number; h: number }, label: string, fill: number, line: number, onTap: () => void): void {
-    const g = this.add.graphics();
-    g.fillStyle(fill, 1).fillRoundedRect(r.x - r.w / 2, r.y - r.h / 2, r.w, r.h, 18);
-    g.lineStyle(4, line, 1).strokeRoundedRect(r.x - r.w / 2, r.y - r.h / 2, r.w, r.h, 18);
-    this.add.text(r.x, r.y, label, this.style(36)).setOrigin(0.5);
+  private addButton(r: { x: number; y: number; w: number; h: number }, label: string, tone: 'go' | 'calm', size: number, onTap: () => void): void {
+    buttonImage(this, r, tone);
+    this.add.text(r.x, r.y, label, this.style(size)).setOrigin(0.5);
     this.add.zone(r.x, r.y, r.w, r.h).setInteractive({ useHandCursor: true }).on('pointerdown', onTap);
-  }
-
-  /** Тап по окну сети: ближайший видимый узел в пределах круга (с запасом под палец) становится выбранным. */
-  private tapAt(sx: number, sy: number): void {
-    const wx = (sx - this.world.x) / this.zoom;
-    const wy = (sy - this.world.y) / this.zoom;
-    let best: Placed | null = null;
-    let bestD = Infinity;
-    for (const key of this.visible) {
-      const placed = LAYOUT.nodes.get(key)!;
-      const d = Math.hypot(placed.x - wx, placed.y - wy);
-      if (d < bestD && d <= placed.r + 14 / this.zoom) {
-        bestD = d;
-        best = placed;
-      }
-    }
-    if (!best) return;
-    const node = NET.nodes.get(best.key)!;
-    if (best.key === this.selectedKey) return;
-    this.selectedKey = best.key;
-    this.selected = node.upgrade;
-    sfx.select();
-    this.refresh();
   }
 
   private onBuy(): void {
@@ -547,6 +803,7 @@ export class UpgradesScene extends Phaser.Scene {
     if (key && buyNode(key)) {
       sfx.nodeBuy(CONFIG.meta.upgrades[id].effect === 'tower');
       this.selectedKey = representative(id);
+      this.flash(key);
       this.refresh();
       // Узел башни: уведомление «Открыта башня» (конфликт 3 документа дизайна, принят владельцем 19 октября 2026)
       if (CONFIG.meta.upgrades[id].effect === 'tower') this.showToast(t('upgTowerBought', { name: t(nameKey(id)) }));
@@ -569,121 +826,50 @@ export class UpgradesScene extends Phaser.Scene {
     sfx.denied();
   }
 
-  /** Связи между видимыми узлами: купленные с обеих сторон — золотые, от купленного к узлу, который можно взять, — зелёные, остальные — синие. */
-  private drawEdges(): void {
-    this.edges.clear();
-    this.freshEdges.clear();
-    const seen = (key: string): boolean => key === CORE || this.visible.has(key);
-    const pos = (key: string): Placed | { x: number; y: number; r: number; angle: number } => (key === CORE ? { x: 0, y: 0, r: NET_LAYOUT.coreR, angle: 0 } : LAYOUT.nodes.get(key)!);
-    const ringOf = (key: string): number => (key === CORE ? 0 : NET.nodes.get(key)?.ring ?? 0);
-    const drawn = new Set<string>();
-    for (const [a, set] of NET.adj) {
-      if (!seen(a)) continue;
-      for (const b of set) {
-        if (!seen(b)) continue;
-        const pair = a < b ? `${a}|${b}` : `${b}|${a}`;
-        if (drawn.has(pair)) continue;
-        drawn.add(pair);
-        const pa = pos(a);
-        const pb = pos(b);
-        if (!pa || !pb) continue;
-        const gold = nodeBought(a) && nodeBought(b);
-        const lit = (nodeBought(a) && nodeAvailable(b)) || (nodeBought(b) && nodeAvailable(a));
-        const g = this.fresh.has(Math.max(ringOf(a), ringOf(b))) ? this.freshEdges : this.edges;
-        g.lineStyle(gold || lit ? 4 : 3, gold ? COLORS.gold : lit ? COLORS.merge : 0x5a86cc, gold || lit ? 0.95 : 0.75);
-        // по ходу орбиты: угол и радиус меняются плавно
-        const a1 = Math.atan2(pa.y, pa.x);
-        const r1 = Math.hypot(pa.x, pa.y);
-        const r2 = Math.hypot(pb.x, pb.y);
-        const span = Phaser.Math.Angle.Wrap(Math.atan2(pb.y, pb.x) - a1);
-        if (r1 < 1) {
-          g.lineBetween(pa.x, pa.y, pb.x, pb.y);
-          continue;
-        }
-        const steps = Math.max(2, Math.ceil(Math.abs(span) * 20));
-        const pts: Phaser.Math.Vector2[] = [];
-        for (let s = 0; s <= steps; s++) {
-          const f = s / steps;
-          const r = r1 + (r2 - r1) * f;
-          pts.push(new Phaser.Math.Vector2(Math.cos(a1 + span * f) * r, Math.sin(a1 + span * f) * r));
-        }
-        g.strokePoints(pts, false);
-      }
-    }
-  }
-
-  /** Видимые узлы: купленные — золото, можно взять — синие с зелёным ободом, путь не подведён — синие, ветка некупленной башни — серые; выбранный — белый обод. Узлы башен — ромбы. */
-  private drawDots(): void {
-    this.dots.clear();
-    this.freshDots.clear();
-    for (const key of this.visible) {
-      const placed = LAYOUT.nodes.get(key)!;
-      const node = NET.nodes.get(key)!;
-      const g = this.fresh.has(node.ring) ? this.freshDots : this.dots;
-      const bought = nodeBought(key);
-      const avail = nodeAvailable(key);
-      const open = isBranchOpen(CONFIG.meta.upgrades[node.upgrade].branch);
-      const selected = key === this.selectedKey;
-      const fill = bought ? COLORS.gold : avail ? 0x2f7fd8 : open ? 0x24406e : 0x353a44;
-      const rim = selected ? 0xffffff : bought ? COLORS.goldEdge : avail ? COLORS.merge : isKeyNode(node.upgrade) ? (open ? 0xc9b37a : 0x6a6450) : open ? 0x5a8fd8 : 0x555b66;
-      if (node.ring === 0) {
-        const pts = [new Phaser.Math.Vector2(placed.x, placed.y - placed.r), new Phaser.Math.Vector2(placed.x + placed.r, placed.y), new Phaser.Math.Vector2(placed.x, placed.y + placed.r), new Phaser.Math.Vector2(placed.x - placed.r, placed.y)];
-        g.fillStyle(bought ? COLORS.gold : 0x1b2a4a, 1).fillPoints(pts, true);
-        g.lineStyle(selected ? 5 : 3, selected ? 0xffffff : bought ? COLORS.goldEdge : avail ? COLORS.merge : 0x5a8fd8, 1).strokePoints(pts, true);
-        continue;
-      }
-      g.fillStyle(fill, 1).fillCircle(placed.x, placed.y, placed.r);
-      g.lineStyle(selected ? 5 : isKeyNode(node.upgrade) ? 4 : 2, rim, 1).strokeCircle(placed.x, placed.y, placed.r);
-    }
-  }
-
   /** Короткое уведомление над окном дерева (гаснет само). */
   private showToast(message: string): void {
     this.toast?.destroy();
-    const text = this.add.text(VIEW.x + VIEW.w / 2, VIEW.y + 30, message, this.style(28, TEXT_COLORS.accent)).setOrigin(0.5).setDepth(10);
-    this.toast = text;
-    this.tweens.add({ targets: text, alpha: 0, delay: 1800, duration: 500, onComplete: () => text.destroy() });
+    const text = this.add.text(0, 0, message, this.style(28, TEXT_COLORS.accent)).setOrigin(0.5);
+    const w = text.width + 44;
+    const box = this.add.graphics().fillStyle(0x07090f, 0.95).fillRect(-w / 2, -24, w, 48).lineStyle(2, 0xe9bd68, 1).strokeRect(-w / 2, -24, w, 48);
+    const toast = this.add.container(MID.x, VIEW.y + 38, [box, text]).setDepth(10);
+    this.toast = toast;
+    this.tweens.add({ targets: toast, alpha: 0, delay: 1800, duration: 500, onComplete: () => toast.destroy() });
   }
 
-  /** Перерисовывает очки, связи, узлы, подписи, кнопку сброса и карточку выбранного узла. */
+  /** Пересчитывает видимые узлы и раскладку, обновляет очки, кнопку сброса и карточку; древо перерисует ближайший кадр. */
   private refresh(): void {
     // на пределе счёта (вариант Г, сообщение 2 от 28 октября 2026, п. 3) — серый, без текста
     this.balance.setText(t('dnaBalance', { n: metaDna() })).setColor(dnaAtCap() ? TEXT_COLORS.dim : TEXT_COLORS.main);
-    const visible = new Set([...LAYOUT.nodes.keys()].filter(nodeVisible));
-    // видимые узлы или метки изменились (покупка, сброс) — подписи и рисунки башен расставляются заново
-    const starKeys = recommendedIds().map(representative);
-    if (starKeys.join() !== this.starKeys.join() || visible.size !== this.visible.size || [...visible].some((key) => !this.visible.has(key))) {
-      this.visible = visible;
-      this.starKeys = starKeys;
-      for (const [key, icon] of this.towerIcons) icon.setVisible(visible.has(key));
-      this.placeLabels();
+    const open = new Set([...NET.nodes.keys()].filter(nodeVisible));
+    // узел башни, самой которой ещё нет на экране (виден через «Связку» соседки), не рисуется: купить его всё равно нельзя
+    const shown = (tower: AtomTower): boolean => towerOwned(tower) || open.has(towerNodeKey(tower));
+    const before = this.visible;
+    this.visible = new Set([...open].filter((key) => { const tower = towerOf(key); return tower === null || shown(tower); }));
+    this.starKeys = recommendedIds().map(representative);
+    const next = atomLayout(this.visible, shown);
+    if (before.size === 0) {
+      this.goal = next;
+      this.layout = next;
+      this.setLayout(next);
+    } else {
+      if (!settings.calm) for (const key of this.visible) if (!before.has(key)) this.born.set(key, this.time.now);
+      if (JSON.stringify(next) !== JSON.stringify(this.goal)) this.moveTo(next);
     }
-    this.drawEdges();
-    this.drawDots();
-    // «★ рекомендуем» — над узлом, которым представлено улучшение
-    for (const s of this.stars) s.destroy();
-    this.stars = starKeys.map((key) => {
-      const placed = LAYOUT.nodes.get(key)!;
-      const star = this.add.text(placed.x, placed.y - placed.r - 2, '★', this.style(STAR_PX, TEXT_COLORS.accent)).setOrigin(0.5, 1);
-      star.setScale(Math.max(1, MIN_FONT / (STAR_PX * this.zoom)));
-      this.world.add(star);
-      return star;
-    });
-    const refund = networkRefund();
-    this.respecGfx.clear();
-    const on = refund > 0;
-    this.respecGfx.fillStyle(on ? 0x2a3f6e : 0x1e2638, 1).fillRoundedRect(RESPEC.x - RESPEC.w / 2, RESPEC.y - RESPEC.h / 2, RESPEC.w, RESPEC.h, 12);
-    this.respecGfx.lineStyle(3, on ? 0x8fb8ff : 0x3a4560, 1).strokeRoundedRect(RESPEC.x - RESPEC.w / 2, RESPEC.y - RESPEC.h / 2, RESPEC.w, RESPEC.h, 12);
+    this.hover(null);
+    this.dirty = true;
+    const on = networkRefund() > 0;
+    this.respecOn.setVisible(on);
+    this.respecOff.setVisible(!on);
+    this.respecLabel.setColor(on ? TEXT_COLORS.main : TEXT_COLORS.dim);
     // стрелка-кольцо «вернуть» слева от надписи
-    const ax = RESPEC.x - RESPEC.w / 2 + 24;
-    const ar = 10;
-    this.respecGfx.lineStyle(4, on ? 0xe8f0ff : 0x5a6680, 1).beginPath().arc(ax, RESPEC.y, ar, -0.3, Math.PI * 1.45).strokePath();
+    const color = on ? 0xe8f0ff : 0x5a6680;
+    const ax = RESPEC.x - RESPEC.w / 2 + 26;
+    const ar = 9;
+    this.respecIcon.clear().lineStyle(4, color, 1).beginPath().arc(ax, RESPEC.y, ar, -0.3, Math.PI * 1.45).strokePath();
     const tx = ax + Math.cos(-0.3) * ar;
     const ty = RESPEC.y + Math.sin(-0.3) * ar;
-    this.respecGfx.fillStyle(on ? 0xe8f0ff : 0x5a6680, 1).fillTriangle(tx - 6, ty - 3, tx + 6, ty - 3, tx, ty + 6);
-    this.respecLabel.setColor(on ? TEXT_COLORS.main : TEXT_COLORS.dim);
-    // надпись не шире кнопки
-    this.respecLabel.setScale(Math.min(1, (RESPEC.w - 56) / Math.max(1, this.respecLabel.width)));
+    this.respecIcon.fillStyle(color, 1).fillTriangle(tx - 6, ty - 3, tx + 6, ty - 3, tx, ty + 6);
     this.refreshDetail();
   }
 
@@ -703,9 +889,10 @@ export class UpgradesScene extends Phaser.Scene {
     const info = INFO_EFFECTS.has(spec.effect);
     const maxed = level >= maxLevel(id);
     this.detailEffect.setText(maxed || info ? effectText(id, level) : `${now.label ? `${now.label}\n` : ''}${t('upgNowNext', { now: now.value, next: next.value })}`);
+    // длинная строка переносится у стрелки: «Сейчас в 1,09 раза →» и «станет в 1,14 раза»
+    if (!maxed && !info && this.detailEffect.getWrappedText(this.detailEffect.text.slice(now.label ? now.label.length + 1 : 0)).length > 1) this.detailEffect.setText(this.detailEffect.text.replace(' → ', ' →\n'));
     // итог башни до и после покупки — сразу под процентами
-    this.detailResult.setText(maxed ? '' : purchaseResult(id, level).join('\n')).setY(this.detailEffect.y + this.detailEffect.height + 10);
-    this.detailNeed.setY(Math.max(NEED_Y, this.detailResult.text === '' ? 0 : this.detailResult.y + this.detailResult.height + 10));
+    this.detailResult.setText(maxed ? '' : purchaseResult(id, level).join('\n'));
     // условие: ветка башни — купленным узлом башни; путь по сети — родителем (кольцо закрыто — без текста, как и само кольцо)
     const lines: string[] = [];
     const towerNode = towerNodeId(spec.branch);
@@ -717,41 +904,58 @@ export class UpgradesScene extends Phaser.Scene {
     const req = requirementOf(id);
     if (!ringClosed && req && !requirementMet(id)) lines.push(t('upgRequires', { name: t(nameKey(req.id)), n: req.level }));
     this.detailNeed.setText(lines.join('\n'));
-    const can = buyKey !== null && nodeAvailable(buyKey) && isBranchOpen(spec.branch) && metaDna() >= (price ?? Infinity);
+    // строки — одна под другой
+    let y = DETAIL.y + EMBLEM.h;
+    for (const [text, gap] of [[this.detailName, 4], [this.detailLevel, 8], [this.detailEffect, 8], [this.detailResult, 8], [this.detailNeed, 0]] as const) {
+      text.setY(y);
+      if (text.text !== '') y += text.height + gap;
+    }
+    this.detailHint.setY(BUY_CENTER.y - BUY.h / 2 - 34);
     const open = buyKey !== null && nodeAvailable(buyKey) && isBranchOpen(spec.branch);
-    this.buyBg.clear();
-    this.buyBg.fillStyle(can ? 0x2a8a4a : 0x2a3550, 1).fillRoundedRect(BUY_CENTER.x - BUY.w / 2, BUY_CENTER.y - BUY.h / 2, BUY.w, BUY.h, 14);
-    this.buyBg.lineStyle(3, can ? COLORS.merge : 0x4a5c82, 1).strokeRoundedRect(BUY_CENTER.x - BUY.w / 2, BUY_CENTER.y - BUY.h / 2, BUY.w, BUY.h, 14);
+    const can = open && metaDna() >= (price ?? Infinity);
+    this.buyOn.setVisible(can);
+    this.buyOff.setVisible(!can);
     const label = maxed ? t('upgMax') : ringClosed ? '' : !open ? t('upgClosed') : t('upgBuy', { n: price ?? 0 });
-    this.buyLabel.setText(label).setColor(can ? TEXT_COLORS.main : TEXT_COLORS.dim);
-    let size = 26;
-    this.buyLabel.setFontSize(size);
-    while (this.buyLabel.width > BUY.w - 24 && size > 14) this.buyLabel.setFontSize((size -= 2));
+    this.buyLabel.setText(label).setColor(can ? TEXT_COLORS.main : TEXT_COLORS.soft);
+    this.buyLabel.setScale(Math.min(1, (BUY.w - 24) / Math.max(1, this.buyLabel.width)));
+    this.drawEmblem(id);
+  }
+
+  /** Эмблема карточки: крупный узел выбранного улучшения, вокруг него — уровни. */
+  private drawEmblem(id: UpgradeId): void {
+    const c = this.emblem.getContext();
+    c.setTransform(1, 0, 0, 1, 0, 0);
+    c.clearRect(0, 0, DETAIL.w, EMBLEM.h);
+    c.translate(DETAIL.w / 2, EMBLEM.y);
+    const levels = Array.from({ length: maxLevel(id) }, (_, i): NodeState => this.nodeState(nodeKey(id, i + 1)) ?? 'idle');
+    const tower = towerOf(nodeKey(id, 1));
+    paintEmblem(c, EMBLEM.r, id, levels, tower ? { id: tower, source: medicineArt(this, tower) } : null, CONFIG.meta.upgrades[id].effect === 'tower');
+    this.emblem.refresh();
   }
 
   /** Описание экрана для проверок (`window.__pvbMeta`): улучшения с узлом, которым каждое представлено на экране, выбранное улучшение и его карточка. */
   private describe(): MetaScreenInfo {
-    const id = this.selected;
+    const still = this.shift === null && this.flight === null;
+    const touch = this.sys.game.device.input.touch;
+    const inside = (x: number, y: number, r: number): boolean => x - r >= VIEW.x && x + r <= VIEW.x + VIEW.w && y - r >= VIEW.y && y + r <= VIEW.y + VIEW.h;
     return {
       visible: this.scene.isActive(),
       sound: { ...sfx.calls },
       balance: this.balance.text,
-      selected: id,
+      selected: this.selected,
       scroll: Math.round(this.pan.x * 1000 + this.pan.y),
       view: { ...VIEW },
       zoom: this.zoom,
       selectedKey: this.selectedKey,
-      labels: this.labels.filter((l) => l.text.visible).map((l) => {
-        const c = this.toScreen(l.text.x, l.text.y);
-        return { x: c.x, y: c.y, w: l.text.displayWidth * this.zoom, h: l.text.displayHeight * this.zoom };
-      }),
+      labels: this.labels.map((l) => ({ x: MID.x + this.pan.x + l.x, y: MID.y + this.pan.y + l.y, w: l.w, h: l.h })).filter((l) => l.x > VIEW.x && l.x < VIEW.x + VIEW.w && l.y > VIEW.y && l.y < VIEW.y + VIEW.h),
       respec: { ...RESPEC },
       refund: networkRefund(),
       appear: this.appear.k,
       nodes: UPGRADE_IDS.map((nid) => {
-        const placed = LAYOUT.nodes.get(representative(nid))!;
-        const c = this.toScreen(placed.x, placed.y);
-        const r = placed.r * this.zoom;
+        const n = this.nodes.get(representative(nid));
+        const visible = this.visible.has(representative(nid));
+        const c = n ? this.toScreen(n.x, n.y) : { x: 0, y: 0 };
+        const r = n ? this.radiusOf(n) : 0;
         return {
           id: nid,
           level: metaLevel(nid),
@@ -759,9 +963,9 @@ export class UpgradesScene extends Phaser.Scene {
           price: nextPrice(nid),
           canBuy: canBuy(nid),
           open: isNodeOpen(nid),
-          visible: this.visible.has(representative(nid)),
-          // в окне сети
-          onScreen: c.x - r >= VIEW.x && c.x + r <= VIEW.x + VIEW.w && c.y - r >= VIEW.y && c.y + r <= VIEW.y + VIEW.h,
+          visible,
+          // в окне сети, стоит на месте и достаточно крупный, чтобы попасть именно в него
+          onScreen: n !== undefined && still && inside(c.x, c.y, r) && (!touch || !visible || this.tappable(n)),
           rect: { x: c.x, y: c.y, w: r * 2, h: r * 2 },
           label: { x: c.x, y: c.y, w: 0, h: 0 },
           recommended: recommendedIds().includes(nid),
@@ -774,19 +978,14 @@ export class UpgradesScene extends Phaser.Scene {
         buy: { x: BUY_CENTER.x, y: BUY_CENTER.y, w: BUY.w, h: BUY.h },
         fits: this.detailFits(),
       },
-      play: { x: PLAY.x, y: PLAY.y, w: PLAY.w, h: PLAY.h },
+      play: { x: PLAY_BTN.x, y: PLAY_BTN.y, w: PLAY_BTN.w, h: PLAY_BTN.h },
     };
   }
 
-  /** Тексты карточки помещаются: название — не выше уровня, описание и условие — выше кнопки покупки, надпись кнопки — по её ширине. */
+  /** Тексты карточки помещаются: последняя строка — выше метки «рекомендуем» и кнопки покупки, надпись кнопки — по её ширине. */
   private detailFits(): boolean {
-    const buyTop = BUY_CENTER.y - BUY.h / 2;
-    return (
-      this.detailName.y + this.detailName.height <= this.detailLevel.y &&
-      this.detailEffect.y + this.detailEffect.height <= this.detailNeed.y &&
-      this.detailNeed.y + (this.detailNeed.text === '' ? 0 : this.detailNeed.height) <= (this.detailHint.text === '' ? buyTop - 2 : this.detailHint.y) &&
-      this.buyLabel.width <= BUY.w - 12
-    );
+    const last = [this.detailNeed, this.detailResult, this.detailEffect].find((text) => text.text !== '') ?? this.detailLevel;
+    return last.y + last.height <= (this.detailHint.text === '' ? BUY_CENTER.y - BUY.h / 2 - 2 : this.detailHint.y) && this.buyLabel.displayWidth <= BUY.w - 12;
   }
 
   private style(size: number, color: string = TEXT_COLORS.main, stroke = true): Phaser.Types.GameObjects.Text.TextStyle {

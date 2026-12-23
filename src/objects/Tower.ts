@@ -1826,6 +1826,11 @@ export function createTowerArt(scene: Phaser.Scene, parent: Phaser.GameObjects.C
   return buildTowerArt(scene, parent, id, level).barrel;
 }
 
+/** Лекарство башни без основания — готовая картинка рисунка уровня I (экран «Улучшения» ставит её в ромб древа). */
+export function medicineArt(scene: Phaser.Scene, id: TowerId): HTMLCanvasElement {
+  return scene.textures.get(barrelTexture(scene, id, 1)).getSourceImage() as HTMLCanvasElement;
+}
+
 /**
  * Башня для листа образцов режима проверки (`?qa&artsheet`): legacy — прежний рисунок пилотных башен (до утверждения стиля), eyes — глаза у Таблетки независимо от theme.PILL_EYES.
  * В игре не используется.
