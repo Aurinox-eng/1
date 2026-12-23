@@ -36,11 +36,6 @@ export function rng(seed: number): () => number {
   let s = seed;
   return () => (s = (s * 16807) % 2147483647) / 2147483647;
 }
-/** Размер тени холста (`shadowBlur`) для рисунка в пикселях мира: сама она с масштабом не уменьшается, и на мелкой картинке карты тень 26 px закрыла бы полрисунка. В партии масштаб не меньше 1 — размер прежний. */
-export function blurOf(ctx: Ctx, px: number): number {
-  const m = ctx.getTransform();
-  return px * Math.min(1, Math.round(Math.hypot(m.a, m.b) * 1000) / 1000);
-}
 /** Прямой градиент из списка цветов через равные промежутки. */
 export function ramp(ctx: Ctx, x1: number, y1: number, x2: number, y2: number, ...stops: string[]): CanvasGradient {
   const g = ctx.createLinearGradient(x1, y1, x2, y2);

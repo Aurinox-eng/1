@@ -649,12 +649,11 @@ export const MAPS: Record<'roots' | 'throat' | 'nose' | 'mouth3' | 'mouth4' | 'e
   },
 };
 
-/** Своя карта каждого уровня игры: уровень 1 — «Горло», уровень 2 — «Нос», дальше по два уровня на орган. */
-export const LEVEL_MAPS: ReadonlyArray<keyof typeof MAPS> = ['throat', 'nose', 'mouth3', 'mouth4', 'ear5', 'ear6', 'skin7', 'skin8', 'lungs9', 'lungs10', 'stomach11', 'stomach12', 'intestine13', 'intestine14', 'bladder15', 'bladder16', 'kidney17', 'kidney18', 'liver19', 'liver20', 'blood21', 'blood22', 'lymph23', 'lymph24', 'bones25', 'bones26', 'heart27', 'heart28', 'brain29', 'brain30'];
-
-/** На какой карте идёт партия уровня. В режиме проверки без `&levelwaves` — всегда «корни»: прежний тестовый уровень, на котором построены проверки механик. */
+/** Какая карта у уровня: уровень 1 — «Горло», уровень 2 — «Нос», уровни 3–4 — «Рот», остальные пока «корни» (свои карты уровней 3–4 — после макетов, решение владельца 18 октября 2026).
+ *  В режиме проверки без `&levelwaves` — всегда «корни»: прежний тестовый уровень, на котором построены проверки механик. */
 export function mapOfLevel(level: number): keyof typeof MAPS {
-  return LEVEL_WAVES ? (LEVEL_MAPS[level - 1] ?? 'roots') : 'roots';
+  if (!LEVEL_WAVES) return 'roots';
+  return level === 1 ? 'throat' : level === 2 ? 'nose' : level === 3 ? 'mouth3' : level === 4 ? 'mouth4' : level === 5 ? 'ear5' : level === 6 ? 'ear6' : level === 7 ? 'skin7' : level === 8 ? 'skin8' : level === 9 ? 'lungs9' : level === 10 ? 'lungs10' : level === 11 ? 'stomach11' : level === 12 ? 'stomach12' : level === 13 ? 'intestine13' : level === 14 ? 'intestine14' : level === 15 ? 'bladder15' : level === 16 ? 'bladder16' : level === 17 ? 'kidney17' : level === 18 ? 'kidney18' : level === 19 ? 'liver19' : level === 20 ? 'liver20' : level === 21 ? 'blood21' : level === 22 ? 'blood22' : level === 23 ? 'lymph23' : level === 24 ? 'lymph24' : level === 25 ? 'bones25' : level === 26 ? 'bones26' : level === 27 ? 'heart27' : level === 28 ? 'heart28' : level === 29 ? 'brain29' : level === 30 ? 'brain30' : 'roots';
 }
 
 /** Карта, по которой сейчас идёт партия (меняется `useLevelMap` перед стартом уровня); все таблицы ниже пересчитываются вместе с ней. */
@@ -839,11 +838,7 @@ export function closePlugs(): void {
 
 /** Переключает карту на карту уровня `level` и пересчитывает рёбра, входы, расстояния до организма и закрытые клетки (если карта та же — ничего не делает). */
 export function useLevelMap(level: number): void {
-  useMap(mapOfLevel(level));
-}
-
-/** То же по имени карты: картинкам карт в меню и на выборе уровня (`mapPicture.ts`) нужны карты разных уровней подряд. */
-export function useMap(id: keyof typeof MAPS): void {
+  const id = mapOfLevel(level);
   if (id === MAP_ID && EDGES.length > 0) return;
   MAP_ID = id;
   LEVEL = MAPS[id];
