@@ -222,6 +222,8 @@ interface MapLabel {
   /** Куда отодвигать увеличенную подпись (от своего узла). */
   dx: number;
   dy: number;
+  /** Нашлось ли подписи место при нынешнем масштабе. */
+  placed: boolean;
 }
 
 /**
@@ -467,6 +469,17 @@ export class UpgradesScene extends Phaser.Scene {
     this.world.setScale(this.zoom).setPosition(cx + this.pan.x, cy + this.pan.y);
     for (const { layer, k } of this.depths) layer.setScale(1 + (this.zoom - 1) * k).setPosition(cx + this.pan.x * k, cy + this.pan.y * k);
     if (this.zoom !== this.labelsZoom) this.layoutLabels();
+    else this.trimLabels();
+  }
+
+  /** Подпись, которую режет край окна древа, не выводится, пока не войдёт в окно целиком. */
+  private trimLabels(): void {
+    for (const { text, placed } of this.labels) {
+      const w = (text.width * text.scaleX * this.zoom) / 2;
+      const h = (text.height * text.scaleY * this.zoom) / 2;
+      const at = this.toScreen(text.x, text.y);
+      text.setVisible(placed && at.x - w >= VIEW.x && at.x + w <= VIEW.x + VIEW.w && at.y - h >= VIEW.y && at.y + h <= VIEW.y + VIEW.h);
+    }
   }
 
   /**
@@ -483,13 +496,15 @@ export class UpgradesScene extends Phaser.Scene {
       const places = [0, 1].map((m) => ({ x: l.cx + (m * l.dx * l.w * (k - 1)) / 2, y: l.cy + (m * l.dy * l.h * (k - 1)) / 2 }));
       const boxAt = (c: { x: number; y: number }): Phaser.Geom.Rectangle => new Phaser.Geom.Rectangle(c.x - (l.w * k) / 2, c.y - (l.h * k) / 2, l.w * k, l.h * k);
       const place = this.zoom < LABEL_MIN_ZOOM ? undefined : places.find((c) => ![...this.nodeBoxes, ...shown].some((b) => Phaser.Geom.Intersects.RectangleToRectangle(boxAt(c), b)));
-      l.text.setScale(k).setVisible(place !== undefined);
+      l.placed = place !== undefined;
+      l.text.setScale(k);
       if (place) {
         l.text.setPosition(place.x, place.y);
         shown.push(boxAt(place));
       }
     }
     for (const s of this.stars) s.setScale(grow(STAR_PX));
+    this.trimLabels();
   }
 
   /** Сдвигает сеть так, чтобы узел улучшения оказался в середине окна (для проверок и выбора). */
@@ -753,7 +768,7 @@ export class UpgradesScene extends Phaser.Scene {
       text.setPosition(c.x, c.y);
       boxes.push(new R(c.x - w / 2, c.y - h / 2, w, h));
       const d = Math.hypot(c.x - from.x, c.y - from.y) || 1;
-      this.labels.push({ text, ring, px, sector, cx: c.x, cy: c.y, w, h, dx: (c.x - from.x) / d, dy: (c.y - from.y) / d });
+      this.labels.push({ text, ring, px, sector, cx: c.x, cy: c.y, w, h, dx: (c.x - from.x) / d, dy: (c.y - from.y) / d, placed: true });
     };
     const under = COLONY.coreR + 12;
     put('core', t('upgDamage'), TITLE_PX, 0, null, { x: 0, y: 0 }, (w, h) => [{ x: 0, y: under + h / 2 }, { x: 0, y: -under - h / 2 }, { x: -under - w / 2, y: 0 }, { x: under + w / 2, y: 0 }]);
