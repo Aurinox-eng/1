@@ -2460,6 +2460,28 @@ const OSC_SPY = () => {
 };
 
 /**
+ * Браузер не считает усилитель, в который сейчас ничего не звучит: `gain.value` замирает там, где его застал конец «тика» (0,34 вместо 0,3). Замрёт или нет, зависит от сборки мусора,
+ * на слышимый звук это не влияет: к следующему тону усилитель уже на месте. Беззвучный постоянный источник в первом созданном усилителе (общая громкость, `src/sound.ts`) держит счёт, и число читается верно.
+ */
+const GAIN_KEEPER = () => {
+  const Ctor = window.AudioContext || window.webkitAudioContext;
+  if (!Ctor) return;
+  const original = Ctor.prototype.createGain;
+  const kept = new WeakSet();
+  Ctor.prototype.createGain = function () {
+    const node = original.call(this);
+    if (!kept.has(this)) {
+      kept.add(this);
+      const silent = this.createConstantSource();
+      silent.offset.value = 0;
+      silent.connect(node);
+      silent.start();
+    }
+    return node;
+  };
+};
+
+/**
  * Звук (пункт 6 плана тестировщика, решение владельца 15 октября 2026): в стресс-сценарии (40 башен, ≈ 200 бактерий, ×3) одновременно звучит не больше `feedback.soundMaxVoices` тонов
  * (с запасом на тоны одного составного звука); с выключенным звуком (`pvb.sound` = 0 в хранилище) не создаётся ни одного тона, а в состоянии игры muted = true.
  */
@@ -2591,6 +2613,7 @@ async function runSettings(browser, baseUrl) {
   const step = readConfigNumber('settings', 'volumeStep');
   const context = await newDeviceContext(browser, VIEWPORTS.desktop, 'ru');
   await context.addInitScript(OSC_SPY);
+  await context.addInitScript(GAIN_KEEPER);
   const info = (page) => page.evaluate(() => window.__pvbSettings.get());
   const stored = (page) => page.evaluate(() => JSON.parse(window.localStorage.getItem('pvb.settings') ?? 'null'));
   // ---- (А) громкость в меню
@@ -2600,7 +2623,7 @@ async function runSettings(browser, baseUrl) {
   u = await app.waitButton('menu', 'volumeTrack', 'окно «Настройки»');
   let w = await info(app.page);
   check(`${p} громкость по умолчанию ${w.volume} % (в config.ts ${def}), режим без вспышек выключен (${w.calm})`, w.open && w.volume === def && w.calm === false, JSON.stringify(w));
-  // усилитель идёт к громкости плавно (`settings.volumeRampSec`), а первые секунды меню рисует фон и на сервере отвечает с задержкой: ждём, пока дойдёт, не дольше 5 с
+  // усилитель идёт к громкости плавно (`settings.volumeRampSec`), сервер отвечает с задержкой: ждём, пока дойдёт, не дольше 5 с
   const settled = async (volume) => {
     const until = Date.now() + 5000;
     let s = await info(app.page);
