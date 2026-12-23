@@ -1,9 +1,8 @@
 import Phaser from 'phaser';
-import { artImage, bakeCanvasArt, squareBox } from '../art';
 import { ellipseReach, LABEL, nodeRadius, paintAtom, paintEmblem, type AtomLabel } from '../atomArt';
 import { placeLabels, type LabelWish } from '../atomLabels';
 import { ATOM, ATOM_TOWERS, atomLayout, atomNodes, atomRim, mixLayout, towerNodeKey, type AtomLayout, type AtomNode, type AtomTower } from '../atomLayout';
-import { ELLIPSE, paintSpace, paintSpark, TILTS, type NodeState } from '../atomParts';
+import { ELLIPSE, paintSpace, TILTS, type NodeState } from '../atomParts';
 import { CONFIG, type UpgradeEffect } from '../config';
 import { QA_MODE } from '../debug';
 import { exposeMetaDebug, buyNode, canBuy, dnaAtCap, isBranchOpen, isLevelBeaten, isLevelOpen, isNodeOpen, isRingOpen, markSeen, towerGateOpen, metaDna, metaLevel, networkRefund, nextNodeOf, nextPrice, nodeAvailable, nodeBought, nodeVisible, requirementMet, requirementOf, resetNetwork, towerNodeId, towerOwned, wasMet, type MetaScreenInfo } from '../meta';
@@ -18,24 +17,16 @@ import { currentLevel, favoriteBranch } from '../progress';
 import { setScreenInfo } from '../screens';
 import { settings } from '../settings';
 import { COLORS, FONT, TEXT_COLORS } from '../theme';
+import { DETAIL, DETAIL_MID, HEAD_Y, MENU_BTN, MID, PLAY_BTN, sceneCanvas, spaceBackdrop, Sparks, Tip, VIEW, viewFrame, viewMask } from '../ui/atomUi';
 import { buttonImage, panelImage } from '../ui/skin';
 
 const { width: W } = CONFIG.screen;
 
-/**
- * Раскладка (экран игры 1280×720): слева почти на всю высоту — окно древа (двигается пальцем и мышью, масштаб — щипком и колесом), над ним сброс и заголовок;
- * справа очки ДНК, карточка выбранного узла, «В меню» и «Играть».
- */
-const VIEW = { x: 20, y: 72, w: 850, h: 632 };
-const MID = { x: VIEW.x + VIEW.w / 2, y: VIEW.y + VIEW.h / 2 };
-const DETAIL = { x: 890, y: 72, w: 370, h: 538 };
-const DETAIL_MID = DETAIL.x + DETAIL.w / 2;
+/** Кнопка покупки внизу карточки. */
 const BUY = { w: 334, h: 64 };
 const BUY_CENTER = { x: DETAIL_MID, y: DETAIL.y + DETAIL.h - 18 - BUY.h / 2 };
-const MENU = { x: 965, y: 665, w: 150, h: 78 };
-const PLAY = { x: 1156, y: 665, w: 208, h: 78 };
 /** Кнопка сброса сети (бесплатный сброс между попытками; решение владельца 26 октября 2026, сообщение 3, п. 4.2; с надписью — сообщение 6, п. 3): вне окна сети — узлы под ней не закрываются (сообщение 1 от 28 октября 2026, п. 5). */
-const RESPEC = { x: 104, y: 36, w: 168, h: 48 };
+const RESPEC = { x: 104, y: HEAD_Y, w: 168, h: 48 };
 /** «Весь атом»: возвращает общий вид, когда древо приближено. */
 const WHOLE = { x: VIEW.x + 46, y: VIEW.y + VIEW.h - 46, r: 32 };
 /** Картинка древа больше окна на этот запас с каждой стороны: небольшой сдвиг обходится без перерисовки. */
@@ -62,9 +53,6 @@ const GROW_MS = 380;
 const FLASH_MS = 520;
 /** Перерисовка во время щипка и перелёта — не чаще, мс: между ними картинка растягивается. */
 const REPAINT_MS = 70;
-/** Электроны на наклонных орбитах: по два на каждой, оборот за столько секунд. */
-const SPARKS = 6;
-const SPARK_TURN_SEC = 26;
 /** Появление нового кольца после победы, мс (не дольше 1,5 с — решение владельца 22 декабря 2026, сообщение N, п. 5.2). */
 const RING_APPEAR_MS = 1200;
 
@@ -212,10 +200,10 @@ export class UpgradesScene extends Phaser.Scene {
   private labelsFor = '';
   /** Поверх картинки: электроны, волна нового кольца, вспышка покупки, обод узла под мышью. */
   private world!: Phaser.GameObjects.Container;
-  private sparks: Phaser.GameObjects.Image[] = [];
+  private sparks!: Sparks;
   private hoverRing!: Phaser.GameObjects.Graphics;
   private hoverKey: string | null = null;
-  private tip!: { box: Phaser.GameObjects.Graphics; text: Phaser.GameObjects.Text };
+  private tip!: Tip;
   /** Когда появился каждый новый узел (часы сцены): растёт за `GROW_MS`. */
   private born = new Map<string, number>();
   /** Кольца, открытые победой и ещё не показанные на этом экране: их узлы появляются вместе; доля появления 0–1. */
@@ -269,7 +257,6 @@ export class UpgradesScene extends Phaser.Scene {
     this.visible = new Set();
     this.starKeys = [];
     this.born = new Map();
-    this.sparks = [];
     this.hoverKey = null;
     this.dragFrom = null;
     this.pinchFrom = null;
@@ -282,45 +269,37 @@ export class UpgradesScene extends Phaser.Scene {
     this.selected = 'damage';
     this.selectedKey = representative('damage');
     this.cameras.main.setBackgroundColor(COLORS.background);
-    this.add.text(MID.x, 36, t('upgradesTitle'), this.style(42, TEXT_COLORS.accent)).setOrigin(0.5);
-    this.balance = this.add.text(DETAIL_MID, 36, '', this.style(30)).setOrigin(0.5);
+    spaceBackdrop(this);
+    this.add.text(MID.x, HEAD_Y, t('upgradesTitle'), this.style(42, TEXT_COLORS.accent)).setOrigin(0.5);
+    this.balance = this.add.text(DETAIL_MID, HEAD_Y, '', this.style(30)).setOrigin(0.5);
 
     this.buildField();
     this.listen();
     this.buildRespec();
     this.buildDetail();
-    this.addButton(PLAY, t('upgPlay'), 'go', 36, () => (this.from === 'menu' ? this.scene.start('Levels') : this.scene.start('Game', { level: this.nextLevelToPlay() })));
-    this.addButton(MENU, t('toMenu'), 'calm', 28, () => this.scene.start('Menu'));
+    this.addButton(PLAY_BTN, t('upgPlay'), 'go', 36, () => (this.from === 'menu' ? this.scene.start('Levels') : this.scene.start('Game', { level: this.nextLevelToPlay() })));
+    this.addButton(MENU_BTN, t('toMenu'), 'calm', 28, () => this.scene.start('Menu'));
     this.refresh();
     this.showFreshRings();
     this.paint();
 
     exposeMetaDebug(() => this.describe());
     if (QA_MODE) window.__pvbUpgrades = { focus: (id: string) => this.focus(id) };
-    setScreenInfo(() => (this.scene.isActive() ? { scene: 'upgrades', buttons: { play: PLAY, menu: MENU, respec: { ...RESPEC } }, texts: [this.balance.text, this.respecLabel.text] } : null));
+    setScreenInfo(() => (this.scene.isActive() ? { scene: 'upgrades', buttons: { play: PLAY_BTN, menu: MENU_BTN, respec: { ...RESPEC } }, texts: [this.balance.text, this.respecLabel.text] } : null));
   }
 
   // ───────────── окно древа ─────────────
 
   private buildField(): void {
-    const canvas = (key: string, w: number, h: number): Phaser.Textures.CanvasTexture => {
-      if (this.textures.exists(key)) this.textures.remove(key);
-      return this.textures.createCanvas(key, w, h)!;
-    };
-    this.canvas = canvas(FIELD.key, FIELD.w, FIELD.h);
-    this.emblem = canvas(EMBLEM.key, DETAIL.w, EMBLEM.h);
-    // картинка древа большая и нужна только здесь
-    this.events.once(Phaser.Scenes.Events.SHUTDOWN, () => {
-      for (const key of [FIELD.key, EMBLEM.key]) this.textures.remove(key);
-    });
-    const mask = this.make.graphics({ x: 0, y: 0 }, false).fillStyle(0xffffff, 1).fillRoundedRect(VIEW.x, VIEW.y, VIEW.w, VIEW.h, 18).createGeometryMask();
+    this.canvas = sceneCanvas(this, FIELD.key, FIELD.w, FIELD.h);
+    this.emblem = sceneCanvas(this, EMBLEM.key, DETAIL.w, EMBLEM.h);
+    const mask = viewMask(this);
     this.field = this.add.image(MID.x, MID.y, FIELD.key).setMask(mask);
     this.world = this.add.container(MID.x, MID.y).setMask(mask);
-    const spark = bakeCanvasArt(this, 'atom-spark', squareBox(14), (ctx) => paintSpark(ctx, 14), 1);
-    for (let i = 0; i < SPARKS; i++) this.sparks.push(artImage(this, spark, squareBox(14)));
+    this.sparks = new Sparks(this);
     this.hoverRing = this.add.graphics();
-    this.world.add([...this.sparks, this.hoverRing]);
-    this.add.graphics().lineStyle(3, 0x4f80d4, 1).strokeRoundedRect(VIEW.x, VIEW.y, VIEW.w, VIEW.h, 18);
+    this.world.add([...this.sparks.images, this.hoverRing]);
+    viewFrame(this);
 
     this.wholeButton = this.add.container(WHOLE.x, WHOLE.y).setVisible(false);
     const icon = this.add.graphics();
@@ -330,10 +309,7 @@ export class UpgradesScene extends Phaser.Scene {
     icon.fillStyle(COLORS.gold, 1).fillCircle(0, 0, 5);
     this.wholeButton.add(icon);
 
-    const text = this.add.text(0, 0, '', this.style(22, TEXT_COLORS.main, false)).setOrigin(0.5).setVisible(false);
-    const box = this.add.graphics().setVisible(false);
-    this.tip = { box, text };
-    this.children.moveBelow(box as Phaser.GameObjects.GameObject, text as Phaser.GameObjects.GameObject);
+    this.tip = new Tip(this);
   }
 
   /** Точки наклонной орбиты с большой полуосью `r`. */
@@ -529,19 +505,12 @@ export class UpgradesScene extends Phaser.Scene {
     this.paint();
   }
 
-  /** Электроны бегут по наклонным орбитам и проходят за атомами; в режиме «Без вспышек и тряски» стоят на концах орбит. */
+  /** Электроны бегут по наклонным орбитам и проходят за атомами. */
   private moveSparks(): void {
-    const reach = ellipseReach(this.layout, this.zoom);
-    const turn = settings.calm ? 0 : (this.time.now / 1000 / SPARK_TURN_SEC) * Math.PI * 2;
-    this.sparks.forEach((spark, i) => {
-      const a = turn + (i % 2) * Math.PI;
-      const tilt = (TILTS[i >> 1] * Math.PI) / 180;
-      const [ex, ey] = [Math.cos(a) * reach, Math.sin(a) * reach * ELLIPSE];
-      const x = ex * Math.cos(tilt) - ey * Math.sin(tilt);
-      const y = ex * Math.sin(tilt) + ey * Math.cos(tilt);
+    this.sparks.move(0, 0, ellipseReach(this.layout, this.zoom), this.zoom, (x, y) => {
       let room = Math.hypot(x, y) - this.layout.coreRadius;
       for (const at of this.layout.towers) room = Math.min(room, Math.hypot(x - Math.cos(at.angle) * at.dist, y - Math.sin(at.angle) * at.dist) - at.radius * 0.94);
-      spark.setPosition(x, y).setScale(1 / this.zoom).setAlpha(Phaser.Math.Clamp((room * this.zoom) / 12, 0, 1));
+      return room;
     });
   }
 
@@ -584,8 +553,7 @@ export class UpgradesScene extends Phaser.Scene {
     this.hoverRing.clear();
     // имя уже подписано рядом с узлом — хватит обода
     const named = key !== null && this.labels.some((l) => l.key === key || towerNodeKey(l.key) === key);
-    this.tip.box.clear().setVisible(key !== null && !named);
-    this.tip.text.setVisible(key !== null && !named);
+    this.tip.hide();
     if (key === null) return;
     const n = this.nodes.get(key)!;
     const r = this.radiusOf(n);
@@ -595,14 +563,7 @@ export class UpgradesScene extends Phaser.Scene {
     const tower = towerOf(key);
     const node = NET.nodes.get(key)!;
     const name = t(nameKey(node.upgrade));
-    const { box, text } = this.tip;
-    text.setText(tower && node.ring !== 0 ? `${t(`tower${tower[0].toUpperCase()}${tower.slice(1)}` as TextKey)}: ${name}` : name);
-    const w = text.width + 24;
-    const h = 34;
-    const x = Phaser.Math.Clamp(at.x, VIEW.x + w / 2 + 6, VIEW.x + VIEW.w - w / 2 - 6);
-    const y = at.y - r - 14 - h / 2 < VIEW.y + 4 ? at.y + r + 14 + h / 2 : at.y - r - 14 - h / 2;
-    text.setPosition(x, y);
-    box.fillStyle(0x0b1638, 0.96).fillRoundedRect(x - w / 2, y - h / 2, w, h, 10).lineStyle(2, 0x6f9de6, 1).strokeRoundedRect(x - w / 2, y - h / 2, w, h, 10);
+    this.tip.show(tower && node.ring !== 0 ? `${t(`tower${tower[0].toUpperCase()}${tower.slice(1)}` as TextKey)}: ${name}` : name, at.x, at.y, r);
   }
 
   /** Радиус узла на экране, пикселей. */
@@ -962,7 +923,7 @@ export class UpgradesScene extends Phaser.Scene {
         buy: { x: BUY_CENTER.x, y: BUY_CENTER.y, w: BUY.w, h: BUY.h },
         fits: this.detailFits(),
       },
-      play: { x: PLAY.x, y: PLAY.y, w: PLAY.w, h: PLAY.h },
+      play: { x: PLAY_BTN.x, y: PLAY_BTN.y, w: PLAY_BTN.w, h: PLAY_BTN.h },
     };
   }
 

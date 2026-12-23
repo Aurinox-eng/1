@@ -19,12 +19,8 @@
       body {
         margin: 0;
         height: 100%;
-        /* Тёмный фон с мягким свечением и узором из «клеточек»: он виден по краям, когда окно не 16:9 (вместо чёрных полос) */
-        background:
-          radial-gradient(ellipse at 50% 38%, rgba(60, 110, 200, 0.3), transparent 62%),
-          radial-gradient(circle at 12% 88%, rgba(255, 77, 94, 0.12), transparent 38%),
-          linear-gradient(180deg, #0d1730, #070e20);
-        background-color: #0b1020;
+        /* Тёмно-синий, как края фона игры (`paintSpace`): он виден по сторонам, когда окно не 16:9 (вместо чёрных полос); поверх — узор из точек */
+        background: #091129;
         overflow: hidden;
         /* Запрещаем прокрутку, зум и выделение на телефоне: игра управляется касаниями */
         touch-action: none;

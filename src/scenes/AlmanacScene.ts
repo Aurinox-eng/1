@@ -9,6 +9,8 @@ import { isLevelOpen, wasMet } from '../meta';
 import { isTowerOpen, levelKinds } from '../progress';
 import { addButton, setScreenInfo, textStyle, type Rect, type ScreenInfo } from '../screens';
 import { COLORS, SMALL_FONT, TEXT_COLORS, fitText, fs } from '../theme';
+import { spaceBackdrop } from '../ui/atomUi';
+import { buttonImage, rowImage } from '../ui/skin';
 
 const { width: W, height: H } = CONFIG.screen;
 
@@ -156,7 +158,8 @@ export class AlmanacScene extends Phaser.Scene {
   private list!: Phaser.GameObjects.Container;
   private scrollY = 0;
   private maxScroll = 0;
-  private tabGraphics!: Phaser.GameObjects.Graphics;
+  /** Вкладка: картинка выбранной и остальных. */
+  private tabArt: Partial<Record<Tab, { on: Phaser.GameObjects.Image; off: Phaser.GameObjects.Image }>> = {};
   private tabRects: Record<Tab, Rect> = { towers: { x: 0, y: 0, w: 0, h: 0 }, bacteria: { x: 0, y: 0, w: 0, h: 0 }, bosses: { x: 0, y: 0, w: 0, h: 0 } };
   private backRect: Rect = { x: 0, y: 0, w: 0, h: 0 };
   private rowTexts: string[] = [];
@@ -177,11 +180,10 @@ export class AlmanacScene extends Phaser.Scene {
   create(): void {
     this.cameras.main.setBackgroundColor(COLORS.background);
     // Сплошной фон: под экраном может стоять приостановленная партия
-    this.add.rectangle(W / 2, H / 2, W, H, COLORS.background, 1).setDepth(-1);
+    spaceBackdrop(this).setDepth(-1);
     this.add.text(W / 2, 40, t('almanacTitle'), textStyle(46, TEXT_COLORS.accent)).setOrigin(0.5);
-    this.backRect = addButton(this, { x: 130, y: 44, w: 190, h: 64, label: t('almBack'), fontSize: 32, fill: 0x2a3550, line: 0x4a5c82, onTap: () => this.leave() });
+    this.backRect = addButton(this, { x: 130, y: 44, w: 190, h: 64, label: t('almBack'), fontSize: 32, tone: 'calm', onTap: () => this.leave() });
 
-    this.tabGraphics = this.add.graphics();
     const count = (tab: Tab, ids: string[]): { n: number; m: number } => ({ n: ids.filter((id) => isOpenEntry(tab, id)).length, m: ids.length });
     this.tabRects.towers = this.addTab(W / 2 - 280, 100, 'towers', t('almTabTowers', count('towers', TOWERS)));
     this.tabRects.bacteria = this.addTab(W / 2, 100, 'bacteria', t('almTabBacteria', count('bacteria', KINDS)));
@@ -211,6 +213,7 @@ export class AlmanacScene extends Phaser.Scene {
   private addTab(x: number, y: number, tab: Tab, label: string): Rect {
     const w = 260;
     const h = 56;
+    this.tabArt[tab] = { on: buttonImage(this, { x, y, w, h }, 'main'), off: buttonImage(this, { x, y, w, h }, 'calm') };
     const text = this.add.text(x, y, label, textStyle(30)).setOrigin(0.5);
     fitText(text, w - 16);
     this.add
@@ -221,13 +224,9 @@ export class AlmanacScene extends Phaser.Scene {
   }
 
   private drawTabs(): void {
-    const g = this.tabGraphics;
-    g.clear();
-    for (const tab of ['towers', 'bacteria', 'bosses'] as Tab[]) {
-      const r = this.tabRects[tab];
-      const on = tab === this.tab;
-      g.fillStyle(on ? 0x2a5c9a : 0x1b2a4a, 1).fillRoundedRect(r.x - r.w / 2, r.y - r.h / 2, r.w, r.h, 14);
-      g.lineStyle(3, on ? COLORS.gold : 0x3a5f9c, 1).strokeRoundedRect(r.x - r.w / 2, r.y - r.h / 2, r.w, r.h, 14);
+    for (const [tab, art] of Object.entries(this.tabArt)) {
+      art.on.setVisible(tab === this.tab);
+      art.off.setVisible(tab !== this.tab);
     }
   }
 
@@ -264,11 +263,8 @@ export class AlmanacScene extends Phaser.Scene {
   private addRow(tab: Tab, id: string, y: number): number {
     const key = cap(id);
     const open = isOpenEntry(tab, id);
-    const g = this.add.graphics();
-    this.list.add(g);
-    g.fillStyle(0x14264b, 1).fillRoundedRect(0, y + 4, LIST.w, ROW_H - 8, 14);
-    g.lineStyle(2, 0x3a5f9c, 1).strokeRoundedRect(0, y + 4, LIST.w, ROW_H - 8, 14);
     if (!open) {
+      this.addPlate(y, ROW_H, false);
       const closed = t('almBacClosed');
       this.rowTexts.push(closed);
       this.list.add(this.add.text(NAME_X, y + ROW_H / 2, closed, { ...textStyle(24, TEXT_COLORS.soft, false), fontStyle: 'normal' }).setOrigin(0, 0.5));
@@ -299,11 +295,7 @@ export class AlmanacScene extends Phaser.Scene {
     if (noteText) this.list.add(noteText);
     const content = (lineText?.height ?? 0) + (noteText ? 4 + noteText.height : 0);
     const rowH = Math.max(ROW_H, Math.ceil(content) + 24);
-    if (rowH > ROW_H) {
-      g.clear();
-      g.fillStyle(0x14264b, 1).fillRoundedRect(0, y + 4, LIST.w, rowH - 8, 14);
-      g.lineStyle(2, 0x3a5f9c, 1).strokeRoundedRect(0, y + 4, LIST.w, rowH - 8, 14);
-    }
+    this.addPlate(y, rowH, true);
     const cy = y + rowH / 2;
     const top = cy - content / 2;
     lineText?.setY(top);
@@ -317,7 +309,7 @@ export class AlmanacScene extends Phaser.Scene {
       // Значок босса — вид-основа в кольце своего цвета
       const boss = CONFIG.bosses[id as BossId];
       this.list.add(this.bacteriumIcon(boss.base as BacteriumKind, ICON_X, cy, 30));
-      g.lineStyle(4, boss.color, 1).strokeCircle(ICON_X, cy, 36);
+      this.list.add(this.add.graphics().lineStyle(4, boss.color, 1).strokeCircle(ICON_X, cy, 36));
       return rowH;
     }
     if (tab === 'towers') {
@@ -341,6 +333,11 @@ export class AlmanacScene extends Phaser.Scene {
       this.marks[kind] = { good, bad: allOthers ? 'all' : bad };
     }
     return rowH;
+  }
+
+  /** Пластина ряда — под всем его содержимым; закрытая запись — тусклая. */
+  private addPlate(y: number, h: number, open: boolean): void {
+    this.list.addAt(rowImage(this, LIST.w, h - 8, open).setPosition(LIST.w / 2, y + h / 2), 0);
   }
 
   /** Подпись и ряд значков справа в строке; значки создаются без позиции и расставляются здесь. */

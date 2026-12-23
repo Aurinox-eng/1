@@ -95,10 +95,10 @@ export function paintTilts(c: C2, reach: number, px: number): void {
   }
 }
 
-/** Ядро радиуса `r`: золотой шар в тёмном воротнике с насечками. */
-export function paintNucleus(c: C2, r: number, px: number): void {
-  c.fillStyle = radial(c, 0, 0, r * 3, [[0, 'rgba(255,214,96,0.55)'], [0.35, 'rgba(255,205,80,0.34)'], [1, 'rgba(255,205,80,0)']]);
-  disc(c, 0, 0, r * 3);
+/** Ядро радиуса `r`: золотой шар в тёмном воротнике с насечками; `spread` — докуда доходит его свет. */
+export function paintNucleus(c: C2, r: number, px: number, spread = r * 3): void {
+  c.fillStyle = radial(c, 0, 0, spread, [[0, 'rgba(255,214,96,0.55)'], [0.35, 'rgba(255,205,80,0.34)'], [1, 'rgba(255,205,80,0)']]);
+  disc(c, 0, 0, spread);
   c.fill();
   c.fillStyle = '#0d1a40';
   disc(c, 0, 0, r + 15);
@@ -176,6 +176,41 @@ export function nodeStamp(state: NodeState, key: boolean, r: number): HTMLCanvas
   });
 }
 
+/** Ромб со скруглёнными углами: `r` — половина диагонали. */
+export function rhombPath(c: C2, r: number, corner: number): void {
+  const side = r * Math.SQRT2;
+  c.save();
+  c.rotate(Math.PI / 4);
+  c.beginPath();
+  c.roundRect(-side / 2, -side / 2, side, side, corner);
+  c.restore();
+}
+
+/** Ромб башни или раздела меню со светом вокруг: золотой обод — своё, зелёный — можно взять, голубой — остальное. `half` — половина диагонали, `u` — толщина линий. */
+export function paintRhomb(c: C2, half: number, u: number, state: NodeState, selected = false): void {
+  const glow = GLOW[state];
+  c.fillStyle = radial(c, 0, 0, half * 1.5, [[0, `${glow}0.6)`], [0.55, `${glow}0.34)`], [1, `${glow}0)`]]);
+  disc(c, 0, 0, half * 1.5);
+  c.fill();
+  rhombPath(c, half + 5 * u, 11 * u);
+  c.fillStyle = COLOR.dark;
+  c.fill();
+  rhombPath(c, half, 8 * u);
+  const g = c.createLinearGradient(0, -half, 0, half);
+  g.addColorStop(0, state === 'bought' ? '#4a7fe6' : '#2b4c9a');
+  g.addColorStop(1, state === 'bought' ? '#1a357c' : '#132659');
+  c.fillStyle = g;
+  c.fill();
+  c.lineWidth = Math.max(1.8, 4 * u);
+  c.strokeStyle = state === 'bought' ? COLOR.gold : state === 'ready' ? COLOR.ready : COLOR.line;
+  c.stroke();
+  if (!selected) return;
+  rhombPath(c, half + Math.max(3.5, 8 * u), 13 * u);
+  c.lineWidth = Math.max(2, 3.2 * u);
+  c.strokeStyle = '#ffffff';
+  c.stroke();
+}
+
 /** Контур пятиконечной звезды радиуса `r`. */
 export function starPath(c: C2, x: number, y: number, r: number): void {
   c.beginPath();
@@ -187,10 +222,16 @@ export function starPath(c: C2, x: number, y: number, r: number): void {
   c.closePath();
 }
 
-/** Небо окна древа за атомом: тёмно-синее, светлее к середине. */
+/** Небо за атомом: тёмно-синее, светлее к середине; по всем краям — один цвет, тот же, что у страницы вокруг игры (`index.html`). */
 export function paintSpace(c: C2, w: number, h: number): void {
-  c.fillStyle = radial(c, w / 2, h / 2, w * 0.62, [[0, '#12255a'], [1, '#091129']]);
+  c.save();
+  c.fillStyle = '#091129';
   c.fillRect(0, 0, w, h);
+  c.translate(w / 2, h / 2);
+  c.scale(w / 2, h / 2);
+  c.fillStyle = radial(c, 0, 0, 1, [[0, '#13275e'], [0.5, '#0f1f4c'], [1, '#091129']]);
+  c.fillRect(-1, -1, 2, 2);
+  c.restore();
 }
 
 /** Электрон, бегущий по наклонной орбите: светлая точка со свечением, `r` — радиус свечения. */

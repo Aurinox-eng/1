@@ -1,4 +1,6 @@
 import Phaser from 'phaser';
+import { artImage, bakeCanvasArt, squareBox } from '../art';
+import { nodeStamp } from '../atomParts';
 import { CONFIG } from '../config';
 import { QA_MODE } from '../debug';
 import { fullscreenAvailable, fullscreenOn, onFullscreenChange, toggleFullscreen } from '../fullscreen';
@@ -6,6 +8,7 @@ import { t } from '../i18n';
 import { clampVolume, setCalm, setMusic, setVolume, settings } from '../settings';
 import { sfx } from '../sound';
 import { COLORS, FONT, TEXT_COLORS } from '../theme';
+import { buttonImage, panelImage, SHADE } from './skin';
 
 const { width: W, height: H } = CONFIG.screen;
 
@@ -70,6 +73,17 @@ const SWITCH = { w: 112, h: 56 };
 /** Нижние кнопки: «На весь экран» и «Закрыть» рядом; без первой «Закрыть» стоит по центру. */
 const BOTTOM = { w: 320, h: 80, gap: 20 };
 
+/** Ручка ползунка: золотой шар в тёмном воротнике. */
+function knobImage(scene: Phaser.Scene, y: number): Phaser.GameObjects.Image {
+  const box = squareBox(TRACK.knob * 1.24 + 2);
+  const key = bakeCanvasArt(scene, 'settings-knob', box, (c) => {
+    const art = nodeStamp('bought', false, TRACK.knob * 2);
+    const half = art.width / 4;
+    c.drawImage(art, -half, -half, half * 2, half * 2);
+  }, 1);
+  return artImage(scene, key, box).setPosition(TRACK.x0, y);
+}
+
 let current: SettingsWindow | null = null;
 
 if (QA_MODE) {
@@ -87,6 +101,8 @@ if (QA_MODE) {
 export class SettingsWindow {
   private readonly box: Phaser.GameObjects.Container;
   private readonly sliderGfx: Phaser.GameObjects.Graphics;
+  private readonly volumeKnob: Phaser.GameObjects.Image;
+  private readonly musicKnob: Phaser.GameObjects.Image;
   private readonly switchGfx: Phaser.GameObjects.Graphics;
   private readonly valueText: Phaser.GameObjects.Text;
   private readonly musicGfx: Phaser.GameObjects.Graphics;
@@ -99,7 +115,7 @@ export class SettingsWindow {
   private dragId: number | null = null;
   private closed = false;
   /** Кнопка «На весь экран» (null — браузер полный экран не поддерживает) и отписка от смены режима. */
-  private fullGfx: Phaser.GameObjects.Graphics | null = null;
+  private full: { on: Phaser.GameObjects.Image; off: Phaser.GameObjects.Image } | null = null;
   private readonly offFullscreen: () => void;
 
   constructor(
@@ -111,14 +127,14 @@ export class SettingsWindow {
     current = this;
     const stop = (event: Phaser.Types.Input.EventData): void => event.stopPropagation();
     const items: Phaser.GameObjects.GameObject[] = [];
-    items.push(scene.add.rectangle(W / 2, H / 2, W, H, 0x000000, 0.82));
+    items.push(scene.add.rectangle(W / 2, H / 2, W, H, SHADE.color, SHADE.alpha));
     items.push(
       scene.add
         .zone(W / 2, H / 2, W, H)
         .setInteractive()
         .on('pointerdown', (_p: Phaser.Input.Pointer, _x: number, _y: number, e: Phaser.Types.Input.EventData) => stop(e)),
     );
-    items.push(scene.add.rectangle(PLATE.x, PLATE.y, PLATE.w, PLATE.h, COLORS.panel, 1).setStrokeStyle(4, COLORS.panelLine, 1));
+    items.push(panelImage(scene, PLATE.x - PLATE.w / 2, PLATE.y - PLATE.h / 2, PLATE.w, PLATE.h));
     items.push(this.label(PLATE.x, ROW.title, t('settingsTitle'), 52, TEXT_COLORS.accent, 0.5));
 
     // Громкость: подпись слева, значение справа; ниже «−», ползунок, «+»
@@ -126,7 +142,8 @@ export class SettingsWindow {
     this.valueText = this.label(RIGHT, ROW.volume, '', 34, TEXT_COLORS.accent, 1);
     items.push(this.valueText);
     this.sliderGfx = scene.add.graphics();
-    items.push(this.sliderGfx);
+    this.volumeKnob = knobImage(scene, ROW.slider);
+    items.push(this.sliderGfx, this.volumeKnob);
     const step = CONFIG.settings.volumeStep;
     items.push(...this.roundButton(LEFT + HIT / 2, ROW.slider, '−', 'minus', () => this.changeVolume(settings.volume - step)));
     items.push(...this.roundButton(RIGHT - HIT / 2, ROW.slider, '+', 'plus', () => this.changeVolume(settings.volume + step)));
@@ -148,7 +165,8 @@ export class SettingsWindow {
     this.musicText = this.label(RIGHT, ROW.music, '', 34, TEXT_COLORS.accent, 1);
     items.push(this.musicText);
     this.musicGfx = scene.add.graphics();
-    items.push(this.musicGfx);
+    this.musicKnob = knobImage(scene, ROW.musicSlider);
+    items.push(this.musicGfx, this.musicKnob);
     items.push(...this.roundButton(LEFT + HIT / 2, ROW.musicSlider, '−', 'musicMinus', () => this.changeMusic(settings.music - step)));
     items.push(...this.roundButton(RIGHT - HIT / 2, ROW.musicSlider, '+', 'musicPlus', () => this.changeMusic(settings.music + step)));
     items.push(
@@ -194,10 +212,11 @@ export class SettingsWindow {
     const shift = full ? (BOTTOM.w + BOTTOM.gap) / 2 : 0;
     if (full) {
       const r: Rect = { x: PLATE.x - shift, y: ROW.close, w: BOTTOM.w, h: BOTTOM.h };
-      this.fullGfx = scene.add.graphics();
+      this.full = { on: buttonImage(scene, r, 'go'), off: buttonImage(scene, r, 'calm') };
       let downId: number | null = null;
       items.push(
-        this.fullGfx,
+        this.full.on,
+        this.full.off,
         this.label(r.x, r.y, t('settingsFullscreen'), 34, TEXT_COLORS.main, 0.5),
         scene.add
           .zone(r.x, r.y, r.w, r.h)
@@ -221,10 +240,7 @@ export class SettingsWindow {
 
     // «Закрыть»
     const close: Rect = { x: PLATE.x + shift, y: ROW.close, w: BOTTOM.w, h: BOTTOM.h };
-    const g = scene.add.graphics();
-    g.fillStyle(0x2a3550, 1).fillRoundedRect(close.x - close.w / 2, close.y - close.h / 2, close.w, close.h, 18);
-    g.lineStyle(4, 0x4a5c82, 1).strokeRoundedRect(close.x - close.w / 2, close.y - close.h / 2, close.w, close.h, 18);
-    items.push(g, this.label(close.x, close.y, t('settingsClose'), 34, TEXT_COLORS.main, 0.5));
+    items.push(buttonImage(scene, close, 'calm'), this.label(close.x, close.y, t('settingsClose'), 34, TEXT_COLORS.main, 0.5));
     items.push(
       scene.add
         .zone(close.x, close.y, close.w, close.h)
@@ -324,50 +340,41 @@ export class SettingsWindow {
   /** Ползунок, значение и переключатель по текущим настройкам. */
   private redraw(): void {
     if (this.closed) return;
-    this.drawFullscreenButton();
+    // «На весь экран»: в полном экране — зелёная, как включённый переключатель
+    this.full?.on.setVisible(fullscreenOn());
+    this.full?.off.setVisible(!fullscreenOn());
     this.valueText.setText(t('settingsVolumeValue', { n: settings.volume }));
     this.musicText.setText(t('settingsVolumeValue', { n: settings.music }));
-    this.drawSlider(this.sliderGfx, ROW.slider, settings.volume);
-    this.drawSlider(this.musicGfx, ROW.musicSlider, settings.music);
+    this.drawSlider(this.sliderGfx, this.volumeKnob, ROW.slider, settings.volume);
+    this.drawSlider(this.musicGfx, this.musicKnob, ROW.musicSlider, settings.music);
     const s = this.switchGfx.clear();
     const on = settings.calm;
     const sx = RIGHT - SWITCH.w;
     const sy = ROW.calm - SWITCH.h / 2;
-    s.fillStyle(on ? 0x2a8a4a : 0x2a3550, 1).fillRoundedRect(sx, sy, SWITCH.w, SWITCH.h, SWITCH.h / 2);
-    s.lineStyle(4, on ? COLORS.merge : 0x4a5c82, 1).strokeRoundedRect(sx, sy, SWITCH.w, SWITCH.h, SWITCH.h / 2);
-    const r = SWITCH.h / 2 - 8;
-    s.fillStyle(on ? 0xffffff : 0x9fb3d9, 1).fillCircle(on ? sx + SWITCH.w - SWITCH.h / 2 : sx + SWITCH.h / 2, ROW.calm, r);
+    s.fillStyle(on ? 0x24804a : 0x14224a, 1).fillRoundedRect(sx, sy, SWITCH.w, SWITCH.h, SWITCH.h / 2);
+    s.lineStyle(3.5, on ? COLORS.merge : 0x6f9de6, 1).strokeRoundedRect(sx, sy, SWITCH.w, SWITCH.h, SWITCH.h / 2);
+    const r = SWITCH.h / 2 - 9;
+    s.fillStyle(on ? 0xffffff : 0x9fbdf0, 1).fillCircle(on ? sx + SWITCH.w - SWITCH.h / 2 : sx + SWITCH.h / 2, ROW.calm, r);
   }
 
-  /** Кнопка «На весь экран»: в полном экране — зелёная, как включённый переключатель. */
-  private drawFullscreenButton(): void {
-    const r = this.rects.fullscreen;
-    if (!this.fullGfx || !r) return;
-    const on = fullscreenOn();
-    this.fullGfx.clear();
-    this.fullGfx.fillStyle(on ? 0x2a8a4a : 0x2a3550, 1).fillRoundedRect(r.x - r.w / 2, r.y - r.h / 2, r.w, r.h, 18);
-    this.fullGfx.lineStyle(4, on ? COLORS.merge : 0x4a5c82, 1).strokeRoundedRect(r.x - r.w / 2, r.y - r.h / 2, r.w, r.h, 18);
-  }
-
-  /** Ползунок: полоса, заливка до значения, отметки шагов 0, 10, …, 100 %, ручка. */
-  private drawSlider(gfx: Phaser.GameObjects.Graphics, y: number, v: number): void {
+  /** Ползунок: полоса, пройденная часть золотом, отметки шагов 0, 10, …, 100 %, ручка — маленькое ядро. */
+  private drawSlider(gfx: Phaser.GameObjects.Graphics, knob: Phaser.GameObjects.Image, y: number, v: number): void {
     const g = gfx.clear();
-    const { x0, x1, h, knob } = TRACK;
+    const { x0, x1, h } = TRACK;
     const kx = x0 + ((x1 - x0) * v) / 100;
     g.fillStyle(0x0a1530, 1).fillRoundedRect(x0, y - h / 2, x1 - x0, h, h / 2);
-    g.lineStyle(2, 0x3a5f9c, 1).strokeRoundedRect(x0, y - h / 2, x1 - x0, h, h / 2);
-    if (v > 0) g.fillStyle(COLORS.pillBlue, 1).fillRoundedRect(x0, y - h / 2, Math.max(h, kx - x0), h, h / 2);
+    g.lineStyle(2, 0x4f80d4, 1).strokeRoundedRect(x0, y - h / 2, x1 - x0, h, h / 2);
+    if (v > 0) g.fillStyle(COLORS.gold, 1).fillRoundedRect(x0, y - h / 2, Math.max(h, kx - x0), h, h / 2);
     const steps = 100 / CONFIG.settings.volumeStep;
-    for (let i = 0; i <= steps; i++) g.fillStyle(0x4a5c82, 1).fillCircle(x0 + ((x1 - x0) * i) / steps, y + h / 2 + 10, 3);
-    g.fillStyle(0xffffff, 1).fillCircle(kx, y, knob);
-    g.lineStyle(4, COLORS.gold, 1).strokeCircle(kx, y, knob);
+    for (let i = 0; i <= steps; i++) g.fillStyle((i * CONFIG.settings.volumeStep) <= v ? COLORS.gold : 0x5b82c4, 1).fillCircle(x0 + ((x1 - x0) * i) / steps, y + h / 2 + 12, 3.5);
+    knob.setX(kx);
   }
 
   /** Круглая кнопка «−» или «+»: видимый круг радиуса STEP_R, зона касания HIT × HIT. */
   private roundButton(x: number, y: number, sign: string, key: 'minus' | 'plus' | 'musicMinus' | 'musicPlus', onTap: () => void): Phaser.GameObjects.GameObject[] {
     const g = this.scene.add.graphics();
-    g.fillStyle(0x1d3760, 1).fillCircle(x, y, STEP_R);
-    g.lineStyle(4, 0x4a76b8, 1).strokeCircle(x, y, STEP_R);
+    g.fillStyle(0x1b2c5e, 1).fillCircle(x, y, STEP_R);
+    g.lineStyle(3.5, 0x6f9de6, 1).strokeCircle(x, y, STEP_R);
     const zone = this.scene.add
       .zone(x, y, HIT, HIT)
       .setInteractive({ useHandCursor: true })

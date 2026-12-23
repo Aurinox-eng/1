@@ -1,5 +1,5 @@
 import { ATOM, atomRim, towerNodeKey, type AtomLayout, type AtomNode, type AtomTower, type TowerAtom } from './atomLayout';
-import { COLOR, disc, ELLIPSE, GLOW, glowStamp, nodeStamp, paintDisc, paintNucleus, paintScale, paintTilts, radial, stamp, STAR_R, starPath, TAU, TILTS, type C2, type NodeState } from './atomParts';
+import { COLOR, disc, ELLIPSE, glowStamp, nodeStamp, paintDisc, paintNucleus, paintRhomb, paintScale, paintTilts, radial, stamp, STAR_R, starPath, TAU, TILTS, type C2, type NodeState } from './atomParts';
 import { CORE, isKeyNode, NET } from './treeNet';
 
 /**
@@ -335,40 +335,9 @@ function ink(tower: AtomTower, source: HTMLCanvasElement): [number, number, numb
 }
 
 /** Башня: ромб с рисунком лекарства; золотой обод — куплена, зелёный — можно купить. `half` — половина диагонали, пикселей картинки. */
-function towerStamp(tower: AtomTower, half: number, state: NodeState, selected: boolean, source: HTMLCanvasElement): HTMLCanvasElement {
-  const u = half / ATOM.tower;
-  const reach = half * 1.5;
-  return stamp(`${tower}|${half}|${state}|${selected ? 1 : 0}`, reach, (c) => {
-    const glow = GLOW[state];
-    c.fillStyle = radial(c, 0, 0, reach, [[0, `${glow}0.6)`], [0.55, `${glow}0.34)`], [1, `${glow}0)`]]);
-    disc(c, 0, 0, reach);
-    c.fill();
-    const rhomb = (r: number, corner: number): void => {
-      const side = r * Math.SQRT2;
-      c.save();
-      c.rotate(Math.PI / 4);
-      c.beginPath();
-      c.roundRect(-side / 2, -side / 2, side, side, corner);
-      c.restore();
-    };
-    rhomb(half + 5 * u, 11 * u);
-    c.fillStyle = COLOR.dark;
-    c.fill();
-    rhomb(half, 8 * u);
-    const g = c.createLinearGradient(0, -half, 0, half);
-    g.addColorStop(0, state === 'bought' ? '#4a7fe6' : '#2b4c9a');
-    g.addColorStop(1, state === 'bought' ? '#1a357c' : '#132659');
-    c.fillStyle = g;
-    c.fill();
-    c.lineWidth = Math.max(1.8, 4 * u);
-    c.strokeStyle = state === 'bought' ? COLOR.gold : state === 'ready' ? COLOR.ready : COLOR.line;
-    c.stroke();
-    if (selected) {
-      rhomb(half + Math.max(3.5, 8 * u), 13 * u);
-      c.lineWidth = Math.max(2, 3.2 * u);
-      c.strokeStyle = '#ffffff';
-      c.stroke();
-    }
+export function towerStamp(tower: AtomTower, half: number, state: NodeState, selected: boolean, source: HTMLCanvasElement): HTMLCanvasElement {
+  return stamp(`${tower}|${half}|${state}|${selected ? 1 : 0}`, half * 1.5, (c) => {
+    paintRhomb(c, half, half / ATOM.tower, state, selected);
     const [x, y, size] = ink(tower, source);
     const [turn, scale] = MEDICINE[tower];
     const k = (half * 1.42 * scale) / size;
