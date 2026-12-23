@@ -77,16 +77,20 @@ export function viewMask(scene: Phaser.Scene): Phaser.Display.Masks.GeometryMask
 
 /** Древо гаснет у верхней строки и у карточки: рамки вокруг него нет. */
 export function viewFade(scene: Phaser.Scene): void {
-  const veil = (key: string, w: number, h: number, stops: [number, number][], down: boolean): Phaser.GameObjects.Image =>
-    artImage(scene, bakeCanvasArt(scene, key, { x: 0, y: 0, w, h }, (c) => {
+  // переход идёт в одну сторону: узкая полоска растягивается на всю длину
+  const veil = (key: string, w: number, h: number, stops: [number, number][], down: boolean): Phaser.GameObjects.Image => {
+    const box = { x: 0, y: 0, w: down ? 4 : w, h: down ? h : 4 };
+    const art = bakeCanvasArt(scene, key, box, (c) => {
       const g = c.createLinearGradient(0, 0, down ? 0 : w, down ? h : 0);
       for (const [k, alpha] of stops) g.addColorStop(k, tint(COLOR.night, alpha));
       c.fillStyle = g;
-      c.fillRect(0, 0, w, h);
-    }, 1), { x: 0, y: 0, w, h });
+      c.fillRect(0, 0, box.w, box.h);
+    }, 1);
+    return artImage(scene, art, box).setDisplaySize(w, h);
+  };
   veil('tree-veil-top', W, VIEW.y + 6, [[0, 0.96], [0.7, 0.86], [1, 0]], true);
   veil('tree-veil-side', 70, H, [[0, 0], [1, 0.94]], false).setX(SIGHT - 70);
-  veil('tree-veil-card', W - SIGHT, H, [[0, 0.6], [1, 0.6]], true).setX(SIGHT);
+  scene.add.rectangle(SIGHT, 0, W - SIGHT, H, Phaser.Display.Color.HexStringToColor(COLOR.night).color, 0.6).setOrigin(0);
 }
 
 /** Имя узла под мышью: плашка над узлом, у верхнего края окна — под ним. */

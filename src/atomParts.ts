@@ -133,11 +133,11 @@ function clouds(w: number, h: number, cell: number, seed: number): Float32Array 
 
 /** Небо за древом: почти чёрное, с туманностями, светлее вокруг (cx, cy); к краям — один цвет, тот же, что у страницы. */
 export function paintNight(c: C2, w: number, h: number, cx: number, cy: number): void {
-  const step = 4;
+  const step = 6;
   const [nw, nh] = [Math.ceil(w / step), Math.ceil(h / step)];
   const [art, a] = canvasOf(nw, nh);
   const image = a.createImageData(nw, nh);
-  const [blue, violet, dust] = [clouds(nw, nh, 90, 11), clouds(nw, nh, 70, 29), clouds(nw, nh, 26, 47)];
+  const [blue, violet, dust] = [clouds(nw, nh, 60, 11), clouds(nw, nh, 46, 29), clouds(nw, nh, 18, 47)];
   const random = seeded(5);
   for (let y = 0; y < nh; y++)
     for (let x = 0; x < nw; x++) {
@@ -145,7 +145,7 @@ export function paintNight(c: C2, w: number, h: number, cx: number, cy: number):
       const [dx, dy] = [(x * step - cx) / w, (y * step - cy) / h];
       const r2 = dx * dx * 2.2 + dy * dy * 2.6;
       // к краю экрана всё гаснет до цвета страницы
-      const edge = Math.min(1, Math.min(x, nw - 1 - x) / 34) * Math.min(1, Math.min(y, nh - 1 - y) / 22);
+      const edge = Math.min(1, Math.min(x, nw - 1 - x) / 23) * Math.min(1, Math.min(y, nh - 1 - y) / 15);
       const veil = 0.35 + 0.95 * dust[i];
       const b = Math.max(0, blue[i] - 0.4) * 2.6 * veil * Math.exp(-r2 * 1.5);
       const v = Math.max(0, violet[i] - 0.47) * 2.9 * veil * Math.exp(-r2 * 1.1);
@@ -407,10 +407,10 @@ export function putMedallion(c: C2, x: number, y: number, r: number, px: number,
 let star: HTMLCanvasElement | null = null;
 function plasma(): HTMLCanvasElement {
   if (star) return star;
-  const n = 256;
+  const n = 192;
   const [art, c] = canvasOf(n, n);
   const image = c.createImageData(n, n);
-  const [wave, fine] = [clouds(n, n, 64, 91), clouds(n, n, 22, 17)];
+  const [wave, fine] = [clouds(n, n, 48, 91), clouds(n, n, 17, 17)];
   const FIRE = [[120, 30, 4], [214, 84, 10], [255, 150, 30], [255, 206, 92], [255, 242, 188], [255, 255, 246]];
   for (let y = 0; y < n; y++)
     for (let x = 0; x < n; x++) {
@@ -418,7 +418,7 @@ function plasma(): HTMLCanvasElement {
       const [dx, dy] = [(x + 0.5) / n * 2 - 1, (y + 0.5) / n * 2 - 1];
       const d = Math.hypot(dx, dy);
       // волокна: место берётся со сдвигом по крупному шуму
-      const bent = Math.min(n - 1, Math.max(0, Math.round(y + (wave[i] - 0.5) * 90))) * n + Math.min(n - 1, Math.max(0, Math.round(x + (wave[n * n - 1 - i] - 0.5) * 90)));
+      const bent = Math.min(n - 1, Math.max(0, Math.round(y + (wave[i] - 0.5) * 68))) * n + Math.min(n - 1, Math.max(0, Math.round(x + (wave[n * n - 1 - i] - 0.5) * 68)));
       const thread = 1 - Math.abs(fine[bent] * 2 - 1);
       const light = Math.sqrt(Math.max(0, 1 - d * d));
       const v = Math.min(0.999, Math.max(0, 0.02 + 0.74 * light + 0.52 * (thread - 0.74) + 0.14 * wave[i] - 0.1 * (dx + dy) * light)) * (FIRE.length - 1);
