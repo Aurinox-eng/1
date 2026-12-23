@@ -27,7 +27,7 @@ src/ui/Panel.ts                      верхняя полоса, нижняя �
 src/debug.ts               режим проверки ?qa (только dev и тестовая сборка)
 src/main.ts                запуск Phaser, масштабирование
 src/scenes/GameScene.ts    игровой процесс: волны, башни, бой, конец уровня (начисление очков ДНК, кнопки «Заново» и «Улучшения»)
-src/scenes/UpgradesScene.ts экран «Улучшения» (этап 6а): 4 карточки, покупка за очки ДНК, «Играть»
+src/scenes/UpgradesScene.ts экран «Улучшения»: древо, покупка за очки ДНК, «Играть» (вид экранов — docs/ui-look-2026-12-23.md)
 src/save.ts, meta.ts       очки ДНК и уровни улучшений: хранение в localStorage (ключ pvb.meta) и бонусы партии; `?qa&meta=lives:1,coins:2,damage:3,reward:0,dna:50` подменяет их
 src/objects/               Bacterium.ts, bacteriumArt.ts, Tower.ts, Projectile.ts
 qa/lib.mjs, smoke.mjs      проверки в браузере (запускает qa-tester); скриншоты — qa/screenshots/<тег>/
@@ -137,7 +137,8 @@ dist/, dist-qa/            результаты сборки (в git нет)
 ## Меню и выбор уровня (этап 5, шаг 3)
 - Сцены: `Menu` (`src/scenes/MenuScene.ts`), `Levels` (`LevelsScene.ts`), `Game`, `Upgrades`. Первая в списке сцен запускается сама: `START_IN_MENU` (`src/progress.ts`) — в игровой сборке «в адресе нет `?level=N`», в `?qa` — «есть `&menu`»; иначе первой идёт `Game`.
 - Переходы: `Menu → Levels → Game {level}`; `Menu → Upgrades {from:'menu'}`; конец уровня → `Game {level+1}` / `Game` (заново) / `Upgrades` / `Menu`; пауза → `Menu` (`GameScene.leaveToMenu`).
-- `src/screens.ts`: `addButton`, `drawStar`, `drawLock`, `textStyle`, `setScreenInfo` (описание экрана для проверок: `window.__pvbUi.get()` → `{ scene, buttons, texts, levels[] }`, только `?qa`; `null`, когда идёт партия).
+- Вид экранов и файлы рисунков — `docs/ui-look-2026-12-23.md`.
+- `src/screens.ts`: `addButton`, `addPlate`, `titleText`, `textStyle`, `setScreenInfo` (описание экрана для проверок: `window.__pvbUi.get()` → `{ scene, buttons, texts, levels[] }`, только `?qa`; `null`, когда идёт партия).
 - Данные карточек: `levelNewKinds(level)`, `levelNewTowers(level)` (`src/progress.ts`), звёзды и лучшая волна — `src/meta.ts`.
 
 ## Круг 14: уровень 1, плашки, открытие башен (устройство)

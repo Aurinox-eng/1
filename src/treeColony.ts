@@ -272,5 +272,7 @@ export function layoutColony(): Colony {
     }
     cells.set(sector, cell);
   }
+  const lost = [...NET.nodes.keys()].filter((key) => !nodes.has(key));
+  if (lost.length > 0) throw new Error(`Древо улучшений: нет места узлам ${lost.join(', ')} — впишите их в FIGURES (src/treeColony.ts)`);
   return { nodes, cells, cellOf };
 }
