@@ -2028,13 +2028,33 @@ async function runRotate(browser, baseUrl) {
 
 // ================================================================== игровая сборка
 
-/** Средняя яркость сетки точек окна (ниже 30 — экран проигрыша затемнил всё). */
-async function brightness(page) {
-  const png = await page.screenshot();
-  const points = [];
-  for (let x = 40; x < 760; x += 60) for (let y = 30; y < 360; y += 40) points.push([x, y]);
-  const px = await samplePixels(page, png, points);
-  return px.reduce((sum, [r, g, b]) => sum + r + g + b, 0) / px.length / 3;
+/**
+ * Что открыто в игровой сборке: интерфейса проверок в ней нет, поэтому — по цвету кнопок-капсул. 'menu' — слева зелёная «Играть», синяя «Улучшения», лиловая «Альманах» (src/scenes/MenuScene.ts);
+ * 'battle' — лиловая кнопка паузы на нижней полосе (src/ui/Panel.ts), не затемнённая экраном конца уровня; иначе 'other'. По фону меню не узнать: там живая картина уровня, до которого дошёл игрок.
+ */
+async function screenKind(page) {
+  const rect = await page.evaluate(() => {
+    const r = document.querySelector('canvas').getBoundingClientRect();
+    return { left: r.left, top: r.top, width: r.width, height: r.height };
+  });
+  const at = (x, y) => [rect.left + (x * rect.width) / W, rect.top + (y * rect.height) / H];
+  const [play, upgrades, almanac, pause] = await samplePixels(page, await page.screenshot(), [at(100, 352), at(100, 458), at(100, 554), at(1196, 664)]);
+  const green = ([r, g, b]) => g - r >= 60 && g - b >= 40;
+  const blue = ([r, g, b]) => b - r >= 90 && b - g >= 50;
+  const plum = ([r, g, b]) => b >= 100 && b < 170 && b - g >= 35 && r - g >= 5;
+  const kind = green(play) && blue(upgrades) && plum(almanac) ? 'menu' : plum(pause) ? 'battle' : 'other';
+  return { kind, colors: JSON.stringify([play, upgrades, almanac, pause].map((c) => c.slice(0, 3))) };
+}
+
+/** Ждёт, пока сборка нарисует меню или партию (медленный сервер), не дольше `ms`. */
+async function openedScreen(page, ms = 20000) {
+  const until = Date.now() + ms;
+  let seen = await screenKind(page);
+  while (seen.kind === 'other' && Date.now() < until) {
+    await sleep(500);
+    seen = await screenKind(page);
+  }
+  return seen;
 }
 
 /** Центр камеры при старте карты `id` из src/level.ts (`MAPS.<id>.startCenter`, единицы сети дорожек). */
@@ -2045,12 +2065,7 @@ async function runProduction(browser, prodUrl, qaUrl) {
   const hostile = 'waves.firstDelaySec:0.01,waves.intervalStartSec:0.05,waves.intervalEndSec:0.05,waves.list.0.coccus:30,bacteria.baseSpeed:6000,lives.start:1';
   const query = `&lang=en`;
   const context = await newDeviceContext(browser, VIEWPORTS.phone, 'ru');
-  // Эталон: обычный старт в тестовой сборке
-  const normal = await openGame(context, qaUrl, '[эталон]', { isTouch: true });
-  await sleep(2500);
-  const normalBrightness = await brightness(normal.page);
-  await normal.page.close();
-  // Контроль: те же параметры в ТЕСТОВОЙ сборке действуют — партия проиграна за секунды
+  // Контроль: те же параметры в ТЕСТОВОЙ сборке действуют — партия проиграна за секунды, и по кнопкам видно, что бой не идёт
   const control = await openGame(context, qaUrl, '[контроль]', { speed: 10, cfg: hostile, isTouch: true, query });
   let controlLost = true;
   try {
@@ -2059,11 +2074,10 @@ async function runProduction(browser, prodUrl, qaUrl) {
     controlLost = false;
   }
   await sleep(500);
-  const controlBrightness = await brightness(control.page);
+  const controlScreen = await screenKind(control.page);
   const controlLang = (await getState(control.page)).lang;
   await control.page.close();
-  // Порог 0,65, а не 0,5: в окне замера (x 40…760, y 30…360 страницы) кроме затемнённой карты лежат яркие кнопки экрана конца уровня («Заново», «Улучшения», «В меню»), поэтому отношение к обычному старту вышло 0,53 (при пороге 0,5 проверка краснела). Незатемнённая игровая сборка даёт больше 0,8 (проверка ниже), так что порог по-прежнему различает.
-  check(`${p} контроль: в тестовой сборке подмена чисел и языка из адреса действует (иначе проверка ниже бессмысленна)`, controlLost && controlLang === 'en' && controlBrightness < normalBrightness * 0.65, `проигрыш ${controlLost}, язык ${controlLang}, яркость ${f1(controlBrightness)} против ${f1(normalBrightness)}`);
+  check(`${p} контроль: в тестовой сборке подмена чисел и языка из адреса действует (иначе проверка ниже бессмысленна)`, controlLost && controlLang === 'en' && controlScreen.kind === 'other', `проигрыш ${controlLost}, язык ${controlLang}, экран ${controlScreen.kind} ${controlScreen.colors}`);
 
   const page = await context.newPage();
   watchConsole(page, p);
@@ -2074,8 +2088,8 @@ async function runProduction(browser, prodUrl, qaUrl) {
   check(`${p} режима проверки (?qa) нет: window.__pvb не существует`, hook === 'undefined', `typeof __pvb = ${hook}`);
   const lang = await page.evaluate(() => document.documentElement.lang);
   check(`${p} язык из адреса (?lang=en) не действует`, lang === 'ru' && (await page.title()) === TITLES.ru, `lang=${lang}`);
-  const prodBrightness = await brightness(page);
-  check(`${p} подмена чисел из адреса (?cfg=) не действует: за 6 секунд партия не проиграна (экран не затемнён)`, prodBrightness > normalBrightness * 0.8, `яркость ${f1(prodBrightness)} (обычный старт ${f1(normalBrightness)})`);
+  const prodScreen = await screenKind(page);
+  check(`${p} подмена чисел из адреса (?cfg=) не действует: за 6 секунд партия не проиграна (кнопка паузы не затемнена экраном проигрыша)`, prodScreen.kind === 'battle', `экран ${prodScreen.kind} ${prodScreen.colors}`);
   // кнопки «Скопировать …» — только в проверочных сборках: код копирования в сборку для игроков не попадает (src/debug.ts, COPY_ENABLED)
   const hasCopy = (dir) => fs.readdirSync(path.join(ROOT, dir, 'assets')).some((f) => f.endsWith('.js') && fs.readFileSync(path.join(ROOT, dir, 'assets', f), 'utf8').includes('clipboard.writeText'));
   check(`${p} кнопок копирования итога нет (в тестовой сборке есть)`, !hasCopy('dist') && hasCopy('dist-qa'));
@@ -2136,74 +2150,33 @@ async function runProduction(browser, prodUrl, qaUrl) {
   PATH = savedWorld.path;
   LEVEL.startCenter = savedWorld.start;
 
-  // Адрес с номером уровня не обходит блокировку: при пустом хранилище `?level=10` открывает главное меню, а не бой уровня 10. В игровой сборке нет интерфейса проверок,
-  // поэтому, что открылось, узнаём по картинке: сетка точек 16 × 9 на снимке, число совпадений цвета с эталонами (меню — адрес без уровня, бой — `?level=1`).
-  const gridOf = async (pg) => {
-    const vp = pg.viewportSize();
-    const pts = [];
-    for (let i = 0; i < 16; i++) for (let j = 0; j < 9; j++) pts.push([((i + 0.5) * vp.width) / 16, ((j + 0.5) * vp.height) / 9]);
-    return samplePixels(pg, await pg.screenshot(), pts);
-  };
-  const same = (a, b) => a.filter((c, i) => Math.abs(c[0] - b[i][0]) + Math.abs(c[1] - b[i][1]) + Math.abs(c[2] - b[i][2]) <= 24).length;
-  const shotAt = async (url, seed) => {
+  // Адрес с номером уровня не обходит блокировку: при пустом хранилище `?level=10` открывает главное меню, а не бой уровня 10. Что открылось — по кнопкам (`screenKind`).
+  const opened = async (url, seed) => {
     const ctx = await newDeviceContext(browser, VIEWPORTS.desktop, 'ru');
     if (seed) await ctx.addInitScript((save) => window.localStorage.setItem('pvb.meta5', save), seed);
     const pg = await ctx.newPage();
     watchConsole(pg, p);
     await pg.goto(url, { waitUntil: 'load', timeout: 90000 });
     await sleep(2500);
-    const grid = await gridOf(pg);
+    const seen = await openedScreen(pg);
     if (!seed && url.includes('level=10')) await shot(pg, 'production-level10-locked');
     await ctx.close();
-    return grid;
+    return seen;
   };
-  const menuGrid = await shotAt(prodUrl);
-  const battleGrid = await shotAt(`${prodUrl}?level=1`);
-  const lockedGrid = await shotAt(`${prodUrl}?level=10`);
-  const eightStars = JSON.stringify({ v: 5, progress: { stars: [1, 1, 1, 1, 1, 1, 1, 1, 0, 0], best: [30, 30, 30, 30, 30, 30, 30, 30, 0, 0] } });
-  const closedGrid = await shotAt(`${prodUrl}?level=10`, eightStars);
-  // уровни 2–12 готовы (levels.ready 12 = levels.count: уровень 2 — с 23 ноября 2026, уровни 3–4 — с 4 декабря 2026, уровень 5 — с 6 декабря 2026, уровни 6–7 — с 9 декабря 2026, уровень 8 — с 10 декабря 2026, уровень 9 — с 14 декабря 2026, уровни 10–11 — с 15 декабря 2026, уровень 12 — с 16 декабря 2026): после победы на уровне 11 уровень 12 открывается боем
-  const elevenWon = JSON.stringify({ v: 5, progress: { stars: [1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1], best: [50, 50, 50, 50, 50, 50, 50, 50, 50, 50, 50] } });
-  const openGrid = await shotAt(`${prodUrl}?level=12`, elevenWon);
-  // уровни 13–18 готовы (уровни 13 и 14 — с 17 декабря 2026, уровни 15 и 16 — с 18 декабря 2026, уровни 17 и 18 — с 19 декабря 2026, уровни 19 и 20 — с 20 декабря 2026; levels.ready 20; уровней 20 = levels.count)
-  const twelveWon = JSON.stringify({ v: 5, progress: { stars: [1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1], best: [50, 50, 50, 50, 50, 50, 50, 50, 50, 50, 50, 50] } });
-  const open13Grid = await shotAt(`${prodUrl}?level=13`, twelveWon);
-  const thirteenWon = JSON.stringify({ v: 5, progress: { stars: [1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1], best: [50, 50, 50, 50, 50, 50, 50, 50, 50, 50, 50, 50, 50] } });
-  const open14Grid = await shotAt(`${prodUrl}?level=14`, thirteenWon);
-  const fourteenWon = JSON.stringify({ v: 5, progress: { stars: Array(14).fill(1), best: Array(14).fill(50) } });
-  const open15Grid = await shotAt(`${prodUrl}?level=15`, fourteenWon);
-  const fifteenWon = JSON.stringify({ v: 5, progress: { stars: Array(15).fill(1), best: Array(15).fill(50) } });
-  const open16Grid = await shotAt(`${prodUrl}?level=16`, fifteenWon);
-  const sixteenWon = JSON.stringify({ v: 5, progress: { stars: Array(16).fill(1), best: Array(16).fill(50) } });
-  const open17Grid = await shotAt(`${prodUrl}?level=17`, sixteenWon);
-  const seventeenWon = JSON.stringify({ v: 5, progress: { stars: Array(17).fill(1), best: Array(17).fill(50) } });
-  const open18Grid = await shotAt(`${prodUrl}?level=18`, seventeenWon);
-  const eighteenWon = JSON.stringify({ v: 5, progress: { stars: Array(18).fill(1), best: Array(18).fill(50) } });
-  const open19Grid = await shotAt(`${prodUrl}?level=19`, eighteenWon);
-  const nineteenWon = JSON.stringify({ v: 5, progress: { stars: Array(19).fill(1), best: Array(19).fill(50) } });
-  const open20Grid = await shotAt(`${prodUrl}?level=20`, nineteenWon);
-  // уровни 21 и дальше — до levels.ready: каждый открывается при всех пройденных прежних
+  /** Сохранение, в котором пройдены уровни 1…n (по одной звезде). */
+  const wonTo = (n) => JSON.stringify({ v: 5, progress: { stars: Array(n).fill(1), best: Array(n).fill(50) } });
+  const plain = await opened(prodUrl);
+  const first = await opened(`${prodUrl}?level=1`);
+  check(`${p} экраны различимы: адрес без уровня — главное меню, ?level=1 — бой`, plain.kind === 'menu' && first.kind === 'battle', `без уровня ${plain.kind} ${plain.colors}, уровень 1 ${first.kind} ${first.colors}`);
+  const locked = await opened(`${prodUrl}?level=10`);
+  check(`${p} блокировка уровней: ?level=10 при пустом хранилище открывает главное меню, а не бой уровня 10`, locked.kind === 'menu', `${locked.kind} ${locked.colors}`);
+  const closed = await opened(`${prodUrl}?level=10`, wonTo(8));
+  check(`${p} уровень закрыт, пока не пройден предыдущий: ?level=10 при пройденных уровнях 1–8 открывает главное меню, а не бой`, closed.kind === 'menu', `${closed.kind} ${closed.colors}`);
+  // уровни 12 и дальше — до levels.ready: каждый открывается при всех пройденных прежних
   const readyLevels = readConfigNumber('levels', 'ready');
-  const openedGrids = [];
-  for (let level = 21; level <= readyLevels; level++) {
-    const won = JSON.stringify({ v: 5, progress: { stars: Array(level - 1).fill(1), best: Array(level - 1).fill(50) } });
-    openedGrids.push([level, await shotAt(`${prodUrl}?level=${level}`, won)]);
-  }
-  const cells = menuGrid.length;
-  check(`${p} эталоны различимы: меню и бой совпадают по цвету не более чем в ${Math.floor(cells * 0.6)} из ${cells} точек`, same(menuGrid, battleGrid) <= cells * 0.6, `совпало ${same(menuGrid, battleGrid)} из ${cells}`);
-  check(`${p} блокировка уровней: ?level=10 при пустом хранилище открывает главное меню, а не бой уровня 10`, same(lockedGrid, menuGrid) >= cells * 0.8 && same(lockedGrid, battleGrid) <= cells * 0.6, `с меню совпало ${same(lockedGrid, menuGrid)}, с боем ${same(lockedGrid, battleGrid)} из ${cells}`);
-  check(`${p} уровень закрыт, пока не пройден предыдущий: ?level=10 при пройденных уровнях 1–8 открывает главное меню, а не бой`, same(closedGrid, menuGrid) >= cells * 0.8, `с меню совпало ${same(closedGrid, menuGrid)} из ${cells}`);
-  check(`${p} уровень 12 готов (levels.ready 12): ?level=12 при пройденных уровнях 1–11 открывает бой, а не главное меню`, same(openGrid, menuGrid) <= cells * 0.6, `с меню совпало ${same(openGrid, menuGrid)} из ${cells}, с боем уровня 1 ${same(openGrid, battleGrid)}`);
-  check(`${p} уровень 13 готов (levels.ready 13): ?level=13 при пройденных уровнях 1–12 открывает бой, а не главное меню`, same(open13Grid, menuGrid) <= cells * 0.6, `с меню совпало ${same(open13Grid, menuGrid)} из ${cells}`);
-  check(`${p} уровень 14 готов (levels.ready 14): ?level=14 при пройденных уровнях 1–13 открывает бой, а не главное меню`, same(open14Grid, menuGrid) <= cells * 0.6, `с меню совпало ${same(open14Grid, menuGrid)} из ${cells}`);
-  check(`${p} уровень 15 готов (levels.ready 15): ?level=15 при пройденных уровнях 1–14 открывает бой, а не главное меню`, same(open15Grid, menuGrid) <= cells * 0.6, `с меню совпало ${same(open15Grid, menuGrid)} из ${cells}`);
-  check(`${p} уровень 16 готов (levels.ready 16): ?level=16 при пройденных уровнях 1–15 открывает бой, а не главное меню`, same(open16Grid, menuGrid) <= cells * 0.6, `с меню совпало ${same(open16Grid, menuGrid)} из ${cells}`);
-  check(`${p} уровень 17 готов (levels.ready 17): ?level=17 при пройденных уровнях 1–16 открывает бой, а не главное меню`, same(open17Grid, menuGrid) <= cells * 0.6, `с меню совпало ${same(open17Grid, menuGrid)} из ${cells}`);
-  check(`${p} уровень 18 готов (levels.ready 18): ?level=18 при пройденных уровнях 1–17 открывает бой, а не главное меню`, same(open18Grid, menuGrid) <= cells * 0.6, `с меню совпало ${same(open18Grid, menuGrid)} из ${cells}`);
-  check(`${p} уровень 19 готов (levels.ready 19): ?level=19 при пройденных уровнях 1–18 открывает бой, а не главное меню`, same(open19Grid, menuGrid) <= cells * 0.6, `с меню совпало ${same(open19Grid, menuGrid)} из ${cells}`);
-  check(`${p} уровень 20 готов (levels.ready 20): ?level=20 при пройденных уровнях 1–19 открывает бой, а не главное меню`, same(open20Grid, menuGrid) <= cells * 0.6, `с меню совпало ${same(open20Grid, menuGrid)} из ${cells}`);
-  for (const [level, grid] of openedGrids) {
-    check(`${p} уровень ${level} готов (levels.ready ${readyLevels}): ?level=${level} при пройденных уровнях 1–${level - 1} открывает бой, а не главное меню`, same(grid, menuGrid) <= cells * 0.6, `с меню совпало ${same(grid, menuGrid)} из ${cells}`);
+  for (let level = 12; level <= readyLevels; level++) {
+    const seen = await opened(`${prodUrl}?level=${level}`, wonTo(level - 1));
+    check(`${p} уровень ${level} готов (levels.ready ${readyLevels}): ?level=${level} при пройденных уровнях 1–${level - 1} открывает бой, а не главное меню`, seen.kind === 'battle', `${seen.kind} ${seen.colors}`);
   }
 
   // Подсказка «Поверните телефон» есть и в игровой сборке
@@ -2491,6 +2464,28 @@ const OSC_SPY = () => {
 };
 
 /**
+ * Браузер не считает усилитель, в который сейчас ничего не звучит: `gain.value` замирает там, где его застал конец «тика» (0,34 вместо 0,3). Замрёт или нет, зависит от сборки мусора,
+ * на слышимый звук это не влияет: к следующему тону усилитель уже на месте. Беззвучный постоянный источник в первом созданном усилителе (общая громкость, `src/sound.ts`) держит счёт, и число читается верно.
+ */
+const GAIN_KEEPER = () => {
+  const Ctor = window.AudioContext || window.webkitAudioContext;
+  if (!Ctor) return;
+  const original = Ctor.prototype.createGain;
+  const kept = new WeakSet();
+  Ctor.prototype.createGain = function () {
+    const node = original.call(this);
+    if (!kept.has(this)) {
+      kept.add(this);
+      const silent = this.createConstantSource();
+      silent.offset.value = 0;
+      silent.connect(node);
+      silent.start();
+    }
+    return node;
+  };
+};
+
+/**
  * Звук (пункт 6 плана тестировщика, решение владельца 15 октября 2026): в стресс-сценарии (40 башен, ≈ 200 бактерий, ×3) одновременно звучит не больше `feedback.soundMaxVoices` тонов
  * (с запасом на тоны одного составного звука); с выключенным звуком (`pvb.sound` = 0 в хранилище) не создаётся ни одного тона, а в состоянии игры muted = true.
  */
@@ -2612,7 +2607,7 @@ async function runSound(browser, baseUrl) {
 
 /**
  * Окно «Настройки» (этап 8, пп. 3–4; docs/stage-8-plan-2026-11-19.md). (А) Меню: по умолчанию громкость `settings.volumeDefault` %; тап по ползунку на 30 % — громкость 30 %, общий усилитель звука
- * через 0,5 с ≈ 0,3; «+» — на шаг больше; тап в начало ползунка — 0 %, усилитель ≈ 0; всё записано в хранилище (`pvb.settings`). (Б) При 0 % в стресс-сценарии боя (сотни выстрелов и попаданий)
+ * доходит до ≈ 0,3; «+» — на шаг больше; тап в начало ползунка — 0 %, усилитель ≈ 0; всё записано в хранилище (`pvb.settings`). (Б) При 0 % в стресс-сценарии боя (сотни выстрелов и попаданий)
  * не создаётся ни одного тона. (В) Переключатель «Без вспышек и тряски» включён — при потере жизни карта не трясётся и не сдвигается, красных вспышек экрана 0, вместо них спокойная обводка.
  * (Г) С паузы: окно открывается, Esc его закрывает (пауза остаётся), Пробел при открытом окне продолжает игру и закрывает окно.
  */
@@ -2622,6 +2617,7 @@ async function runSettings(browser, baseUrl) {
   const step = readConfigNumber('settings', 'volumeStep');
   const context = await newDeviceContext(browser, VIEWPORTS.desktop, 'ru');
   await context.addInitScript(OSC_SPY);
+  await context.addInitScript(GAIN_KEEPER);
   const info = (page) => page.evaluate(() => window.__pvbSettings.get());
   const stored = (page) => page.evaluate(() => JSON.parse(window.localStorage.getItem('pvb.settings') ?? 'null'));
   // ---- (А) громкость в меню
@@ -2631,18 +2627,25 @@ async function runSettings(browser, baseUrl) {
   u = await app.waitButton('menu', 'volumeTrack', 'окно «Настройки»');
   let w = await info(app.page);
   check(`${p} громкость по умолчанию ${w.volume} % (в config.ts ${def}), режим без вспышек выключен (${w.calm})`, w.open && w.volume === def && w.calm === false, JSON.stringify(w));
+  // усилитель идёт к громкости плавно (`settings.volumeRampSec`), сервер отвечает с задержкой: ждём, пока дойдёт, не дольше 5 с
+  const settled = async (volume) => {
+    const until = Date.now() + 5000;
+    let s = await info(app.page);
+    while (Date.now() < until && !(s.volume === volume && s.gain !== null && Math.abs(s.gain - volume / 100) < 0.03)) {
+      await sleep(100);
+      s = await info(app.page);
+    }
+    return s;
+  };
   const at = (pct) => ({ x: w.rects.track.x0 + ((w.rects.track.x1 - w.rects.track.x0) * pct) / 100, y: w.rects.track.y });
   await app.tapRect(at(30));
-  await sleep(500);
-  w = await info(app.page);
+  w = await settled(30);
   check(`${p} тап по ползунку на 30 %: громкость ${w.volume} %, усилитель звука ${w.gain === null ? 'не запущен' : f2(w.gain)} (нужно ≈ 0,3), в хранилище ${JSON.stringify(await stored(app.page))}`, w.volume === 30 && w.gain !== null && Math.abs(w.gain - 0.3) < 0.03 && (await stored(app.page))?.volume === 30, JSON.stringify(w));
   await app.tapRect(w.rects.plus);
-  await sleep(500);
-  w = await info(app.page);
+  w = await settled(30 + step);
   check(`${p} «+» прибавляет шаг ${step} %: громкость ${w.volume} %, усилитель ${f2(w.gain ?? -1)}`, w.volume === 30 + step && Math.abs((w.gain ?? -1) - (30 + step) / 100) < 0.03, JSON.stringify(w));
   await app.tapRect(at(0));
-  await sleep(500);
-  w = await info(app.page);
+  w = await settled(0);
   const played0 = w.played;
   await app.tapRect(w.rects.minus); // на 0 % «тик» не звучит
   await sleep(300);
@@ -2777,8 +2780,7 @@ async function runFonts(browser, baseUrl) {
     u = await app.waitButton('menu', 'settingsClose', 'окно «Настройки»');
     await audit(app.page, 'меню, окно «Настройки»');
     await app.tapRect(u.buttons.settingsClose);
-    await sleep(300);
-    u = await app.ui();
+    u = await app.waitClosed('settingsClose', 'меню после «Закрыть»');
     await app.tapRect(u.buttons.play);
     await app.waitUi('levels', 'выбор уровня');
     await audit(app.page, 'выбор уровня');
@@ -11684,6 +11686,16 @@ async function openMenu(context, baseUrl, prefix, { query = '', isTouch = false 
     }
     throw new Error(`Не дождались кнопки «${button}» на экране «${scene}»: ${label}`);
   };
+  // окно меню закрылось: игра обрабатывает тап в следующем кадре, на медленном сервере кадр меню дольше паузы после тапа
+  const waitClosed = async (button, label, timeoutMs = 30000) => {
+    const started = Date.now();
+    while (Date.now() - started < timeoutMs) {
+      const u = await ui();
+      if (u && u.scene === 'menu' && !u.buttons[button]) return u;
+      await sleep(60);
+    }
+    throw new Error(`Окно не закрылось (кнопка «${button}» осталась): ${label}`);
+  };
   await waitUi('menu', 'главное меню');
   const rect = await page.evaluate(() => {
     const r = document.querySelector('canvas').getBoundingClientRect();
@@ -11694,7 +11706,34 @@ async function openMenu(context, baseUrl, prefix, { query = '', isTouch = false 
     await input.tap(g(r.x, r.y));
     await settle();
   };
-  return { page, input, ui, waitUi, waitButton, g, tapRect };
+  return { page, input, ui, waitUi, waitButton, waitClosed, g, tapRect };
+}
+
+/** Органов на выборе уровня: по два уровня на каждый. */
+const ORGAN_COUNT = LEVEL_COUNT / 2;
+/** Выбор уровня: тап по кружку органа `organ` (с 1) и ожидание его двух карточек. */
+async function pickOrgan(app, organ, label) {
+  let u = await app.waitUi('levels', label);
+  if (u.organ === organ) return u;
+  await app.tapRect(u.buttons[`organ${organ}`]);
+  const started = Date.now();
+  while (Date.now() - started < 15000) {
+    u = await app.waitUi('levels', label);
+    if (u.organ === organ) return u;
+    await sleep(40);
+  }
+  throw new Error(`не выбрался орган ${organ}: ${label}`);
+}
+/** Карточки всех уровней: все органы по очереди, в конце — снова первый орган. `each(u, organ)` — на каждом органе. */
+async function allLevelCards(app, label, each = null) {
+  const cards = [];
+  for (let organ = 1; organ <= ORGAN_COUNT; organ++) {
+    const u = await pickOrgan(app, organ, label);
+    cards.push(...u.levels);
+    if (each) await each(u, organ);
+  }
+  await pickOrgan(app, 1, label);
+  return cards;
 }
 
 const insideScreen = (r) => r.x - r.w / 2 >= 0 && r.x + r.w / 2 <= W && r.y - r.h / 2 >= 0 && r.y + r.h / 2 <= H;
@@ -11722,33 +11761,26 @@ async function runMenuFlow(browser, baseUrl) {
     check(`${p} в окне «Настройки» «−» убавляет громкость на шаг: ${volumeBefore} → ${afterMinus.info.volume} %, записано в хранилище (${afterMinus.stored})`, afterMinus.info.open && afterMinus.info.volume === volumeBefore - readConfigNumber('settings', 'volumeStep') && JSON.parse(afterMinus.stored ?? '{}').volume === afterMinus.info.volume, JSON.stringify(afterMinus));
     await shot(app.page, `menu-settings-${deviceKey}-${lang}`);
     await app.tapRect(u.buttons.settingsClose);
-    await sleep(300);
-    u = await app.ui();
+    u = await app.waitClosed('settingsClose', 'меню после «Закрыть»');
     const closedInfo = await app.page.evaluate(() => window.__pvbSettings.get());
     check(`${p} «Закрыть» закрывает окно «Настройки», меню остаётся на экране`, !closedInfo.open && u && u.scene === 'menu' && !u.buttons.settingsClose, JSON.stringify({ open: closedInfo.open, scene: u && u.scene }));
     await shot(app.page, `menu-main-${deviceKey}-${lang}`);
 
     await app.tapRect(u.buttons.play);
     u = await app.waitUi('levels', 'выбор уровня');
-    check(`${p} выбор уровня: 10 карточек; в новой игре открыт только уровень 1`, u.levels.length === 10 && u.levels[0].open && u.levels.slice(1).every((c) => !c.open), u.levels.map((c) => `${c.level}:${c.open ? 'открыт' : 'закрыт'}`).join(' '));
-    const rects = [...u.levels.map((c) => c.rect), u.buttons.back, ...(u.buttons.pageNext ? [u.buttons.pageNext] : [])];
-    let clash = '';
+    check(`${p} выбор уровня: ${ORGAN_COUNT} органов, в новой игре выбран первый, у него две карточки; открыт только уровень 1`, u.organ === 1 && u.levels.length === 2 && u.levels[0].open && !u.levels[1].open && u.levels[0].level === 1, JSON.stringify([u.organ, u.levels.map((c) => [c.level, c.open])]));
+    const organButtons = Object.keys(u.buttons).filter((k) => k.startsWith('organ'));
+    const rects = [...u.levels.map((c) => c.rect), u.buttons.back, ...organButtons.map((k) => u.buttons[k])];
+    let clash = organButtons.length === ORGAN_COUNT ? '' : ` кружков ${organButtons.length};`;
     for (let i = 0; i < rects.length; i++) {
       if (!insideScreen(rects[i])) clash += ` вне экрана ${i};`;
       for (let j = i + 1; j < rects.length; j++) if (overlaps(rects[i], rects[j])) clash += ` ${i}×${j};`;
     }
-    check(`${p} карточки уровней и кнопка «Назад» внутри экрана и не налезают друг на друга`, clash === '', clash);
-    // уровней 12 (глава 6): на первой странице 1–10, стрелка «›» открывает 11–12, «‹» возвращает
-    if (u.buttons.pageNext) {
-      await app.tapRect(u.buttons.pageNext);
-      await sleep(400);
-      const u2 = await app.waitUi('levels', 'выбор уровня, страница 2');
-      check(`${p} стрелка «›» открывает вторую страницу: уровни ${u2.levels.map((c) => c.level).join(', ')} (ждали 11–20), все закрыты, есть «‹» и «›» (уровней ${LEVEL_COUNT} — три страницы)`, u2.levels.map((c) => c.level).join() === '11,12,13,14,15,16,17,18,19,20' && u2.levels.every((c) => !c.open) && !!u2.buttons.pagePrev && !!u2.buttons.pageNext, JSON.stringify(u2.levels.map((c) => [c.level, c.open])));
-      await app.tapRect(u2.buttons.pagePrev);
-      await sleep(400);
-      u = await app.waitUi('levels', 'выбор уровня, страница 1');
-      check(`${p} стрелка «‹» возвращает первую страницу (уровни 1–10)`, u.levels.length === 10 && u.levels[0].level === 1, u.levels.map((c) => c.level).join(','));
-    } else check(`${p} стрелка «›» на выбор уровня (уровней ${18} — две страницы)`, false, Object.keys(u.buttons).join(','));
+    check(`${p} карточки уровней, кружки органов и кнопка «Назад» внутри экрана и не налезают друг на друга`, clash === '', clash);
+    const uLast = await pickOrgan(app, ORGAN_COUNT, 'последний орган');
+    check(`${p} тап по последнему органу показывает уровни ${LEVEL_COUNT - 1} и ${LEVEL_COUNT}, оба закрыты`, uLast.levels.map((c) => c.level).join() === `${LEVEL_COUNT - 1},${LEVEL_COUNT}` && uLast.levels.every((c) => !c.open), JSON.stringify(uLast.levels.map((c) => [c.level, c.open])));
+    u = await pickOrgan(app, 1, 'снова первый орган');
+    check(`${p} тап по первому органу возвращает уровни 1 и 2`, u.levels.map((c) => c.level).join() === '1,2', u.levels.map((c) => c.level).join(','));
     const label1 = readI18n('levelLabel')[li].replace('{n}', '1');
     const name1 = readI18n('levelName1')[li];
     check(`${p} карточка уровня 1: «${label1}», название «${name1}»; закрытая карточка уровня 2 говорит, что сначала нужен уровень 1`, u.levels[0].texts[0] === label1 && u.levels[0].texts[1] === name1 && u.levels[1].texts.includes(readI18n('levelLocked')[li].replace('{n}', '1')), JSON.stringify([u.levels[0].texts, u.levels[1].texts]));
@@ -11806,11 +11838,14 @@ async function runLevelsLock(browser, baseUrl) {
   let u = await app.ui();
   await app.tapRect(u.buttons.play);
   u = await app.waitUi('levels', 'выбор уровня');
-  const open = u.levels.map((c) => (c.open ? 1 : 0)).join('');
-  check(`${p} звёзды 1 и 3 на уровнях 1–2 открывают уровни 1, 2 и 3 (уровень открыт, когда предыдущий пройден); остальные закрыты`, open === '1110000000', `открыты: ${open}`);
-  check(`${p} на карточках звёзды уровней 1–3: 1, 3, 0`, u.levels[0].stars === 1 && u.levels[1].stars === 3 && u.levels[2].stars === 0, u.levels.slice(0, 3).map((c) => c.stars).join());
+  check(`${p} выбор уровня открывается на органе самого дальнего открытого уровня (3-го, второй орган)`, u.organ === 2, `орган ${u.organ}`);
+  const firstCards = await allLevelCards(app, 'звёзды 1 и 3');
+  const open = firstCards.map((c) => (c.open ? 1 : 0)).join('');
+  check(`${p} звёзды 1 и 3 на уровнях 1–2 открывают уровни 1, 2 и 3 (уровень открыт, когда предыдущий пройден); остальные закрыты`, open === `111${'0'.repeat(LEVEL_COUNT - 3)}`, `открыты: ${open}`);
+  check(`${p} на карточках звёзды уровней 1–3: 1, 3, 0`, firstCards[0].stars === 1 && firstCards[1].stars === 3 && firstCards[2].stars === 0, firstCards.slice(0, 3).map((c) => c.stars).join());
+  u = await app.ui();
   await shot(app.page, 'levels-stars');
-  // Все уровни на всех страницах, с условиями (`&levelwaves`; сообщение владельца N от 22 декабря 2026, п. 7), RU и EN: строка условия, «Лучшая волна» и звёзды не заходят друг на друга, текст не шире карточки.
+  // Все уровни всех органов, с условиями (`&levelwaves`; сообщение владельца N от 22 декабря 2026, п. 7), RU и EN: строка условия, «Лучшая волна» и звёзды не заходят друг на друга, текст не шире карточки.
   // «Лучшая волна» есть только у открытого уровня без звёзд, а он открыт, когда пройден предыдущий, поэтому проходов три: все со звёздами, без звёзд чётные, без звёзд нечётные.
   {
     const per = (fn) => Array.from({ length: LEVEL_COUNT }, (_, i) => fn(i + 1)).join(',');
@@ -11820,29 +11855,14 @@ async function runLevelsLock(browser, baseUrl) {
       for (const [what, stars, tag] of sets) {
         const q = `${p} ${lang}, ${what}:`;
         const all = await openMenu(ctx, baseUrl, q, { query: `&levelwaves&stars=${stars}&best=${per(() => 49)}` });
-        let ua = await all.ui();
+        const ua = await all.ui();
         await all.tapRect(ua.buttons.play);
-        ua = await all.waitUi('levels', 'выбор уровня, условия');
-        const pageFrom = async (from, button) => {
-          await all.tapRect(ua.buttons[button]);
-          const started = Date.now();
-          do {
-            ua = await all.waitUi('levels', `страница с уровня ${from}`);
-            if (ua.levels[0]?.level === from) return;
-            await sleep(60);
-          } while (Date.now() - started < 15000);
-          throw new Error(`${q} не открылась страница с уровня ${from}`);
-        };
-        while (ua.buttons.pagePrev) await pageFrom(ua.levels[0].level - 10, 'pagePrev');
-        const cards = [];
-        let lowGap = Infinity;
-        for (;;) {
-          cards.push(...ua.levels);
-          lowGap = Math.min(lowGap, ua.buttons.back.y - ua.buttons.back.h / 2 - Math.max(...ua.levels.map((c) => c.rect.y + c.rect.h / 2)));
-          await shot(all.page, `levels-cond-${tag}-${lang}-${ua.levels[0].level}`);
-          if (!ua.buttons.pageNext) break;
-          await pageFrom(ua.levels[0].level + 10, 'pageNext');
-        }
+        await all.waitUi('levels', 'выбор уровня, условия');
+        let overBack = '';
+        const cards = await allLevelCards(all, 'карточки всех органов', async (uo, organ) => {
+          if (uo.levels.some((c) => overlaps(c.rect, uo.buttons.back))) overBack += ` орган ${organ};`;
+          if (organ % 5 === 1) await shot(all.page, `levels-cond-${tag}-${lang}-${uo.levels[0].level}`);
+        });
         const open = cards.filter((c) => c.open);
         const withCond = open.filter((c) => c.textsBottom > 0);
         const withBest = open.filter((c) => c.bestBottom > 0);
@@ -11853,7 +11873,7 @@ async function runLevelsLock(browser, baseUrl) {
         const noCond = open.filter((c) => c.level >= 3 && !(c.textsBottom > 0)).map((c) => c.level);
         check(`${q} карточек ${cards.length} из ${LEVEL_COUNT}, открыто ${open.length}, с «Лучшей волной» ${withBest.length}; строка условия есть на каждой открытой карточке с уровня 3 (${withCond.length})`,
           cards.length === LEVEL_COUNT && open.length === wantOpen && withBest.length === wantBest && noCond.length === 0, `ждали открытых ${wantOpen}, «Лучшая волна» ${wantBest}; без условия: ${noCond.join(', ')}`);
-        check(`${q} условие, «Лучшая волна» и звёзды не налезают друг на друга, карточки не заходят на кнопку «Назад» (просвет ${f1(lowGap)})`, clash.length === 0 && lowGap >= 0, clash.join('; '));
+        check(`${q} условие, «Лучшая волна» и звёзды не налезают друг на друга, карточки не заходят на кнопку «Назад»`, clash.length === 0 && overBack === '', `${clash.join('; ')}${overBack}`);
         // дробные числа: по-английски с точкой («×1.5»), по-русски с запятой (сообщение владельца N от 22 декабря 2026, 20:53 UTC, п. 1)
         if (tag !== 'all') {
           const [good, bad] = lang === 'ru' ? [/\d,\d/, /\d\.\d/] : [/\d\.\d/, /\d,\d/];
@@ -11880,12 +11900,14 @@ async function runLevelsLock(browser, baseUrl) {
   // Готовые уровни (`levels.ready`, в тестовой сборке — `&ready=N`): остальные закрыты строкой «Скоро», даже если все предыдущие пройдены
   {
     const soon = await openMenu(context, baseUrl, p, { query: '&stars=1,1,1,1&ready=2' });
-    let us = await soon.ui();
+    const us = await soon.ui();
     await soon.tapRect(us.buttons.play);
-    us = await soon.waitUi('levels', 'выбор уровня, готовы два уровня');
-    const readyOpen = us.levels.map((c) => (c.open ? 1 : 0)).join('');
-    check(`${p} &ready=2: звёзды на уровнях 1–4 открывают только готовые уровни 1 и 2, уровни 3–10 закрыты: ${readyOpen}`, readyOpen === '1100000000', readyOpen);
-    check(`${p} карточки уровней 3–10 закрыты строкой «Скоро»; на карточке готового уровня 2 её нет`, us.levels.slice(2).every((c) => c.texts.includes('Скоро')) && !us.levels[1].texts.includes('Скоро'), JSON.stringify(us.levels.slice(1, 4).map((c) => c.texts)));
+    await soon.waitUi('levels', 'выбор уровня, готовы два уровня');
+    const readyCards = await allLevelCards(soon, 'готовы два уровня');
+    const readyOpen = readyCards.map((c) => (c.open ? 1 : 0)).join('');
+    check(`${p} &ready=2: звёзды на уровнях 1–4 открывают только готовые уровни 1 и 2, уровни 3–${LEVEL_COUNT} закрыты: ${readyOpen}`, readyOpen === `11${'0'.repeat(LEVEL_COUNT - 2)}`, readyOpen);
+    check(`${p} карточки уровней 3–${LEVEL_COUNT} закрыты строкой «Скоро»; на карточке готового уровня 2 её нет`, readyCards.slice(2).every((c) => c.texts.includes('Скоро')) && !readyCards[1].texts.includes('Скоро'), JSON.stringify(readyCards.slice(1, 4).map((c) => c.texts)));
+    await pickOrgan(soon, 2, 'снимок «Скоро»');
     await shot(soon.page, 'levels-soon');
     await soon.page.close();
   }
@@ -13554,8 +13576,8 @@ async function runMenuReset(browser, baseUrl) {
     await app.waitUi('menu', 'меню после загрузки сохранения');
     const balanceText = (n) => readI18n('dnaBalance')[li].replace('{n}', String(n));
     let u = await app.ui();
-    check(`${p} в меню очки ДНК из сохранения (${balanceText(77)}), кнопка «${readI18n('resetBtn')[li]}» внутри экрана слева вверху, не налезает на «Настройки»`,
-      u.texts.includes(balanceText(77)) && u.buttons.reset && insideScreen(u.buttons.reset) && u.buttons.reset.x < W / 2 && !overlaps(u.buttons.reset, u.buttons.settings), JSON.stringify({ texts: u.texts, reset: u.buttons.reset }));
+    check(`${p} в меню очки ДНК из сохранения (${balanceText(77)}), кнопка «${readI18n('resetBtn')[li]}» внутри экрана слева, не налезает на другие кнопки`,
+      u.texts.includes(balanceText(77)) && u.buttons.reset && insideScreen(u.buttons.reset) && u.buttons.reset.x < W / 2 && Object.entries(u.buttons).every(([k, r]) => k === 'reset' || !overlaps(u.buttons.reset, r)), JSON.stringify({ texts: u.texts, reset: u.buttons.reset }));
     // цвет кнопки «Сбросить прогресс» — как у «Альманаха» (заливка у левого края кнопки, вне надписи)
     const menuPng = await shot(page, `reset-menu-${deviceKey}-${lang}`);
     const edge = (r) => app.g(r.x - r.w / 2 + 14, r.y);
@@ -13565,11 +13587,22 @@ async function runMenuReset(browser, baseUrl) {
     // подложка под заголовком, текстом и кнопками непрозрачная: в точках, где под ней лежат кнопки меню («Играть», «Улучшения»), виден цвет подложки
     const dialogPng = await shot(page, `reset-dialog-${deviceKey}-${lang}`);
     const plate = u.labels.resetPlate;
-    const probes = [[W / 2 - 210, 412], [W / 2 + 210, 412], [W / 2, 500]].map(([gx, gy]) => app.g(gx, gy));
+    const probeAt = [[W / 2 - 210, 412], [W / 2 + 210, 412], [W / 2, 500]];
+    const probes = probeAt.map(([gx, gy]) => app.g(gx, gy));
     const plateFill = await samplePixels(page, dialogPng, probes.map((q) => [q.x, q.y]));
-    const wantFill = [0x0d, 0x16, 0x2b];
-    check(`${p} под окном подтверждения непрозрачная подложка: в трёх точках над кнопками «Играть» и «Улучшения» цвет подложки (${wantFill.join(', ')} ± 6)`,
-      Boolean(plate) && plate.x - plate.w / 2 <= u.buttons.resetYes.x - u.buttons.resetYes.w / 2 && plate.x + plate.w / 2 >= u.buttons.resetNo.x + u.buttons.resetNo.w / 2 && plate.y + plate.h / 2 >= u.buttons.resetYes.y + u.buttons.resetYes.h / 2 && plateFill.every((px) => wantFill.every((v, i) => Math.abs(px[i] - v) <= 6)), `подложка ${JSON.stringify(plate)}, точки ${plateFill.map((px) => px.slice(0, 3).join('/')).join('; ')}`);
+    // цвет пластины в точке: наклонный переход из трёх цветов, как в paintPlate (src/ui/skin.ts): PLATE с белым 10 %, PLATE, PLATE с тёмным 42 %
+    const blend = (c, k, v) => c.map((x, i) => x + (v[i] - x) * k);
+    const tone = [0x2b, 0x1c, 0x48];
+    const stops = [blend(tone, 0.1, [255, 255, 255]), tone, blend(tone, 0.42, [9, 6, 20])];
+    const plateColor = (gx, gy) => {
+      const [dx, dy] = [plate.w * 0.35, plate.h];
+      const along = Math.min(1, Math.max(0, ((gx - plate.x + plate.w / 2) * dx + (gy - plate.y + plate.h / 2) * dy) / (dx * dx + dy * dy))) * 2;
+      const i = Math.min(1, Math.floor(along));
+      return blend(stops[i], along - i, stops[i + 1]);
+    };
+    const wantFill = plate ? probeAt.map(([gx, gy]) => plateColor(gx, gy)) : [];
+    check(`${p} под окном подтверждения непрозрачная подложка: в трёх точках над кнопками меню цвет подложки (${wantFill.map((c) => c.map(Math.round).join('/')).join('; ')} ± 6)`,
+      Boolean(plate) && plate.x - plate.w / 2 <= u.buttons.resetYes.x - u.buttons.resetYes.w / 2 && plate.x + plate.w / 2 >= u.buttons.resetNo.x + u.buttons.resetNo.w / 2 && plate.y + plate.h / 2 >= u.buttons.resetYes.y + u.buttons.resetYes.h / 2 && plateFill.every((px, k) => wantFill[k].every((v, i) => Math.abs(px[i] - v) <= 6)), `подложка ${JSON.stringify(plate)}, точки ${plateFill.map((px) => px.slice(0, 3).join('/')).join('; ')}`);
     check(`${p} тап открывает окно подтверждения: «${readI18n('resetTitle')[li]}», «${readI18n('resetYes')[li]}» и «${readI18n('resetNo')[li]}» внутри экрана рядом`,
       u.buttons.resetYes && u.buttons.resetNo && insideScreen(u.buttons.resetYes) && insideScreen(u.buttons.resetNo) && !overlaps(u.buttons.resetYes, u.buttons.resetNo) && u.texts.includes(readI18n('resetTitle')[li]), JSON.stringify({ texts: u.texts, yes: u.buttons.resetYes, no: u.buttons.resetNo }));
     // под окном нижние кнопки не нажимаются: тап по «Играть» выбор уровня не открывает
@@ -13579,7 +13612,7 @@ async function runMenuReset(browser, baseUrl) {
     check(`${p} пока окно открыто, тап по «Играть» под ним выбор уровня не открывает`, u.scene === 'menu' && Boolean(u.buttons.resetYes), `экран ${u.scene}`);
     // «Отмена»: окно закрылось, сохранение прежнее
     await app.tapRect(u.buttons.resetNo);
-    u = await app.waitUi('menu', 'меню после «Отмена»');
+    u = await app.waitClosed('resetNo', 'меню после «Отмена»');
     const afterCancel = await page.evaluate(() => JSON.parse(window.localStorage.getItem('pvb.meta5')));
     check(`${p} «Отмена» закрывает окно и ничего не меняет: очки ДНК ${afterCancel.dna}, звёзды уровня 1: ${afterCancel.progress.stars[0]}`, !u.buttons.resetYes && afterCancel.dna === 77 && afterCancel.progress.stars[0] === 2 && u.texts.includes(balanceText(77)), JSON.stringify(u.texts));
     // уведомлений «Новая бактерия» в бою нет (решение владельца 25 октября 2026, сообщение 5, п. 3.1); встреча вида записывается в сохранение (b:вид) для Альманаха и после сброса начинается заново
@@ -13611,8 +13644,7 @@ async function runMenuReset(browser, baseUrl) {
     u = await app.waitButton('menu', 'reset', 'меню перед сбросом');
     u = await openReset(u, 'окно подтверждения (второй раз)');
     await app.tapRect(u.buttons.resetYes);
-    await sleep(600);
-    u = await app.waitUi('menu', 'меню после сброса');
+    u = await app.waitClosed('resetYes', 'меню после сброса');
     const after = await page.evaluate(() => ({ meta: JSON.parse(window.localStorage.getItem('pvb.meta5')), sound: window.localStorage.getItem('pvb.sound') }));
     check(`${p} «${readI18n('resetYes')[li]}» обнуляет сохранение: очки ДНК ${after.meta.dna}, звёзды уровня 1: ${after.meta.progress.stars[0]}, лучшая волна ${after.meta.progress.best[0]}, улучшения «damage» ${after.meta.levels.damage ?? 0}, подсказок ${after.meta.seen.length}; окно закрыто, в меню «${balanceText(0)}»`,
       after.meta.dna === 0 && after.meta.progress.stars[0] === 0 && after.meta.progress.best[0] === 0 && (after.meta.levels.damage ?? 0) === 0 && after.meta.seen.length === 0 && !u.buttons.resetYes && u.texts.includes(balanceText(0)), JSON.stringify({ meta: after.meta, texts: u.texts }));
@@ -13623,8 +13655,7 @@ async function runMenuReset(browser, baseUrl) {
     u = await app.waitButton('menu', 'reset', 'меню перед вторым сбросом');
     u = await openReset(u, 'окно подтверждения (третий раз)');
     await app.tapRect(u.buttons.resetYes);
-    await sleep(600);
-    await app.waitUi('menu', 'меню после второго сброса');
+    await app.waitClosed('resetYes', 'меню после второго сброса');
     const afterReset = await startAndSpawn('после сброса');
     check(`${p} после «${readI18n('resetYes')[li]}» встреча кокка записана заново (b:coccus в сохранении: ${afterReset.seenAfter.includes('b:coccus')}), строк в бою нет (показано: ${JSON.stringify(afterReset.shown)})`, afterReset.startToast === null && afterReset.shown.length === 0 && afterReset.seenAfter.includes('b:coccus'), JSON.stringify(afterReset));
     await context.close();

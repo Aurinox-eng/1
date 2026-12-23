@@ -3,7 +3,7 @@ import { t } from '../i18n';
 import { ACID_EDGES, BLOCKED_TILES, CARTILAGE_TILES, DARK_TILES, FLOW_EDGES, LEVEL, PATH_TILES, TOOTH_TILES, WORLD, cellKey } from '../level';
 import { FONT, MAP_COLORS } from '../theme';
 import { currentOrgan } from './index';
-import { TAU, along, ribbon, rng, type Ctx, type Organ } from './kit';
+import { TAU, along, blurOf, ribbon, rng, type Ctx, type Organ } from './kit';
 
 /** Кусок карты, который рисуется на свою текстуру, пикселей мира. */
 export interface MapPiece {
@@ -18,11 +18,11 @@ export interface OrganPainter {
   done(): void;
 }
 
-/** Художник текущей карты; null — у карты нет своего рисунка (тестовая карта «корни»). */
-export function organPainter(): OrganPainter | null {
+/** Художник текущей карты; null — у карты нет своего рисунка (тестовая карта «корни»). `scale` — во сколько раз мельче рисуется фон (картинки карт в меню). */
+export function organPainter(scale = 1): OrganPainter | null {
   const organ = currentOrgan();
   if (!organ) return null;
-  const ground = groundPicture(organ);
+  const ground = groundPicture(organ, scale);
   return {
     paint: (ctx, piece) => paintPiece(ctx, organ, ground, piece),
     done: () => {
@@ -32,12 +32,13 @@ export function organPainter(): OrganPainter | null {
   };
 }
 
-/** Фон органа на всю карту, один пиксель на пиксель мира: он мягкий, вчетверо рисовать его на каждый кусок незачем. */
-function groundPicture(organ: Organ): HTMLCanvasElement {
+/** Фон органа на всю карту, `scale` пикселей на пиксель мира (в партии 1): он мягкий, вчетверо рисовать его на каждый кусок незачем. */
+function groundPicture(organ: Organ, scale: number): HTMLCanvasElement {
   const cv = document.createElement('canvas');
-  cv.width = Math.ceil(WORLD.w);
-  cv.height = Math.ceil(WORLD.h);
+  cv.width = Math.ceil(WORLD.w * scale);
+  cv.height = Math.ceil(WORLD.h * scale);
   const ctx = cv.getContext('2d')!;
+  ctx.scale(scale, scale);
   ctx.save();
   organ.ground(ctx, WORLD.w, WORLD.h, CONFIG.map.orgW);
   ctx.restore();
@@ -235,7 +236,7 @@ function organism(ctx: Ctx, organ: Organ): void {
   }
   ctx.save();
   ctx.shadowColor = MAP_COLORS.loseLine;
-  ctx.shadowBlur = 26;
+  ctx.shadowBlur = blurOf(ctx, 26);
   ctx.fillStyle = MAP_COLORS.loseLine;
   ctx.fillRect(orgW - 4, 0, 8, H);
   ctx.fillRect(orgW - 4, 0, 8, H);
