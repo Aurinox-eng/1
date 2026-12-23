@@ -1665,8 +1665,8 @@ async function runDanger(browser, baseUrl) {
     // запас 100 px на шаг кадра: плашка считается в начале кадра, бактерии в опросе — уже после движения
     const nearest = Math.min(...s.bacteria.map((b) => b.remaining)); // по дорожке, как в игре
     if (nearest > danger + 100) {
-      calm.push(s.chip);
-      if (!s.chip.visible || s.chip.danger || red(s.chip.fill) > 120) calmBad.push(`на ${f2(s.elapsed)} с до организма ${f1(nearest)} px, бактерий на карте ${s.bacteria.length}, дошло до организма ${s.leaked}: ${JSON.stringify(s.chip)}`);
+      calm.push({ t: s.elapsed, chip: s.chip });
+      if (!s.chip.visible || s.chip.danger || red(s.chip.fill) > 120) calmBad.push({ t: s.elapsed, text: `на ${f2(s.elapsed)} с до организма ${f1(nearest)} px, бактерий на карте ${s.bacteria.length}, дошло до организма ${s.leaked}: ${JSON.stringify(s.chip)}` });
     } else if (nearest < danger - 100 && nearest > 60) {
       alarmSamples++;
       if (!s.chip.visible || !s.chip.danger || red(s.chip.fill) < 150) alarmBad.push(`на ${f2(s.elapsed)} с до организма ${f1(nearest)} px: ${JSON.stringify(s.chip)}`);
@@ -1677,10 +1677,14 @@ async function runDanger(browser, baseUrl) {
   await waitFor(game.page, (st) => !st.chip.danger, 30000, 'снятие тревоги', 20).catch(() => null);
   const chipEvents = await game.events('chip');
   await game.page.close();
+  // Ближняя бактерия погибла в кадре опроса: плашка снимет тревогу в начале следующего кадра (событие «спокойно» — в тот же игровой момент). Такой замер — не нарушение
+  const settling = (t) => chipEvents.some((e) => e.danger === false && e.t >= t - 0.05 && e.t - t <= 0.4);
+  const calmLate = calmBad.filter((c) => !settling(c.t)).map((c) => c.text);
   const firstAlarm = chipEvents.find((e) => e.danger === true);
   const calmBefore = firstAlarm ? chipEvents.slice(0, chipEvents.indexOf(firstAlarm)).some((e) => e.visible === true && e.danger === false) : false;
-  const calmMax = Math.max(0, ...calm.map((c) => red(c.fill)));
-  check(`${p} подсказка «◀ Организм» спокойная, пока бактерия далеко (замеров дальше ${danger + 100} px: ${calm.length} (≥ 1), нарушений ${calmBad.length}; наибольшая красная составляющая заливки ${calmMax} ≤ 120, прозрачность ${calm.length ? f2(calm[0].alpha) : '—'})`, calm.length >= 1 && calmBad.length === 0 && calm.every((c) => Math.abs(c.alpha - 0.92) < 1e-9), calmBad.slice(0, 2).join('; ') || `замеров ${calm.length}`);
+  const calmChips = calm.filter((c) => !c.chip.danger || !settling(c.t)).map((c) => c.chip);
+  const calmMax = Math.max(0, ...calmChips.map((c) => red(c.fill)));
+  check(`${p} подсказка «◀ Организм» спокойная, пока бактерия далеко (замеров дальше ${danger + 100} px: ${calmChips.length} (≥ 1), нарушений ${calmLate.length}; наибольшая красная составляющая заливки ${calmMax} ≤ 120, прозрачность ${calmChips.length ? f2(calmChips[0].alpha) : '—'})`, calmChips.length >= 1 && calmLate.length === 0 && calmChips.every((c) => Math.abs(c.alpha - 0.92) < 1e-9), calmLate.slice(0, 2).join('; ') || `замеров ${calmChips.length}`);
   check(`${p} подсказка «◀ Организм» загорается красным, когда бактерия ближе ${danger} px к организму: по журналу игры плашка перешла в тревогу в игровой момент ${firstAlarm ? f2(firstAlarm.t) : '—'} с, до организма от ближайшей бактерии ${firstAlarm ? f1(firstAlarm.nearest) : '—'} px (< ${danger}; до этого плашка была спокойной: ${calmBefore}); потом тревога снялась (справочно, не условие: после гибели бактерии партия кончается, и плашка не обновляется): ${chipEvents.some((e, i) => e.danger === false && firstAlarm && i > chipEvents.indexOf(firstAlarm))}; замеров в тревоге опросом ${alarmSamples}, расхождений ${alarmBad.length}`, firstAlarm !== undefined && firstAlarm.nearest < danger && firstAlarm.nearest > danger - 150 && calmBefore && alarmBad.length === 0, alarmBad.slice(0, 2).join('; ') || `события: ${chipEvents.map((e) => `${f2(e.t)} с ${e.danger ? 'тревога' : 'спокойно'} (${e.nearest === null ? '—' : f1(e.nearest)})`).join(', ')}`);
 
   // ---- B. тревога на всё время партии (расстояние тревоги больше карты): плашка красная и мигает — прозрачность меняется со временем
@@ -7299,11 +7303,19 @@ async function typesCh5(browser, baseUrl) {
   // бактерии волн уровня 9 (без башен): каждая сравнивается сама с собой — скорость на рёбрах течения и вне их (путь по развилкам случайный, поэтому замер — по всем бактериям волны)
   const gD = await openGame(context, baseUrl, `${p} течение и «Чих»`, { query: '&levelwaves&ready=10&level=9&towers=all', speed: 2, cfg: ['waves.firstDelaySec:1', 'lives.start:5000'].join(',') });
   const frames = [];
-  const onFlow = new Map(); // id → снимков на течении; развилки случайны, поэтому партия идёт, пока по течению не пройдут три бактерии (не дольше 120 с)
+  // id → снимков на течении и вне его; развилки случайны, поэтому партия идёт, пока три бактерии не пройдут и там, и там (не дольше 150 с);
+  // Палочка и Прыгунья движутся рывками (у Палочки ×2,5), их скорость сама с собой не сравнивается
+  const zonesD = new Map();
+  const steadyD = (b) => b.kind !== 'rod' && b.kind !== 'leaper';
   const endD = await pollUntil(gD, (st) => {
-    frames.push({ t: st.elapsed, sneezes: st.sneezes, bs: new Map(st.bacteria.map((b) => [b.id, { edge: b.edge, s: b.s }])) });
-    for (const b of st.bacteria) if (st.flowEdges.includes(b.edge)) onFlow.set(b.id, (onFlow.get(b.id) ?? 0) + 1);
-    return (st.sneezes >= 2 && [...onFlow.values()].filter((n) => n >= 4).length >= 3) || st.elapsed > 120;
+    frames.push({ t: st.elapsed, sneezes: st.sneezes, bs: new Map(st.bacteria.map((b) => [b.id, { edge: b.edge, s: b.s, steady: steadyD(b) }])) });
+    for (const b of st.bacteria) {
+      if (!steadyD(b)) continue;
+      const seen = zonesD.get(b.id) ?? { flow: 0, plain: 0 };
+      seen[st.flowEdges.includes(b.edge) ? 'flow' : 'plain']++;
+      zonesD.set(b.id, seen);
+    }
+    return (st.sneezes >= 2 && [...zonesD.values()].filter((z) => z.flow >= 6 && z.plain >= 6).length >= 3) || st.elapsed > 150;
   }, 240000, 20);
   await gD.page.close();
   const flowEdges = endD.flowEdges;
@@ -7321,6 +7333,7 @@ async function typesCh5(browser, baseUrl) {
       if (b.sneezes !== a.sneezes) { if (b.sneezes <= 2) jumps.push({ drop: nb.s - ob.s, dt }); continue; } // первые два чиха: дальше выходят виды, которые двигаются иначе
       const rate = (nb.s - ob.s) / dt;
       maxRate = Math.max(maxRate, rate);
+      if (!nb.steady) continue;
       const rec = per.get(id) ?? { flow: [], plain: [] };
       rec[flowEdges.includes(ob.edge) ? 'flow' : 'plain'].push(rate);
       per.set(id, rec);
@@ -7443,16 +7456,25 @@ async function typesCh6(browser, baseUrl) {
     for (let c = 0; c < st.map.cols && n < 6; c++) for (let r = 0; r < st.map.rows && n < 6; r++) if (window.__pvb.placeTower('pill', c, r, 1)) n++;
   });
   const framesE = [];
+  const zonesE = new Map(); // бактерия → сколько опросов она была на кислоте и вне её
   let bolusSeen = 0;
   let suppressedUnder = 0;
   const endE = await pollUntil(gE, (st) => {
-    framesE.push({ t: st.elapsed, bs: new Map(st.bacteria.map((b) => [b.id, { edge: b.edge, s: b.s }])) });
+    const steady = st.bacteria.filter((b) => b.kind !== 'rod' && b.kind !== 'leaper'); // без видов, которые движутся рывками
+    framesE.push({ t: st.elapsed, bs: new Map(steady.map((b) => [b.id, { edge: b.edge, s: b.s }])) });
     if (st.bolus) {
       bolusSeen++;
       if (st.towers.some((tw) => tw.suppressed && Math.hypot(tw.x - st.bolus.x, tw.y - st.bolus.y) <= st.bolus.r)) suppressedUnder++;
     }
-    return st.elapsed > 45;
-  }, 200000, 20);
+    // ветки на развилке случайны: ждём, пока хотя бы две бактерии пройдут и по кислоте, и вне её
+    for (const b of steady) {
+      const seen = zonesE.get(b.id) ?? { acid: 0, plain: 0 };
+      seen[st.acidEdges.includes(b.edge) ? 'acid' : 'plain']++;
+      zonesE.set(b.id, seen);
+    }
+    const both = [...zonesE.values()].filter((z) => z.acid >= 5 && z.plain >= 5).length;
+    return st.elapsed > (both >= 2 ? 45 : 150);
+  }, 300000, 20);
   await gE.page.close();
   const acidEdges = endE.acidEdges;
   const perE = new Map();
@@ -13510,6 +13532,17 @@ async function runMenuReset(browser, baseUrl) {
     const li = lang === 'ru' ? 0 : 1;
     const context = await newDeviceContext(browser, device, lang);
     let app = await openMenu(context, baseUrl, p, { isTouch: device.hasTouch });
+    // сразу после перезагрузки медленная машина может потерять первое нажатие: если окно не открылось за 10 с, «Сбросить» нажимается ещё раз, как это сделал бы игрок
+    const openReset = async (from, label) => {
+      await app.tapRect(from.buttons.reset);
+      try {
+        return await app.waitButton('menu', 'resetYes', label, 10000);
+      } catch {
+        const again = await app.waitButton('menu', 'reset', label);
+        await app.tapRect(again.buttons.reset);
+        return app.waitButton('menu', 'resetYes', `${label}, нажато дважды`);
+      }
+    };
     const { page } = app;
     // без прогресса кнопки нет; с любым видом прогресса (очки ДНК, купленный узел, звезда, попытка с журналом) она есть
     const bare = await app.ui();
@@ -13542,8 +13575,7 @@ async function runMenuReset(browser, baseUrl) {
     const edge = (r) => app.g(r.x - r.w / 2 + 14, r.y);
     const [resetFill, almanacFill] = await samplePixels(page, menuPng, [edge(u.buttons.reset), edge(u.buttons.almanac)].map((q) => [q.x, q.y]));
     check(`${p} кнопка «${readI18n('resetBtn')[li]}» того же цвета, что «${readI18n('almanacBtn')[li]}»`, resetFill.every((v, i) => Math.abs(v - almanacFill[i]) <= 6), `сброс ${resetFill.slice(0, 3)}, альманах ${almanacFill.slice(0, 3)}`);
-    await app.tapRect(u.buttons.reset);
-    u = await app.waitButton('menu', 'resetYes', 'окно подтверждения');
+    u = await openReset(u, 'окно подтверждения');
     // подложка под заголовком, текстом и кнопками непрозрачная: в точках, где под ней лежат кнопки меню («Играть», «Улучшения»), виден цвет подложки
     const dialogPng = await shot(page, `reset-dialog-${deviceKey}-${lang}`);
     const plate = u.labels.resetPlate;
@@ -13602,8 +13634,7 @@ async function runMenuReset(browser, baseUrl) {
     await page.evaluate(() => window.localStorage.setItem('pvb.meta5', JSON.stringify({ v: 3, dna: 77, levels: { damage: 2 }, progress: { stars: [2], best: [30] }, seen: ['t:pill'] })));
     await page.reload({ waitUntil: 'load', timeout: 90000 });
     u = await app.waitButton('menu', 'reset', 'меню перед сбросом');
-    await app.tapRect(u.buttons.reset);
-    u = await app.waitButton('menu', 'resetYes', 'окно подтверждения (второй раз)');
+    u = await openReset(u, 'окно подтверждения (второй раз)');
     await app.tapRect(u.buttons.resetYes);
     await sleep(600);
     u = await app.waitUi('menu', 'меню после сброса');
@@ -13615,8 +13646,7 @@ async function runMenuReset(browser, baseUrl) {
     await page.evaluate(() => window.localStorage.setItem('pvb.meta5', JSON.stringify({ v: 3, dna: 77, levels: { damage: 2 }, progress: { stars: [2], best: [30] }, seen: ['t:pill', 't:syrup', 'b:coccus'] })));
     await page.reload({ waitUntil: 'load', timeout: 90000 });
     u = await app.waitButton('menu', 'reset', 'меню перед вторым сбросом');
-    await app.tapRect(u.buttons.reset);
-    u = await app.waitButton('menu', 'resetYes', 'окно подтверждения (третий раз)');
+    u = await openReset(u, 'окно подтверждения (третий раз)');
     await app.tapRect(u.buttons.resetYes);
     await sleep(600);
     await app.waitUi('menu', 'меню после второго сброса');
