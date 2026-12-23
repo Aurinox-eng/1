@@ -54,7 +54,7 @@ export function capsuleImage(scene: Phaser.Scene, x: number, y: number, w: numbe
 }
 
 /** Пластина окна или карточки: левый верхний угол (0, 0); `tone` — цвет, `glow` — светлая кромка. */
-export function paintPlate(ctx: Ctx, w: number, h: number, r: number, tone: number, glow: number): void {
+function paintPlate(ctx: Ctx, w: number, h: number, r: number, tone: number, glow: number): void {
   const c = rgbOf(tone);
   const e = rgbOf(glow);
   rr(ctx, 0, 0, w, h, r);
@@ -81,7 +81,7 @@ export const PLATE_EDGE = 0x8a66b4;
 export const BUTTON = { go: 0x2f9e54, alt: 0x3568c9, calm: 0x54437e, off: 0x3a3450, danger: 0xb5344a } as const;
 
 /** Звезда уровня: заработанная — золотая, остальные — тёмная лунка. */
-export function paintStar(ctx: Ctx, r: number, earned: boolean): void {
+function paintStar(ctx: Ctx, r: number, earned: boolean): void {
   const star = (k: number): void => {
     ctx.beginPath();
     for (let i = 0; i < 10; i++) {
@@ -114,7 +114,7 @@ export function starImage(scene: Phaser.Scene, x: number, y: number, r: number, 
 }
 
 /** Замок закрытого уровня: size — ширина корпуса. */
-export function paintLock(ctx: Ctx, size: number): void {
+function paintLock(ctx: Ctx, size: number): void {
   const w = size;
   const h = size * 0.8;
   const top = -h * 0.3;

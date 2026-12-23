@@ -510,7 +510,7 @@ function fadeOut(ctx: Ctx): void {
   ctx.restore();
 }
 
-export type NetId = 'blood' | 'lymph' | 'bones';
+type NetId = 'blood' | 'lymph' | 'bones';
 export const isNet = (organ: OrganId): organ is NetId => organ === 'blood' || organ === 'lymph' || organ === 'bones';
 /** Кровь, лимфа и кости идут по всему телу: их рисунок — на всё тело. */
 export function paintNet(ctx: Ctx, net: NetId): void {

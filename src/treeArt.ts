@@ -535,7 +535,7 @@ function paintNode(ctx: Ctx, p: CellDot, main: Rgb, deep: Rgb): void {
 }
 
 /** Значок узла в круге радиуса 12·k с центром (x, y): тёмная подложка и светлый рисунок. */
-export function paintSign(ctx: Ctx, sign: NodeSign, x: number, y: number, k: number, color: string, under: string): void {
+function paintSign(ctx: Ctx, sign: NodeSign, x: number, y: number, k: number, color: string, under: string): void {
   ctx.save();
   ctx.translate(x, y);
   ctx.scale(k, k);
