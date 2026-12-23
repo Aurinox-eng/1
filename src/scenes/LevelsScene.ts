@@ -2,6 +2,7 @@ import Phaser from 'phaser';
 import { artImage, bakeCanvasArt, squareBox } from '../art';
 import { conditionLine, levelCondition } from '../conditions';
 import { CONFIG } from '../config';
+import { QA_MODE } from '../debug';
 import { t, type TextKey } from '../i18n';
 import { levelDots, LEVELS, paintLevelEmblem, paintLevels, paintStar, type LevelDot } from '../levelsArt';
 import { isLevelBeaten, isLevelOpen, isLevelReady, levelBest, levelStars } from '../meta';
@@ -9,7 +10,7 @@ import { music } from '../music';
 import { conditionIconImage } from '../objects/chapter2Art';
 import { levelParams } from '../progress';
 import { META_KEY } from '../save';
-import { addButton, setScreenInfo, textStyle, type LevelNodeInfo } from '../screens';
+import { addButton, setScreenInfo, textStyle, type LevelCardInfo, type LevelNodeInfo } from '../screens';
 import { sfx } from '../sound';
 import { COLORS, FONT, TEXT_COLORS } from '../theme';
 import { DETAIL, DETAIL_MID, HEAD_Y, MENU_BTN, MID, PLAY_BTN, sceneCanvas, spaceBackdrop, Sparks, Tip, VIEW, viewFrame, viewMask } from '../ui/atomUi';
@@ -18,6 +19,8 @@ import { buttonImage, panelImage } from '../ui/skin';
 const COUNT = CONFIG.levels.count;
 /** Касание засчитывается ближайшему узлу не дальше этого от его края, пикселей экрана. */
 const REACH = 16;
+/** Зона касания ядра, пикселей экрана. */
+const CORE_HIT = { ...MID, w: (LEVELS.core + 16) * 2, h: (LEVELS.core + 16) * 2 };
 /** Эмблема уровня вверху карточки: высота, центр и радиус орбиты; строки идут под ней. */
 const EMBLEM = { h: 252, y: 128, r: 80 };
 const COND_ICON_R = 22;
@@ -51,7 +54,7 @@ export class LevelsScene extends Phaser.Scene {
   private hovered: LevelDot | 'core' | null = null;
   /** Строки карточки и значок условия: заново при каждом выборе. */
   private lines: (Phaser.GameObjects.Text | Phaser.GameObjects.Image)[] = [];
-  private card = { level: 0, texts: [] as string[], bottom: 0, limit: TEXT_LIMIT };
+  private card: LevelCardInfo = { level: 0, texts: [], condition: null, width: 0, bottom: 0, limit: TEXT_LIMIT };
   private playOn!: Phaser.GameObjects.Image;
   private playOff!: Phaser.GameObjects.Image;
   private playLabel!: Phaser.GameObjects.Text;
@@ -84,7 +87,8 @@ export class LevelsScene extends Phaser.Scene {
     const far = farthestOpen();
     if (chosen === null || chosen.far !== far) chosen = { level: far, far };
     this.choose(chosen.level);
-    setScreenInfo(() => (this.scene.isActive() ? { scene: 'levels', buttons: { back, play: PLAY_BTN }, texts: [title.text], levels: this.describe(), card: this.card } : null));
+    setScreenInfo(() => (this.scene.isActive() ? { scene: 'levels', buttons: { back, play: PLAY_BTN, core: CORE_HIT }, texts: [title.text], levels: this.describe(), card: this.card } : null));
+    if (QA_MODE) window.__pvbLevels = { show: (level) => this.choose(level) };
     // сохранение изменили в другой вкладке — экран строится заново (находка аудита MASTER-0064)
     const onStorage = (event: StorageEvent): void => {
       if (event.key === META_KEY || event.key === null) this.scene.restart();
@@ -133,7 +137,7 @@ export class LevelsScene extends Phaser.Scene {
   /** Что под точкой экрана: ближайший узел уровня, ядро или ничего. */
   private at(sx: number, sy: number): LevelDot | 'core' | null {
     const [x, y] = [sx - MID.x, sy - MID.y];
-    if (Math.hypot(x, y) <= LEVELS.core + 16) return 'core';
+    if (Math.hypot(x, y) <= CORE_HIT.w / 2) return 'core';
     let best: LevelDot | null = null;
     let least = REACH;
     for (const d of this.dots) {
@@ -155,7 +159,7 @@ export class LevelsScene extends Phaser.Scene {
     this.tip.show(t(`levelName${at.level}` as TextKey), MID.x + at.x, MID.y + at.y, at.r);
   }
 
-  private choose(level: number): void {
+  private choose(level: number): LevelCardInfo {
     this.level = level;
     chosen = { level, far: farthestOpen() };
     const c = this.field.getContext();
@@ -166,11 +170,12 @@ export class LevelsScene extends Phaser.Scene {
     this.playOn.setVisible(open);
     this.playOff.setVisible(!open);
     this.playLabel.setColor(open ? TEXT_COLORS.main : TEXT_COLORS.dim);
-    this.showCard(open);
+    this.card = this.showCard(open);
+    return this.card;
   }
 
   /** Карточка выбранного уровня: эмблема, название, номер, лучшая волна или что нужно, чтобы открыть, и особое условие. */
-  private showCard(open: boolean): void {
+  private showCard(open: boolean): LevelCardInfo {
     const { level } = this;
     const dot = this.dots[level - 1];
     const best = levelBest(level);
@@ -184,12 +189,14 @@ export class LevelsScene extends Phaser.Scene {
 
     for (const line of this.lines) line.destroy();
     this.lines = [];
-    const texts: string[] = [];
+    const card: LevelCardInfo = { level, texts: [], condition: null, width: 0, bottom: 0, limit: TEXT_LIMIT };
     let y = DETAIL.y + EMBLEM.h;
     const add = (text: string, size: number, color: string, gap: number, stroke = false): void => {
       const line = this.add.text(DETAIL_MID, y, text, { ...textStyle(size, color, stroke), align: 'center', wordWrap: { width: DETAIL.w - 32 } }).setOrigin(0.5, 0);
       this.lines.push(line);
-      texts.push(text);
+      card.texts.push(text);
+      card.width = Math.max(card.width, line.width);
+      card.bottom = y + line.height;
       y += line.height + gap;
     };
     add(t(`levelName${level}` as TextKey), 32, TEXT_COLORS.accent, 2, true);
@@ -202,10 +209,11 @@ export class LevelsScene extends Phaser.Scene {
       if (cond) {
         this.lines.push(conditionIconImage(this, cond, COND_ICON_R).setPosition(DETAIL_MID, y + COND_ICON_R));
         y += COND_ICON_R * 2 + 10;
-        add(keepUnits(conditionLine(cond)), 22, TEXT_COLORS.main, 0);
+        card.condition = keepUnits(conditionLine(cond));
+        add(card.condition, 22, TEXT_COLORS.main, 0);
       }
     }
-    this.card = { level, texts, bottom: y, limit: TEXT_LIMIT };
+    return card;
   }
 
   private play(): void {

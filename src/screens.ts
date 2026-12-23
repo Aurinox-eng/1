@@ -23,14 +23,23 @@ export interface LevelNodeInfo {
   rect: Rect;
 }
 
+/** Карточка выбранного уровня (для проверок): номер, строки сверху вниз, строка особого условия (null — его нет), ширина самой широкой строки, нижний край последней и предел, ниже которого она не заходит. */
+export interface LevelCardInfo {
+  level: number;
+  texts: string[];
+  condition: string | null;
+  width: number;
+  bottom: number;
+  limit: number;
+}
+
 /** Что сейчас на экране вне партии: имя сцены, кнопки (центр и размер на экране игры 1280×720), тексты, карточки уровней. */
 export interface ScreenInfo {
   scene: string;
   buttons: Record<string, Rect>;
   texts: string[];
   levels?: LevelNodeInfo[];
-  /** Выбор уровня: карточка выбранного уровня — номер, строки сверху вниз, нижний край последней и предел, ниже которого она не заходит. */
-  card?: { level: number; texts: string[]; bottom: number; limit: number };
+  card?: LevelCardInfo;
   /** Надписи без нажатия (например, строка об авторском праве в меню): центр и размер на экране игры. */
   labels?: Record<string, Rect>;
   /** Альманах, вкладка «Бактерии»: строка над списком и башни рядов «Бьют» и «Плохо бьют» (`all` — слова «все остальные»). */
@@ -41,6 +50,8 @@ export interface ScreenInfo {
 declare global {
   interface Window {
     __pvbUi?: { get: () => ScreenInfo | null };
+    /** Выбор уровня: показать карточку уровня без тапа (проверки читают карточки всех уровней подряд). */
+    __pvbLevels?: { show: (level: number) => LevelCardInfo };
   }
 }
 
