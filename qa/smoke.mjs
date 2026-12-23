@@ -2581,7 +2581,7 @@ async function runSound(browser, baseUrl) {
 
 /**
  * Окно «Настройки» (этап 8, пп. 3–4; docs/stage-8-plan-2026-11-19.md). (А) Меню: по умолчанию громкость `settings.volumeDefault` %; тап по ползунку на 30 % — громкость 30 %, общий усилитель звука
- * через 0,5 с ≈ 0,3; «+» — на шаг больше; тап в начало ползунка — 0 %, усилитель ≈ 0; всё записано в хранилище (`pvb.settings`). (Б) При 0 % в стресс-сценарии боя (сотни выстрелов и попаданий)
+ * доходит до ≈ 0,3; «+» — на шаг больше; тап в начало ползунка — 0 %, усилитель ≈ 0; всё записано в хранилище (`pvb.settings`). (Б) При 0 % в стресс-сценарии боя (сотни выстрелов и попаданий)
  * не создаётся ни одного тона. (В) Переключатель «Без вспышек и тряски» включён — при потере жизни карта не трясётся и не сдвигается, красных вспышек экрана 0, вместо них спокойная обводка.
  * (Г) С паузы: окно открывается, Esc его закрывает (пауза остаётся), Пробел при открытом окне продолжает игру и закрывает окно.
  */
@@ -2600,18 +2600,25 @@ async function runSettings(browser, baseUrl) {
   u = await app.waitButton('menu', 'volumeTrack', 'окно «Настройки»');
   let w = await info(app.page);
   check(`${p} громкость по умолчанию ${w.volume} % (в config.ts ${def}), режим без вспышек выключен (${w.calm})`, w.open && w.volume === def && w.calm === false, JSON.stringify(w));
+  // усилитель идёт к громкости плавно (`settings.volumeRampSec`), а первые секунды меню рисует фон и на сервере отвечает с задержкой: ждём, пока дойдёт, не дольше 5 с
+  const settled = async (volume) => {
+    const until = Date.now() + 5000;
+    let s = await info(app.page);
+    while (Date.now() < until && !(s.volume === volume && s.gain !== null && Math.abs(s.gain - volume / 100) < 0.03)) {
+      await sleep(100);
+      s = await info(app.page);
+    }
+    return s;
+  };
   const at = (pct) => ({ x: w.rects.track.x0 + ((w.rects.track.x1 - w.rects.track.x0) * pct) / 100, y: w.rects.track.y });
   await app.tapRect(at(30));
-  await sleep(500);
-  w = await info(app.page);
+  w = await settled(30);
   check(`${p} тап по ползунку на 30 %: громкость ${w.volume} %, усилитель звука ${w.gain === null ? 'не запущен' : f2(w.gain)} (нужно ≈ 0,3), в хранилище ${JSON.stringify(await stored(app.page))}`, w.volume === 30 && w.gain !== null && Math.abs(w.gain - 0.3) < 0.03 && (await stored(app.page))?.volume === 30, JSON.stringify(w));
   await app.tapRect(w.rects.plus);
-  await sleep(500);
-  w = await info(app.page);
+  w = await settled(30 + step);
   check(`${p} «+» прибавляет шаг ${step} %: громкость ${w.volume} %, усилитель ${f2(w.gain ?? -1)}`, w.volume === 30 + step && Math.abs((w.gain ?? -1) - (30 + step) / 100) < 0.03, JSON.stringify(w));
   await app.tapRect(at(0));
-  await sleep(500);
-  w = await info(app.page);
+  w = await settled(0);
   const played0 = w.played;
   await app.tapRect(w.rects.minus); // на 0 % «тик» не звучит
   await sleep(300);
