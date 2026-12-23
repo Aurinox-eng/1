@@ -2780,8 +2780,7 @@ async function runFonts(browser, baseUrl) {
     u = await app.waitButton('menu', 'settingsClose', 'окно «Настройки»');
     await audit(app.page, 'меню, окно «Настройки»');
     await app.tapRect(u.buttons.settingsClose);
-    await sleep(300);
-    u = await app.ui();
+    u = await app.waitClosed('settingsClose', 'меню после «Закрыть»');
     await app.tapRect(u.buttons.play);
     await app.waitUi('levels', 'выбор уровня');
     await audit(app.page, 'выбор уровня');
@@ -11687,6 +11686,16 @@ async function openMenu(context, baseUrl, prefix, { query = '', isTouch = false 
     }
     throw new Error(`Не дождались кнопки «${button}» на экране «${scene}»: ${label}`);
   };
+  // окно меню закрылось: игра обрабатывает тап в следующем кадре, на медленном сервере кадр меню дольше паузы после тапа
+  const waitClosed = async (button, label, timeoutMs = 30000) => {
+    const started = Date.now();
+    while (Date.now() - started < timeoutMs) {
+      const u = await ui();
+      if (u && u.scene === 'menu' && !u.buttons[button]) return u;
+      await sleep(60);
+    }
+    throw new Error(`Окно не закрылось (кнопка «${button}» осталась): ${label}`);
+  };
   await waitUi('menu', 'главное меню');
   const rect = await page.evaluate(() => {
     const r = document.querySelector('canvas').getBoundingClientRect();
@@ -11697,7 +11706,7 @@ async function openMenu(context, baseUrl, prefix, { query = '', isTouch = false 
     await input.tap(g(r.x, r.y));
     await settle();
   };
-  return { page, input, ui, waitUi, waitButton, g, tapRect };
+  return { page, input, ui, waitUi, waitButton, waitClosed, g, tapRect };
 }
 
 /** Органов на выборе уровня: по два уровня на каждый. */
@@ -11752,8 +11761,7 @@ async function runMenuFlow(browser, baseUrl) {
     check(`${p} в окне «Настройки» «−» убавляет громкость на шаг: ${volumeBefore} → ${afterMinus.info.volume} %, записано в хранилище (${afterMinus.stored})`, afterMinus.info.open && afterMinus.info.volume === volumeBefore - readConfigNumber('settings', 'volumeStep') && JSON.parse(afterMinus.stored ?? '{}').volume === afterMinus.info.volume, JSON.stringify(afterMinus));
     await shot(app.page, `menu-settings-${deviceKey}-${lang}`);
     await app.tapRect(u.buttons.settingsClose);
-    await sleep(300);
-    u = await app.ui();
+    u = await app.waitClosed('settingsClose', 'меню после «Закрыть»');
     const closedInfo = await app.page.evaluate(() => window.__pvbSettings.get());
     check(`${p} «Закрыть» закрывает окно «Настройки», меню остаётся на экране`, !closedInfo.open && u && u.scene === 'menu' && !u.buttons.settingsClose, JSON.stringify({ open: closedInfo.open, scene: u && u.scene }));
     await shot(app.page, `menu-main-${deviceKey}-${lang}`);
@@ -13604,7 +13612,7 @@ async function runMenuReset(browser, baseUrl) {
     check(`${p} пока окно открыто, тап по «Играть» под ним выбор уровня не открывает`, u.scene === 'menu' && Boolean(u.buttons.resetYes), `экран ${u.scene}`);
     // «Отмена»: окно закрылось, сохранение прежнее
     await app.tapRect(u.buttons.resetNo);
-    u = await app.waitUi('menu', 'меню после «Отмена»');
+    u = await app.waitClosed('resetNo', 'меню после «Отмена»');
     const afterCancel = await page.evaluate(() => JSON.parse(window.localStorage.getItem('pvb.meta5')));
     check(`${p} «Отмена» закрывает окно и ничего не меняет: очки ДНК ${afterCancel.dna}, звёзды уровня 1: ${afterCancel.progress.stars[0]}`, !u.buttons.resetYes && afterCancel.dna === 77 && afterCancel.progress.stars[0] === 2 && u.texts.includes(balanceText(77)), JSON.stringify(u.texts));
     // уведомлений «Новая бактерия» в бою нет (решение владельца 25 октября 2026, сообщение 5, п. 3.1); встреча вида записывается в сохранение (b:вид) для Альманаха и после сброса начинается заново
@@ -13636,8 +13644,7 @@ async function runMenuReset(browser, baseUrl) {
     u = await app.waitButton('menu', 'reset', 'меню перед сбросом');
     u = await openReset(u, 'окно подтверждения (второй раз)');
     await app.tapRect(u.buttons.resetYes);
-    await sleep(600);
-    u = await app.waitUi('menu', 'меню после сброса');
+    u = await app.waitClosed('resetYes', 'меню после сброса');
     const after = await page.evaluate(() => ({ meta: JSON.parse(window.localStorage.getItem('pvb.meta5')), sound: window.localStorage.getItem('pvb.sound') }));
     check(`${p} «${readI18n('resetYes')[li]}» обнуляет сохранение: очки ДНК ${after.meta.dna}, звёзды уровня 1: ${after.meta.progress.stars[0]}, лучшая волна ${after.meta.progress.best[0]}, улучшения «damage» ${after.meta.levels.damage ?? 0}, подсказок ${after.meta.seen.length}; окно закрыто, в меню «${balanceText(0)}»`,
       after.meta.dna === 0 && after.meta.progress.stars[0] === 0 && after.meta.progress.best[0] === 0 && (after.meta.levels.damage ?? 0) === 0 && after.meta.seen.length === 0 && !u.buttons.resetYes && u.texts.includes(balanceText(0)), JSON.stringify({ meta: after.meta, texts: u.texts }));
@@ -13648,8 +13655,7 @@ async function runMenuReset(browser, baseUrl) {
     u = await app.waitButton('menu', 'reset', 'меню перед вторым сбросом');
     u = await openReset(u, 'окно подтверждения (третий раз)');
     await app.tapRect(u.buttons.resetYes);
-    await sleep(600);
-    await app.waitUi('menu', 'меню после второго сброса');
+    await app.waitClosed('resetYes', 'меню после второго сброса');
     const afterReset = await startAndSpawn('после сброса');
     check(`${p} после «${readI18n('resetYes')[li]}» встреча кокка записана заново (b:coccus в сохранении: ${afterReset.seenAfter.includes('b:coccus')}), строк в бою нет (показано: ${JSON.stringify(afterReset.shown)})`, afterReset.startToast === null && afterReset.shown.length === 0 && afterReset.seenAfter.includes('b:coccus'), JSON.stringify(afterReset));
     await context.close();
