@@ -5,6 +5,7 @@ import { exposeMetaDebug, buyNode, canBuy, dnaAtCap, isBranchOpen, isLevelBeaten
 import { createTowerArt, type TowerId } from '../objects/Tower';
 import { CORE, isKeyNode, layoutNet, NET, NET_LAYOUT, nodeKey, ringInner, type Placed } from '../treeNet';
 import { num, t, type TextKey } from '../i18n';
+import { purchaseResult } from '../purchaseEffect';
 import { maxLevel, UPGRADE_IDS, type UpgradeId } from '../save';
 import { sfx } from '../sound';
 import { music } from '../music';
@@ -22,6 +23,8 @@ const BUY = { w: 330, h: 56 };
 const BUY_CENTER = { x: DETAIL.x + DETAIL.w / 2, y: DETAIL.y + DETAIL.h - 16 - BUY.h / 2 };
 const PLAY = { x: W / 2 + 190, y: 650, w: 340, h: 76 };
 const MENU = { x: W / 2 - 190, y: 650, w: 340, h: 76 };
+/** Условие узла в карточке: не выше этого; ниже — если над ним стоит строка итога башни. */
+const NEED_Y = DETAIL.y + 240;
 /** Касание, сдвинувшееся не дальше этого, — тап (выбор узла), иначе — перетаскивание сети, пикселей экрана. */
 const TAP_MAX_MOVE = CONFIG.camera.tapMaxMovePx; // как у карты: порог в пикселях игры, на маленьком экране не сжимается до 6 px (находка аудита MASTER-0088)
 /** Масштаб сети: пределы и подписи цепочек — не мельче этого (решение владельца 26 октября 2026, сообщение 1, п. 6.2–6.3). */
@@ -181,6 +184,8 @@ export class UpgradesScene extends Phaser.Scene {
   private detailName!: Phaser.GameObjects.Text;
   private detailLevel!: Phaser.GameObjects.Text;
   private detailEffect!: Phaser.GameObjects.Text;
+  /** Итог башни до и после покупки (решение владельца 22 декабря 2026, п. 2, вариант А). */
+  private detailResult!: Phaser.GameObjects.Text;
   private detailNeed!: Phaser.GameObjects.Text;
   /** «★ рекомендуем» над кнопкой покупки (у узла с меткой). */
   private detailHint!: Phaser.GameObjects.Text;
@@ -496,7 +501,8 @@ export class UpgradesScene extends Phaser.Scene {
     this.detailName = this.add.text(x, DETAIL.y + 18, '', { ...this.style(30, TEXT_COLORS.accent), wordWrap: { width: ww } }).setOrigin(0, 0);
     this.detailLevel = this.add.text(x, DETAIL.y + 100, '', this.style(22, TEXT_COLORS.soft, false)).setOrigin(0, 0);
     this.detailEffect = this.add.text(x, DETAIL.y + 136, '', { ...this.style(22, TEXT_COLORS.main, false), wordWrap: { width: ww } }).setOrigin(0, 0);
-    this.detailNeed = this.add.text(x, DETAIL.y + 240, '', { ...this.style(fs(21, 22), TEXT_COLORS.bad, false), wordWrap: { width: ww } }).setOrigin(0, 0);
+    this.detailResult = this.add.text(x, DETAIL.y + 240, '', { ...this.style(22, TEXT_COLORS.accent, false), wordWrap: { width: ww } }).setOrigin(0, 0);
+    this.detailNeed = this.add.text(x, NEED_Y, '', { ...this.style(fs(21, 22), TEXT_COLORS.bad, false), wordWrap: { width: ww } }).setOrigin(0, 0);
     this.detailHint = this.add.text(x, BUY_CENTER.y - BUY.h / 2 - 34, '', this.style(22, TEXT_COLORS.accent, false)).setOrigin(0, 0);
     this.buyBg = this.add.graphics();
     this.buyLabel = this.add.text(BUY_CENTER.x, BUY_CENTER.y, '', this.style(26)).setOrigin(0.5);
@@ -697,6 +703,9 @@ export class UpgradesScene extends Phaser.Scene {
     const info = INFO_EFFECTS.has(spec.effect);
     const maxed = level >= maxLevel(id);
     this.detailEffect.setText(maxed || info ? effectText(id, level) : `${now.label ? `${now.label}\n` : ''}${t('upgNowNext', { now: now.value, next: next.value })}`);
+    // итог башни до и после покупки — сразу под процентами
+    this.detailResult.setText(maxed ? '' : purchaseResult(id, level).join('\n')).setY(this.detailEffect.y + this.detailEffect.height + 10);
+    this.detailNeed.setY(Math.max(NEED_Y, this.detailResult.text === '' ? 0 : this.detailResult.y + this.detailResult.height + 10));
     // условие: ветка башни — купленным узлом башни; путь по сети — родителем (кольцо закрыто — без текста, как и само кольцо)
     const lines: string[] = [];
     const towerNode = towerNodeId(spec.branch);
@@ -760,6 +769,7 @@ export class UpgradesScene extends Phaser.Scene {
       }),
       detail: {
         texts: [this.detailName.text, this.detailLevel.text, this.detailEffect.text, this.detailNeed.text, this.buyLabel.text],
+        result: this.detailResult.text,
         hint: this.detailHint.text,
         buy: { x: BUY_CENTER.x, y: BUY_CENTER.y, w: BUY.w, h: BUY.h },
         fits: this.detailFits(),
@@ -774,7 +784,7 @@ export class UpgradesScene extends Phaser.Scene {
     return (
       this.detailName.y + this.detailName.height <= this.detailLevel.y &&
       this.detailEffect.y + this.detailEffect.height <= this.detailNeed.y &&
-      this.detailNeed.y + this.detailNeed.height <= buyTop - 2 &&
+      this.detailNeed.y + (this.detailNeed.text === '' ? 0 : this.detailNeed.height) <= (this.detailHint.text === '' ? buyTop - 2 : this.detailHint.y) &&
       this.buyLabel.width <= BUY.w - 12
     );
   }
