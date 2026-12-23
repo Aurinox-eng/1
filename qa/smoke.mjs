@@ -76,6 +76,8 @@
  *   meta-effects           улучшения в партии: жизни, стартовые монеты, урон башен, награда за бактерий, «towerDamage» ветки башни (Сила таблетки)
  *   tree-shop              сеть древа «Атом» (26 октября 2026; ранее — дерево улучшений, 8 октября 2026; компьютер ru, телефон en): узлы как в таблице, узел закрыт, пока родитель не куплен до нужного уровня (покупка закрытого не проходит), условие в карточке,
  *                          ветки башен закрыты, пока не куплен узел башни, прокрутка колесом и пальцем, выбор тапом, покупка, «Максимум», тексты помещаются в карточку (все узлы, ru и en)
+ *   tree-result            заметность покупки (22 декабря 2026): в карточке узла итог башни до и после покупки (ru и en, у «Связки» — обе башни), в бою в первой волне башни усиленных веток
+ *                          светятся 1 с и гаснут; остальные башни и вторая волна — без свечения
  *   tree-effects           улучшения древа (этап 6б): числа башен по веткам (в том числе «towerDamage»), цена, продажа, щит у линии и звёзды, подкрепление
  *   level-waves            уровни (этап 5, шаг 1): с `&levelwaves` на уровне 1 состав волн из таблицы `waves.list`, на уровнях 2–10 — от генератора (30 волн, суммарная прочность бактерий больше, чем на уровне 1, и не меньше, чем на предыдущем уровне);
  *                          без `&levelwaves` на любом уровне волны уровня 1 (так идут остальные проверки и бот)
@@ -177,7 +179,7 @@ if (['stage-1', 'stage-1b', 'stage-1b-qa', 'td-1-mockup', 'tmp'].includes(tag)) 
   process.exit(2);
 }
 
-const SCENARIOS = ['desktop-ru', 'phone-ru', 'desktop-en', 'phone-en', 'rules', 'graph', 'combat', 'dash', 'split', 'spore', 'armored', 'intro', 'lose-ru', 'lose-en', 'win-ru', 'win-en', 'towers', 'card', 'merge', 'mutations', 'sell', 'special', 'danger', 'rotate', 'production', 'fullgame', 'locked', 'strip', 'almanac', 'almanac-pause', 'damage-numbers', 'sell-gap', 'restart-button', 'deflation', 'camera-fit', 'colors', 'meta-save', 'meta-dna', 'meta-shop', 'meta-effects', 'tree-effects', 'tree-shop', 'level-waves', 'progress-save', 'stars', 'menu-flow', 'menu-reset', 'levels-lock', 'step-dps', 'sound', 'sound-events', 'sdk', 'sdk-ads', 'sdk-cloud', 'lose-line', 'attempt-line', 'toast-queue', 'toast-boss', 'keys', 'settings', 'fonts', 'shake', 'bosses', 'level2', 'wards', 'spiral-cap', 'marks', 'menu-exit', 'resume-tap', 'two-tabs', 'treemock', 'faces', 'real-game', 'dna-cap', 'xp', 'names', 'ranks']
+const SCENARIOS = ['desktop-ru', 'phone-ru', 'desktop-en', 'phone-en', 'rules', 'graph', 'combat', 'dash', 'split', 'spore', 'armored', 'intro', 'lose-ru', 'lose-en', 'win-ru', 'win-en', 'towers', 'card', 'merge', 'mutations', 'sell', 'special', 'danger', 'rotate', 'production', 'fullgame', 'locked', 'strip', 'almanac', 'almanac-pause', 'damage-numbers', 'sell-gap', 'restart-button', 'deflation', 'camera-fit', 'colors', 'meta-save', 'meta-dna', 'meta-shop', 'meta-effects', 'tree-effects', 'tree-shop', 'tree-result', 'level-waves', 'progress-save', 'stars', 'menu-flow', 'menu-reset', 'levels-lock', 'step-dps', 'sound', 'sound-events', 'sdk', 'sdk-ads', 'sdk-cloud', 'lose-line', 'attempt-line', 'toast-queue', 'toast-boss', 'keys', 'settings', 'fonts', 'shake', 'bosses', 'level2', 'wards', 'spiral-cap', 'marks', 'menu-exit', 'resume-tap', 'two-tabs', 'treemock', 'faces', 'real-game', 'dna-cap', 'xp', 'names', 'ranks']
 const only = args.only === undefined ? null : String(args.only);
 if (only !== null && !SCENARIOS.includes(only)) {
   console.error(`Неизвестный сценарий --only=${only}. Есть: ${SCENARIOS.join(', ')}`);
@@ -12510,6 +12512,89 @@ async function runTreeShop(browser, baseUrl) {
   }
 }
 
+/**
+ * Заметность покупки (решение владельца 22 декабря 2026, п. 2). А — карточка узла: «урон Шприца 4,5 → 4,8», числа как у башни уровня I. В — в первой волне после покупки башни этой ветки светятся 1 с.
+ */
+async function runTreeResult(browser, baseUrl) {
+  const glowMs = readConfigNumber('feedback', 'boughtGlowMs');
+  // ---- А: строка итога; куплено «Сильное вещество» 2 (+20 % урона всем) — оно входит в число
+  const pre = 'damage:2,towerSyrup:1,towerFizz:1,towerSyringe:1,pillPower:2,pillRate:2,syringePower:3';
+  const rows = [
+    ['pillPower', 'урон Таблетки 1,4 → 1,5', 'Pill damage 1.4 → 1.5'],
+    ['pillRate', 'пауза Таблетки 0,92 → 0,88 с', 'Pill pause 0.92 → 0.88 s'],
+    ['pillRange', 'радиус Таблетки 200 → 206', 'Pill range 200 → 206'],
+    ['pillCheap', 'цена Таблетки 70 → 68', 'Pill price 70 → 68'],
+    ['syrupPower', 'лужа Сиропа 7 → 7,6 с', 'Syrup puddle 7 → 7.6 s'],
+    ['syringeRange', 'ширина луча Шприца 20 → 24 px', 'Syringe beam width 20 → 24 px'],
+    ['syringeKey', '', ''],
+    ['coins', '', ''],
+    ['syringePower', 'урон Шприца 4,5 → 4,8', 'Syringe damage 4.5 → 4.8'],
+  ];
+  for (const [deviceKey, lang] of [['desktop', 'ru'], ['phone', 'en']]) {
+    const device = VIEWPORTS[deviceKey];
+    const li = lang === 'ru' ? 0 : 1;
+    const p = `[заметность покупки, ${device.label}, ${lang}]`;
+    const context = await newDeviceContext(browser, device, lang);
+    // уровни по адресу — такие, чтобы проверяемые узлы были видны (древо открывается постепенно)
+    const app = await openMenu(context, baseUrl, p, { isTouch: device.hasTouch, query: `&rings=6&meta=dna:5000,${pre}` });
+    await app.tapRect((await app.ui()).buttons.upgrades);
+    await app.waitUi('upgrades', 'экран «Улучшения»');
+    const bad = [];
+    for (const [id, ru, en] of rows) {
+      const m = await selectNode(app, id);
+      const want = li === 0 ? ru : en;
+      if (m.screen.selected !== id || m.screen.detail.result !== want || !m.screen.detail.fits) bad.push(`${id}: «${m.screen.detail.result}», ждали «${want}», помещается: ${m.screen.detail.fits}`);
+    }
+    check(`${p} карточка узла: итог башни до и после покупки (узлов ${rows.length})`, bad.length === 0, bad.join(' || '));
+    const r = await buyNode(app, 'syringePower');
+    const next = li === 0 ? 'урон Шприца 4,8 → 5' : 'Syringe damage 4.8 → 5';
+    check(`${p} после покупки «Силы шприца» строка считает уже от нового числа: «${next}»`, r.after.levels.syringePower === 4 && r.after.screen.detail.result === next, r.after.screen.detail.result);
+    await shot(app.page, `tree-result-${deviceKey}-${lang}`);
+    await context.close();
+  }
+
+  // ---- В: свечение. Настоящее сохранение: Сироп (куплен и усилен после прошлой попытки) светится, Таблетка — нет
+  const p = '[заметность покупки, бой]';
+  const context = await newDeviceContext(browser, VIEWPORTS.desktop, 'ru');
+  await context.addInitScript((save) => {
+    if (!window.localStorage.getItem('pvb.meta5')) window.localStorage.setItem('pvb.meta5', save);
+  }, JSON.stringify({ v: 5, dna: 0, nodes: ['damage#1', 'towerSyrup#1', 'syrupPower#1'], bought: ['damage', 'towerSyrup', 'syrupPower'] }));
+  const cfg = `${wavesOnlyCfg({ coccus: 1 })},waves.firstDelaySec:9999,waves.pauseSec:9999,waves.total:3,${NO_LIFE_LOSS},economy.startCoins:5000`;
+  const game = await openGame(context, baseUrl, p, { speed: 1, cfg });
+  await placeSure(game, 'pill', FREE.a);
+  await placeSure(game, 'syrup', FREE.b);
+  const quiet = await game.state();
+  check(`${p} до начала первой волны свечения нет`, quiet.towers.length === 2 && quiet.towers.every((x) => !x.boughtGlow), JSON.stringify(quiet.towers.map((x) => [x.id, x.boughtGlow])));
+  // запись по кадрам: какие башни светились в какой волне и сколько миллисекунд
+  await game.page.evaluate(() => {
+    const log = (window.__glow = {});
+    const step = () => {
+      const s = window.__pvb.getState();
+      for (const x of s.towers) {
+        if (!x.boughtGlow) continue;
+        const k = `${x.id}@${s.wave}`;
+        log[k] ??= { from: performance.now(), to: 0 };
+        log[k].to = performance.now();
+      }
+      requestAnimationFrame(step);
+    };
+    step();
+  });
+  await startWave(game);
+  await sleep(400);
+  await shot(game.page, 'tree-result-glow');
+  await sleep(glowMs + 1500);
+  let log = await game.page.evaluate(() => window.__glow);
+  const ms = log['syrup@1'] ? log['syrup@1'].to - log['syrup@1'].from : 0;
+  check(`${p} в первой волне светится только усиленный Сироп, около ${glowMs} мс (${Math.round(ms)} мс), потом гаснет`, Object.keys(log).join() === 'syrup@1' && ms >= glowMs * 0.6 && ms <= glowMs + 700 && (await game.state()).towers.every((x) => !x.boughtGlow), JSON.stringify(log));
+  await waitFor(game.page, (x) => x.ui.waveButton.visible, WAIT_MS, 'кнопка второй волны');
+  await startWave(game);
+  await sleep(700);
+  log = await game.page.evaluate(() => window.__glow);
+  check(`${p} во второй волне свечения нет`, (await game.state()).wave === 2 && Object.keys(log).join() === 'syrup@1', JSON.stringify(log));
+  await context.close();
+}
+
 async function runTreeEffects(browser, baseUrl) {
   const p = '[улучшения древа]';
   const UP = readMetaTable().upgrades;
@@ -13680,6 +13765,7 @@ try {
   if (wants('meta-shop')) await safe('[улучшения]', () => runMetaShop(browser, qaServer.url));
   if (wants('meta-effects')) await safe('[улучшения в партии]', () => runMetaEffects(browser, qaServer.url));
   if (wants('tree-shop')) await safe('[вкладки улучшений]', () => runTreeShop(browser, qaServer.url));
+  if (wants('tree-result')) await safe('[заметность покупки]', () => runTreeResult(browser, qaServer.url));
   if (wants('tree-effects')) await safe('[улучшения древа]', () => runTreeEffects(browser, qaServer.url));
   if (wants('level-waves')) await safe('[состав волн уровней]', () => runLevelWaves(browser, qaServer.url));
   if (wants('bosses')) await safe('[боссы и «Лихорадка»]', () => runBosses(browser, qaServer.url));
