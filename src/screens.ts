@@ -5,7 +5,7 @@ import Phaser from 'phaser';
 import { QA_MODE } from './debug';
 import { sfx } from './sound';
 import { COLORS, FONT, TEXT_COLORS } from './theme';
-import { BUTTON, capsuleImage } from './ui/skin';
+import { BUTTON, capsuleImage, plateImage } from './ui/skin';
 
 export interface Rect {
   x: number;
@@ -70,6 +70,11 @@ export function textStyle(size: number, color: string = TEXT_COLORS.main, stroke
     strokeThickness: stroke && size > 20 ? 4 : 0,
     resolution: 2,
   };
+}
+
+/** Пластина окна по прямоугольнику с центром (x, y). */
+export function addPlate(scene: Phaser.Scene, r: Rect, radius = 28): Phaser.GameObjects.Image {
+  return plateImage(scene, r.x - r.w / 2, r.y - r.h / 2, r.w, r.h, radius);
 }
 
 /** Заголовок экрана: золото с переходом сверху вниз. */

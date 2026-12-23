@@ -508,6 +508,13 @@ export function isLevelOpen(level: number): boolean {
   return isLevelReady(level) && (level <= 1 || levelStars(level - 1) >= 1);
 }
 
+/** Самый дальний открытый уровень: с него начинают меню и «Выбор уровня». */
+export function farLevel(): number {
+  let far = 1;
+  for (let level = 1; level <= CONFIG.levels.count; level++) if (isLevelOpen(level)) far = level;
+  return far;
+}
+
 setLevelReachedCheck(isLevelOpen);
 
 /** Сколько звёзд даёт победа при потере `lost` жизней (`CONFIG.levels.stars`). */

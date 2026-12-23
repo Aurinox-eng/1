@@ -7,7 +7,7 @@ import { conditionIconImage } from '../objects/chapter2Art';
 import { t, type TextKey } from '../i18n';
 import { paintCardBase, paintCardMap, paintDish, paintGo, paintLightbox, type CardLook } from '../levelsArt';
 import { levelShade, mapViewFor, paintLevelMap } from '../mapPicture';
-import { isLevelOpen, isLevelReady, levelBest, levelStars } from '../meta';
+import { farLevel, isLevelOpen, isLevelReady, levelBest, levelStars } from '../meta';
 import { META_KEY } from '../save';
 import { addButton, setScreenInfo, textStyle, titleText, type LevelCardInfo, type Rect } from '../screens';
 import { settings } from '../settings';
@@ -83,11 +83,7 @@ export class LevelsScene extends Phaser.Scene {
     this.organs.clear();
     const all: ArtBox = { x: 0, y: 0, w: W, h: H };
     artImage(this, bakeCanvasArt(this, 'levels-lightbox', all, (ctx) => paintLightbox(ctx, W, H, FIGURE.x, FIGURE.y + 260), 0.5), all);
-    if (shownOrgan === null) {
-      let far = 1;
-      for (let level = 1; level <= CONFIG.levels.count; level++) if (isLevelOpen(level)) far = level;
-      shownOrgan = Math.floor((far - 1) / PER_ORGAN);
-    }
+    shownOrgan ??= Math.floor((farLevel() - 1) / PER_ORGAN);
     this.buildFigure();
     const title = titleText(this, CARD.x + CARD.w / 2, 43, t('levelsTitle'), 44);
     const buttons: Record<string, Rect> = {};
