@@ -70,8 +70,19 @@ jobs:
           RUN: ${{ matrix.run || needs.plan.outputs.run }}
           PREV: ${{ matrix.prev }}
           LANES: ${{ matrix.lanes }}
+          ART: ${{ matrix.art }}
         run: |
           [ "$PREV" = 0 ] && exit 0 # уровень 1 играется с нуля
+          if [ -n "$ART" ]; then # состояния из сквозной серии: одно вложение на три дорожки, файлы state-out-<дорожка>-L<уровень>.json
+            id=$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/$RUN/artifacts?name=$ART" --jq '.artifacts[0].id')
+            gh api "repos/$GITHUB_REPOSITORY/actions/artifacts/$id/zip" > chain.zip
+            unzip -q -d chain-in chain.zip
+            for n in $LANES; do
+              mkdir -p "state-in/ladder-state-L${PREV}-lane${n}-b"
+              cp "$(find chain-in -name "state-out-${n}-L${PREV}.json" | head -1)" "state-in/ladder-state-L${PREV}-lane${n}-b/state-out.json"
+            done
+            ls state-in; exit 0
+          fi
           for n in $LANES; do
             name="ladder-state-L${PREV}-lane${n}-b"
             id=$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/$RUN/artifacts?name=$name" --jq '.artifacts[0].id')
