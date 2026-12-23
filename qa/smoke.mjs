@@ -2028,12 +2028,17 @@ async function runRotate(browser, baseUrl) {
 
 // ================================================================== игровая сборка
 
-/** Средняя яркость сетки точек окна (ниже 30 — экран проигрыша затемнил всё). */
-async function brightness(page) {
-  const png = await page.screenshot();
-  const points = [];
-  for (let x = 40; x < 760; x += 60) for (let y = 30; y < 360; y += 40) points.push([x, y]);
-  const px = await samplePixels(page, png, points);
+/**
+ * Яркость заливки кнопки паузы на нижней полосе (`button` — её центр в координатах игры, четыре точки вокруг знака «II»). На любой карте она одна и та же, а экраны паузы и конца уровня
+ * её затемняют, поэтому по ней видно, идёт ли бой. Яркость всего кадра для этого не годится (23 декабря 2026): карты органов светлее проверочной, на экране проигрыша есть яркий рисунок.
+ */
+async function pauseLight(page, button) {
+  const rect = await page.evaluate(() => {
+    const r = document.querySelector('canvas').getBoundingClientRect();
+    return { left: r.left, top: r.top, width: r.width, height: r.height };
+  });
+  const points = [[0, -27], [0, 27], [-25, 0], [25, 0]].map(([dx, dy]) => [rect.left + ((button.x + dx) * rect.width) / W, rect.top + ((button.y + dy) * rect.height) / H]);
+  const px = await samplePixels(page, await page.screenshot(), points);
   return px.reduce((sum, [r, g, b]) => sum + r + g + b, 0) / px.length / 3;
 }
 
@@ -2048,7 +2053,8 @@ async function runProduction(browser, prodUrl, qaUrl) {
   // Эталон: обычный старт в тестовой сборке
   const normal = await openGame(context, qaUrl, '[эталон]', { isTouch: true });
   await sleep(2500);
-  const normalBrightness = await brightness(normal.page);
+  const pauseAt = (await normal.state()).ui.pauseButton;
+  const normalLight = await pauseLight(normal.page, pauseAt);
   await normal.page.close();
   // Контроль: те же параметры в ТЕСТОВОЙ сборке действуют — партия проиграна за секунды
   const control = await openGame(context, qaUrl, '[контроль]', { speed: 10, cfg: hostile, isTouch: true, query });
@@ -2059,11 +2065,10 @@ async function runProduction(browser, prodUrl, qaUrl) {
     controlLost = false;
   }
   await sleep(500);
-  const controlBrightness = await brightness(control.page);
+  const controlLight = await pauseLight(control.page, pauseAt);
   const controlLang = (await getState(control.page)).lang;
   await control.page.close();
-  // Порог 0,65, а не 0,5: в окне замера (x 40…760, y 30…360 страницы) кроме затемнённой карты лежат яркие кнопки экрана конца уровня («Заново», «Улучшения», «В меню»), поэтому отношение к обычному старту вышло 0,53 (при пороге 0,5 проверка краснела). Незатемнённая игровая сборка даёт больше 0,8 (проверка ниже), так что порог по-прежнему различает.
-  check(`${p} контроль: в тестовой сборке подмена чисел и языка из адреса действует (иначе проверка ниже бессмысленна)`, controlLost && controlLang === 'en' && controlBrightness < normalBrightness * 0.65, `проигрыш ${controlLost}, язык ${controlLang}, яркость ${f1(controlBrightness)} против ${f1(normalBrightness)}`);
+  check(`${p} контроль: в тестовой сборке подмена чисел и языка из адреса действует (иначе проверка ниже бессмысленна)`, controlLost && controlLang === 'en' && controlLight < normalLight * 0.6, `проигрыш ${controlLost}, язык ${controlLang}, яркость кнопки паузы ${f1(controlLight)} против ${f1(normalLight)}`);
 
   const page = await context.newPage();
   watchConsole(page, p);
@@ -2074,8 +2079,8 @@ async function runProduction(browser, prodUrl, qaUrl) {
   check(`${p} режима проверки (?qa) нет: window.__pvb не существует`, hook === 'undefined', `typeof __pvb = ${hook}`);
   const lang = await page.evaluate(() => document.documentElement.lang);
   check(`${p} язык из адреса (?lang=en) не действует`, lang === 'ru' && (await page.title()) === TITLES.ru, `lang=${lang}`);
-  const prodBrightness = await brightness(page);
-  check(`${p} подмена чисел из адреса (?cfg=) не действует: за 6 секунд партия не проиграна (экран не затемнён)`, prodBrightness > normalBrightness * 0.8, `яркость ${f1(prodBrightness)} (обычный старт ${f1(normalBrightness)})`);
+  const prodLight = await pauseLight(page, pauseAt);
+  check(`${p} подмена чисел из адреса (?cfg=) не действует: за 6 секунд партия не проиграна (кнопка паузы не затемнена)`, prodLight > normalLight * 0.9, `яркость кнопки паузы ${f1(prodLight)} (обычный старт ${f1(normalLight)})`);
   // кнопки «Скопировать …» — только в проверочных сборках: код копирования в сборку для игроков не попадает (src/debug.ts, COPY_ENABLED)
   const hasCopy = (dir) => fs.readdirSync(path.join(ROOT, dir, 'assets')).some((f) => f.endsWith('.js') && fs.readFileSync(path.join(ROOT, dir, 'assets', f), 'utf8').includes('clipboard.writeText'));
   check(`${p} кнопок копирования итога нет (в тестовой сборке есть)`, !hasCopy('dist') && hasCopy('dist-qa'));
