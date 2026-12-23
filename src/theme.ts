@@ -42,7 +42,7 @@ type Kind = keyof typeof CONFIG.types;
 
 /** Цвета и шрифт (внешний вид). Баланс игры здесь не меняется — он в config.ts. */
 export const COLORS = {
-  background: 0x12203a,
+  background: 0x150e28,
   loseLine: 0xff4d5e,
   /** Вспышка «Щита у линии»: бактерия погашена, жизнь цела. */
   shield: 0x6fd3ff,

@@ -3,6 +3,7 @@ import { ALMANAC_BEATEN_BY, ALMANAC_TOWERS } from '../almanac';
 import { paintBench, paintPetri } from '../almanacArt';
 import { artImage, bakeCanvasArt, squareBox, type ArtBox } from '../art';
 import { CONFIG, type BossId, type HardWalls } from '../config';
+import { dyeDish } from '../dyes';
 import { t, type TextKey } from '../i18n';
 import type { BacteriumKind } from '../objects/Bacterium';
 import { styleIcon } from '../objects/styleArt';
@@ -27,7 +28,7 @@ const MARK = 46;
 /** Чашка с рисунком записи: радиус; цвета пластины строки (открытая и закрытая запись), среды и борта чашки. */
 const DISH_R = 40;
 const ROW_LOOK = { open: { tone: 0x15404c, edge: 0x5fb3bf }, closed: { tone: 0x10262f, edge: 0x2f5560 } };
-const DISH_LOOK = { tower: { tone: 0x2b4f94, rim: 0xe0b54a }, bacterium: { tone: 0x2a5a5e, rim: 0xa9d6dc }, closed: { tone: 0x16323a, rim: 0x3d6068 } };
+const DISH_LOOK = { bacterium: { tone: 0x2a5a5e, rim: 0xa9d6dc }, closed: { tone: 0x16323a, rim: 0x3d6068 } };
 /** Высота строки о сером кольце над списком бактерий. */
 const HINT_H = 40;
 
@@ -318,7 +319,7 @@ export class AlmanacScene extends Phaser.Scene {
       return rowH;
     }
     if (tab === 'towers') {
-      this.list.add([this.dish(cy, DISH_LOOK.tower), this.towerIcon(ICON_X, cy, id as TowerId, 0.74)]);
+      this.list.add([this.dish(cy, dyeDish(id)), this.towerIcon(ICON_X, cy, id as TowerId, 0.74)]);
       this.addMarks(MARKS_X, cy - 20, t('almStrong'), strongAgainst(id as TowerId).map((k) => this.bacteriumIcon(k)), COLORS.merge);
       this.addMarks(MARKS_X, cy + 20, t('almWeak'), weakAgainst(id as TowerId).map((k) => this.bacteriumIcon(k)), COLORS.loseLine);
     } else {

@@ -1,5 +1,6 @@
 import type Phaser from 'phaser';
 import { artImage, bakeCanvasArt, squareBox } from './art';
+import { DYES } from './dyes';
 import { css, hex, mix, ramp, rng, TAU, type Ctx, type Rgb } from './organs/kit';
 import { COLONY, type ColonyCell } from './treeColony';
 
@@ -8,39 +9,10 @@ import { COLONY, type ColonyCell } from './treeColony';
  * только при покупке и сбросе; каждый кадр не рисуется ничего. Свет слева сверху, контуры тёмного оттенка своего цвета, лиц нет (`docs/art-style.md`).
  */
 
-interface Dye {
-  base: Rgb;
-  dark: Rgb;
-}
-const dye = (base: string, dark: string): Dye => ({ base: hex(base), dark: hex(dark) });
-
-/** Цвет клетки: у башни — цвет её вида, сдвинутый там, где соседние клетки были бы похожи. */
-const DYES: Record<string, Dye> = {
-  body: dye('#ff6468', '#560c1c'),
-  defense: dye('#f4e6d2', '#4c3b46'),
-  pill: dye('#5fa9ff', '#12305f'),
-  syrup: dye('#e8892c', '#4c2106'),
-  fizz: dye('#ff5a9e', '#5c1038'),
-  syringe: dye('#35d6ee', '#083f52'),
-  ampule: dye('#9db0ff', '#232c6c'),
-  lamp: dye('#ffd84a', '#5c4204'),
-  antibiotic: dye('#45c870', '#0c3f20'),
-  vitamin: dye('#ff9a2a', '#63280a'),
-  frost: dye('#bdeeff', '#1d5377'),
-  patch: dye('#f0c190', '#5c3616'),
-  serum: dye('#c3a0ff', '#3a2374'),
-  spray: dye('#a6e04c', '#33520c'),
-  probiotic: dye('#ffa0dc', '#5e2450'),
-  drip: dye('#6f9dff', '#1a2f70'),
-  vaccine: dye('#4fdcc0', '#0c4a40'),
-  sorbent: dye('#98a2b8', '#23262f'),
-};
 const WHITE: Rgb = [255, 255, 255];
 const BLACK: Rgb = [8, 6, 16];
 const GOLD: Rgb = [255, 216, 77];
 const GOLD_DARK: Rgb = [122, 82, 8];
-
-export const dyeCss = (sector: string, light = 0, a = 1): string => css(mix(DYES[sector].base, light >= 0 ? WHITE : DYES[sector].dark, Math.abs(light)), a);
 
 /** Состояние узла: куплен, можно взять (соседний со взятым), виден, но путь к нему не подведён. */
 export type NodeLook = 'bought' | 'open' | 'idle';

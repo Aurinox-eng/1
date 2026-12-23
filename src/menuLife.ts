@@ -1,6 +1,7 @@
 import Phaser from 'phaser';
 import { artImage, bakeCanvasArt, squareBox } from './art';
 import { CONFIG } from './config';
+import { dyeCss } from './dyes';
 import { levelScenery, type MapView } from './mapPicture';
 import { paintShot } from './menuArt';
 import { wasMet } from './meta';
@@ -10,7 +11,6 @@ import { createTowerArt, type TowerId } from './objects/Tower';
 import { rng } from './organs/kit';
 import type { Vec } from './pathing';
 import { isTowerOpen } from './progress';
-import { dyeCss } from './treeArt';
 
 /**
  * Живая сцена главного меню: по дорожке настоящей карты ползут бактерии, башни игрока стреляют по ним. Только картинка: чисел баланса, монет и жизней здесь нет.

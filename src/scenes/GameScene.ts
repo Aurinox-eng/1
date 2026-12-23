@@ -53,6 +53,7 @@ import { computeStats, MAX_TOWER_LEVEL, mergeCap, rankCap, mutationById, mutatio
 import { COLORS, FONT, TEXT_COLORS, fitText, fs } from '../theme';
 import { FPS_ENABLED, FpsMeter, frameReport, installFrameStats } from '../perf';
 import { CONDITION_ICON, Panel, TOP_H, VIEW } from '../ui/Panel';
+import { drawGauge } from '../ui/panelArt';
 import { SettingsWindow } from '../ui/SettingsWindow';
 
 const { width: W, height: H } = CONFIG.screen;
@@ -3655,12 +3656,13 @@ export class GameScene extends Phaser.Scene {
     this.feverKey = key;
     const { x, y, r } = FEVER_BTN;
     g.clear();
-    g.fillStyle(state === 'wait' ? 0x2a3550 : 0x8a2a1a, 1).fillCircle(x, y, r);
+    g.fillStyle(0x090614, 0.85).fillCircle(x, y + 2, r + 4);
+    g.fillStyle(state === 'wait' ? 0x3a3450 : 0x8a2a1a, 1).fillCircle(x, y, r);
     if (state === 'wait') {
       const done = 1 - this.feverWait / f.rechargeSec;
       g.fillStyle(0x8a2a1a, 0.8).slice(x, y, r, -Math.PI / 2, -Math.PI / 2 + done * Math.PI * 2, false).fillPath();
     }
-    g.lineStyle(5, state === 'on' ? COLORS.gold : state === 'ready' ? 0xff8a3a : 0x4a5c82, 1).strokeCircle(x, y, r);
+    g.lineStyle(5, state === 'on' ? COLORS.gold : state === 'ready' ? 0xff8a3a : 0x7a68a4, 1).strokeCircle(x, y, r);
     // Значок — термометр (рисуется кодом)
     if (state === 'ready') {
       g.fillStyle(0xffffff, 1).fillRoundedRect(x - 5, y - 22, 10, 30, 5).fillCircle(x, y + 12, 9);
@@ -3688,12 +3690,12 @@ export class GameScene extends Phaser.Scene {
     const { x, y, w, h } = BOSS_BAR;
     const g = this.bossBarGfx.setVisible(true);
     g.clear();
-    g.fillStyle(0x000000, 0.65).fillRoundedRect(x - w / 2 - 3, y - h / 2 - 3, w + 6, h + 6, 6);
-    g.fillStyle(boss.shielded ? COLORS.iceEdge : boss.boss.color, 1).fillRect(x - w / 2, y - h / 2, w * share, h);
-    g.lineStyle(2, 0xffffff, 0.9).strokeRect(x - w / 2, y - h / 2, w, h);
+    drawGauge(g, x - w / 2, y - h / 2, w, h, share, boss.shielded ? COLORS.iceEdge : boss.boss.color);
     const marks = [...(boss.boss.burstAt ? [boss.boss.burstAt] : []), ...(boss.boss.phases ?? []).map((p) => p.below)];
-    g.lineStyle(3, 0xffffff, 1);
-    for (const m of marks) g.lineBetween(x - w / 2 + w * m, y - h / 2 - 4, x - w / 2 + w * m, y + h / 2 + 4);
+    for (const [lw, color] of [[7, 0x090614], [3, 0xffffff]] as const) {
+      g.lineStyle(lw, color, 1);
+      for (const m of marks) g.lineBetween(x - w / 2 + w * m, y - h / 2 - 3, x - w / 2 + w * m, y + h / 2 + 3);
+    }
     const id = boss.bossId!;
     this.bossBarText.setText(t(`boss${id.charAt(0).toUpperCase()}${id.slice(1)}` as TextKey)).setVisible(true);
     // сообщение о неудачном действии встаёт под полосу (этап 8, п. 9)
