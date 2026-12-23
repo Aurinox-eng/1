@@ -94,7 +94,11 @@ export class LevelsScene extends Phaser.Scene {
       if (event.key === META_KEY || event.key === null) this.scene.restart();
     };
     window.addEventListener('storage', onStorage);
-    this.events.once(Phaser.Scenes.Events.SHUTDOWN, () => window.removeEventListener('storage', onStorage));
+    this.events.once(Phaser.Scenes.Events.SHUTDOWN, () => {
+      window.removeEventListener('storage', onStorage);
+      // партию начали нажатием на ядро — в бою курсор снова обычный
+      this.input.setDefaultCursor('default');
+    });
   }
 
   update(): void {
