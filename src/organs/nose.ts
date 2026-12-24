@@ -1,7 +1,6 @@
-import { along, arrows, blob, DARK, halo, ink, pad, plus, ramp, rimFree, rng, roadShadow, strokeAll, TAU, type Organ } from './kit';
+import { along, arrows, blob, DARK, halo, ink, ramp, rimFree, rng, roadShadow, strokeAll, TAU, type Organ } from './kit';
 
 const night = ink(250, 0.12);
-const glass = ink(236, 0.12);
 const sky = ink(226, 0.13);
 const slimy = ink(122, 0.15);
 
@@ -48,10 +47,12 @@ export const nose: Organ = {
       ctx.stroke();
     }
   },
-  cell(ctx, x, y, s, c, r) {
+  shape(ctx, x, y, s, c, r) {
+    blob(ctx, x, y + 2, s * 0.43, 3, 0.05, rng(c * 91 + r * 53 + 11)() * TAU);
+  },
+  detail(ctx, x, y, s, c, r) {
     const rnd = rng(c * 91 + r * 53 + 11);
-    const ph = rnd() * TAU;
-    pad(ctx, () => blob(ctx, x, y + 2, s * 0.43, 3, 0.05, ph), y, s, glass(0.4, 0.94), glass(0.3, 0.94), sky(0.72, 0.42), `rgba(${DARK},0.55)`);
+    rnd(); // первое число ушло на контур
     ctx.lineCap = 'round';
     for (const row of [-1, 0, 1])
       for (let i = -2; i <= 2; i++) {
@@ -64,7 +65,6 @@ export const nose: Organ = {
         ctx.quadraticCurveTo(bx - 2, by - 12, bx - 12 - rnd() * 4, by - 17 - rnd() * 5);
         ctx.stroke();
       }
-    plus(ctx, x, y, sky(0.88, 0.4));
   },
   road(ctx, pw) {
     const rnd = rng(12);

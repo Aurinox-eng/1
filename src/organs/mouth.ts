@@ -1,9 +1,12 @@
-import { along, arrows, blob, castShadow, DARK, halo, ink, pad, plus, rng, roadShadow, strokeAll, TAU, type Organ } from './kit';
+import { along, arrows, blob, castShadow, DARK, halo, ink, rng, roadShadow, strokeAll, TAU, type Organ } from './kit';
 
 const night = ink(286, 0.1);
 const plum = ink(312, 0.13);
 const steel = ink(268, 0.1);
 const ivory = ink(82, 0.05);
+
+/** Поворот сосочка: у каждого места свой. */
+const turnAt = (x: number, y: number): number => (Math.round(x) * 7 + Math.round(y) * 3) % 11;
 
 /** РОТ: тёмная полость, две дуги дёсен, язык посередине. Клетки — сосочки, дорожка — влажная борозда. */
 export const mouth: Organ = {
@@ -90,18 +93,11 @@ export const mouth: Organ = {
     }
     ctx.restore();
   },
-  cell(ctx, x, y, s) {
-    const ph = (Math.round(x) * 7 + Math.round(y) * 3) % 11;
-    pad(
-      ctx,
-      () => blob(ctx, x, y, s * 0.44, 5, 0.045, ph),
-      y,
-      s,
-      plum(0.42, 0.9),
-      plum(0.31, 0.9),
-      steel(0.76, 0.4),
-      `rgba(${DARK},0.55)`,
-    );
+  shape(ctx, x, y, s) {
+    blob(ctx, x, y, s * 0.44, 5, 0.045, turnAt(x, y));
+  },
+  detail(ctx, x, y, s) {
+    const ph = turnAt(x, y);
     for (let i = 0; i < 7; i++) {
       const a = (i / 7) * TAU + ph;
       ctx.fillStyle = plum(0.18, 0.5);
@@ -113,7 +109,6 @@ export const mouth: Organ = {
       ctx.arc(x + Math.cos(a) * s * 0.3 - 1.5, y + Math.sin(a) * s * 0.3 - 2, 2.4, 0, TAU);
       ctx.fill();
     }
-    plus(ctx, x, y, steel(0.9, 0.4));
   },
   block(ctx, x, y, s) {
     // коренной зуб в десне

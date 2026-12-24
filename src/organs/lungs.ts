@@ -1,4 +1,4 @@
-import { along, arrows, castShadow, DARK, halo, ink, plus, rng, roadShadow, strokeAll, TAU, type Organ } from './kit';
+import { along, arrows, blob, castShadow, DARK, halo, ink, rng, roadShadow, strokeAll, TAU, type Organ } from './kit';
 
 const slate = ink(262, 0.12);
 const violet = ink(290, 0.15);
@@ -67,39 +67,8 @@ export const lungs: Organ = {
     ] as const)
       twig(x0 + (W - x0) * u, H * v, a, 130, 13, 5);
   },
-  cell(ctx, x, y, s, c, r) {
-    const rnd = rng(c * 131 + r * 977 + 7);
-    const turn = rnd() * TAU;
-    const at = (i: number): [number, number] => [x + Math.cos(turn + (i / 6) * TAU) * s * 0.25, y + Math.sin(turn + (i / 6) * TAU) * s * 0.25];
-    ctx.fillStyle = `rgba(${DARK},0.45)`;
-    for (let i = 0; i < 6; i++) {
-      const [px, py] = at(i);
-      ctx.beginPath();
-      ctx.arc(px, py + 5, s * 0.215, 0, TAU);
-      ctx.fill();
-    }
-    for (let i = 0; i < 6; i++) {
-      const [px, py] = at(i);
-      ctx.fillStyle = violet(0.37);
-      ctx.beginPath();
-      ctx.arc(px, py, s * 0.215, 0, TAU);
-      ctx.fill();
-    }
-    ctx.lineWidth = 2.5;
-    for (let i = 0; i < 6; i++) {
-      const [px, py] = at(i);
-      ctx.strokeStyle = lilac(0.74, 0.4);
-      ctx.beginPath();
-      ctx.arc(px, py, s * 0.205, 0, TAU);
-      ctx.stroke();
-    }
-    ctx.fillStyle = violet(0.43);
-    ctx.beginPath();
-    ctx.arc(x, y, s * 0.27, 0, TAU);
-    ctx.fill();
-    ctx.strokeStyle = lilac(0.74, 0.34);
-    ctx.stroke();
-    plus(ctx, x, y, lilac(0.9, 0.42));
+  shape(ctx, x, y, s, c, r) {
+    blob(ctx, x, y, s * 0.42, 6, 0.1, (c * 7 + r * 5) % 6);
   },
   road(ctx, pw) {
     roadShadow(ctx, pw + 44, halo(284), 0.28, 30);

@@ -1,5 +1,5 @@
 import { WORLD } from '../level';
-import { along, arrows, ball, castShadow, DARK, halo, ink, pad, plus, rng, roadShadow, strokeAll, TAU, type Organ } from './kit';
+import { along, arrows, ball, castShadow, DARK, disc, halo, ink, rng, roadShadow, strokeAll, TAU, type Organ } from './kit';
 
 const horn = ink(80, 0.07);
 const clay = ink(58, 0.11);
@@ -10,6 +10,8 @@ const copper = ink(56, 0.16);
 /** КОЖА: срез по слоям — роговой слой, эпидермис, дерма, жир; волосы. Клетки свои в каждом слое, дорожка — порез. */
 const SKIN_EDGES = [0.17, 0.36, 0.7];
 const skinWave = (k: number, x: number, H: number): number => H * SKIN_EDGES[k] + Math.sin(x / 150 + k * 2) * 20 + Math.sin(x / 61 + k) * 9;
+/** Слой кожи в точке: 0 — роговой, 1 — эпидермис, 2 — дерма, 3 — жир. */
+const layerAt = (x: number, y: number): number => [0, 1, 2].filter((k) => y >= skinWave(k, x, WORLD.h)).length;
 export const skin: Organ = {
   wall: [clay(0.15), clay(0.22), copper(0.72, 0.13)],
   shade: DARK,
@@ -109,69 +111,51 @@ export const skin: Organ = {
       ctx.stroke();
     }
   },
-  cell(ctx, x, y, s) {
-    const H = WORLD.h;
-    const shadow = `rgba(${DARK},0.55)`;
-    if (y < skinWave(0, x, H)) {
+  shape(ctx, x, y, s) {
+    const layer = layerAt(x, y);
+    if (layer === 0) {
       // роговой слой: плоская чешуйка
-      const flake = (): void => {
-        ctx.beginPath();
-        ctx.moveTo(x - s * 0.47, y);
-        ctx.quadraticCurveTo(x - s * 0.3, y - s * 0.36, x, y - s * 0.33);
-        ctx.quadraticCurveTo(x + s * 0.3, y - s * 0.36, x + s * 0.47, y);
-        ctx.quadraticCurveTo(x + s * 0.3, y + s * 0.36, x, y + s * 0.33);
-        ctx.quadraticCurveTo(x - s * 0.3, y + s * 0.36, x - s * 0.47, y);
-        ctx.closePath();
-      };
-      pad(ctx, flake, y, s * 0.76, horn(0.44), horn(0.34), horn(0.76, 0.42), shadow);
-      plus(ctx, x, y, horn(0.9, 0.4));
-    } else if (y < skinWave(1, x, H)) {
-      // эпидермис: многоугольная клетка с ядром
-      const hexagon = (): void => {
-        ctx.beginPath();
-        for (let i = 0; i < 6; i++) {
-          const a = (i / 6) * TAU + Math.PI / 6;
-          const px = x + Math.cos(a) * s * 0.49;
-          const py = y + Math.sin(a) * s * 0.49;
-          if (i === 0) ctx.moveTo(px, py);
-          else ctx.lineTo(px, py);
-        }
-        ctx.closePath();
-      };
-      pad(ctx, hexagon, y, s, clay(0.42), clay(0.32), copper(0.7, 0.46), shadow);
-      ctx.fillStyle = clay(0.2, 0.55);
       ctx.beginPath();
-      ctx.arc(x, y, 12, 0, TAU);
+      ctx.moveTo(x - s * 0.47, y);
+      ctx.quadraticCurveTo(x - s * 0.3, y - s * 0.36, x, y - s * 0.33);
+      ctx.quadraticCurveTo(x + s * 0.3, y - s * 0.36, x + s * 0.47, y);
+      ctx.quadraticCurveTo(x + s * 0.3, y + s * 0.36, x, y + s * 0.33);
+      ctx.quadraticCurveTo(x - s * 0.3, y + s * 0.36, x - s * 0.47, y);
+      ctx.closePath();
+    } else if (layer === 1) {
+      // эпидермис: шестиугольная клетка с ядром
+      ctx.beginPath();
+      for (let i = 0; i < 6; i++) {
+        const a = (i / 6) * TAU + Math.PI / 6;
+        ctx.lineTo(x + Math.cos(a) * s * 0.49, y + Math.sin(a) * s * 0.49);
+      }
+      ctx.closePath();
+    } else if (layer === 2) {
+      // дерма: вытянутое волокно
+      ctx.beginPath();
+      ctx.ellipse(x, y, s * 0.46, s * 0.37, -0.12, 0, TAU);
+    } else disc(ctx, x, y, s * 0.46); // подкожный слой: жировая клетка с бликом
+  },
+  detail(ctx, x, y, s) {
+    const layer = layerAt(x, y);
+    if (layer === 1) {
+      ctx.fillStyle = clay(0.2, 0.55);
+      disc(ctx, x, y, 12);
       ctx.fill();
-      plus(ctx, x, y, copper(0.88, 0.42));
-    } else if (y < skinWave(2, x, H)) {
-      // дерма: вытянутые волокна
-      const fibre = (): void => {
-        ctx.beginPath();
-        ctx.ellipse(x, y, s * 0.46, s * 0.37, -0.12, 0, TAU);
-      };
-      pad(ctx, fibre, y, s * 0.87, derma(0.42), derma(0.32), derma(0.74, 0.42), shadow);
+    } else if (layer === 2) {
       ctx.strokeStyle = derma(0.72, 0.22);
       for (const d of [-0.16, 0.16]) {
         ctx.beginPath();
         ctx.ellipse(x, y + s * d, s * 0.32, s * 0.08, -0.12, 0, Math.PI, d < 0);
         ctx.stroke();
       }
-      plus(ctx, x, y, derma(0.9, 0.4));
-    } else {
-      // жировая клетка с бликом
-      const drop = (): void => {
-        ctx.beginPath();
-        ctx.arc(x, y, s * 0.46, 0, TAU);
-      };
-      pad(ctx, drop, y, s, amber(0.41), amber(0.31), amber(0.76, 0.44), `rgba(${DARK},0.55)`);
+    } else if (layer === 3) {
       ctx.strokeStyle = amber(0.85, 0.28);
       ctx.lineWidth = 4;
       ctx.lineCap = 'round';
       ctx.beginPath();
       ctx.arc(x, y, s * 0.35, Math.PI * 1.1, Math.PI * 1.5);
       ctx.stroke();
-      plus(ctx, x, y, amber(0.9, 0.4));
     }
   },
   road(ctx, pw) {

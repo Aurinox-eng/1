@@ -1,4 +1,5 @@
 import { MAP_ID } from '../level';
+import type { OrganId } from '../organSigns';
 import { bladder } from './bladder';
 import { blood } from './blood';
 import { bones } from './bones';
@@ -37,6 +38,8 @@ const ORGANS: Partial<Record<string, Organ>> = {
   brain,
 };
 
+/** Орган текущей карты; у тестовой карты «корни» его нет. */
+export const currentOrganId = (): OrganId | null => (currentOrgan() ? (MAP_ID.replace(/\d+$/, '') as OrganId) : null);
 /** Рисунок органа текущей карты. */
 export const currentOrgan = (): Organ | undefined => ORGANS[MAP_ID.replace(/\d+$/, '')];
 /** Нарисована ли карта своим рисунком: тогда зоны и тени под препятствиями уже на ней, а картинкам препятствий не нужна тёмная клетка-основа. */

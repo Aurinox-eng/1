@@ -5,12 +5,16 @@ import { pointAt, type Vec } from '../pathing';
 export type Ctx = CanvasRenderingContext2D;
 export type Rgb = readonly [number, number, number];
 
-/** Рисунок органа: фон, клетка под башню, дорожка, стенка организма. */
+/** Рисунок органа: ткань, места под башни, дорожки, стенка организма. Туманность, звёзды и краски мест у всех карт общие (`space.ts`). */
 export interface Organ {
-  /** Фон на всю карту (W × H; x0 — правый край организма). Рисуется один раз на карту, мягче остального. */
+  /** Ткань на всю карту (W × H; x0 — правый край организма): светится в туманности клочьями. */
   ground(ctx: Ctx, W: number, H: number, x0: number): void;
-  /** Клетка под башню: центр (x, y), сторона s; c и r — колонка и ряд (для зерна случайных чисел). */
-  cell(ctx: Ctx, x: number, y: number, s: number, c: number, r: number): void;
+  /** Контур места под башню: центр (x, y), сторона s; c и r — колонка и ряд (для зерна случайных чисел). */
+  shape(ctx: Ctx, x: number, y: number, s: number, c: number, r: number): void;
+  /** Узор внутри места: рисуется поверх заливки приглушённым. Состояние холста после него восстанавливать не нужно. */
+  detail?(ctx: Ctx, x: number, y: number, s: number, c: number, r: number): void;
+  /** Насколько искра места выше его середины, доля стороны: чтобы не ложилась на узор. */
+  lift?: number;
   /** Дорожка шириной pw вместе с краями и стрелками хода. */
   road(ctx: Ctx, pw: number): void;
   /** Своё непроходимое препятствие органа (зуб) вместо общего рисунка. */
@@ -36,7 +40,7 @@ function oklch(light: number, chroma: number, hue: number): Rgb {
 }
 /**
  * Краска карты: оттенок и сила цвета заданы, рисунок выбирает светлоту и прозрачность. Карты тёмные (решение владельца 24 декабря 2026), поэтому у всех одна лестница светлоты:
- * дно дорожки около 0,12, фон 0,15–0,3, клетка 0,3–0,45, тонкая линия по краю дорожки 0,7–0,78. Ярче — только стрелки, «+» и блики, и те прозрачные.
+ * дно дорожки около 0,12, ткань и узоры 0,15–0,45, тонкая линия по краю дорожки 0,7–0,78. Ярче — только стрелки и блики, и те прозрачные.
  */
 export type Ink = (light: number, alpha?: number) => string;
 export const ink = (hue: number, strength: number): Ink => (light, alpha = 1) => css(oklch(light, strength * light, hue), alpha);
@@ -199,33 +203,10 @@ export function blob(ctx: Ctx, x: number, y: number, r: number, bumps: number, d
   }
   ctx.closePath();
 }
-/** Знак «+»: сюда можно поставить башню. */
-export function plus(ctx: Ctx, x: number, y: number, style: string): void {
-  ctx.strokeStyle = style;
-  ctx.lineWidth = 3.5;
-  ctx.lineCap = 'round';
+/** Круг: контур, заливает или обводит его вызвавший. */
+export function disc(ctx: Ctx, x: number, y: number, r: number): void {
   ctx.beginPath();
-  ctx.moveTo(x - 7, y);
-  ctx.lineTo(x + 7, y);
-  ctx.moveTo(x, y - 7);
-  ctx.lineTo(x, y + 7);
-  ctx.stroke();
-}
-/** Площадка под башню: своя форма у каждого органа, градиент сверху вниз, кайма и тень. */
-export function pad(ctx: Ctx, shape: () => void, y: number, s: number, top: string, bottom: string, rim: string, shadow: string): void {
-  ctx.save();
-  ctx.translate(0, 5);
-  shape();
-  ctx.fillStyle = shadow;
-  ctx.fill();
-  ctx.restore();
-  shape();
-  ctx.fillStyle = ramp(ctx, 0, y - s * 0.46, 0, y + s * 0.46, top, bottom);
-  ctx.fill();
-  ctx.strokeStyle = rim;
-  ctx.lineWidth = 2.5;
-  ctx.lineJoin = 'round';
-  ctx.stroke();
+  ctx.arc(x, y, r, 0, TAU);
 }
 /** Шарик со светом сверху слева. */
 export function ball(ctx: Ctx, x: number, y: number, r: number, light: string, mid: string, dark: string): void {

@@ -1,4 +1,4 @@
-import { along, arrows, blob, castShadow, DARK, halo, ink, pad, plus, rng, roadShadow, strokeAll, TAU, type Organ } from './kit';
+import { along, arrows, blob, castShadow, DARK, disc, halo, ink, rng, roadShadow, strokeAll, TAU, type Organ } from './kit';
 
 const graphite = ink(312, 0.08);
 const sand = ink(66, 0.09);
@@ -58,22 +58,11 @@ export const kidney: Organ = {
     ctx.fillStyle = sand(0.3);
     ctx.fill();
   },
-  cell(ctx, x, y, s, c, r) {
-    const rnd = rng(c * 37 + r * 149 + 9);
-    const ph = rnd() * TAU;
-    pad(
-      ctx,
-      () => {
-        ctx.beginPath();
-        ctx.arc(x, y, s * 0.45, 0, TAU);
-      },
-      y,
-      s,
-      graphite(0.42, 0.94),
-      graphite(0.32, 0.94),
-      copper(0.76, 0.44),
-      `rgba(${DARK},0.6)`,
-    );
+  shape(ctx, x, y, s) {
+    disc(ctx, x, y, s * 0.45);
+  },
+  detail(ctx, x, y, s, c, r) {
+    const ph = rng(c * 37 + r * 149 + 9)() * TAU;
     ctx.fillStyle = graphite(0.2, 0.8);
     blob(ctx, x, y, s * 0.33, 7, 0.07, ph);
     ctx.fill();
@@ -89,14 +78,10 @@ export const kidney: Organ = {
       for (let i = 0; i <= 84; i++) {
         const a = (i / 84) * TAU * 2 + ph;
         const rr = s * (0.19 + 0.085 * Math.sin(a * 3.5));
-        const px = x + Math.cos(a) * rr;
-        const py = y + Math.sin(a) * rr;
-        if (i === 0) ctx.moveTo(px, py);
-        else ctx.lineTo(px, py);
+        ctx.lineTo(x + Math.cos(a) * rr, y + Math.sin(a) * rr);
       }
       ctx.stroke();
     }
-    plus(ctx, x, y, copper(0.94, 0.5));
   },
   road(ctx, pw) {
     roadShadow(ctx, pw + 42, halo(64), 0.3, 32);

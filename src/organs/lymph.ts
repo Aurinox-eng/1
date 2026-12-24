@@ -1,4 +1,4 @@
-import { along, blob, DARK, halo, ink, pad, plus, ramp, rng, roadShadow, strokeAll, TAU, type Organ } from './kit';
+import { along, blob, DARK, disc, halo, ink, ramp, rng, roadShadow, strokeAll, TAU, type Organ } from './kit';
 
 const pine = ink(184, 0.11);
 const jade = ink(168, 0.13);
@@ -73,24 +73,16 @@ export const lymph: Organ = {
       ctx.restore();
     }
   },
-  cell(ctx, x, y, s, c, r) {
+  shape(ctx, x, y, s, c, r) {
+    blob(ctx, x, y, s * 0.45, 9, 0.016, rng(c * 29 + r * 307 + 17)() * TAU);
+  },
+  detail(ctx, x, y, s, c, r) {
     const rnd = rng(c * 29 + r * 307 + 17);
     const a = rnd() * TAU;
     const nx = x + Math.cos(a) * s * 0.045;
     const ny = y + Math.sin(a) * s * 0.045;
-    pad(
-      ctx,
-      () => blob(ctx, x, y, s * 0.45, 9, 0.016, a),
-      y,
-      s,
-      pine(0.42, 0.94),
-      pine(0.32, 0.94),
-      straw(0.78, 0.42),
-      `rgba(${DARK},0.6)`,
-    );
     ctx.fillStyle = ramp(ctx, 0, ny - s * 0.34, 0, ny + s * 0.34, violet(0.43), violet(0.33));
-    ctx.beginPath();
-    ctx.arc(nx, ny, s * 0.345, 0, TAU);
+    disc(ctx, nx, ny, s * 0.345);
     ctx.fill();
     for (let i = 0; i < 7; i++) {
       const b = a + (i / 7) * TAU;
@@ -99,7 +91,6 @@ export const lymph: Organ = {
       blob(ctx, nx + Math.cos(b) * q, ny + Math.sin(b) * q, s * (0.045 + rnd() * 0.035), 3, 0.2, b);
       ctx.fill();
     }
-    plus(ctx, x, y, violet(0.93, 0.5));
   },
   road(ctx, pw) {
     const step = 128;

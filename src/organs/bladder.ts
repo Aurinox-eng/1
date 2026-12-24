@@ -1,4 +1,4 @@
-import { along, arrows, DARK, halo, ink, inkRgb, labyrinth, plus, ramp, rng, roadShadow, strokeAll, TAU, tissue, type Organ } from './kit';
+import { along, arrows, DARK, disc, halo, ink, inkRgb, labyrinth, ramp, rng, roadShadow, strokeAll, TAU, tissue, type Organ } from './kit';
 
 const amber = ink(73, 0.1);
 const sun = ink(82, 0.13);
@@ -16,34 +16,8 @@ export const bladder: Organ = {
     ctx.drawImage(cv, 0, 0, W, H);
     ctx.globalAlpha = 1;
   },
-  cell(ctx, x, y, s) {
-    const R = s * 0.45;
-    ctx.fillStyle = `rgba(${DARK},0.45)`;
-    ctx.beginPath();
-    ctx.ellipse(x, y + 7, R, R * 0.96, 0, 0, TAU);
-    ctx.fill();
-    const g = ctx.createRadialGradient(x, y, R * 0.2, x, y, R);
-    g.addColorStop(0, amber(0.32, 0.86));
-    g.addColorStop(0.72, amber(0.37, 0.9));
-    g.addColorStop(1, amber(0.48, 0.92));
-    ctx.fillStyle = g;
-    ctx.beginPath();
-    ctx.arc(x, y, R, 0, TAU);
-    ctx.fill();
-    ctx.strokeStyle = sun(0.78, 0.42);
-    ctx.lineWidth = 2.5;
-    ctx.stroke();
-    ctx.strokeStyle = sun(0.9, 0.36);
-    ctx.lineWidth = 4;
-    ctx.lineCap = 'round';
-    ctx.beginPath();
-    ctx.arc(x, y, R * 0.74, Math.PI * 1.08, Math.PI * 1.42);
-    ctx.stroke();
-    ctx.lineWidth = 3;
-    ctx.beginPath();
-    ctx.arc(x, y, R * 0.76, Math.PI * 0.2, Math.PI * 0.32);
-    ctx.stroke();
-    plus(ctx, x, y, sun(0.93, 0.42));
+  shape(ctx, x, y, s) {
+    disc(ctx, x, y, s * 0.45);
   },
   road(ctx, pw) {
     const rnd = rng(61);
