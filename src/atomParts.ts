@@ -108,22 +108,30 @@ export function seeded(seed: number): () => number {
 export function clouds(w: number, h: number, cell: number, seed: number): Float32Array {
   const out = new Float32Array(w * h);
   const random = seeded(seed);
+  // узел решётки слева и доля до следующего — одни на весь столбец
+  const at = new Int32Array(w);
+  const part = new Float64Array(w);
   let total = 0;
   for (let size = cell, amp = 1; size >= 2; size /= 2, amp *= 0.55) {
     const gw = Math.ceil(w / size) + 2;
     const grid = Float32Array.from({ length: gw * (Math.ceil(h / size) + 2) }, random);
+    for (let x = 0; x < w; x++) {
+      const fx = x / size;
+      at[x] = Math.floor(fx);
+      part[x] = (fx - at[x]) ** 2 * (3 - 2 * (fx - at[x]));
+    }
     for (let y = 0; y < h; y++) {
       const fy = y / size;
       const iy = Math.floor(fy);
       const ty = (fy - iy) ** 2 * (3 - 2 * (fy - iy));
+      const row = iy * gw;
+      const from = y * w;
       for (let x = 0; x < w; x++) {
-        const fx = x / size;
-        const ix = Math.floor(fx);
-        const tx = (fx - ix) ** 2 * (3 - 2 * (fx - ix));
-        const i = iy * gw + ix;
+        const i = row + at[x];
+        const tx = part[x];
         const top = grid[i] + (grid[i + 1] - grid[i]) * tx;
         const low = grid[i + gw] + (grid[i + gw + 1] - grid[i + gw]) * tx;
-        out[y * w + x] += amp * (top + (low - top) * ty);
+        out[from + x] += amp * (top + (low - top) * ty);
       }
     }
     total += amp;

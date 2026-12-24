@@ -25,20 +25,21 @@ function sheet(w: number, h: number): [HTMLCanvasElement, Ctx] {
 
 /** Небо карты: туманность цвета органа и холодная дымка; у краёв карты — цвет ночи. `rich` — сколько в ней света. */
 export function paintDeep(ctx: Ctx, W: number, H: number, hue: Rgb, seed: number, rich: number): void {
-  const step = 6;
+  const step = 8;
   const [nw, nh] = [Math.ceil(W / step), Math.ceil(H / step)];
   const [cv, c] = sheet(nw, nh);
   const img = c.createImageData(nw, nh);
-  const [big, wide, fine] = [clouds(nw, nh, 74, seed), clouds(nw, nh, 52, seed + 17), clouds(nw, nh, 26, seed + 31)];
+  const [big, wide, fine] = [clouds(nw, nh, 56, seed), clouds(nw, nh, 40, seed + 17), clouds(nw, nh, 20, seed + 31)];
+  const px = img.data;
   const cold: Rgb = [48, 78, 190];
   const violet: Rgb = [112, 58, 190];
   const random = seeded(seed + 5);
   for (let y = 0; y < nh; y++)
     for (let x = 0; x < nw; x++) {
       const i = y * nw + x;
-      const edge = Math.min(1, Math.min(x, nw - 1 - x) / 22) * Math.min(1, Math.min(y, nh - 1 - y) / 16);
+      const edge = Math.min(1, Math.min(x, nw - 1 - x) / 17) * Math.min(1, Math.min(y, nh - 1 - y) / 12);
       // волокна: место шума сдвинуто крупными облаками
-      const bent = Math.min(nh - 1, Math.max(0, Math.round(y + (big[i] - 0.5) * 70))) * nw + Math.min(nw - 1, Math.max(0, Math.round(x + (wide[i] - 0.5) * 70)));
+      const bent = Math.min(nh - 1, Math.max(0, Math.round(y + (big[i] - 0.5) * 52))) * nw + Math.min(nw - 1, Math.max(0, Math.round(x + (wide[i] - 0.5) * 52)));
       const thread = Math.max(0, 1 - Math.abs(fine[bent] * 2 - 1) * 1.9) ** 2;
       const a = Math.max(0, big[i] - 0.42) * 2.3;
       const b = Math.max(0, wide[i] - 0.44) * 2.1;
@@ -46,8 +47,10 @@ export function paintDeep(ctx: Ctx, W: number, H: number, hue: Rgb, seed: number
       const far = rich * 0.2 * b * edge;
       const vio = rich * 0.16 * Math.max(0, b - a * 0.6) * edge;
       const grain = random() * 1.6 - 0.8;
-      for (let k = 0; k < 3; k++) img.data[i * 4 + k] = [4, 6, 12][k] + edge * [2, 3, 8][k] + own * hue[k] + far * cold[k] + vio * violet[k] + grain;
-      img.data[i * 4 + 3] = 255;
+      px[i * 4] = 4 + 2 * edge + own * hue[0] + far * cold[0] + vio * violet[0] + grain;
+      px[i * 4 + 1] = 6 + 3 * edge + own * hue[1] + far * cold[1] + vio * violet[1] + grain;
+      px[i * 4 + 2] = 12 + 8 * edge + own * hue[2] + far * cold[2] + vio * violet[2] + grain;
+      px[i * 4 + 3] = 255;
     }
   c.putImageData(img, 0, 0);
   ctx.save();
@@ -208,6 +211,17 @@ export interface SpaceLook {
   wall: ((ctx: Ctx, x0: number, H: number) => void) | null;
 }
 
+/** Мягкая часть фона (туманность, ткань, свет): складывается на картинке вдвое мельче и ложится на карту один раз. */
+function soft(ctx: Ctx, W: number, H: number, draw: (c: Ctx) => void): void {
+  const [cv, c] = sheet(W / 2, H / 2);
+  c.scale(0.5, 0.5);
+  draw(c);
+  ctx.save();
+  ctx.imageSmoothingQuality = 'high';
+  ctx.drawImage(cv, 0, 0, W, H);
+  ctx.restore();
+}
+
 /** Ткань органа, видная клочьями, как туманность; `power` — насколько она заметна. */
 function wisps(ctx: Ctx, W: number, H: number, x0: number, organ: Organ, seed: number, power: number): void {
   const [cv, c] = sheet(W / 2, H / 2);
@@ -243,8 +257,10 @@ function nebula(id: OrganId): SpaceLook {
   return {
     wall: null,
     ground(ctx, W, H, x0, organ) {
-      paintDeep(ctx, W, H, tone.main, seed, 0.72);
-      wisps(ctx, W, H, x0, organ, seed + 3, 0.72);
+      soft(ctx, W, H, (c) => {
+        paintDeep(c, W, H, tone.main, seed, 0.72);
+        wisps(c, W, H, x0, organ, seed + 3, 0.72);
+      });
       paintField(ctx, W, H, seed);
     },
     cell(ctx, organ, x, y, s, c, r) {
@@ -284,7 +300,7 @@ function atlas(id: OrganId): SpaceLook {
   return {
     wall: null,
     ground(ctx, W, H, x0) {
-      paintDeep(ctx, W, H, tone.main, seed, 0.62);
+      soft(ctx, W, H, (c) => paintDeep(c, W, H, tone.main, seed, 0.62));
       paintField(ctx, W, H, seed);
       const [cx, cy, R] = [x0 + (W - x0) / 2, H / 2, H * 0.47];
       ctx.save();
@@ -385,38 +401,67 @@ const isFree = (c: number, r: number): boolean => c < LEVEL.cols && r < LEVEL.ro
 const SUN = 3200;
 const FIRE: readonly Rgb[] = [[38, 9, 3], [112, 34, 6], [196, 82, 14], [246, 150, 40], [255, 208, 104], [255, 240, 190]];
 
+/** Во сколько раз картинка пламени мельче карты. */
+const FLAME = 3;
+/** Пламя солнца у левого края карты: у кромки светлое, к краю экрана темнее, чтобы не спорить с боем. */
+function flame(x0: number, H: number): HTMLCanvasElement {
+  const [nw, nh] = [Math.ceil((x0 + 30) / FLAME), Math.ceil(H / FLAME)];
+  const [cv, c] = sheet(nw, nh);
+  const img = c.createImageData(nw, nh);
+  const [wave, fine] = [clouds(nw, nh, 56, 91), clouds(nw, nh, 16, 17)];
+  for (let i = 0; i < nw * nh; i++) {
+    const [x, y] = [i % nw, Math.floor(i / nw)];
+    const deep = SUN - 14 - Math.hypot(x * FLAME - (x0 - SUN), y * FLAME - H / 2);
+    const bent = Math.min(nh - 1, Math.max(0, Math.round(y + (wave[i] - 0.5) * 46))) * nw + Math.min(nw - 1, Math.max(0, Math.round(x + (wave[nw * nh - 1 - i] - 0.5) * 46)));
+    const thread = 1 - Math.abs(fine[bent] * 2 - 1);
+    const v = Math.min(0.999, Math.max(0, 0.6 - 0.46 * Math.min(1, Math.max(0, deep) / 130) ** 0.7 + 0.5 * (thread - 0.72) + 0.14 * wave[i])) * (FIRE.length - 1);
+    const [k, f] = [Math.floor(v), v % 1];
+    for (let q = 0; q < 3; q++) img.data[i * 4 + q] = FIRE[k][q] + (FIRE[k + 1][q] - FIRE[k][q]) * f;
+    img.data[i * 4 + 3] = 255 * Math.min(1, Math.max(0, deep / FLAME + 0.5));
+  }
+  c.putImageData(img, 0, 0);
+  return cv;
+}
+
+/** Свет солнца над его краем и лучи короны; (cx, cy) — центр солнца. */
+function corona(c: Ctx, W: number, H: number, cx: number, cy: number, seed: number): void {
+  const light = (reach: number, stops: [number, string][]): CanvasGradient => {
+    const fill = c.createRadialGradient(cx, cy, SUN, cx, cy, SUN + reach);
+    for (const [at, color] of stops) fill.addColorStop(at, color);
+    return fill;
+  };
+  c.save();
+  c.globalCompositeOperation = 'lighter';
+  c.fillStyle = light(690, [[0, 'rgba(232,128,44,0.5)'], [0.07, 'rgba(232,128,44,0.26)'], [0.23, 'rgba(232,128,44,0.11)'], [0.51, 'rgba(232,128,44,0.035)'], [1, 'rgba(232,128,44,0)']]);
+  c.fillRect(0, 0, Math.min(W, cx + SUN + 690), H);
+  c.fillStyle = light(520, [[0, 'rgba(255,196,112,0.2)'], [0.35, 'rgba(255,170,88,0.09)'], [1, 'rgba(255,140,60,0)']]);
+  const random = seeded(seed);
+  for (let i = 0; i < 64; i++) {
+    const a = ((i + random()) / 64 - 0.5) * 0.48;
+    const long = SUN + 90 + random() ** 2 * 460;
+    const half = 0.0004 + random() * 0.0008;
+    c.beginPath();
+    c.moveTo(cx + Math.cos(a - half) * SUN, cy + Math.sin(a - half) * SUN);
+    c.lineTo(cx + Math.cos(a) * long, cy + Math.sin(a) * long);
+    c.lineTo(cx + Math.cos(a + half) * SUN, cy + Math.sin(a + half) * SUN);
+    c.fill();
+  }
+  c.restore();
+}
+
 function solar(id: OrganId): SpaceLook {
   const tone = toneOf(id);
   const seed = 3 + id.length * 11 + id.charCodeAt(0);
   const bronze: Rgb = [206, 160, 88];
+  let fire: HTMLCanvasElement | null = null;
   return {
     ground(ctx, W, H, x0, organ) {
-      paintDeep(ctx, W, H, tone.main, seed, 0.62);
-      wisps(ctx, W, H, x0, organ, seed + 3, 0.36);
       const [cx, cy] = [x0 - SUN, H / 2];
-      ctx.save();
-      ctx.globalCompositeOperation = 'lighter';
-      const g = ctx.createRadialGradient(cx, cy, SUN, cx, cy, SUN + 980);
-      for (const [k, a] of [[0, 0.5], [0.05, 0.26], [0.16, 0.11], [0.36, 0.035], [0.7, 0]]) g.addColorStop(k, `rgba(232,128,44,${a})`);
-      ctx.fillStyle = g;
-      ctx.fillRect(0, 0, W, H);
-      // лучи короны
-      const random = seeded(seed);
-      for (let i = 0; i < 64; i++) {
-        const a = ((i + random()) / 64 - 0.5) * 0.48;
-        const long = SUN + 90 + random() ** 2 * 460;
-        const half = 0.0004 + random() * 0.0008;
-        const ray = ctx.createRadialGradient(cx, cy, SUN, cx, cy, long);
-        ray.addColorStop(0, 'rgba(255,196,112,0.17)');
-        ray.addColorStop(1, 'rgba(255,140,60,0)');
-        ctx.fillStyle = ray;
-        ctx.beginPath();
-        ctx.moveTo(cx + Math.cos(a - half) * SUN, cy + Math.sin(a - half) * SUN);
-        ctx.lineTo(cx + Math.cos(a) * long, cy + Math.sin(a) * long);
-        ctx.lineTo(cx + Math.cos(a + half) * SUN, cy + Math.sin(a + half) * SUN);
-        ctx.fill();
-      }
-      ctx.restore();
+      soft(ctx, W, H, (c) => {
+        paintDeep(c, W, H, tone.main, seed, 0.62);
+        wisps(c, W, H, x0, organ, seed + 3, 0.36);
+        corona(c, W, H, cx, cy, seed);
+      });
       paintField(ctx, W, H, seed);
       // дальние орбиты вокруг солнца
       [260, 560, 900, 1270, 1660].forEach((d, k) => {
@@ -472,22 +517,7 @@ function solar(id: OrganId): SpaceLook {
       arrows(ctx, rgba(GOLD, 0.6));
     },
     wall(ctx, x0, H) {
-      const step = 3;
-      const [nw, nh] = [Math.ceil((x0 + 30) / step), Math.ceil(H / step)];
-      const [cv, c] = sheet(nw, nh);
-      const img = c.createImageData(nw, nh);
-      const [wave, fine] = [clouds(nw, nh, 56, 91), clouds(nw, nh, 16, 17)];
-      for (let i = 0; i < nw * nh; i++) {
-        const [x, y] = [i % nw, Math.floor(i / nw)];
-        const deep = SUN - 14 - Math.hypot(x * step - (x0 - SUN), y * step - H / 2);
-        const bent = Math.min(nh - 1, Math.max(0, Math.round(y + (wave[i] - 0.5) * 46))) * nw + Math.min(nw - 1, Math.max(0, Math.round(x + (wave[nw * nh - 1 - i] - 0.5) * 46)));
-        const thread = 1 - Math.abs(fine[bent] * 2 - 1);
-        const v = Math.min(0.999, Math.max(0, 0.6 - 0.46 * Math.min(1, Math.max(0, deep) / 130) ** 0.7 + 0.5 * (thread - 0.72) + 0.14 * wave[i])) * (FIRE.length - 1);
-        const [k, f] = [Math.floor(v), v % 1];
-        for (let q = 0; q < 3; q++) img.data[i * 4 + q] = FIRE[k][q] + (FIRE[k + 1][q] - FIRE[k][q]) * f;
-        img.data[i * 4 + 3] = 255 * Math.min(1, Math.max(0, deep / step + 0.5));
-      }
-      c.putImageData(img, 0, 0);
+      fire ??= flame(x0, H);
       ctx.save();
       ctx.imageSmoothingQuality = 'high';
       // чёрное кольцо с делениями вокруг солнца, как у ядра древа
@@ -498,7 +528,7 @@ function solar(id: OrganId): SpaceLook {
         ctx.arc(x0 - SUN, H / 2, r, -0.6, 0.6);
         ctx.stroke();
       };
-      ctx.drawImage(cv, 0, 0, nw * step, nh * step);
+      ctx.drawImage(fire, 0, 0, fire.width * FLAME, fire.height * FLAME);
       ring(SUN - 5, 20, 'rgb(5,6,12)');
       ring(SUN - 15, 2.5, 'rgba(255,240,200,0.8)');
       ring(SUN + 5, 3, rgba(GOLD, 0.95));
