@@ -6,7 +6,8 @@ import { isTowerOpen } from '../progress';
 import { settings } from '../settings';
 import { towerPrice } from '../towerStats';
 import { COLORS, FONT, TEXT_COLORS, BIG_TEXT, SMALL_FONT, fitText, fs } from '../theme';
-import { drawPlate, roundButton, waveButton as waveButtonTexture } from './panelArt';
+import { cutPlate, drawPlate, GLASS } from './panelArt';
+import { buttonImage, roundImage } from './skin';
 import { TowerCard, type CardGeometry, type CardModel } from './TowerCard';
 
 const { width: W, height: H } = CONFIG.screen;
@@ -34,7 +35,7 @@ const LIVES_W = 150;
 /** Значок особого условия уровня (глава 2 и дальше): в верхней полосе справа от жизней — не над картой, поэтому не закрывает дорожки и входы бактерий (решение владельца 4 ноября 2026, сообщение 1, п. 2). */
 export const CONDITION_ICON = { x: LIVES_X + LIVES_W + 30, y: TOP_H / 2, r: 17, depth: 101 };
 /** Карточка башни в списке: ширина 132 px (этап 8, п. 1: «Антибиотик» шрифтом 21 px без сжатия — 123 px). */
-const CARD = { w: BIG_TEXT ? 132 : 108, h: 92, gap: 8, top: BOTTOM_Y + 8 };
+const CARD = { w: BIG_TEXT ? 132 : 108, h: 92, gap: 8, top: BOTTOM_Y + 8, cut: 9 };
 /** Правая часть: «Начать волну» (всегда на месте), скорость и пауза — круглые по 80 px, чтобы попадать большим пальцем. */
 const WAVE_BTN = { x: 916, w: 170, h: 98 };
 const CTRL_Y = BOTTOM_Y + 56;
@@ -44,9 +45,6 @@ const PAUSE_BTN = { x: 1222, r: 40 };
 const CARD_AREA = BIG_TEXT ? { x: 10, y: BOTTOM_Y - 128, w: W - 20, h: 124 } : { x: 10, y: BOTTOM_Y - 108, w: W - 20, h: 104 };
 /** Сколько пикселей нужно сдвинуть палец, чтобы касание списка стало прокруткой, а не нажатием на башню. */
 const DRAG_PX = CONFIG.camera.tapMaxMovePx; // как у карты (находка аудита MASTER-0088)
-/** Цвет подложки полос (как у нижней панели в макете). */
-const BAR_FILL = 0x12203a;
-const BAR_EDGE = 0x33578f;
 
 /** Сердце по точкам классической кривой; центр — (cx, cy), k — размер. */
 function heartPoints(cx: number, cy: number, k: number): Phaser.Types.Math.Vector2Like[] {
@@ -132,6 +130,7 @@ export class Panel {
   private lives = 0;
   private maxLives: number = CONFIG.lives.start;
   private chipDanger: boolean | null = null;
+  private chipW = 0;
   private chipFill = 0;
   private waveBtnVisible = false;
   private waveBtnBonusValue = 0;
@@ -156,10 +155,10 @@ export class Panel {
 
     // ---- верхняя полоса: только вывод
     const top = scene.add.graphics().setDepth(D.panel);
-    top.fillStyle(BAR_FILL, 1).fillRect(0, 0, W, TOP_H);
-    top.lineStyle(2, BAR_EDGE, 1).lineBetween(0, TOP_H - 1, W, TOP_H - 1);
+    top.fillStyle(GLASS.bar, 1).fillRect(0, 0, W, TOP_H);
+    top.lineStyle(2, GLASS.bronze, 1).lineBetween(0, TOP_H - 1, W, TOP_H - 1);
     this.topGfx = scene.add.graphics().setDepth(D.panel + 0.5);
-    this.chipPlate(12, 470);
+    this.chipPlate(12, 474);
     this.chipPlate(494, 130);
     this.waveText = this.text(28, TOP_H / 2, '', fs(20, 24), TEXT_COLORS.main, 0);
     this.bar = scene.add.graphics().setDepth(D.item);
@@ -171,8 +170,8 @@ export class Panel {
 
     // ---- нижняя панель: подложка
     const bottom = scene.add.graphics().setDepth(D.panel);
-    bottom.fillStyle(BAR_FILL, 1).fillRect(0, BOTTOM_Y, W, BOTTOM_H);
-    bottom.lineStyle(2, BAR_EDGE, 1).lineBetween(0, BOTTOM_Y + 1, W, BOTTOM_Y + 1);
+    bottom.fillStyle(GLASS.bar, 1).fillRect(0, BOTTOM_Y, W, BOTTOM_H);
+    bottom.lineStyle(2, GLASS.bronze, 1).lineBetween(0, BOTTOM_Y + 1, W, BOTTOM_Y + 1);
 
     // ---- список башен: карточки (значок и цена), затухание у правого края, стрелки и ползунок положения
     this.order.forEach((id) => this.cards.push(this.buildCard(id)));
@@ -198,11 +197,9 @@ export class Panel {
 
     // ---- «Начать волну» (видна, пока идёт отсчёт до волны), скорость и пауза — правая часть панели, на месте всегда
     const wy = CTRL_Y;
-    this.waveBtnItems.push(scene.add.image(WAVE_BTN.x + WAVE_BTN.w / 2, wy, waveButtonTexture(scene, WAVE_BTN.w, WAVE_BTN.h, 20)).setDepth(D.item + 1));
-    this.waveBtnLabel = this.text(WAVE_BTN.x + WAVE_BTN.w / 2, wy - 12, t('startWave'), fs(19, 22), '#06220f');
-    this.waveBtnLabel.setStroke('#000000', 0);
-    this.waveBtnBonus = this.text(WAVE_BTN.x + WAVE_BTN.w / 2, wy + 16, '', SMALL_FONT, '#06220f');
-    this.waveBtnBonus.setStroke('#000000', 0);
+    this.waveBtnItems.push(buttonImage(scene, { x: WAVE_BTN.x + WAVE_BTN.w / 2, y: wy, w: WAVE_BTN.w, h: WAVE_BTN.h }, 'wave', false).setDepth(D.item + 1));
+    this.waveBtnLabel = this.text(WAVE_BTN.x + WAVE_BTN.w / 2, wy - 12, t('startWave'), fs(19, 22));
+    this.waveBtnBonus = this.text(WAVE_BTN.x + WAVE_BTN.w / 2, wy + 16, '', SMALL_FONT, TEXT_COLORS.accent);
     this.waveBtnItems.push(this.waveBtnLabel, this.waveBtnBonus);
     this.waveBtnItems.push(
       scene.add
@@ -214,10 +211,10 @@ export class Panel {
         }),
     );
     this.setWaveButton(false, 0);
-    scene.add.image(SPEED_BTN.x, CTRL_Y, roundButton(scene, SPEED_BTN.r)).setDepth(D.item + 1);
+    roundImage(scene, SPEED_BTN.r).setPosition(SPEED_BTN.x, CTRL_Y).setDepth(D.item + 1);
     this.speedText = this.text(SPEED_BTN.x, CTRL_Y, '×1', 28);
     scene.add.zone(SPEED_BTN.x, CTRL_Y, SPEED_BTN.r * 2, SPEED_BTN.r * 2).setDepth(D.item + 4).setInteractive({ useHandCursor: true }).on('pointerdown', callbacks.onSpeed);
-    scene.add.image(PAUSE_BTN.x, CTRL_Y, roundButton(scene, PAUSE_BTN.r)).setDepth(D.item + 1);
+    roundImage(scene, PAUSE_BTN.r).setPosition(PAUSE_BTN.x, CTRL_Y).setDepth(D.item + 1);
     scene.add.rectangle(PAUSE_BTN.x - 9, CTRL_Y, 8, 30, 0xffffff).setDepth(D.item + 2);
     scene.add.rectangle(PAUSE_BTN.x + 9, CTRL_Y, 8, 30, 0xffffff).setDepth(D.item + 2);
     // Нажатие кнопки паузы до карты и до «тап по экрану продолжает игру» не доходит (решение владельца 20 октября 2026, сообщение 2, п. 1.3)
@@ -235,6 +232,7 @@ export class Panel {
     const chipText = scene.add
       .text(14, 17, `◀ ${t('organism')}`, { fontFamily: FONT, fontSize: `${fs(17, 22)}px`, fontStyle: 'bold', color: TEXT_COLORS.main, resolution: 2 })
       .setOrigin(0, 0.5);
+    this.chipW = Math.ceil(chipText.width) + 30;
     this.chip = scene.add.container(0, VIEW.y + VIEW.h / 2 - 17, [this.chipBg, chipText]).setDepth(D.chip).setVisible(false);
     this.drawChip(false);
 
@@ -257,11 +255,11 @@ export class Panel {
     const bw = BIG_TEXT ? 68 : 130;
     const by = TOP_H / 2 - 4;
     this.bar.clear();
-    this.bar.fillStyle(0x0a1530, 1).fillRoundedRect(bx, by, bw, 8, 4);
-    this.bar.lineStyle(1.5, 0x3a5f9c, 1).strokeRoundedRect(bx, by, bw, 8, 4);
+    this.bar.fillStyle(GLASS.well, 1).fillRoundedRect(bx, by, bw, 8, 4);
+    this.bar.lineStyle(1.5, GLASS.bronze, 1).strokeRoundedRect(bx, by, bw, 8, 4);
     if (progress > 0) {
       const fw = Math.max(8, bw * Math.min(1, progress));
-      this.bar.fillStyle(COLORS.pillBlue, 1).fillRoundedRect(bx, by, fw, 8, 4);
+      this.bar.fillStyle(GLASS.gold, 1).fillRoundedRect(bx, by, fw, 8, 4);
     }
   }
 
@@ -525,13 +523,13 @@ export class Panel {
     this.listFade.clear();
     this.listCover.clear();
     // левый край окна списка (10 px от края экрана) закрыт подложкой, правый — подложкой правой части панели и полосой затухания
-    this.listCover.fillStyle(BAR_FILL, 1).fillRect(0, BOTTOM_Y + 2, LIST.x, BOTTOM_H - 2);
-    this.listCover.fillStyle(BAR_FILL, 1).fillRect(LIST.x + LIST.w, BOTTOM_Y + 2, W - LIST.x - LIST.w, BOTTOM_H - 2);
+    this.listCover.fillStyle(GLASS.bar, 1).fillRect(0, BOTTOM_Y + 2, LIST.x, BOTTOM_H - 2);
+    this.listCover.fillStyle(GLASS.bar, 1).fillRect(LIST.x + LIST.w, BOTTOM_Y + 2, W - LIST.x - LIST.w, BOTTOM_H - 2);
     if (max > 0) {
       const strips = 8;
       for (let k = 0; k < strips; k++) {
         const w = 56 / strips;
-        this.listFade.fillStyle(BAR_FILL, (k + 1) / strips).fillRect(LIST.x + LIST.w - 56 + k * w, BOTTOM_Y + 2, w + 0.5, BOTTOM_H - 2);
+        this.listFade.fillStyle(GLASS.bar, (k + 1) / strips).fillRect(LIST.x + LIST.w - 56 + k * w, BOTTOM_Y + 2, w + 0.5, BOTTOM_H - 2);
       }
     }
     this.listArrows[0].setVisible(this.scroll < max - 1);
@@ -540,8 +538,8 @@ export class Panel {
     if (max > 0) {
       const trackW = LIST.w;
       const thumb = Math.max(40, (trackW * LIST.w) / (LIST.w + max));
-      this.listTrack.fillStyle(0x1a2a48, 1).fillRoundedRect(LIST.x, H - 6, trackW, 4, 2);
-      this.listTrack.fillStyle(0x4a76b8, 1).fillRoundedRect(LIST.x + ((trackW - thumb) * this.scroll) / max, H - 6, thumb, 4, 2);
+      this.listTrack.fillStyle(GLASS.dim, 1).fillRoundedRect(LIST.x, H - 6, trackW, 4, 2);
+      this.listTrack.fillStyle(GLASS.gold, 1).fillRoundedRect(LIST.x + ((trackW - thumb) * this.scroll) / max, H - 6, thumb, 4, 2);
     }
   }
 
@@ -567,7 +565,7 @@ export class Panel {
     } else {
       // Закрытая башня: серая «шторка», замок и «Ур. N»
       const veil = scene.add.graphics();
-      veil.fillStyle(0x070d1c, 0.7).fillRoundedRect(0, 0, CARD.w, CARD.h, 12);
+      cutPlate(veil, 0, 0, CARD.w, CARD.h, CARD.cut, { fill: GLASS.well, alpha: 0.6 });
       box.add(veil);
       box.add(this.lockIcon(CARD.w / 2, 36));
       const lock = this.text(CARD.w / 2, 74, t('lockedTree'), SMALL_FONT, TEXT_COLORS.soft).setDepth(0);
@@ -589,17 +587,13 @@ export class Panel {
     c.key = key;
     c.bg.clear();
     if (c.open) {
-      c.bg.fillStyle(armed ? 0x27497f : 0x1d3760, 1).fillRoundedRect(0, 0, CARD.w, CARD.h, 12);
-      c.bg.lineStyle(armed ? 4 : 2, armed ? COLORS.gold : 0x33578f, 1).strokeRoundedRect(armed ? 2 : 1, armed ? 2 : 1, CARD.w - (armed ? 4 : 2), CARD.h - (armed ? 4 : 2), 12);
-    } else {
-      c.bg.fillStyle(0x17243f, 1).fillRoundedRect(0, 0, CARD.w, CARD.h, 12);
-      c.bg.lineStyle(2, 0x2a3a5c, 1).strokeRoundedRect(1, 1, CARD.w - 2, CARD.h - 2, 12);
-    }
+      cutPlate(c.bg, 0, 0, CARD.w, CARD.h, CARD.cut, armed ? { fill: GLASS.armed, line: COLORS.gold, width: 4 } : { fill: GLASS.card, line: GLASS.bronze });
+    } else cutPlate(c.bg, 0, 0, CARD.w, CARD.h, CARD.cut, { fill: GLASS.shut, line: GLASS.dim });
     c.box.setY(CARD.top + (armed ? -8 : 0)).setAlpha(poor && !armed ? 0.62 : 1);
     c.price?.setColor(poor ? TEXT_COLORS.bad : TEXT_COLORS.accent);
     c.need.clear();
     if (poor) {
-      c.need.fillStyle(0x26385e, 1).fillRoundedRect(10, CARD.h - 9, CARD.w - 20, 4, 2);
+      c.need.fillStyle(GLASS.dim, 1).fillRoundedRect(10, CARD.h - 9, CARD.w - 20, 4, 2);
       c.need.fillStyle(0xff6b6b, 1).fillRoundedRect(10, CARD.h - 9, Math.max(4, (CARD.w - 20) * share), 4, 2);
     }
   }
@@ -657,23 +651,22 @@ export class Panel {
     this.fitPlate(this.hintText, this.hintPlate, this.hintY());
   }
 
-  /** Тёмная скруглённая «таблетка» под выводом в верхней полосе (`redraw` — перерисовать только плашку жизней: она меняет ширину). */
+  /** Углубление в раме под выводом в верхней полосе (`redraw` — перерисовать только плашку жизней: она меняет ширину). */
   private chipPlate(x: number, w: number, redraw = false): void {
     if (redraw) this.topGfx.clear();
-    this.topGfx.fillStyle(0x0d162b, 1).fillRoundedRect(x, 5, w, TOP_H - 10, (TOP_H - 10) / 2);
-    this.topGfx.lineStyle(1, BAR_EDGE, 1).strokeRoundedRect(x, 5, w, TOP_H - 10, (TOP_H - 10) / 2);
+    cutPlate(this.topGfx, x, 5, w, TOP_H - 10, 9, { fill: GLASS.well, line: GLASS.bronze, width: 1.4 });
     if (redraw) {
-      this.chipPlate(12, 470);
+      this.chipPlate(12, 474);
       this.chipPlate(494, 130);
     }
   }
 
   private drawChip(danger: boolean): void {
     this.chipDanger = danger;
-    this.chipFill = danger ? COLORS.loseLine : 0x5c2436;
+    this.chipFill = danger ? COLORS.loseLine : 0x331722;
     this.chipBg.clear();
-    this.chipBg.fillStyle(this.chipFill, 0.95).fillRoundedRect(0, 0, 128, 34, { tl: 0, bl: 0, tr: 17, br: 17 });
-    this.chipBg.lineStyle(2, COLORS.loseLine, 1).strokeRoundedRect(0, 0, 128, 34, { tl: 0, bl: 0, tr: 17, br: 17 });
+    // левые углы — за краем экрана: плашка выходит из него
+    cutPlate(this.chipBg, -20, 0, this.chipW + 20, 34, 10, { fill: this.chipFill, alpha: 0.95, line: danger ? COLORS.loseLine : 0xa04656 });
   }
 
   private text(x: number, y: number, str: string, size: number, color: string = TEXT_COLORS.main, ox = 0.5, oy = 0.5): Phaser.GameObjects.Text {
@@ -699,7 +692,7 @@ export class Panel {
     g.arc(x, y - 3, 6, Math.PI, 0, false);
     g.strokePath();
     g.fillStyle(0xc9d6f2, 1).fillRoundedRect(x - 9, y - 3, 18, 14, 3);
-    g.fillStyle(0x14264b, 1).fillCircle(x, y + 4, 2.4);
+    g.fillStyle(GLASS.shut, 1).fillCircle(x, y + 4, 2.4);
     return g;
   }
 

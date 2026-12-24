@@ -1,5 +1,5 @@
 import Phaser from 'phaser';
-import { artImage, bakeCanvasArt, squareBox, type ArtBox } from '../art';
+import { artImage, bakeCanvasArt, dusky, squareBox, type ArtBox } from '../art';
 import { circle, css, darken, lighten, roundBody, type BodyColors } from './chapter2Art';
 
 /**
@@ -176,7 +176,7 @@ export function septumImage(scene: Phaser.Scene, cells: number, size: number, ti
   const w = vertical ? thick : len;
   const h = vertical ? len : thick;
   const box: ArtBox = { x: -w / 2 - 8, y: -h / 2 - 8, w: w + 16, h: h + 16 };
-  const key = bakeCanvasArt(scene, `ch9-septum-${cells}-${Math.round(size)}-${Math.round(tile)}-${vertical ? 'v' : 'h'}`, box, (ctx, d) => {
+  const key = bakeCanvasArt(scene, `ch9-septum-${cells}-${Math.round(size)}-${Math.round(tile)}-${vertical ? 'v' : 'h'}`, box, dusky((ctx, d) => {
     ctx.save();
     if (vertical) ctx.rotate(Math.PI / 2);
     const L = len;
@@ -224,6 +224,6 @@ export function septumImage(scene: Phaser.Scene, cells: number, size: number, ti
     ctx.strokeStyle = 'rgba(255,255,255,0.45)';
     ctx.stroke();
     ctx.restore();
-  });
+  }));
   return artImage(scene, key, box);
 }

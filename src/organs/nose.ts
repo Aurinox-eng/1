@@ -1,21 +1,26 @@
-import { along, arrows, blob, pad, plus, ramp, rimFree, rng, roadShadow, strokeAll, TAU, type Organ } from './kit';
+import { along, arrows, blob, DARK, halo, ink, pad, plus, ramp, rimFree, rng, roadShadow, strokeAll, TAU, type Organ } from './kit';
 
-/** НОС: светлая слизистая с завитками раковин; клетки — пучки ресничек, дорожка — зелёная слизь с потёками. */
+const night = ink(250, 0.12);
+const glass = ink(236, 0.12);
+const sky = ink(226, 0.13);
+const slimy = ink(122, 0.15);
+
+/** НОС: ночная слизистая с завитками раковин; клетки — пучки ресничек, дорожка — зелёная слизь с потёками. */
 export const nose: Organ = {
-  wall: ['#a5674c', '#d29a78', 'rgba(255,245,230,0.22)'],
-  shade: '158,76,52',
+  wall: [night(0.14), night(0.22), sky(0.7, 0.12)],
+  shade: DARK,
   ground(ctx, W, H, x0) {
-    ctx.fillStyle = ramp(ctx, 0, 0, W, H, '#f8e2c8', '#eec1a0', '#dfa185');
+    ctx.fillStyle = ramp(ctx, 0, 0, W, H, night(0.27), night(0.23), night(0.18));
     ctx.fillRect(0, 0, W, H);
     // раковины: три завёрнутых валика
     ctx.lineCap = 'round';
     ctx.lineJoin = 'round';
     const shell = (y: number, k: number): void => {
       for (const [w, st] of [
-        [196, 'rgba(150,80,60,0.45)'],
-        [172, '#e0957f'],
-        [120, '#eeb09b'],
-        [46, 'rgba(255,232,218,0.6)'],
+        [182, `rgba(${DARK},0.5)`],
+        [172, night(0.24)],
+        [120, night(0.29)],
+        [6, sky(0.7, 0.22)],
       ] as const) {
         ctx.beginPath();
         ctx.moveTo(W + 80, y);
@@ -31,12 +36,12 @@ export const nose: Organ = {
     shell(H * 0.86, 0.8);
     // волоски
     const rnd = rng(41);
-    ctx.lineWidth = 5;
+    ctx.lineWidth = 4;
     for (let i = 0; i < 340; i++) {
       const x = x0 + rnd() * (W - x0);
       const y = rnd() * H;
       const l = 34 + rnd() * 34;
-      ctx.strokeStyle = rnd() < 0.5 ? 'rgba(130,74,48,0.32)' : 'rgba(255,248,236,0.5)';
+      ctx.strokeStyle = rnd() < 0.5 ? night(0.1, 0.5) : sky(0.7, 0.13);
       ctx.beginPath();
       ctx.moveTo(x, y);
       ctx.quadraticCurveTo(x - l * 0.4, y - 22, x - l, y - 8 - rnd() * 18);
@@ -46,27 +51,27 @@ export const nose: Organ = {
   cell(ctx, x, y, s, c, r) {
     const rnd = rng(c * 91 + r * 53 + 11);
     const ph = rnd() * TAU;
-    pad(ctx, () => blob(ctx, x, y + 2, s * 0.43, 3, 0.05, ph), y, s, '#ffeeda', '#efc0a2', 'rgba(255,252,245,0.9)', 'rgba(130,64,40,0.42)');
+    pad(ctx, () => blob(ctx, x, y + 2, s * 0.43, 3, 0.05, ph), y, s, glass(0.4, 0.94), glass(0.3, 0.94), sky(0.72, 0.42), `rgba(${DARK},0.55)`);
     ctx.lineCap = 'round';
     for (const row of [-1, 0, 1])
       for (let i = -2; i <= 2; i++) {
         const bx = x + i * s * 0.145 + row * 3 + (rnd() - 0.5) * 5;
         const by = y + row * s * 0.2 + s * 0.13 + (rnd() - 0.5) * 5;
-        ctx.strokeStyle = row === 0 ? 'rgba(196,110,82,0.62)' : 'rgba(176,92,66,0.5)';
-        ctx.lineWidth = 4;
+        ctx.strokeStyle = row === 0 ? sky(0.68, 0.34) : sky(0.62, 0.26);
+        ctx.lineWidth = 3;
         ctx.beginPath();
         ctx.moveTo(bx, by);
         ctx.quadraticCurveTo(bx - 2, by - 12, bx - 12 - rnd() * 4, by - 17 - rnd() * 5);
         ctx.stroke();
       }
-    plus(ctx, x, y, 'rgba(120,58,38,0.42)');
+    plus(ctx, x, y, sky(0.88, 0.4));
   },
   road(ctx, pw) {
     const rnd = rng(12);
-    const slime = '#bcd84a';
+    const slime = slimy(0.34);
     // потёки вниз
-    roadShadow(ctx, pw + 28, '80,60,10', 0.6, 24, 8);
-    strokeAll(ctx, pw + 28, '#8ba52c');
+    roadShadow(ctx, pw + 28, halo(124), 0.28, 30);
+    strokeAll(ctx, pw + 28, slimy(0.2));
     along(96, 40, (x, y, a) => {
       const down = Math.cos(a) > 0 ? 1 : -1;
       const o = down * (pw / 2 + 4);
@@ -75,7 +80,7 @@ export const nose: Organ = {
       if (Math.abs(Math.cos(a)) < 0.45) return;
       const len = 14 + rnd() * 34;
       const w = 9 + rnd() * 6;
-      ctx.fillStyle = '#a9c63c';
+      ctx.fillStyle = slimy(0.3);
       ctx.beginPath();
       ctx.moveTo(px - w * 1.7, py - 8);
       ctx.quadraticCurveTo(px - w, py + 6, px - w, py + len);
@@ -94,19 +99,19 @@ export const nose: Organ = {
         ctx.fill();
       }
     });
-    strokeAll(ctx, pw + 4, '#7f9a25');
-    strokeAll(ctx, pw - 6, '#34480f');
-    strokeAll(ctx, pw * 0.56, '#415a15');
+    strokeAll(ctx, pw + 4, slimy(0.72));
+    strokeAll(ctx, pw - 2, slimy(0.13));
+    strokeAll(ctx, pw * 0.56, slimy(0.17));
     ctx.lineWidth = 3;
     along(43, 15, (x, y, a) => {
       const o = (rnd() - 0.5) * pw * 0.72;
       const R = 4 + rnd() * 8;
-      ctx.strokeStyle = 'rgba(226,250,140,0.4)';
+      ctx.strokeStyle = slimy(0.7, 0.2);
       ctx.beginPath();
       ctx.arc(x - Math.sin(a) * o, y + Math.cos(a) * o, R, 0, TAU);
       ctx.stroke();
     });
-    ctx.strokeStyle = 'rgba(255,255,232,0.85)';
+    ctx.strokeStyle = slimy(0.92, 0.3);
     ctx.lineWidth = 6;
     ctx.lineCap = 'round';
     along(104, 46, (x, y, a, _s, e) => {
@@ -120,6 +125,6 @@ export const nose: Organ = {
       ctx.stroke();
       ctx.restore();
     });
-    arrows(ctx, 'rgba(240,255,190,0.55)');
+    arrows(ctx, slimy(0.88, 0.4));
   },
 };

@@ -302,8 +302,8 @@ export const MAP_COLORS = {
   laneOuter: '#24406b',
   organismFrom: '#3a1a26',
   organismTo: '#5c2436',
-  loseLine: '#ff4d5e',
-  organismText: '#ffb3bd',
+  loseLine: '#c24656',
+  organismText: '#d9a0aa',
 } as const;
 
 export const TEXT_COLORS = {

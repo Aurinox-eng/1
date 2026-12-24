@@ -23,9 +23,28 @@ export interface Organ {
 
 export const TAU = Math.PI * 2;
 
-export const mix = (a: Rgb, b: Rgb, k: number): Rgb => [a[0] + (b[0] - a[0]) * k, a[1] + (b[1] - a[1]) * k, a[2] + (b[2] - a[2]) * k];
 export const css = (c: Rgb, a = 1): string => `rgba(${c[0] | 0},${c[1] | 0},${c[2] | 0},${a})`;
-export const hex = (h: string): Rgb => [parseInt(h.slice(1, 3), 16), parseInt(h.slice(3, 5), 16), parseInt(h.slice(5, 7), 16)];
+/** Цвет по светлоте 0…1, насыщенности и оттенку в градусах (пространство OKLCH): равная светлота выглядит одинаково светлой у любого оттенка. */
+function oklch(light: number, chroma: number, hue: number): Rgb {
+  const a = chroma * Math.cos((hue * Math.PI) / 180);
+  const b = chroma * Math.sin((hue * Math.PI) / 180);
+  const l = (light + 0.3963377774 * a + 0.2158037573 * b) ** 3;
+  const m = (light - 0.1055613458 * a - 0.0638541728 * b) ** 3;
+  const s = (light - 0.0894841775 * a - 1.291485548 * b) ** 3;
+  const channel = (v: number): number => 255 * Math.min(1, Math.max(0, v <= 0.0031308 ? 12.92 * v : 1.055 * v ** (1 / 2.4) - 0.055));
+  return [channel(4.0767416621 * l - 3.3077115913 * m + 0.2309699292 * s), channel(-1.2684380046 * l + 2.6097574011 * m - 0.3413193965 * s), channel(-0.0041960863 * l - 0.7034186147 * m + 1.707614701 * s)];
+}
+/**
+ * Краска карты: оттенок и сила цвета заданы, рисунок выбирает светлоту и прозрачность. Карты тёмные (решение владельца 24 декабря 2026), поэтому у всех одна лестница светлоты:
+ * дно дорожки около 0,12, фон 0,15–0,3, клетка 0,3–0,45, тонкая линия по краю дорожки 0,7–0,78. Ярче — только стрелки, «+» и блики, и те прозрачные.
+ */
+export type Ink = (light: number, alpha?: number) => string;
+export const ink = (hue: number, strength: number): Ink => (light, alpha = 1) => css(oklch(light, strength * light, hue), alpha);
+/** То же для рельефа ткани: три числа вместо строки. */
+export const inkRgb = (hue: number, strength: number, light: number): Rgb => oklch(light, strength * light, hue);
+/** Тень на тёмной карте и слабое свечение дорожки цветом органа («r,g,b»). */
+export const DARK = '2,4,10';
+export const halo = (hue: number): string => oklch(0.55, 0.09, hue).map(Math.round).join(',');
 /** Плавный переход 0 → 1 на отрезке a…b. */
 const smooth = (a: number, b: number, v: number): number => {
   const k = Math.min(1, Math.max(0, (v - a) / (b - a)));

@@ -1,5 +1,5 @@
 import Phaser from 'phaser';
-import { artImage, bakeCanvasArt, squareBox, type ArtBox } from '../art';
+import { artImage, bakeCanvasArt, dusky, squareBox, type ArtBox } from '../art';
 
 /**
  * Рисунки главы 2 «Рот и зубы» для листа образцов (`?qa&artsheet=c2`, `c2s`; план `docs/content-plan-2026-10-26.md`, пп. 1, 2, 4, 5; `docs/levels30-enemies-plan-2026-10-26.md`, п. 8.4):
@@ -466,7 +466,7 @@ export function toothImage(scene: Phaser.Scene, size: number): Phaser.GameObject
 export function plaqueObstacleImage(scene: Phaser.Scene, cells: number, size: number, tile: number, stage: 0 | 1 | 2, base = true): Phaser.GameObjects.Image {
   const total = (cells - 1) * tile + size;
   const box: ArtBox = { x: -total / 2 - 6, y: -size / 2 - 6, w: total + 12, h: size + 12 };
-  const key = bakeCanvasArt(scene, `ch2-plaque-${cells}-${Math.round(size)}-${stage}${base ? '' : '-n'}`, box, (ctx, d) => {
+  const key = bakeCanvasArt(scene, `ch2-plaque-${cells}-${Math.round(size)}-${stage}${base ? '' : '-n'}`, box, dusky((ctx, d) => {
     if (base) for (let i = 0; i < cells; i++) {
       ctx.save();
       ctx.translate(-total / 2 + size / 2 + i * tile, 0);
@@ -519,7 +519,7 @@ export function plaqueObstacleImage(scene: Phaser.Scene, cells: number, size: nu
         ctx.stroke();
       }
     }
-  });
+  }));
   return artImage(scene, key, box);
 }
 

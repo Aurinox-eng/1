@@ -1,5 +1,5 @@
 import Phaser from 'phaser';
-import { artImage, bakeCanvasArt, squareBox, type ArtBox } from '../art';
+import { artImage, bakeCanvasArt, dusky, squareBox, type ArtBox } from '../art';
 import { circle, css, darken, lighten, roundBody, type BodyColors } from './chapter2Art';
 
 /**
@@ -228,7 +228,7 @@ export function boneImage(scene: Phaser.Scene, cells: number, size: number, tile
   const w = vertical ? size : len;
   const h = vertical ? len : size;
   const box: ArtBox = { x: -w / 2 - 8, y: -h / 2 - 8, w: w + 16, h: h + 16 };
-  const key = bakeCanvasArt(scene, `ch13-bone-${cells}-${Math.round(size)}-${Math.round(tile)}-${vertical ? 'v' : 'h'}`, box, (ctx, d) => {
+  const key = bakeCanvasArt(scene, `ch13-bone-${cells}-${Math.round(size)}-${Math.round(tile)}-${vertical ? 'v' : 'h'}`, box, dusky((ctx, d) => {
     if (vertical) ctx.rotate(Math.PI / 2);
     const k = size * 0.26; // радиус головки
     const x = len / 2 - k;
@@ -276,6 +276,6 @@ export function boneImage(scene: Phaser.Scene, cells: number, size: number, tile
       ctx.lineTo((q + 0.22) * (x - k), s * t);
       ctx.stroke();
     }
-  });
+  }));
   return artImage(scene, key, box);
 }

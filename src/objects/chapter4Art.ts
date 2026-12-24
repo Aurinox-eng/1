@@ -1,5 +1,5 @@
 import Phaser from 'phaser';
-import { artImage, bakeCanvasArt, squareBox, type ArtBox } from '../art';
+import { artImage, bakeCanvasArt, dusky, squareBox, type ArtBox } from '../art';
 import { cellBase, css, darken, lighten, roundBody, type BodyColors } from './chapter2Art';
 
 /**
@@ -219,7 +219,7 @@ export function ch4BodyImage(scene: Phaser.Scene, which: Ch4Body, r: number, sw 
 /** Рубец — непроходимое препятствие на одну клетку: выпуклая розовато-бежевая полоса рубцовой ткани по диагонали со стежками. size — сторона клетки. */
 export function scarImage(scene: Phaser.Scene, size: number, base = true): Phaser.GameObjects.Image {
   const box = squareBox(size / 2 + 4);
-  const key = bakeCanvasArt(scene, `ch4-scar-${Math.round(size)}${base ? '' : '-n'}`, box, (ctx, d) => {
+  const key = bakeCanvasArt(scene, `ch4-scar-${Math.round(size)}${base ? '' : '-n'}`, box, dusky((ctx, d) => {
     if (base) cellBase(ctx, size);
     const L = size * 0.4;
     const w = size * 0.2;
@@ -267,7 +267,7 @@ export function scarImage(scene: Phaser.Scene, size: number, base = true): Phase
     ctx.moveTo(-L * 0.75, L * 0.05);
     ctx.quadraticCurveTo(-L * 0.3, -w * 1.2, L * 0.25, -w * 1.1);
     ctx.stroke();
-  });
+  }));
   return artImage(scene, key, box);
 }
 

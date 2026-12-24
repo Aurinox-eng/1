@@ -1,5 +1,5 @@
 import Phaser from 'phaser';
-import { artImage, bakeCanvasArt, squareBox, type ArtBox } from '../art';
+import { artImage, bakeCanvasArt, dusky, squareBox, type ArtBox } from '../art';
 import { cellBase, circle, css, darken, lighten, roundBody, rr, type BodyColors } from './chapter2Art';
 
 /**
@@ -155,7 +155,7 @@ export function ch3BodyImage(scene: Phaser.Scene, which: Ch3Body, r: number, sw 
 /** Хрящ — непроходимое препятствие на одну клетку: светлая упругая пластина в форме завитка уха с волокнами. size — сторона клетки. */
 export function cartilageImage(scene: Phaser.Scene, size: number, base = true): Phaser.GameObjects.Image {
   const box = squareBox(size / 2 + 4);
-  const key = bakeCanvasArt(scene, `ch3-cartilage-${Math.round(size)}${base ? '' : '-n'}`, box, (ctx, d) => {
+  const key = bakeCanvasArt(scene, `ch3-cartilage-${Math.round(size)}${base ? '' : '-n'}`, box, dusky((ctx, d) => {
     if (base) cellBase(ctx, size);
     const R = size * 0.36;
     const shape = (): void => {
@@ -202,7 +202,7 @@ export function cartilageImage(scene: Phaser.Scene, size: number, base = true): 
     ctx.beginPath();
     ctx.arc(0, 0, R * 0.86, Math.PI * 1.05, Math.PI * 1.35);
     ctx.stroke();
-  });
+  }));
   return artImage(scene, key, box);
 }
 
@@ -212,7 +212,7 @@ export function cartilageImage(scene: Phaser.Scene, size: number, base = true): 
  */
 export function plugImage(scene: Phaser.Scene, size: number, stage: 0 | 1 | 2, capsule: boolean): Phaser.GameObjects.Image {
   const box = squareBox(size / 2 + 10);
-  const key = bakeCanvasArt(scene, `ch3-plug-${Math.round(size)}-${stage}-${capsule ? 1 : 0}`, box, (ctx, d) => {
+  const key = bakeCanvasArt(scene, `ch3-plug-${Math.round(size)}-${stage}-${capsule ? 1 : 0}`, box, dusky((ctx, d) => {
     const R = size / 2;
     let seed = 11 + stage * 7;
     const rnd = (): number => ((seed = (seed * 16807) % 2147483647) / 2147483647);
@@ -306,7 +306,7 @@ export function plugImage(scene: Phaser.Scene, size: number, stage: 0 | 1 | 2, c
     ctx.beginPath();
     ctx.ellipse(-R * 0.3, -R * 0.38, R * 0.2, R * 0.1, -0.6, 0, Math.PI * 2);
     ctx.fill();
-  });
+  }));
   return artImage(scene, key, box);
 }
 

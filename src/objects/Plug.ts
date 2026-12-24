@@ -12,6 +12,8 @@ const LYMPH_SIZE_MUL = 1.35;
 /** Где на закрытой ветке стоит пробка: столько пикселей от начала ветки (не дальше доли PLUG_AT_SHARE её длины) — сразу за развилкой, видно, что ветка закрыта. */
 const PLUG_AT_PX = 150;
 const PLUG_AT_SHARE = 0.3;
+/** Тромб — рисунок бактерии Сгусток, но это препятствие: приглушён, как остальные (`dusky` в art.ts). */
+const THROMBUS_TINT = 0x8088a0;
 /** Поперечник пробки — во столько раз шире дорожки. */
 const PLUG_SIZE_MUL = 1.55;
 
@@ -107,7 +109,7 @@ export class Plug {
 
   private draw(): Phaser.GameObjects.Image {
     // тромб — комок красных клеток по рисунку Сгустка главы 11
-    const img = (this.thrombus ? ch11BodyImage(this.scene, 'clot', this.radius * 0.8) : this.lymph ? lymphNodeImage(this.scene, this.radius * 2, this.stage, this.capsule) : plugImage(this.scene, this.radius * 2, this.stage, this.capsule)).setPosition(this.x, this.y);
+    const img = (this.thrombus ? ch11BodyImage(this.scene, 'clot', this.radius * 0.8).setTint(THROMBUS_TINT) : this.lymph ? lymphNodeImage(this.scene, this.radius * 2, this.stage, this.capsule) : plugImage(this.scene, this.radius * 2, this.stage, this.capsule)).setPosition(this.x, this.y);
     this.layer.add(img);
     return img;
   }
