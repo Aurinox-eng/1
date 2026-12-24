@@ -1,4 +1,4 @@
-import { along, arrows, blob, DARK, halo, ink, inkRgb, labyrinth, pad, plus, relief, rng, roadShadow, strokeAll, TAU, type Organ } from './kit';
+import { along, arrows, blob, DARK, disc, halo, ink, inkRgb, labyrinth, relief, rng, roadShadow, strokeAll, TAU, type Organ } from './kit';
 
 const slate = ink(250, 0.05);
 const ice = ink(225, 0.06);
@@ -13,14 +13,16 @@ export const bones: Organ = {
     ctx.fillStyle = `rgba(${DARK},0.1)`;
     ctx.fillRect(0, 0, W, H);
   },
-  cell(ctx, x, y, s, c, r) {
+  shape(ctx, x, y, s, c, r) {
+    blob(ctx, x, y, s * 0.455, 5, 0.022, rng(c * 61 + r * 173 + 13)() * TAU);
+  },
+  detail(ctx, x, y, s, c, r) {
     const rnd = rng(c * 61 + r * 173 + 13);
-    pad(ctx, () => blob(ctx, x, y, s * 0.455, 5, 0.022, rnd() * TAU), y, s, slate(0.46), slate(0.36), ice(0.8, 0.46), `rgba(${DARK},0.55)`);
+    rnd(); // первое число ушло на контур
     for (const k of [0.36, 0.27, 0.18]) {
       ctx.strokeStyle = ice(0.78, 0.2);
       ctx.lineWidth = 2.5;
-      ctx.beginPath();
-      ctx.arc(x, y, s * k, 0, TAU);
+      disc(ctx, x, y, s * k);
       ctx.stroke();
       ctx.fillStyle = `rgba(${DARK},0.42)`;
       const n = Math.round(k * 26);
@@ -35,10 +37,8 @@ export const bones: Organ = {
       }
     }
     ctx.fillStyle = `rgba(${DARK},0.5)`;
-    ctx.beginPath();
-    ctx.arc(x, y, s * 0.11, 0, TAU);
+    disc(ctx, x, y, s * 0.11);
     ctx.fill();
-    plus(ctx, x, y, ice(0.93, 0.5));
   },
   road(ctx, pw) {
     const rnd = rng(43);

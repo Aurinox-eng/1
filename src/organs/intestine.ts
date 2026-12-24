@@ -1,4 +1,4 @@
-import { along, arrows, blob, DARK, halo, ink, pad, plus, rng, roadShadow, strokeAll, TAU, type Organ } from './kit';
+import { along, arrows, blob, DARK, halo, ink, rng, roadShadow, strokeAll, TAU, type Organ } from './kit';
 
 const forest = ink(172, 0.1);
 const moss = ink(156, 0.13);
@@ -41,14 +41,16 @@ export const intestine: Organ = {
     ctx.fillStyle = `rgba(${DARK},0.2)`;
     ctx.fillRect(0, 0, W, H);
   },
-  cell(ctx, x, y, s, c, r) {
+  shape(ctx, x, y, s, c, r) {
+    blob(ctx, x, y, s * 0.435, 8, 0.085, (c * 7 + r * 13) % 6);
+  },
+  detail(ctx, x, y, s, c, r) {
     const ph = (c * 7 + r * 13) % 6;
-    pad(ctx, () => blob(ctx, x, y, s * 0.435, 8, 0.085, ph), y, s, moss(0.41), moss(0.31), mint(0.76, 0.42), `rgba(${DARK},0.55)`);
     ctx.lineCap = 'round';
     ctx.lineWidth = 3;
+    ctx.strokeStyle = mint(0.7, 0.15);
     for (let i = 0; i < 8; i++) {
       const a = (i / 8) * TAU - ph / 8 + (Math.PI * 1.5) / 8;
-      ctx.strokeStyle = mint(0.7, 0.15);
       ctx.beginPath();
       ctx.moveTo(x + Math.cos(a) * s * 0.24, y + Math.sin(a) * s * 0.24);
       ctx.lineTo(x + Math.cos(a) * s * 0.38, y + Math.sin(a) * s * 0.38);
@@ -57,7 +59,6 @@ export const intestine: Organ = {
     blob(ctx, x, y, s * 0.2, 8, 0.05, ph);
     ctx.fillStyle = mint(0.7, 0.1);
     ctx.fill();
-    plus(ctx, x, y, mint(0.92, 0.42));
   },
   road(ctx, pw) {
     const step = 74;

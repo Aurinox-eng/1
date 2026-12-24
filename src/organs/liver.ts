@@ -1,4 +1,4 @@
-import { along, arrows, ball, DARK, halo, ink, plus, ramp, rimFree, rng, roadShadow, strokeAll, TAU, type Organ } from './kit';
+import { along, arrows, ball, DARK, halo, ink, rimFree, rng, roadShadow, strokeAll, TAU, type Organ } from './kit';
 
 const umber = ink(66, 0.075);
 const ray = ink(64, 0.12);
@@ -6,7 +6,7 @@ const bile = ink(152, 0.16);
 const vein = ink(255, 0.14);
 const artery = ink(22, 0.17);
 
-/** ПЕЧЕНЬ: шестиугольные дольки с веной посередине и лучами балок; клетки — многоугольники с двумя ядрами, дорожка — желчный проток. */
+/** ПЕЧЕНЬ: шестиугольные дольки с веной посередине и лучами балок; клетки — многоугольники, дорожка — желчный проток. */
 export const liver: Organ = {
   wall: [umber(0.15), umber(0.23), ray(0.74, 0.13)],
   shade: DARK,
@@ -71,53 +71,16 @@ export const liver: Organ = {
         ball(ctx, px + 2, py + 16, 10, bile(0.58), bile(0.43), bile(0.27));
       }
   },
-  cell(ctx, x, y, s, c, r) {
+  shape(ctx, x, y, s, c, r) {
     const rnd = rng(c * 83 + r * 199 + 3);
     const n = 5 + Math.floor(rnd() * 3);
     const turn = rnd() * TAU;
-    const pts = Array.from({ length: n }, (_, i) => {
+    ctx.beginPath();
+    for (let i = 0; i < n; i++) {
       const a = turn + (i / n) * TAU + (rnd() - 0.5) * 0.22;
-      return [x + Math.cos(a) * s * 0.44, y + Math.sin(a) * s * 0.44];
-    });
-    ctx.lineJoin = 'round';
-    const poly = (dy: number): void => {
-      ctx.beginPath();
-      pts.forEach(([px, py], i) => {
-        if (i === 0) ctx.moveTo(px, py + dy);
-        else ctx.lineTo(px, py + dy);
-      });
-      ctx.closePath();
-    };
-    poly(5);
-    ctx.fillStyle = `rgba(${DARK},0.55)`;
-    ctx.strokeStyle = `rgba(${DARK},0.55)`;
-    ctx.lineWidth = 9;
-    ctx.fill();
-    ctx.stroke();
-    poly(0);
-    ctx.fillStyle = ramp(ctx, 0, y - s * 0.46, 0, y + s * 0.46, umber(0.4), umber(0.3));
-    ctx.strokeStyle = ctx.fillStyle;
-    ctx.lineWidth = 9;
-    ctx.stroke();
-    ctx.fill();
-    ctx.strokeStyle = ray(0.76, 0.44);
-    ctx.lineWidth = 2.5;
-    poly(0);
-    ctx.stroke();
-    const a = rnd() * Math.PI;
-    for (const k of [-1, 1]) {
-      const px = x + Math.cos(a) * k * s * 0.19;
-      const py = y + Math.sin(a) * k * s * 0.19;
-      ctx.fillStyle = umber(0.2, 0.6);
-      ctx.beginPath();
-      ctx.arc(px, py, s * 0.105, 0, TAU);
-      ctx.fill();
-      ctx.fillStyle = ray(0.65, 0.4);
-      ctx.beginPath();
-      ctx.arc(px, py, s * 0.035, 0, TAU);
-      ctx.fill();
+      ctx.lineTo(x + Math.cos(a) * s * 0.48, y + Math.sin(a) * s * 0.48);
     }
-    plus(ctx, x, y, ray(0.92, 0.42));
+    ctx.closePath();
   },
   road(ctx, pw) {
     roadShadow(ctx, pw + 34, halo(152), 0.3, 32);

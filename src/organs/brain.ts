@@ -1,8 +1,11 @@
-import { along, arrows, DARK, halo, ink, inkRgb, labyrinth, pad, plus, relief, rng, roadShadow, strokeAll, TAU, type Organ } from './kit';
+import { along, arrows, DARK, halo, ink, inkRgb, labyrinth, relief, rng, roadShadow, strokeAll, TAU, type Organ } from './kit';
 
 const purple = ink(306, 0.13);
 const lilac = ink(302, 0.14);
 const spark = ink(212, 0.12);
+
+/** Поворот бугорка коры: у каждого места свой. */
+const turnOf = (c: number, r: number): number => Math.floor(rng(c * 71 + r * 337 + 3)() * 4) * (Math.PI / 4);
 
 /** МОЗГ: кора с извилинами во всю карту; клетки — бугорки коры, дорожка — борозда, по которой бежит импульс. */
 export const brain: Organ = {
@@ -15,40 +18,31 @@ export const brain: Organ = {
     ctx.fillStyle = `rgba(${DARK},0.08)`;
     ctx.fillRect(0, 0, W, H);
   },
-  cell(ctx, x, y, s, c, r) {
-    const rnd = rng(c * 71 + r * 337 + 3);
-    const a = Math.floor(rnd() * 4) * (Math.PI / 4);
-    const ca = Math.cos(a);
-    const sa = Math.sin(a);
-    const bean = (): void => {
-      ctx.beginPath();
-      for (let i = 0; i <= 40; i++) {
-        const q = (i / 40) * TAU;
-        const rr = s * 0.455 * (1 - 0.13 * Math.pow(Math.abs(Math.sin(q)), 6));
-        const px = Math.cos(q) * rr;
-        const py = Math.sin(q) * rr * 0.94;
-        const X = x + px * ca - py * sa;
-        const Y = y + px * sa + py * ca;
-        if (i === 0) ctx.moveTo(X, Y);
-        else ctx.lineTo(X, Y);
-      }
-      ctx.closePath();
-    };
-    pad(ctx, bean, y, s, purple(0.44), purple(0.34), lilac(0.78, 0.42), `rgba(${DARK},0.6)`);
+  shape(ctx, x, y, s, c, r) {
+    const a = turnOf(c, r);
+    const [ca, sa] = [Math.cos(a), Math.sin(a)];
+    ctx.beginPath();
+    for (let i = 0; i <= 40; i++) {
+      const q = (i / 40) * TAU;
+      const rr = s * 0.455 * (1 - 0.13 * Math.pow(Math.abs(Math.sin(q)), 6));
+      const px = Math.cos(q) * rr;
+      const py = Math.sin(q) * rr * 0.94;
+      ctx.lineTo(x + px * ca - py * sa, y + px * sa + py * ca);
+    }
+    ctx.closePath();
+  },
+  detail(ctx, x, y, s, c, r) {
     ctx.strokeStyle = `rgba(${DARK},0.32)`;
     ctx.lineWidth = 4;
     ctx.lineCap = 'round';
-    ctx.save();
     ctx.translate(x, y);
-    ctx.rotate(a);
+    ctx.rotate(turnOf(c, r));
     ctx.beginPath();
     for (const k of [-1, 1]) {
       ctx.moveTo(0, k * s * 0.33);
       ctx.quadraticCurveTo(k * s * 0.08, k * s * 0.24, k * s * 0.01, k * s * 0.15);
     }
     ctx.stroke();
-    ctx.restore();
-    plus(ctx, x, y, lilac(0.93, 0.44));
   },
   road(ctx, pw) {
     roadShadow(ctx, pw + 26, halo(302), 0.28, 34);

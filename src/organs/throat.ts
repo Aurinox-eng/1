@@ -1,7 +1,6 @@
-import { along, arrows, blob, castShadow, DARK, halo, ink, pad, plus, ramp, rimFree, rng, roadShadow, strokeAll, TAU, type Organ } from './kit';
+import { along, arrows, blob, castShadow, DARK, halo, ink, ramp, rimFree, rng, roadShadow, strokeAll, TAU, type Organ } from './kit';
 
 const sea = ink(236, 0.13);
-const glass = ink(222, 0.13);
 const wine = ink(292, 0.12);
 const mint = ink(180, 0.14);
 
@@ -92,19 +91,13 @@ export const throat: Organ = {
       ctx.stroke();
     }
   },
-  cell(ctx, x, y, s, c, r) {
+  shape(ctx, x, y, s, c, r) {
     const rnd = rng(c * 57 + r * 211 + 5);
     const ph = rnd() * TAU;
-    pad(
-      ctx,
-      () => blob(ctx, x, y, s * 0.45, 4, 0.05, ph, 1 + rnd() * 0.02, 0.9),
-      y,
-      s,
-      glass(0.4, 0.94),
-      glass(0.3, 0.94),
-      mint(0.7, 0.5),
-      `rgba(${DARK},0.55)`,
-    );
+    blob(ctx, x, y, s * 0.45, 4, 0.05, ph, 1 + rnd() * 0.02, 0.9);
+  },
+  detail(ctx, x, y, s, c, r) {
+    const ph = rng(c * 57 + r * 211 + 5)() * TAU;
     ctx.strokeStyle = mint(0.6, 0.2);
     ctx.lineWidth = 3;
     ctx.lineCap = 'round';
@@ -120,7 +113,6 @@ export const throat: Organ = {
       );
       ctx.stroke();
     }
-    plus(ctx, x, y, mint(0.86, 0.36));
   },
   road(ctx, pw) {
     const rnd = rng(3);

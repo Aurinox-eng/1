@@ -1,4 +1,4 @@
-import { along, arrows, ball, DARK, halo, ink, pad, plus, rimFree, rng, roadShadow, strokeAll, TAU, type Organ } from './kit';
+import { along, arrows, ball, DARK, disc, halo, ink, rimFree, rng, roadShadow, strokeAll, TAU, type Organ } from './kit';
 
 const navy = ink(264, 0.16);
 const wave = ink(245, 0.13);
@@ -68,39 +68,26 @@ export const ear: Organ = {
     loop(x0 + 230, 240, 140, 66, 0.05);
     loop(W - 130, 170, 120, 100, 0.3);
   },
-  cell(ctx, x, y, s) {
-    pad(
-      ctx,
-      () => {
-        ctx.beginPath();
-        ctx.arc(x, y, s * 0.445, 0, TAU);
-      },
-      y,
-      s,
-      navy(0.42, 0.94),
-      navy(0.31, 0.94),
-      bronze(0.72, 0.6),
-      `rgba(${DARK},0.6)`,
-    );
+  lift: 0.09,
+  shape(ctx, x, y, s) {
+    disc(ctx, x, y, s * 0.445);
+  },
+  detail(ctx, x, y, s) {
     ctx.strokeStyle = bronze(0.7, 0.16);
     ctx.lineWidth = 3;
-    ctx.beginPath();
-    ctx.arc(x, y, s * 0.36, 0, TAU);
+    disc(ctx, x, y, s * 0.36);
     ctx.stroke();
     for (const row of [0, 1])
       for (let i = -4; i <= 4; i++) {
         const px = x + i * s * 0.066;
         const py = y + s * (0.27 - row * 0.085) - Math.abs(i) * s * 0.068;
         ctx.fillStyle = `rgba(${DARK},0.5)`;
-        ctx.beginPath();
-        ctx.arc(px, py + 1.5, 4.2, 0, TAU);
+        disc(ctx, px, py + 1.5, 4.2);
         ctx.fill();
         ctx.fillStyle = row === 0 ? bronze(0.74, 0.8) : bronze(0.62, 0.7);
-        ctx.beginPath();
-        ctx.arc(px, py - 0.5, 2.9, 0, TAU);
+        disc(ctx, px, py - 0.5, 2.9);
         ctx.fill();
       }
-    plus(ctx, x, y - s * 0.09, bronze(0.88, 0.42));
   },
   road(ctx, pw) {
     const rnd = rng(29);

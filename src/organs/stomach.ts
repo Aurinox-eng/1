@@ -1,4 +1,4 @@
-import { arrows, blob, castShadow, DARK, halo, ink, inkRgb, labyrinth, pad, plus, ramp, relief, rng, roadShadow, strokeAll, TAU, type Organ } from './kit';
+import { arrows, blob, castShadow, DARK, halo, ink, inkRgb, labyrinth, ramp, relief, rng, roadShadow, strokeAll, TAU, type Organ } from './kit';
 
 const fold = ink(325, 0.13);
 const mauve = ink(330, 0.14);
@@ -68,9 +68,11 @@ export const stomach: Organ = {
     }
     ctx.restore();
   },
-  cell(ctx, x, y, s, c, r) {
+  shape(ctx, x, y, s, c, r) {
+    blob(ctx, x, y, s * 0.44, 6, 0.04, (c * 5 + r * 11) % 7);
+  },
+  detail(ctx, x, y, s, c, r) {
     const ph = (c * 5 + r * 11) % 7;
-    pad(ctx, () => blob(ctx, x, y, s * 0.44, 6, 0.04, ph), y, s, fold(0.42), fold(0.32), mauve(0.76, 0.44), `rgba(${DARK},0.55)`);
     ctx.strokeStyle = mauve(0.7, 0.16);
     ctx.lineWidth = 3;
     ctx.lineCap = 'round';
@@ -87,9 +89,8 @@ export const stomach: Organ = {
     ctx.fill();
     ctx.fillStyle = fold(0.2, 0.85);
     ctx.beginPath();
-    ctx.ellipse(x, y + 1.5, s * 0.17, s * 0.145, 0, 0, TAU);
+    ctx.ellipse(x, y, s * 0.17, s * 0.145, 0, 0, TAU);
     ctx.fill();
-    plus(ctx, x, y + 1.5, mauve(0.92, 0.44));
   },
   road(ctx, pw) {
     roadShadow(ctx, pw + 46, halo(330), 0.28, 30);

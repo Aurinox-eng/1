@@ -1,10 +1,13 @@
 import { WORLD } from '../level';
-import { along, arrows, DARK, halo, ink, pad, plus, ramp, rng, roadShadow, strokeAll, TAU, type Organ } from './kit';
+import { along, arrows, DARK, halo, ink, ramp, rng, roadShadow, strokeAll, TAU, type Organ } from './kit';
 
 const plum = ink(330, 0.1);
 const rose = ink(356, 0.14);
 const venous = ink(258, 0.17);
 const mixed = ink(305, 0.16);
+
+/** Наклон клетки мышцы: у каждого места свой. */
+const leanOf = (c: number, r: number): number => (((c * 3 + r * 5) % 5) - 2) * 0.05;
 
 /** СЕРДЦЕ: мышца из закрученных волокон; клетки — полосатые мышечные, дорожка — кровь от синей у входа к алой у организма. */
 export const heart: Organ = {
@@ -48,27 +51,29 @@ export const heart: Organ = {
       ctx.stroke();
     }
   },
-  cell(ctx, x, y, s, c, r) {
+  shape(ctx, x, y, s, c, r) {
     const w = s * 0.46;
     const h = s * 0.37;
-    const lean = (((c * 3 + r * 5) % 5) - 2) * 0.05;
     ctx.save();
     ctx.translate(x, y);
-    ctx.rotate(lean);
-    const body = (): void => {
-      ctx.beginPath();
-      ctx.moveTo(-w + 12, -h);
-      ctx.quadraticCurveTo(0, -h - 4, w - 8, -h);
-      for (let i = 0; i <= 4; i++) ctx.lineTo(w - (i % 2 ? 0 : 9), -h + ((i + 0.5) / 5) * 2 * h);
-      ctx.lineTo(w - 8, h);
-      ctx.quadraticCurveTo(0, h + 4, -w + 12, h);
-      for (let i = 4; i >= 0; i--) ctx.lineTo(-w + (i % 2 ? 9 : 0), -h + ((i + 0.5) / 5) * 2 * h);
-      ctx.closePath();
-    };
-    pad(ctx, body, 0, s, plum(0.39, 0.94), plum(0.29, 0.94), rose(0.78, 0.42), `rgba(${DARK},0.6)`);
-    ctx.save();
-    body();
+    ctx.rotate(leanOf(c, r));
+    ctx.beginPath();
+    ctx.moveTo(-w + 12, -h);
+    ctx.quadraticCurveTo(0, -h - 4, w - 8, -h);
+    for (let i = 0; i <= 4; i++) ctx.lineTo(w - (i % 2 ? 0 : 9), -h + ((i + 0.5) / 5) * 2 * h);
+    ctx.lineTo(w - 8, h);
+    ctx.quadraticCurveTo(0, h + 4, -w + 12, h);
+    for (let i = 4; i >= 0; i--) ctx.lineTo(-w + (i % 2 ? 9 : 0), -h + ((i + 0.5) / 5) * 2 * h);
+    ctx.closePath();
+    ctx.restore();
+  },
+  detail(ctx, x, y, s, c, r) {
+    const w = s * 0.46;
+    const h = s * 0.37;
+    this.shape(ctx, x, y, s, c, r);
     ctx.clip();
+    ctx.translate(x, y);
+    ctx.rotate(leanOf(c, r));
     ctx.strokeStyle = `rgba(${DARK},0.2)`;
     ctx.lineWidth = 3.5;
     for (let k = -w + 14; k < w; k += 8.5) {
@@ -77,13 +82,10 @@ export const heart: Organ = {
       ctx.lineTo(k, h + 4);
       ctx.stroke();
     }
-    ctx.restore();
     ctx.fillStyle = rose(0.65, 0.16);
     ctx.beginPath();
     ctx.ellipse(0, 0, s * 0.2, s * 0.145, 0, 0, TAU);
     ctx.fill();
-    ctx.restore();
-    plus(ctx, x, y, rose(0.93, 0.44));
   },
   road(ctx, pw) {
     const W = WORLD.w;
