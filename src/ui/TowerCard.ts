@@ -385,8 +385,8 @@ export class TowerCard {
     this.rects.close = { x: closeX, y: closeY, w: HIT, h: HIT };
     this.icon.setVisible(false);
     const nameX = closeX + CLOSE / 2 + 14;
-    this.nameText.setText(m.name).setPosition(nameX, cy - 14);
-    this.levelText.setText(t('cardLevel', { n: m.level, max: m.maxLevel })).setPosition(nameX, cy + 13);
+    this.nameText.setText(m.name).setPosition(nameX, cy - 26);
+    this.levelText.setText(t('cardLevel', { n: m.level, max: m.maxLevel })).setPosition(nameX, cy + 1);
     // Справа «Отмена»; между названием и ней — подсказка
     const cancelX = x + w - PAD - BTN_W / 2;
     cutPlate(this.btns, cancelX - BTN_W / 2, cy - COMPACT_BTN_H / 2, BTN_W, COMPACT_BTN_H, BTN_CUT, CANCEL);
