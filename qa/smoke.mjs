@@ -2102,10 +2102,35 @@ async function runProduction(browser, prodUrl, qaUrl) {
   const savedWorld = { graph: GRAPH, geo: GEO, free: FREE, path: PATH, start: [...LEVEL.startCenter] };
   LEVEL.startCenter = readMapStart('throat');
   setupWorld(probeGraph, probeState);
+  // Что сейчас на экране игровой сборки (окна проверок в ней нет), узнаём по картинке: сетка точек по полосе кнопок меню (координаты игры). Заставка меню живая, а кнопки неподвижны;
+  // в бою на этом месте поле и верх панели башен
+  const band = { x: 190, y: 585, w: 900, h: 50 };
+  const gridOf = async (pg) => {
+    const r = await pg.evaluate(() => {
+      const q = document.querySelector('canvas').getBoundingClientRect();
+      return { left: q.left, top: q.top, width: q.width };
+    });
+    const k = r.width / W;
+    const pts = [];
+    for (let i = 0; i < 16; i++) for (let j = 0; j < 9; j++) pts.push([r.left + (band.x + ((i + 0.5) * band.w) / 16) * k, r.top + (band.y + ((j + 0.5) * band.h) / 9) * k]);
+    return samplePixels(pg, await pg.screenshot(), pts);
+  };
+  // пока картинки загружаются, полоса пустая и тёмная: на сервере загрузка бывает дольше паузы, поэтому ждём, когда в ней появится рисунок
+  const paintedGrid = async (pg) => {
+    const painted = (grid) => grid.filter((c) => c[0] + c[1] + c[2] > 60).length >= grid.length * 0.2;
+    let grid = await gridOf(pg);
+    for (const started = Date.now(); !painted(grid) && Date.now() - started < 60000; ) {
+      await sleep(500);
+      grid = await gridOf(pg);
+    }
+    return grid;
+  };
   const play = await context.newPage();
   watchConsole(play, p);
   await play.goto(`${prodUrl}?level=1`, { waitUntil: 'load', timeout: 90000 });
-  await sleep(6000); // картинки карты загружаются, затем камера летит от всей карты к рабочему виду (1,3 + 2,2 с)
+  await sleep(2500);
+  await paintedGrid(play);
+  await sleep(1000);
   const rect = await play.evaluate(() => {
     const r = document.querySelector('canvas').getBoundingClientRect();
     return { left: r.left, top: r.top, width: r.width, height: r.height };
@@ -2114,7 +2139,7 @@ async function runProduction(browser, prodUrl, qaUrl) {
   const towerCell = GEO.center(...FREE.a);
   const cellG = { x: VIEW_CENTER.x + (towerCell.x - startCenterPx().x), y: VIEW_CENTER.y + (towerCell.y - startCenterPx().y) }; // приближение на старте = 1
   // Появление башни ловим по изменению картинки во всей клетке (сетка точек внутри гнезда), а не по цвету или месту одной детали рисунка: стиль башен и клеток меняется. Эталон «до» снимается, когда башня
-  // уже выбрана (свободные клетки подсвечены), и дважды: если точки менялись сами, сравнению верить нельзя
+  // уже выбрана (свободные клетки подсвечены) и поле успокоилось: камера долетела от всей карты к рабочему виду, подсветка разгорелась. Пока точки меняются сами, сравнению верить нельзя
   const patch = [];
   for (let dx = -24; dx <= 24; dx += 8) for (let dy = -24; dy <= 24; dy += 8) if (Math.hypot(dx, dy) <= 26) patch.push(g(cellG.x + dx, cellG.y + dy));
   const samplePatch = async () => samplePixels(play, await play.screenshot(), patch.map((q) => [q.x, q.y]));
@@ -2122,19 +2147,23 @@ async function runProduction(browser, prodUrl, qaUrl) {
   const btn = g(64, 662); // первая карточка башни (Таблетка) в нижней панели
   await play.touchscreen.tap(btn.x, btn.y);
   await sleep(1500);
-  const beforePx = await samplePatch();
-  await sleep(250);
-  const before2Px = await samplePatch();
-  const stable = beforePx.filter((c, i) => delta(c, before2Px[i]) < 24).length;
+  let beforePx = await samplePatch();
+  let stable = 0;
+  for (const started = Date.now(); stable < patch.length * 0.9 && Date.now() - started < 60000; ) {
+    await sleep(400);
+    const nextPx = await samplePatch();
+    stable = nextPx.filter((c, i) => delta(c, beforePx[i]) < 24).length;
+    beforePx = nextPx;
+  }
   const cellPt = g(cellG.x, cellG.y);
   await play.touchscreen.tap(cellPt.x, cellPt.y);
   // ждём не паузу, а само изменение картинки (до 60 с): башня появилась, когда заметно изменила цвет хотя бы половина точек клетки
   let changed = 0;
-  let afterPx = before2Px;
+  let afterPx = beforePx;
   const waitStart = Date.now();
   while (Date.now() - waitStart < 60000) {
     afterPx = await samplePatch();
-    changed = afterPx.filter((c, i) => delta(c, before2Px[i]) >= 90).length;
+    changed = afterPx.filter((c, i) => delta(c, beforePx[i]) >= 90).length;
     if (changed >= patch.length / 2) break;
     await sleep(150);
   }
@@ -2149,16 +2178,6 @@ async function runProduction(browser, prodUrl, qaUrl) {
 
   // Адрес с номером уровня не обходит блокировку: при пустом хранилище `?level=10` открывает главное меню, а не бой уровня 10. В игровой сборке нет интерфейса проверок,
   // поэтому, что открылось, узнаём по картинке: сетка точек 16 × 9 на снимке, число совпадений цвета с эталонами (меню — адрес без уровня, бой — `?level=1`).
-  // Сетка — по полосе кнопок меню (координаты игры): заставка меню живая, а кнопки неподвижны; в бою на этом месте поле и верх панели башен
-  const band = { x: 190, y: 585, w: 900, h: 50 };
-  const gridOf = async (pg) => {
-    const k = pg.viewportSize().width / W;
-    const pts = [];
-    for (let i = 0; i < 16; i++) for (let j = 0; j < 9; j++) pts.push([(band.x + ((i + 0.5) * band.w) / 16) * k, (band.y + ((j + 0.5) * band.h) / 9) * k]);
-    return samplePixels(pg, await pg.screenshot(), pts);
-  };
-  // пока картинки загружаются, полоса пустая и тёмная: на сервере загрузка бывает дольше паузы, поэтому ждём, когда в ней появится рисунок
-  const painted = (grid) => grid.filter((c) => c[0] + c[1] + c[2] > 60).length >= grid.length * 0.2;
   const same = (a, b) => a.filter((c, i) => Math.abs(c[0] - b[i][0]) + Math.abs(c[1] - b[i][1]) + Math.abs(c[2] - b[i][2]) <= 24).length;
   const shotAt = async (url, seed) => {
     const ctx = await newDeviceContext(browser, VIEWPORTS.desktop, 'ru');
@@ -2167,11 +2186,7 @@ async function runProduction(browser, prodUrl, qaUrl) {
     watchConsole(pg, p);
     await pg.goto(url, { waitUntil: 'load', timeout: 90000 });
     await sleep(2500);
-    let grid = await gridOf(pg);
-    for (const started = Date.now(); !painted(grid) && Date.now() - started < 60000; ) {
-      await sleep(500);
-      grid = await gridOf(pg);
-    }
+    const grid = await paintedGrid(pg);
     if (!seed && url.includes('level=10')) await shot(pg, 'production-level10-locked');
     await ctx.close();
     return grid;
