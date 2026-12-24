@@ -105,7 +105,7 @@ export function seeded(seed: number): () => number {
 }
 
 /** Облачный шум `w`×`h`, 0–1: несколько слоёв сглаженных случайных решёток, самый крупный — с клеткой `cell`. */
-function clouds(w: number, h: number, cell: number, seed: number): Float32Array {
+export function clouds(w: number, h: number, cell: number, seed: number): Float32Array {
   const out = new Float32Array(w * h);
   const random = seeded(seed);
   let total = 0;

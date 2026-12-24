@@ -2,8 +2,9 @@ import { CONFIG } from '../config';
 import { t } from '../i18n';
 import { ACID_EDGES, BLOCKED_TILES, CARTILAGE_TILES, DARK_TILES, FLOW_EDGES, LEVEL, PATH_TILES, TOOTH_TILES, WORLD, cellKey } from '../level';
 import { FONT, MAP_COLORS } from '../theme';
-import { currentOrgan } from './index';
+import { currentOrgan, currentOrganId } from './index';
 import { DARK, TAU, along, ribbon, rng, type Ctx, type Organ } from './kit';
+import { spaceLook, type SpaceLook } from './space';
 
 /** Кусок карты, который рисуется на свою текстуру, пикселей мира. */
 export interface MapPiece {
@@ -22,9 +23,10 @@ export interface OrganPainter {
 export function organPainter(): OrganPainter | null {
   const organ = currentOrgan();
   if (!organ) return null;
-  const ground = groundPicture(organ);
+  const look = spaceLook(currentOrganId()!);
+  const ground = groundPicture(organ, look);
   return {
-    paint: (ctx, piece) => paintPiece(ctx, organ, ground, piece),
+    paint: (ctx, piece) => paintPiece(ctx, organ, ground, piece, look),
     done: () => {
       ground.width = 0;
       ground.height = 0;
@@ -33,19 +35,20 @@ export function organPainter(): OrganPainter | null {
 }
 
 /** Фон органа на всю карту, один пиксель на пиксель мира: он мягкий, вчетверо рисовать его на каждый кусок незачем. */
-function groundPicture(organ: Organ): HTMLCanvasElement {
+function groundPicture(organ: Organ, look: SpaceLook | null): HTMLCanvasElement {
   const cv = document.createElement('canvas');
   cv.width = Math.ceil(WORLD.w);
   cv.height = Math.ceil(WORLD.h);
   const ctx = cv.getContext('2d')!;
   ctx.save();
-  organ.ground(ctx, WORLD.w, WORLD.h, CONFIG.map.orgW);
+  if (look) look.ground(ctx, WORLD.w, WORLD.h, CONFIG.map.orgW, organ);
+  else organ.ground(ctx, WORLD.w, WORLD.h, CONFIG.map.orgW);
   ctx.restore();
-  farShade(ctx, organ.shade);
+  if (!look) farShade(ctx, organ.shade);
   return cv;
 }
 
-function paintPiece(ctx: Ctx, organ: Organ, ground: HTMLCanvasElement, piece: MapPiece): void {
+function paintPiece(ctx: Ctx, organ: Organ, ground: HTMLCanvasElement, piece: MapPiece, look: SpaceLook | null): void {
   const { orgW, tile, pathWidth } = CONFIG.map;
   ctx.imageSmoothingEnabled = true;
   ctx.drawImage(ground, 0, 0, WORLD.w, WORLD.h);
@@ -59,19 +62,24 @@ function paintPiece(ctx: Ctx, organ: Organ, ground: HTMLCanvasElement, piece: Ma
       ctx.save();
       if (TOOTH_TILES.has(key) && organ.block) organ.block(ctx, x, y, tile);
       else if (TOOTH_TILES.has(key) || CARTILAGE_TILES.has(key)) bed(ctx, x, y, tile, organ.shade);
+      else if (look) look.cell(ctx, organ, x, y, tile, c, r);
       else organ.cell(ctx, x, y, tile, c, r);
       ctx.restore();
     }
   }
   ctx.save();
-  organ.road(ctx, pathWidth);
+  if (look) look.road(ctx, organ, pathWidth);
+  else organ.road(ctx, pathWidth);
   ctx.restore();
   ctx.save();
   if (FLOW_EDGES.size > 0) flowZone(ctx, pathWidth);
   if (ACID_EDGES.size > 0) acidZone(ctx, pathWidth);
   ctx.restore();
   if (DARK_TILES.size > 0) darkZone(ctx);
-  if (piece.x < orgW) organism(ctx, organ);
+  if (piece.x < orgW) {
+    if (look?.wall) look.wall(ctx, orgW, WORLD.h);
+    else organism(ctx, organ);
+  }
 }
 
 /** Дальние места, куда башню не поставить: мягкая тень цвета органа вместо заштрихованных клеток. */

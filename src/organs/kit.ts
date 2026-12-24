@@ -199,8 +199,14 @@ export function blob(ctx: Ctx, x: number, y: number, r: number, bumps: number, d
   }
   ctx.closePath();
 }
+/** Проба «космоса» (`space.ts`): своя площадка и свой знак места вместо обычных. */
+export const skin: {
+  pad: ((ctx: Ctx, shape: () => void, y: number, s: number, rim: string) => void) | null;
+  plus: ((ctx: Ctx, x: number, y: number) => void) | null;
+} = { pad: null, plus: null };
 /** Знак «+»: сюда можно поставить башню. */
 export function plus(ctx: Ctx, x: number, y: number, style: string): void {
+  if (skin.plus) return skin.plus(ctx, x, y);
   ctx.strokeStyle = style;
   ctx.lineWidth = 3.5;
   ctx.lineCap = 'round';
@@ -213,6 +219,7 @@ export function plus(ctx: Ctx, x: number, y: number, style: string): void {
 }
 /** Площадка под башню: своя форма у каждого органа, градиент сверху вниз, кайма и тень. */
 export function pad(ctx: Ctx, shape: () => void, y: number, s: number, top: string, bottom: string, rim: string, shadow: string): void {
+  if (skin.pad) return skin.pad(ctx, shape, y, s, rim);
   ctx.save();
   ctx.translate(0, 5);
   shape();
