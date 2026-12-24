@@ -137,7 +137,7 @@ dist/, dist-qa/            результаты сборки (в git нет)
 ## Меню и выбор уровня (этап 5, шаг 3)
 - Сцены: `Menu` (`src/scenes/MenuScene.ts`), `Levels` (`LevelsScene.ts`), `Game`, `Upgrades`. Первая в списке сцен запускается сама: `START_IN_MENU` (`src/progress.ts`) — в игровой сборке «в адресе нет `?level=N`», в `?qa` — «есть `&menu`»; иначе первой идёт `Game`.
 - Переходы: `Menu → Levels → Game {level}`; `Menu → Upgrades {from:'menu'}`; конец уровня → `Game {level+1}` / `Game` (заново) / `Upgrades` / `Menu`; пауза → `Menu` (`GameScene.leaveToMenu`).
-- `src/screens.ts`: `addButton`, `drawStar`, `drawLock`, `textStyle`, `setScreenInfo` (описание экрана для проверок: `window.__pvbUi.get()` → `{ scene, buttons, texts, levels[] }`, только `?qa`; `null`, когда идёт партия).
+- `src/screens.ts`: `addButton`, `textStyle`, `setScreenInfo` (описание экрана для проверок: `window.__pvbUi.get()` → `{ scene, buttons, texts, levels[], organs[], card }`, только `?qa`; `null`, когда идёт партия). На выборе уровня `window.__pvbLevels.show(уровень)` показывает карточку уровня без нажатия и возвращает её строки.
 - Данные карточек: `levelNewKinds(level)`, `levelNewTowers(level)` (`src/progress.ts`), звёзды и лучшая волна — `src/meta.ts`.
 
 ## Круг 14: уровень 1, плашки, открытие башен (устройство)
