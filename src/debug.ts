@@ -86,6 +86,9 @@ export const ALL_TOWERS: boolean = QA_MODE && params.get('towers') === 'all';
 /** `?qa&wave=N` — партия начинается с волны N (предыдущие считаются пройденными, монеты — как на старте): проверкам боссов и поздних волн. Без параметра — с первой волны. */
 export const QA_START_WAVE: number = QA_MODE && Number.isFinite(Number(params.get('wave'))) && Number(params.get('wave')) > 1 ? Math.floor(Number(params.get('wave'))) : 1;
 
+/** `?qa&flight` — пролёт камеры в начале боя идёт и в режиме проверки (съёмка роликов); без параметра проверки начинают сразу с рабочего вида. */
+export const QA_FLIGHT: boolean = QA_MODE && params.has('flight');
+
 /** `?qa&obstacles` — на тестовой карте «корни» препятствия главы 2 (три зуба и два налёта у дорожек): проверкам зуба и налёта до карты уровней 3–4. Без параметра препятствий нет. */
 export const QA_OBSTACLES: boolean = QA_MODE && params.has('obstacles');
 

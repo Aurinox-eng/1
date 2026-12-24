@@ -59,6 +59,58 @@ class BurstMotion extends Phaser.GameObjects.Particles.ParticleProcessor {
   }
 }
 
+/** Картинка эффекта: ключ и какой масштаб даёт один пиксель радиуса (у луча — натуральную толщину). */
+interface FxPicture {
+  key: string;
+  unit: number;
+}
+/** Набор картинок и шрифт чисел: прежний рисунок (`plainArt`) или свет нового образа (`look/effects.ts`). */
+export interface FxArt {
+  dot: FxPicture;
+  disc: FxPicture;
+  /** Вспышка попадания. */
+  flash: FxPicture;
+  beam: FxPicture;
+  /** Шрифт надписей «+монеты» и чисел урона. */
+  font: string;
+  digits: string;
+  /** Частицы складываются со светом под ними. */
+  glow: boolean;
+}
+
+/** Прежние картинки эффектов: белые кружки и луч из двух полос. */
+function plainArt(scene: Phaser.Scene): FxArt {
+  const dot = bakeArt(scene, 'fx-dot', squareBox(DOT_R), (g) => g.fillStyle(0xffffff, 1).fillCircle(0, 0, DOT_R));
+  const disc = bakeArt(scene, 'fx-disc', squareBox(DISC_R), (g) => g.fillStyle(0xffffff, 1).fillCircle(0, 0, DISC_R));
+  // Луч: две полосы вместо двух линий. Картинка рисуется «поверх» (слои не складываются), а на экран выводится со сложением света, поэтому узкая яркая
+  // полоса получает цвет, равный сумме обоих слоёв (цвет иглы × 0,35 + белый × 0,95, не больше белого) — как при сложении двух линий.
+  const beam = bakeArt(scene, 'fx-beam', { x: 0, y: -BEAM_TEX_H / 2, w: BEAM_TEX_W, h: BEAM_TEX_H }, (g) => {
+    const needle = COLORS.needle;
+    const mix = (shift: number): number => Math.min(255, Math.round(((needle >> shift) & 255) * 0.35 + 255 * 0.95));
+    const core = (mix(16) << 16) | (mix(8) << 8) | mix(0);
+    g.fillStyle(needle, 0.35).fillRect(0, -7, BEAM_TEX_W, 14);
+    g.fillStyle(core, 1).fillRect(0, -2.5, BEAM_TEX_W, 5);
+  });
+  const discArt = { key: disc, unit: 1 / DISC_R / ART_DENSITY };
+  return { dot: { key: dot, unit: 1 / DOT_R / ART_DENSITY }, disc: discArt, flash: discArt, beam: { key: beam, unit: 1 / ART_DENSITY }, font: FONT, digits: FONT, glow: false };
+}
+
+/** Кого уничтожили: босс взрывается сильнее, тело нового образа лопается своим последним кадром. */
+export interface Burst {
+  boss: boolean;
+  radius: number;
+  body: FxFrame | null;
+}
+/** Кадр картинки, как он стоял на поле. */
+export interface FxFrame {
+  key: string;
+  frame: string;
+  originX: number;
+  originY: number;
+  scale: number;
+  rotation: number;
+}
+
 interface PopupAnim {
   label: Phaser.GameObjects.Text;
   fromY: number;
@@ -145,23 +197,13 @@ export class Effects {
   private readonly killTimes: number[] = [];
 
   constructor(
-    private readonly scene: Phaser.Scene,
-    private readonly layer: Phaser.GameObjects.Container,
+    protected readonly scene: Phaser.Scene,
+    protected readonly layer: Phaser.GameObjects.Container,
     /** Тряска карты (миллисекунды, размах как доля окна): трясётся только карта, панели стоят. */
-    private readonly shake: (ms: number, intensity: number) => void,
+    protected readonly shake: (ms: number, intensity: number) => void,
+    protected readonly art: FxArt = plainArt(scene),
   ) {
-    const dot = bakeArt(scene, 'fx-dot', squareBox(DOT_R), (g) => g.fillStyle(0xffffff, 1).fillCircle(0, 0, DOT_R));
-    bakeArt(scene, 'fx-disc', squareBox(DISC_R), (g) => g.fillStyle(0xffffff, 1).fillCircle(0, 0, DISC_R));
-    // Луч: две полосы вместо двух линий. Картинка рисуется «поверх» (слои не складываются), а на экран выводится со сложением света, поэтому узкая яркая
-    // полоса получает цвет, равный сумме обоих слоёв (цвет иглы × 0,35 + белый × 0,95, не больше белого) — как при сложении двух линий.
-    bakeArt(scene, 'fx-beam', { x: 0, y: -BEAM_TEX_H / 2, w: BEAM_TEX_W, h: BEAM_TEX_H }, (g) => {
-      const needle = COLORS.needle;
-      const mix = (shift: number): number => Math.min(255, Math.round(((needle >> shift) & 255) * 0.35 + 255 * 0.95));
-      const core = (mix(16) << 16) | (mix(8) << 8) | mix(0);
-      g.fillStyle(needle, 0.35).fillRect(0, -7, BEAM_TEX_W, 14);
-      g.fillStyle(core, 1).fillRect(0, -2.5, BEAM_TEX_W, 5);
-    });
-    this.emitter = scene.add.particles(0, 0, dot, { emitting: false, speed: 0, lifespan: CONFIG.feedback.particleLifeMs });
+    this.emitter = scene.add.particles(0, 0, art.dot.key, { emitting: false, speed: 0, lifespan: CONFIG.feedback.particleLifeMs, blendMode: art.glow ? 'ADD' : 'NORMAL' });
     this.emitter.addParticleProcessor(new BurstMotion());
     layer.add(this.emitter);
     scene.events.on(Phaser.Scenes.Events.UPDATE, this.tick, this);
@@ -234,21 +276,26 @@ export class Effects {
     if (!a) {
       // Все вспышки заняты: новая — только пока не достигнут предел, иначе эту не показываем
       if (this.flashPool.length >= CONFIG.feedback.flashMax) return;
-      const disc = this.scene.add.image(0, 0, 'fx-disc').setBlendMode(Phaser.BlendModes.ADD);
+      const disc = this.scene.add.image(0, 0, this.art.flash.key).setBlendMode(Phaser.BlendModes.ADD);
       this.layer.add(disc);
       a = { disc, scale: 1, ms: 0, busy: false };
       this.flashPool.push(a);
     }
     a.busy = true;
     a.ms = 0;
-    a.scale = radius / DISC_R / ART_DENSITY;
+    a.scale = radius * this.art.flash.unit;
     a.disc.setPosition(x, y).setTint(color).setScale(a.scale).setAlpha(1).setVisible(true);
     // поверх остальных эффектов, как прежняя только что созданная вспышка
     this.layer.bringToTop(a.disc);
   }
 
+  /** Цвет частиц разлёта. */
+  protected burstColor(kind: BacteriumKind): number {
+    return COLORS.kinds[kind].body;
+  }
+
   /** Разлёт частиц (маленьких кружков в цвет бактерии) на месте уничтоженной бактерии. При частых уничтожениях частиц на каждое меньше. */
-  burst(x: number, y: number, kind: BacteriumKind): void {
+  burst(x: number, y: number, kind: BacteriumKind, _burst?: Burst): void {
     this.bursts++;
     const { particlesPerKill, particleSpeed, particleLifeMs, particleFullRate, particleMinPerKill } = CONFIG.feedback;
     const now = performance.now();
@@ -265,10 +312,10 @@ export class Effects {
       p.sy = y;
       p.ex = x + Math.cos(angle) * distance;
       p.ey = y + Math.sin(angle) * distance;
-      p.s0 = (4 + Math.random() * 5) / DOT_R / ART_DENSITY;
+      p.s0 = (4 + Math.random() * 5) * this.art.dot.unit;
       p.scaleX = p.s0;
       p.scaleY = p.s0;
-      p.tint = i % 3 === 0 ? COLORS.hit : COLORS.kinds[kind].body;
+      p.tint = i % 3 === 0 ? COLORS.hit : this.burstColor(kind);
       p.life = particleLifeMs * (0.7 + Math.random() * 0.3);
       p.lifeCurrent = p.life;
     }
@@ -283,7 +330,7 @@ export class Effects {
       if (this.popupPool.length >= CONFIG.feedback.popupMax) return;
       const label = this.scene.add
         .text(0, 0, text, {
-          fontFamily: FONT,
+          fontFamily: this.art.font,
           fontSize: '34px',
           fontStyle: 'bold',
           color: TEXT_COLORS.accent,
@@ -395,7 +442,7 @@ export class Effects {
   /** Новая надпись для запаса чисел урона (уже в слое эффектов, скрыта до первого показа). */
   private newDamageLabel(target: number, y: number): DamageAnim {
     const label = this.scene.add
-      .text(0, 0, '', { fontFamily: FONT, fontSize: '30px', fontStyle: 'bold', color: '#ffffff', stroke: TEXT_COLORS.stroke, strokeThickness: 5, resolution: 2 })
+      .text(0, 0, '', { fontFamily: this.art.digits, fontSize: '30px', fontStyle: 'bold', color: '#ffffff', stroke: TEXT_COLORS.stroke, strokeThickness: 5, resolution: 2 })
       .setOrigin(0.5);
     this.layer.add(label);
     const a: DamageAnim = { label, key: '', target, value: 0, share: 0, fromY: y, ms: 0, scale: 1, busy: false };
@@ -407,9 +454,9 @@ export class Effects {
   muzzle(x: number, y: number, angle: number, color: number): void {
     const ca = Math.cos(angle);
     const sa = Math.sin(angle);
-    const s0 = 5 / DOT_R / ART_DENSITY;
-    this.spawnFx('fx-dot', Phaser.BlendModes.ADD, color, x, y, x + ca * 15, y + sa * 15, s0 * 1.2, s0 * 2.6, 0.85, 140, cubicOut);
-    this.spawnFx('fx-dot', Phaser.BlendModes.ADD, 0xffffff, x + ca * 3, y + sa * 3, x + ca * 24, y + sa * 24, s0 * 0.8, s0 * 1.5, 0.7, 120, cubicOut);
+    const s0 = 5 * this.art.dot.unit;
+    this.spawnFx(this.art.dot.key, Phaser.BlendModes.ADD, color, x, y, x + ca * 15, y + sa * 15, s0 * 1.2, s0 * 2.6, 0.85, 140, cubicOut);
+    this.spawnFx(this.art.dot.key, Phaser.BlendModes.ADD, 0xffffff, x + ca * 3, y + sa * 3, x + ca * 24, y + sa * 24, s0 * 0.8, s0 * 1.5, 0.7, 120, cubicOut);
   }
 
   /** Башня поставлена: кольцо расходится от клетки. */
@@ -422,18 +469,18 @@ export class Effects {
   merged(x: number, y: number): void {
     this.placements++;
     this.ring(x, y, 44, 6, COLORS.gold, 2.8, 460);
-    const s0 = 5 / DOT_R / ART_DENSITY;
+    const s0 = 5 * this.art.dot.unit;
     for (let i = 0; i < 10; i++) {
       const angle = (Math.PI * 2 * i) / 10;
-      this.spawnFx('fx-dot', Phaser.BlendModes.NORMAL, i % 2 === 0 ? COLORS.gold : COLORS.merge, x, y, x + Math.cos(angle) * 90, y + Math.sin(angle) * 90, s0, s0 * 0.3, 1, 480, cubicOut);
+      this.spawnFx(this.art.dot.key, Phaser.BlendModes.NORMAL, i % 2 === 0 ? COLORS.gold : COLORS.merge, x, y, x + Math.cos(angle) * 90, y + Math.sin(angle) * 90, s0, s0 * 0.3, 1, 480, cubicOut);
     }
   }
 
   /** Взрыв шипучки: розовый круг радиуса взрыва вспыхивает и гаснет, по его краю расходится кольцо. */
   blast(x: number, y: number, radius: number): void {
     this.blasts++;
-    const base = radius / DISC_R / ART_DENSITY;
-    this.spawnFx('fx-disc', Phaser.BlendModes.ADD, COLORS.fizz, x, y, x, y, base, base * 1.12, 0.28, 320, linear);
+    const base = radius * this.art.disc.unit;
+    this.spawnFx(this.art.disc.key, Phaser.BlendModes.ADD, COLORS.fizz, x, y, x, y, base, base * 1.12, 0.28, 320, linear);
     this.ring(x, y, radius, 5, COLORS.fizz, 1.25, 380);
   }
 
@@ -443,7 +490,7 @@ export class Effects {
     let a = this.beamPool.find((b) => !b.busy);
     if (!a) {
       if (this.beamPool.length < CONFIG.feedback.beamMax) {
-        const img = this.scene.add.image(0, 0, 'fx-beam').setOrigin(0, 0.5).setBlendMode(Phaser.BlendModes.ADD);
+        const img = this.scene.add.image(0, 0, this.art.beam.key).setOrigin(0, 0.5).setBlendMode(Phaser.BlendModes.ADD);
         this.layer.add(img);
         a = { img, ms: 0, busy: false };
         this.beamPool.push(a);
@@ -455,21 +502,21 @@ export class Effects {
     a.busy = true;
     a.ms = 0;
     // Картинка растягивается по длине луча; по толщине — в натуральную величину (плотность картинки учтена)
-    a.img.setPosition(x, y).setRotation(angle).setScale(length / a.img.width, 1 / ART_DENSITY).setAlpha(1).setVisible(true);
+    a.img.setPosition(x, y).setRotation(angle).setScale(length / a.img.width, this.art.beam.unit).setAlpha(1).setVisible(true);
     this.layer.bringToTop(a.img);
   }
 
   /** Холод заморозил бактерий: бело-голубой круг радиуса башни вспыхивает и медленно гаснет, по его краю расходится кольцо, внутри разлетаются ледяные искры. */
   frost(x: number, y: number, radius: number): void {
     this.frosts++;
-    const base = radius / DISC_R / ART_DENSITY;
-    this.spawnFx('fx-disc', Phaser.BlendModes.ADD, COLORS.frost, x, y, x, y, base * 0.4, base, 0.42, 560, cubicOut);
+    const base = radius * this.art.disc.unit;
+    this.spawnFx(this.art.disc.key, Phaser.BlendModes.ADD, COLORS.frost, x, y, x, y, base * 0.4, base, 0.42, 560, cubicOut);
     this.ring(x, y, radius * 0.9, 6, COLORS.frostLight, 1.12, 520);
     for (let i = 0; i < 9; i++) {
       const angle = Math.random() * Math.PI * 2;
       const dist = radius * (0.2 + Math.random() * 0.7);
-      const s0 = (3 + Math.random() * 3) / DOT_R / ART_DENSITY;
-      this.spawnFx('fx-dot', Phaser.BlendModes.ADD, 0xffffff, x + Math.cos(angle) * dist * 0.5, y + Math.sin(angle) * dist * 0.5, x + Math.cos(angle) * dist, y + Math.sin(angle) * dist, s0, s0 * 0.3, 1, 520, cubicOut);
+      const s0 = (3 + Math.random() * 3) * this.art.dot.unit;
+      this.spawnFx(this.art.dot.key, Phaser.BlendModes.ADD, 0xffffff, x + Math.cos(angle) * dist * 0.5, y + Math.sin(angle) * dist * 0.5, x + Math.cos(angle) * dist, y + Math.sin(angle) * dist, s0, s0 * 0.3, 1, 520, cubicOut);
     }
   }
 
@@ -480,8 +527,8 @@ export class Effects {
     for (let i = 0; i < 12; i++) {
       const a = angle + (Math.random() * 2 - 1) * half;
       const dist = range * (0.45 + Math.random() * 0.55);
-      const s0 = (3 + Math.random() * 3) / DOT_R / ART_DENSITY;
-      this.spawnFx('fx-dot', Phaser.BlendModes.ADD, i % 3 === 0 ? 0xffffff : COLORS.spray, x + Math.cos(a) * 30, y + Math.sin(a) * 30, x + Math.cos(a) * dist, y + Math.sin(a) * dist, s0, s0 * 1.6, 0.9, 380, cubicOut);
+      const s0 = (3 + Math.random() * 3) * this.art.dot.unit;
+      this.spawnFx(this.art.dot.key, Phaser.BlendModes.ADD, i % 3 === 0 ? 0xffffff : COLORS.spray, x + Math.cos(a) * 30, y + Math.sin(a) * 30, x + Math.cos(a) * dist, y + Math.sin(a) * dist, s0, s0 * 1.6, 0.9, 380, cubicOut);
     }
   }
 
@@ -494,13 +541,13 @@ export class Effects {
   /** Сорбент стянул бактерий: тёмный круг сжимается к точке стяжки, от краёв к центру летят крупинки. */
   pull(fromX: number, fromY: number, toX: number, toY: number, radius: number): void {
     this.pulls++;
-    const base = radius / DISC_R / ART_DENSITY;
-    this.spawnFx('fx-disc', Phaser.BlendModes.NORMAL, COLORS.sorbentEdge, fromX, fromY, toX, toY, base, base * 0.15, 0.35, 420, cubicOut);
+    const base = radius * this.art.disc.unit;
+    this.spawnFx(this.art.disc.key, Phaser.BlendModes.NORMAL, COLORS.sorbentEdge, fromX, fromY, toX, toY, base, base * 0.15, 0.35, 420, cubicOut);
     for (let i = 0; i < 10; i++) {
       const angle = Math.random() * Math.PI * 2;
       const dist = radius * (0.6 + Math.random() * 0.4);
-      const s0 = (3 + Math.random() * 2) / DOT_R / ART_DENSITY;
-      this.spawnFx('fx-dot', Phaser.BlendModes.NORMAL, COLORS.sorbent, fromX + Math.cos(angle) * dist, fromY + Math.sin(angle) * dist, toX, toY, s0, s0 * 0.4, 1, 420, cubicOut);
+      const s0 = (3 + Math.random() * 2) * this.art.dot.unit;
+      this.spawnFx(this.art.dot.key, Phaser.BlendModes.NORMAL, COLORS.sorbent, fromX + Math.cos(angle) * dist, fromY + Math.sin(angle) * dist, toX, toY, s0, s0 * 0.4, 1, 420, cubicOut);
     }
   }
 
@@ -517,7 +564,7 @@ export class Effects {
   }
 
   /** Расходящееся кольцо (картинка): радиус и толщина в начале, цвет; за ms миллисекунд увеличивается в grow раз и гаснет. */
-  private ring(x: number, y: number, radius: number, width: number, color: number, grow: number, ms: number): void {
+  protected ring(x: number, y: number, radius: number, width: number, color: number, grow: number, ms: number): void {
     const { key } = ringArt(this.scene, radius, width);
     const s0 = 1 / artDensity(key);
     this.spawnFx(key, Phaser.BlendModes.NORMAL, color, x, y, x, y, s0, s0 * grow, 1, ms, linear);
@@ -527,7 +574,7 @@ export class Effects {
    * Картинка из общего запаса колец, кругов и искр: стартует в (x0, y0) с масштабом s0 и прозрачностью a0, за dur мс по кривой ease доходит до (x1, y1), масштаба s1 и
    * полной прозрачности. Если все картинки заняты и предел `feedback.ringMax` достигнут, заменяется самая старая (по доле пройденного времени).
    */
-  private spawnFx(key: string, blend: number, tint: number, x0: number, y0: number, x1: number, y1: number, s0: number, s1: number, a0: number, dur: number, ease: (p: number) => number): void {
+  protected spawnFx(key: string, blend: number, tint: number, x0: number, y0: number, x1: number, y1: number, s0: number, s1: number, a0: number, dur: number, ease: (p: number) => number): Phaser.GameObjects.Image {
     let a = this.fxPool.find((f) => !f.busy);
     if (!a) {
       if (this.fxPool.length < CONFIG.feedback.ringMax) {
@@ -550,14 +597,16 @@ export class Effects {
     a.ease = ease;
     a.ms = 0;
     a.busy = true;
-    if (a.img.texture.key !== key) a.img.setTexture(key);
+    // картинка из запаса могла быть чужим кадром со своей серединой и поворотом
+    if (a.img.texture.key !== key || a.img.frame.name !== '__BASE') a.img.setTexture(key).setOrigin(0.5).setRotation(0);
     a.img.setBlendMode(blend).setTint(tint).setPosition(x0, y0).setScale(s0).setAlpha(a0).setVisible(true);
     // поверх остальных эффектов, как прежний только что созданный объект
     this.layer.bringToTop(a.img);
+    return a.img;
   }
 
   /** Прямоугольник красной вспышки потери жизни: один на сцену, создаётся при первой потере. */
-  private lifeFlashRect: Phaser.GameObjects.Rectangle | null = null;
+  private lifeFlashRect: Phaser.GameObjects.Rectangle | Phaser.GameObjects.Image | null = null;
   private lifeFlashTween: Phaser.Tweens.Tween | null = null;
   /** Когда началась последняя вспышка (реальное время, мс); −∞ — вспышек не было. */
   private lifeFlashAt = -Infinity;
@@ -579,8 +628,7 @@ export class Effects {
       this.lifeFlashAt = now;
       this.lifeFlashes++;
       if (!this.lifeFlashRect) {
-        const { width, height } = CONFIG.screen;
-        this.lifeFlashRect = this.scene.add.rectangle(width / 2, height / 2, width, height, COLORS.loseLine, 1).setDepth(90).setBlendMode(Phaser.BlendModes.ADD);
+        this.lifeFlashRect = this.lifeFlashArt().setDepth(90).setBlendMode(Phaser.BlendModes.ADD);
       }
       this.lifeFlashTween?.stop();
       const flash = this.lifeFlashRect.setAlpha(lifeFlashAlpha).setVisible(true);
@@ -590,6 +638,12 @@ export class Effects {
     if (lifeLostShakeMs > 0 && lifeLostShakeIntensity > 0) {
       this.shake(lifeLostShakeMs, lifeLostShakeIntensity);
     }
+  }
+
+  /** Картинка красной вспышки: во весь экран. */
+  protected lifeFlashArt(): Phaser.GameObjects.Rectangle | Phaser.GameObjects.Image {
+    const { width, height } = CONFIG.screen;
+    return this.scene.add.rectangle(width / 2, height / 2, width, height, COLORS.loseLine, 1);
   }
 
   /** Обводка экрана режима «Без вспышек и тряски»: одна на сцену, создаётся при первой потере жизни. */

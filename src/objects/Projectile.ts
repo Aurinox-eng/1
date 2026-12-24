@@ -5,6 +5,8 @@ import { COLORS, TOWER_ART } from '../theme';
 import type { TowerStats } from '../towerStats';
 import type { Bacterium } from './Bacterium';
 import type { TowerId } from './Tower';
+import { hasLook } from '../look/battleArt';
+import { ShotLook } from '../look/shots';
 
 /** Рамка рисунка снаряда (капля сиропа тянется хвостом влево до −26). */
 const SHOT_BOX = squareBox(28);
@@ -46,6 +48,9 @@ export class Projectile {
   private lastX: number;
   private lastY: number;
   private readonly container: Phaser.GameObjects.Container;
+  /** Объёмный снаряд нового образа (null — рисунок кодом). */
+  private readonly look: ShotLook | null;
+  private way = 0;
 
   constructor(
     scene: Phaser.Scene,
@@ -63,12 +68,13 @@ export class Projectile {
     this.y = y;
     this.lastX = target.x;
     this.lastY = target.y;
-    const key = bakeArt(scene, `shot-${towerId === 'syrup' || towerId === 'fizz' || towerId === 'ampule' || towerId === 'antibiotic' ? towerId : 'pill'}`, SHOT_BOX, (g) => drawShot(g, towerId));
+    this.look = hasLook(scene) ? new ShotLook(scene, towerId) : null;
+    const key = this.look ? '' : bakeArt(scene, `shot-${towerId === 'syrup' || towerId === 'fizz' || towerId === 'ampule' || towerId === 'antibiotic' ? towerId : 'pill'}`, SHOT_BOX, (g) => drawShot(g, towerId));
     // Снаряд сильной башни крупнее: до ×1,7 при уроне в 6 раз выше, чем у башни 1-го уровня (сила видна на глаз)
     const base = CONFIG.towers[towerId];
     const ratio = base.damage > 0 ? stats.damage / base.damage : base.dotPerSec > 0 ? stats.dotPerSec / base.dotPerSec : 1;
     const size = ratio > 1 ? Math.min(1.7, 1 + 0.28 * Math.log2(ratio)) : 1;
-    this.container = scene.add.container(x, y, [artImage(scene, key, SHOT_BOX)]).setScale(size);
+    this.container = scene.add.container(x, y, this.look?.parts ?? [artImage(scene, key, SHOT_BOX)]).setScale(size);
     layer.add(this.container);
   }
 
@@ -91,6 +97,8 @@ export class Projectile {
     }
     this.x += (dx / distance) * step;
     this.y += (dy / distance) * step;
+    this.way += step;
+    this.look?.fly(this.way);
     this.container.setPosition(this.x, this.y).setRotation(Math.atan2(dy, dx));
     return 'flying';
   }

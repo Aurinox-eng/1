@@ -1,7 +1,8 @@
 import Phaser from 'phaser';
 import { createTowerArt, type TowerId } from '../objects/Tower';
 import { t } from '../i18n';
-import { BIG_TEXT, COLORS, FONT, fitText, fs, SMALL_FONT, TEXT_COLORS } from '../theme';
+import { BIG_TEXT, COLORS, fitText, fs, SMALL_FONT, TEXT_COLORS } from '../theme';
+import { fontOf } from '../look/fonts';
 import { cutPlate, GLASS } from './panelArt';
 
 /** Что показывает карточка выбранной башни (тексты уже на нужном языке; считает сцена). */
@@ -491,7 +492,7 @@ export class TowerCard {
 
   private text(x: number, y: number, str: string, size: number, color: string, ox = 0.5): Phaser.GameObjects.Text {
     const text = this.scene.add
-      .text(x, y, str, { fontFamily: FONT, fontSize: `${size}px`, fontStyle: 'bold', color, stroke: TEXT_COLORS.stroke, strokeThickness: size > SMALL_FONT ? 4 : 0, resolution: 2 })
+      .text(x, y, str, { fontFamily: fontOf(this.scene), fontSize: `${size}px`, fontStyle: 'bold', color, stroke: TEXT_COLORS.stroke, strokeThickness: size > SMALL_FONT ? 4 : 0, resolution: 2 })
       .setOrigin(ox, ox === 0 ? 0 : 0.5)
       .setDepth(this.depth + 2);
     return text;

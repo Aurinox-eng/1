@@ -7,6 +7,8 @@ import { pointAt, type Edge } from '../pathing';
 import { NO_BREATH, NO_FACE } from '../debug';
 import { COLORS, TOWER_MARK } from '../theme';
 import { artDensity, artImage, bakeArt, discImage, ringImage, setArt, squareBox, type ArtBox } from '../art';
+import type { FxFrame } from '../effects';
+import { BugView } from '../look/bugs';
 import type { Tower } from './Tower';
 import { bodyHalfSize, crackCount, drawCracks, drawShape, hasRadialCracks, shellWidth, SPLITTER_LOBE_OFFSET } from './bacteriumArt';
 import { eggImage } from './chapter14Art';
@@ -277,6 +279,8 @@ export class Bacterium {
   /** Тело и трещины — готовые картинки (см. art.ts); показанные ключи, чтобы не менять картинку без нужды. */
   private readonly body: Phaser.GameObjects.Image;
   private readonly cracks: Phaser.GameObjects.Image;
+  /** Объёмная бактерия нового образа (null — прежний рисунок тела с трещинами). */
+  private readonly look: BugView | null;
   /** Дыхание: масштаб картинок тела и трещин пульсирует на ±BREATH_AMP (внешний контейнер не трогаем: его масштаб использует рывок и прыжок); показатель округлён до шага BREATH_STEP,
    *  чтобы масштаб менялся не каждый кадр, а лишь когда изменение заметно (вложенной группы нет: лишний объект и пересчёт трёх преобразований на каждую бактерию стоили заметной доли кадра). */
   private breathK = 1;
@@ -331,16 +335,17 @@ export class Bacterium {
     this.s = Math.max(0, Math.min(edge.length, s));
 
     const box = bodyBox(kind);
-    this.body = artImage(scene, this.bodyArtKey(), box);
-    this.cracks = artImage(scene, this.bodyArtKey(), box).setVisible(false);
+    this.look = BugView.of(scene, kind, this.bossId, cfg.radius);
+    this.body = this.look?.body ?? artImage(scene, this.bodyArtKey(), box);
+    this.cracks = artImage(scene, this.look ? '__WHITE' : this.bodyArtKey(), box).setVisible(false);
     // Круглые типы: трещины повёрнуты на свой угол у каждой бактерии (как раньше: от угла seed)
     if (hasRadialCracks(kind)) this.cracks.setRotation(this.seed);
     this.breathSec = BREATH_SEC[kind][0] + Math.random() * (BREATH_SEC[kind][1] - BREATH_SEC[kind][0]);
     this.blinkIn = BLINK_EVERY_SEC[0] + Math.random() * (BLINK_EVERY_SEC[1] - BLINK_EVERY_SEC[0]);
-    this.shape = scene.add.container(0, 0, [this.body, this.cracks]).setScale(this.visual);
+    this.shape = scene.add.container(0, 0, [...(this.look?.parts ?? [this.body]), this.cracks]).setScale(this.visual);
     // Боссы-двойники (одно тело с другим боссом): свой цвет тела и свой отличительный элемент (решение владельца 28 октября 2026, сообщение 1, п. 2)
     const tint = this.bossId ? BOSS_TINT[this.bossId] : undefined;
-    if (this.bossId && tint !== undefined) {
+    if (this.bossId && tint !== undefined && !this.look) {
       this.body.setTint(tint);
       this.cracks.setTint(tint);
       const decor = bossDecorImage(scene, this.bossId, cfg.radius);
@@ -351,7 +356,7 @@ export class Bacterium {
     if (this.bossId === 'shadow') this.shape.addAt(shadowHaloImage(scene, cfg.radius), 0);
     this.container = scene.add.container(0, 0, [this.shape]);
     // Босс: кольцо своего цвета вокруг тела
-    if (this.boss) this.container.add(ringImage(scene, 0, 0, this.radius + 10, 6, this.boss.color, 0.95));
+    if (this.boss && !this.look) this.container.add(ringImage(scene, 0, 0, this.radius + 10, 6, this.boss.color, 0.95));
     // Лекарь: кольцо-аура радиуса лечения, командир — радиуса ускорения (под телом)
     if (cfg.healRadius > 0) {
       const aura = discImage(scene, cfg.healRadius, COLORS.aura, 0.07, COLORS.aura, 3, 0.38);
@@ -375,6 +380,13 @@ export class Bacterium {
     this.drawnHp = this.hp;
     this.place();
     this.redraw();
+  }
+
+  /** Тело нового образа, как оно стоит сейчас (для вспышки гибели); null — прежний рисунок. */
+  get lastFrame(): FxFrame | null {
+    if (!this.look) return null;
+    const { texture, frame, originX, originY, scaleX } = this.look.body;
+    return { key: texture.key, frame: frame.name, originX, originY, scale: scaleX * this.shape.scaleX, rotation: this.shape.rotation };
   }
 
   /** Сколько пикселей осталось до организма по самому короткому пути (чем меньше, тем бактерия опаснее). */
@@ -1017,6 +1029,10 @@ export class Bacterium {
    * моргание — смена картинки тела на такую же с закрытыми глазами. Ауры, кольца, лёд и полоска прочности не пульсируют. Замороженная и приклеенная бактерия не дышит и не моргает.
    */
   private idle(dt: number, held: boolean): void {
+    if (this.look) {
+      this.look.step(dt, held);
+      return;
+    }
     if (held || this.hp <= 0) {
       this.setBreath(1);
       this.shutEyes(false);
@@ -1139,6 +1155,7 @@ export class Bacterium {
     const dealt = armor > 0 && !pierce ? Math.max(raw * CONFIG.combat.armorMinShare, raw - armor) : raw;
     this.lastDealt = Math.min(dealt, this.hp);
     this.hp = Math.max(0, this.hp - dealt);
+    this.look?.hit();
     this.redraw();
     this.updateBar();
     return this.hp <= 0;
@@ -1445,6 +1462,11 @@ export class Bacterium {
     this.x = p.x;
     this.y = p.y;
     this.container.setPosition(p.x, p.y);
+    if (this.look) {
+      // поворачивается только тело: полоска прочности остаётся ровной
+      if (this.look.along) this.shape.setRotation(p.angle + Math.PI / 2);
+      return;
+    }
     // Палочка вытянута вдоль движения
     if (this.kind === 'rod' || this.kind === 'runner') this.container.setRotation(p.angle + Math.PI / 2);
     // Бур смотрит по ходу (рисунок — влево)
@@ -1478,6 +1500,7 @@ export class Bacterium {
 
   private redraw(): void {
     this.drawnHp = this.hp;
+    if (this.look) return;
     this.applyBody();
     const damage = crackCount(this.hp, this.maxHp);
     if (damage === 0) {

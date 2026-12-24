@@ -1,4 +1,6 @@
 import Phaser from 'phaser';
+import { inLook } from '../look/battleArt';
+import { glassPlate } from '../look/glassUi';
 
 /** Панели боя: тёмное стекло в бронзовой раме со срезанными углами — как кнопки и окна остальных экранов (`skin.ts`). Размеры — в пикселях экрана игры. */
 
@@ -7,6 +9,10 @@ export const GLASS = { bar: 0x0a0e1a, well: 0x04060c, card: 0x182039, armed: 0x2
 
 /** Пластина со срезанными углами: (x, y) — левый верхний угол, `cut` — катет среза; линия рамы ложится внутрь края. */
 export function cutPlate(g: Phaser.GameObjects.Graphics, x: number, y: number, w: number, h: number, cut: number, look: { fill: number; alpha?: number; line?: number; width?: number }): void {
+  if (inLook(g.scene)) {
+    glassPlate(g, x, y, w, h, cut, look);
+    return;
+  }
   const { fill, alpha = 1, line, width = 2 } = look;
   const shape = (inset: number): Phaser.Types.Math.Vector2Like[] => {
     const k = Math.max(0, cut - inset * 0.59);

@@ -16,6 +16,8 @@ import { settings } from '../settings';
 import type { Bacterium } from './Bacterium';
 import { conditionRangeMul } from '../conditions';
 import { slimeMarkImage } from './chapter3Art';
+import { hasLook } from '../look/battleArt';
+import { TowerLook } from '../look/towerLook';
 
 export type TowerId = TowerKey;
 
@@ -1741,10 +1743,16 @@ interface TowerArt {
   barrelGlow: Phaser.GameObjects.Image;
   /** Ореол уровней VII–VIII: готовая картинка под основанием, вращается целиком (без перерисовки); null — у остальных уровней и башен. */
   halo: Phaser.GameObjects.Image | null;
+  /** Объёмная башня нового образа (null — рисунок кодом). */
+  look: TowerLook | null;
 }
 
 /** Основание, ствол и верхняя часть башни в контейнере. */
 function buildTowerArt(scene: Phaser.Scene, parent: Phaser.GameObjects.Container, id: TowerId, level = 1, legacy = false, eyes: boolean = PILL_EYES, rivet = HUB_RIVET): TowerArt {
+  if (hasLook(scene)) {
+    const look = new TowerLook(scene, parent, id, level);
+    return { base: look.base, barrel: look.barrel, barrelImg: look.weapon, barrelGlow: look.glow, top: look.shade, legacy: false, eyes: null, pupils: [], rivet, halo: null, look };
+  }
   const base = artImage(scene, baseTexture(scene, id, level, legacy), BASE_BOX);
   const barrelImg = barrelImage(scene, id, level, legacy);
   // свечение цвета уровня за стволом IV (V–VIII башен без своего ствола): та же картинка, залитая цветом и чуть крупнее
@@ -1752,7 +1760,7 @@ function buildTowerArt(scene: Phaser.Scene, parent: Phaser.GameObjects.Container
   const barrel = scene.add.container(0, 0, [barrelGlow, barrelImg]);
   const top = artImage(scene, topTexture(scene, id, level, legacy, rivet), TOP_BOX);
   parent.add([base, barrel, top]);
-  const art: TowerArt = { base, barrel, barrelImg, barrelGlow, top, legacy, eyes: null, pupils: [], rivet, halo: null };
+  const art: TowerArt = { base, barrel, barrelImg, barrelGlow, top, legacy, eyes: null, pupils: [], rivet, halo: null, look: null };
   setBarrelGlow(scene, art, id, level);
   setHalo(scene, parent, art, level);
   // Глаза Таблетки: два белка на верхнем слое (не вращаются) и два зрачка, которые смотрят на цель; видны на уровнях пилота
@@ -1813,6 +1821,10 @@ function lookPupils(art: TowerArt, lv: number, angle: number): void {
 
 /** Меняет все картинки башни на рисунки уровня level. */
 function setTowerArtLevel(scene: Phaser.Scene, art: TowerArt, id: TowerId, level: number): void {
+  if (art.look) {
+    art.look.setLevel(level);
+    return;
+  }
   setArt(art.base, baseTexture(scene, id, level, art.legacy), BASE_BOX);
   setArt(art.barrelImg, barrelTexture(scene, id, level, art.legacy), BARREL_BOX);
   setArt(art.top, topTexture(scene, id, level, art.legacy, art.rivet), TOP_BOX);
@@ -1839,6 +1851,26 @@ export function createTowerArtSample(scene: Phaser.Scene, parent: Phaser.GameObj
   return buildTowerArt(scene, parent, id, level, legacy, eyes, rivet).barrel;
 }
 
+/** Конус света нового образа: у лампы ярче, к дальнему краю и к бокам свет сходит на нет. */
+function lightConeArt(scene: Phaser.Scene, len: number, deg: number, box: ArtBox): string {
+  return bakeCanvasArt(scene, `cone-light-${len}-${deg}`, box, (ctx) => {
+    const half = (deg * Math.PI) / 360;
+    ctx.globalCompositeOperation = 'lighter';
+    const layers = 14;
+    for (let i = 1; i <= layers; i++) {
+      const g = ctx.createRadialGradient(0, 0, 0, 0, 0, len);
+      const k = 1.5 / layers;
+      for (const [at, alpha] of [[0, 0.9], [0.12, 0.62], [0.45, 0.3], [0.85, 0.1], [1, 0]]) g.addColorStop(at, `rgba(255,236,170,${alpha * k})`);
+      ctx.fillStyle = g;
+      ctx.beginPath();
+      ctx.moveTo(0, 0);
+      ctx.arc(0, 0, len, (-half * i) / layers, (half * i) / layers);
+      ctx.closePath();
+      ctx.fill();
+    }
+  }, 1);
+}
+
 /** Конус света Лампы: готовая картинка (одна на длину и угол); вершина — в центре башни, смотрит вправо. */
 function coneArt(scene: Phaser.Scene, range: number, deg: number): { key: string; box: ArtBox } {
   const len = Math.max(10, Math.round(range));
@@ -1846,6 +1878,7 @@ function coneArt(scene: Phaser.Scene, range: number, deg: number): { key: string
   const half = (d * Math.PI) / 360;
   const ymax = Math.ceil(len * Math.sin(Math.min(half, Math.PI / 2))) + 3;
   const box: ArtBox = { x: -3, y: -ymax, w: len + 6, h: ymax * 2 };
+  if (hasLook(scene)) return { key: lightConeArt(scene, len, d, box), box };
   const key = bakeArt(scene, `cone-${len}-${d}`, box, (g) => {
     // слои света: ближе к лампе ярче (вложенные сектора)
     for (const [share, alpha] of [[1, 0.12], [0.78, 0.1], [0.56, 0.1], [0.34, 0.1]] as const) {
@@ -1988,6 +2021,7 @@ export class Tower {
       // Конус света лежит в контейнере ствола (поворачивается вместе с ним) под рисунком лампы; виден, только пока есть цель
       const { key, box } = coneArt(scene, this.stats.range, this.stats.coneDeg);
       this.cone = artImage(scene, key, box).setVisible(false);
+      if (art.look) this.cone.setBlendMode(Phaser.BlendModes.ADD);
       this.barrel.addAt(this.cone, 0);
     }
     // Красное кольцо — башня заглушена
@@ -2373,6 +2407,7 @@ export class Tower {
    * (сцена тогда пускает облачко у дула); у Лампы (постоянный конус), Витамина, Холода и Пластыря ствола-«стрелка» нет.
    */
   kick(): boolean {
+    this.art.look?.kick();
     if (this.art.legacy || MUZZLE[this.id] <= 0 || this.id === 'lamp') return false;
     this.recoilLeft = RECOIL_SEC;
     return true;
@@ -2381,6 +2416,7 @@ export class Tower {
   update(dt: number, bacteria: readonly Bacterium[], fire: (target: Bacterium, muzzleX: number, muzzleY: number) => boolean): void {
     // Ореол уровней VII–VIII: готовая картинка вращается (медленно по часовой стрелке), без перерисовки
     if (this.art.halo?.visible) this.art.halo.rotation += dt * 0.4;
+    this.art.look?.step(dt);
     // Отдача: ствол отъезжает назад по своей оси на RECOIL_PX и возвращается за RECOIL_SEC (ручной таймер, без анимаций Phaser)
     if (this.recoilLeft > 0) {
       this.recoilLeft = Math.max(0, this.recoilLeft - dt);

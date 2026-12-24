@@ -3,6 +3,7 @@
  */
 import Phaser from 'phaser';
 import { QA_MODE } from './debug';
+import { fontOf } from './look/fonts';
 import { sfx } from './sound';
 import { FONT, TEXT_COLORS } from './theme';
 import { buttonImage, type Tone } from './ui/skin';
@@ -95,7 +96,7 @@ export interface ButtonSpec {
 export function addButton(scene: Phaser.Scene, spec: ButtonSpec): Rect {
   const { x, y, w, h } = spec;
   buttonImage(scene, { x, y, w, h }, spec.tone ?? 'go');
-  scene.add.text(x, y, spec.label, textStyle(spec.fontSize ?? 34)).setOrigin(0.5);
+  scene.add.text(x, y, spec.label, textStyle(spec.fontSize ?? 34)).setFontFamily(fontOf(scene)).setOrigin(0.5);
   scene.add
     .zone(x, y, w, h)
     .setInteractive({ useHandCursor: true })
