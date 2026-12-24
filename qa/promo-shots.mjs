@@ -4,10 +4,10 @@
  *
  *   npm run build:qa && node qa/promo-shots.mjs --shots             # скриншоты 1280×720 → qa/screenshots/promo/
  *   node qa/promo-shots.mjs --shots --only=d1,m2 --lang=en          # некоторые сцены на английском
- *   node qa/promo-shots.mjs --video --only=v3                       # кадры одной сцены видео → qa/screenshots/promo/v3/
+ *   node qa/promo-shots.mjs --video --only=v3                       # кадры одной сцены видео → qa/screenshots/promo/v3-ru/
  *
  * Идёт настоящая партия настоящего уровня (`&levelwaves`), с волны `wave`. Башни ставятся без оплаты (`window.__pvb.placeTower`), остальное считает и рисует сама игра.
- * Время страницы идёт только по команде (`pageClock`): каждый кадр видео – ровно 1/30 секунды игры, сколько бы он ни рисовался. Склейка кадров – `ffmpeg`, строка в `docs/catalog-description-2026-12-21.md`.
+ * Время страницы идёт только по команде (`pageClock`): каждый кадр видео – ровно 1/30 секунды игры, сколько бы он ни рисовался. Склейка – `ffmpeg`: сцены v1–v4 подряд, 30 кадров в секунду, `-c:v libx264 -crf 17 -pix_fmt yuv420p`, без звука.
  */
 import fs from 'node:fs';
 import path from 'node:path';
