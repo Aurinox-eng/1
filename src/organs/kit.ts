@@ -5,14 +5,22 @@ import { pointAt, type Vec } from '../pathing';
 export type Ctx = CanvasRenderingContext2D;
 export type Rgb = readonly [number, number, number];
 
-/** Рисунок органа: ткань и форма мест под башни. Небо, солнце-организм, дорожки и краски мест у всех карт общие (`space.ts`). */
+/** Рисунок органа: ткань, места под башни, дорожки, стенка организма. Туманность, звёзды и краски мест у всех карт общие (`space.ts`). */
 export interface Organ {
-  /** Ткань на всю карту (W × H; x0 — правый край организма): просвечивает в туманности (`space.ts`). */
+  /** Ткань на всю карту (W × H; x0 — правый край организма): светится в туманности клочьями. */
   ground(ctx: Ctx, W: number, H: number, x0: number): void;
-  /** Контур места под башню: центр (x, y), сторона s; c и r — колонка и ряд (для зерна случайных чисел). Красит его `space.ts`. */
+  /** Контур места под башню: центр (x, y), сторона s; c и r — колонка и ряд (для зерна случайных чисел). */
   shape(ctx: Ctx, x: number, y: number, s: number, c: number, r: number): void;
+  /** Узор внутри места: рисуется поверх заливки приглушённым. Состояние холста после него восстанавливать не нужно. */
+  detail?(ctx: Ctx, x: number, y: number, s: number, c: number, r: number): void;
+  /** Насколько искра места выше его середины, доля стороны: чтобы не ложилась на узор. */
+  lift?: number;
+  /** Дорожка шириной pw вместе с краями и стрелками хода. */
+  road(ctx: Ctx, pw: number): void;
   /** Своё непроходимое препятствие органа (зуб) вместо общего рисунка. */
   block?(ctx: Ctx, x: number, y: number, s: number): void;
+  /** Стенка организма: цвет слева, цвет справа, прожилки. */
+  wall: readonly [string, string, string];
   /** Цвет тени там, куда башню не поставить: «r,g,b». */
   shade: string;
 }
@@ -31,15 +39,16 @@ function oklch(light: number, chroma: number, hue: number): Rgb {
   return [channel(4.0767416621 * l - 3.3077115913 * m + 0.2309699292 * s), channel(-1.2684380046 * l + 2.6097574011 * m - 0.3413193965 * s), channel(-0.0041960863 * l - 0.7034186147 * m + 1.707614701 * s)];
 }
 /**
- * Краска ткани: оттенок и сила цвета заданы, рисунок выбирает светлоту и прозрачность. Карты тёмные (решение владельца 24 декабря 2026), поэтому у всех одна лестница светлоты:
- * ткань 0,15–0,45, ярче только тонкие линии и блики, и те прозрачные.
+ * Краска карты: оттенок и сила цвета заданы, рисунок выбирает светлоту и прозрачность. Карты тёмные (решение владельца 24 декабря 2026), поэтому у всех одна лестница светлоты:
+ * дно дорожки около 0,12, ткань и узоры 0,15–0,45, тонкая линия по краю дорожки 0,7–0,78. Ярче — только стрелки и блики, и те прозрачные.
  */
-type Ink = (light: number, alpha?: number) => string;
+export type Ink = (light: number, alpha?: number) => string;
 export const ink = (hue: number, strength: number): Ink => (light, alpha = 1) => css(oklch(light, strength * light, hue), alpha);
 /** То же для рельефа ткани: три числа вместо строки. */
 export const inkRgb = (hue: number, strength: number, light: number): Rgb => oklch(light, strength * light, hue);
-/** Тень на тёмной карте («r,g,b»). */
+/** Тень на тёмной карте и слабое свечение дорожки цветом органа («r,g,b»). */
 export const DARK = '2,4,10';
+export const halo = (hue: number): string => oklch(0.55, 0.09, hue).map(Math.round).join(',');
 /** Плавный переход 0 → 1 на отрезке a…b. */
 const smooth = (a: number, b: number, v: number): number => {
   const k = Math.min(1, Math.max(0, (v - a) / (b - a)));
@@ -143,7 +152,7 @@ export function along(step: number, offset: number, cb: (x: number, y: number, a
   }
 }
 /** Свободна ли кромка дорожки edge: точка не ближе half к другим дорожкам (на развилках и слияниях блик или капля легли бы поперёк). */
-function rimFree(x: number, y: number, edge: number, half: number): boolean {
+export function rimFree(x: number, y: number, edge: number, half: number): boolean {
   for (const e of EDGES) {
     if (e.id === edge) continue;
     for (let i = 1; i < e.pts.length; i++) {
@@ -194,7 +203,7 @@ export function blob(ctx: Ctx, x: number, y: number, r: number, bumps: number, d
   }
   ctx.closePath();
 }
-/** Круг: контур места под башню. */
+/** Круг: контур, заливает или обводит его вызвавший. */
 export function disc(ctx: Ctx, x: number, y: number, r: number): void {
   ctx.beginPath();
   ctx.arc(x, y, r, 0, TAU);

@@ -1,12 +1,16 @@
-import { blob, castShadow, DARK, ink, rng, TAU, type Organ } from './kit';
+import { along, arrows, blob, castShadow, DARK, halo, ink, rng, roadShadow, strokeAll, TAU, type Organ } from './kit';
 
 const night = ink(286, 0.1);
 const plum = ink(312, 0.13);
 const steel = ink(268, 0.1);
 const ivory = ink(82, 0.05);
 
-/** РОТ: две дуги дёсен, язык посередине; места под башни — сосочки языка, непроходимая клетка — зуб. */
+/** Поворот сосочка: у каждого места свой. */
+const turnAt = (x: number, y: number): number => (Math.round(x) * 7 + Math.round(y) * 3) % 11;
+
+/** РОТ: тёмная полость, две дуги дёсен, язык посередине. Клетки — сосочки, дорожка — влажная борозда. */
 export const mouth: Organ = {
+  wall: [night(0.14), night(0.22), steel(0.72, 0.12)],
   shade: DARK,
   ground(ctx, W, H, x0) {
     const g = ctx.createRadialGradient(W * 0.5, H * 0.5, 120, W * 0.5, H * 0.5, W * 0.62);
@@ -90,7 +94,21 @@ export const mouth: Organ = {
     ctx.restore();
   },
   shape(ctx, x, y, s) {
-    blob(ctx, x, y, s * 0.44, 5, 0.045, (Math.round(x) * 7 + Math.round(y) * 3) % 11);
+    blob(ctx, x, y, s * 0.44, 5, 0.045, turnAt(x, y));
+  },
+  detail(ctx, x, y, s) {
+    const ph = turnAt(x, y);
+    for (let i = 0; i < 7; i++) {
+      const a = (i / 7) * TAU + ph;
+      ctx.fillStyle = plum(0.18, 0.5);
+      ctx.beginPath();
+      ctx.arc(x + Math.cos(a) * s * 0.3, y + Math.sin(a) * s * 0.3, 5.5, 0, TAU);
+      ctx.fill();
+      ctx.fillStyle = steel(0.8, 0.26);
+      ctx.beginPath();
+      ctx.arc(x + Math.cos(a) * s * 0.3 - 1.5, y + Math.sin(a) * s * 0.3 - 2, 2.4, 0, TAU);
+      ctx.fill();
+    }
   },
   block(ctx, x, y, s) {
     // коренной зуб в десне
@@ -124,5 +142,27 @@ export const mouth: Organ = {
     ctx.moveTo(x, y - s * 0.16);
     ctx.lineTo(x, y + s * 0.18);
     ctx.stroke();
+  },
+  road(ctx, pw) {
+    roadShadow(ctx, pw + 22, halo(268), 0.3, 30);
+    strokeAll(ctx, pw + 22, steel(0.18));
+    strokeAll(ctx, pw + 16, steel(0.36));
+    strokeAll(ctx, pw + 5, steel(0.76));
+    strokeAll(ctx, pw - 1, night(0.13));
+    strokeAll(ctx, pw * 0.6, night(0.17));
+    ctx.strokeStyle = steel(0.85, 0.2);
+    ctx.lineWidth = 5;
+    ctx.lineCap = 'round';
+    along(150, 70, (x, y, a) => {
+      ctx.save();
+      ctx.translate(x, y);
+      ctx.rotate(a);
+      ctx.beginPath();
+      ctx.moveTo(-22, -pw * 0.34);
+      ctx.quadraticCurveTo(0, -pw * 0.4, 24, -pw * 0.34);
+      ctx.stroke();
+      ctx.restore();
+    });
+    arrows(ctx, steel(0.9, 0.38));
   },
 };

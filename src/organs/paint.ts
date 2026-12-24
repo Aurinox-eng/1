@@ -1,5 +1,7 @@
 import { CONFIG } from '../config';
+import { t } from '../i18n';
 import { ACID_EDGES, BLOCKED_TILES, CARTILAGE_TILES, DARK_TILES, FLOW_EDGES, LEVEL, PATH_TILES, TOOTH_TILES, WORLD, cellKey } from '../level';
+import { FONT, MAP_COLORS } from '../theme';
 import { currentOrgan, currentOrganId } from './index';
 import { DARK, TAU, along, ribbon, rng, type Ctx, type Organ } from './kit';
 import { spaceOf, type Space } from './space';
@@ -68,7 +70,7 @@ function paintPiece(ctx: Ctx, organ: Organ, space: Space, ground: HTMLCanvasElem
   if (ACID_EDGES.size > 0) acidZone(ctx, pathWidth);
   ctx.restore();
   if (DARK_TILES.size > 0) darkZone(ctx);
-  if (piece.x < orgW) space.sun(ctx, orgW, WORLD.h);
+  if (piece.x < orgW) organism(ctx, organ);
 }
 
 /** Темнота (башня в этих клетках видит ближе): гасит всю зону и затягивает её фиолетовой дымкой, край мягкий. Дымка нужна: карта и так тёмная, одним затемнением зону не показать. */
@@ -196,4 +198,40 @@ function acidZone(ctx: Ctx, pw: number): void {
     ctx.fill();
     ctx.stroke();
   });
+}
+
+/** Организм слева: стенка цвета органа с прожилками; красная линия и надпись — общие для всех карт. */
+function organism(ctx: Ctx, organ: Organ): void {
+  const { orgW } = CONFIG.map;
+  const H = WORLD.h;
+  const wall = ctx.createLinearGradient(0, 0, orgW, 0);
+  wall.addColorStop(0, organ.wall[0]);
+  wall.addColorStop(1, organ.wall[1]);
+  ctx.fillStyle = wall;
+  ctx.fillRect(0, 0, orgW, H);
+  ctx.strokeStyle = organ.wall[2];
+  ctx.lineWidth = 6;
+  for (let k = 0; k < 7; k++) {
+    ctx.beginPath();
+    for (let y = 0; y <= H; y += 20) {
+      const x = 22 + (k % 3) * 38 + Math.sin(y / 70 + k * 1.7) * 14;
+      if (y === 0) ctx.moveTo(x, y);
+      else ctx.lineTo(x, y);
+    }
+    ctx.stroke();
+  }
+  ctx.save();
+  ctx.shadowColor = MAP_COLORS.loseLine;
+  ctx.shadowBlur = 20;
+  ctx.fillStyle = MAP_COLORS.loseLine;
+  ctx.fillRect(orgW - 3, 0, 6, H);
+  ctx.restore();
+  ctx.save();
+  ctx.translate(orgW / 2 - 4, H / 2);
+  ctx.rotate(-Math.PI / 2);
+  ctx.fillStyle = MAP_COLORS.organismText;
+  ctx.font = `bold 30px ${FONT}`;
+  ctx.textAlign = 'center';
+  ctx.fillText(t('organism').toUpperCase(), 0, 0);
+  ctx.restore();
 }

@@ -1,4 +1,4 @@
-import { ball, DARK, ink, rng, TAU, type Organ } from './kit';
+import { along, arrows, ball, DARK, halo, ink, rimFree, rng, roadShadow, strokeAll, TAU, type Organ } from './kit';
 
 const umber = ink(66, 0.075);
 const ray = ink(64, 0.12);
@@ -6,8 +6,9 @@ const bile = ink(152, 0.16);
 const vein = ink(255, 0.14);
 const artery = ink(22, 0.17);
 
-/** ПЕЧЕНЬ: шестиугольные дольки с веной посередине и лучами балок; места под башни — многоугольники. */
+/** ПЕЧЕНЬ: шестиугольные дольки с веной посередине и лучами балок; клетки — многоугольники, дорожка — желчный проток. */
 export const liver: Organ = {
+  wall: [umber(0.15), umber(0.23), ray(0.74, 0.13)],
   shade: DARK,
   ground(ctx, W, H, x0) {
     ctx.fillStyle = umber(0.14);
@@ -80,5 +81,37 @@ export const liver: Organ = {
       ctx.lineTo(x + Math.cos(a) * s * 0.48, y + Math.sin(a) * s * 0.48);
     }
     ctx.closePath();
+  },
+  road(ctx, pw) {
+    roadShadow(ctx, pw + 34, halo(152), 0.3, 32);
+    strokeAll(ctx, pw + 34, bile(0.16));
+    strokeAll(ctx, pw + 28, bile(0.34));
+    strokeAll(ctx, pw + 15, bile(0.23));
+    strokeAll(ctx, pw + 4, bile(0.72));
+    strokeAll(ctx, pw - 2, bile(0.12));
+    strokeAll(ctx, pw * 0.58, bile(0.16));
+    const rnd = rng(7);
+    along(52, 20, (x, y, a) => {
+      const o = (rnd() - 0.5) * pw * 0.66;
+      ctx.fillStyle = bile(0.7, 0.16);
+      ctx.beginPath();
+      ctx.arc(x - Math.sin(a) * o, y + Math.cos(a) * o, 4 + rnd() * 6, 0, TAU);
+      ctx.fill();
+    });
+    ctx.strokeStyle = bile(0.92, 0.22);
+    ctx.lineWidth = 5;
+    ctx.lineCap = 'round';
+    along(96, 40, (x, y, a, _s, e) => {
+      if (!rimFree(x + Math.sin(a) * (pw / 2 + 10), y - Math.cos(a) * (pw / 2 + 10), e, pw / 2 + 14)) return;
+      ctx.save();
+      ctx.translate(x, y);
+      ctx.rotate(a);
+      ctx.beginPath();
+      ctx.moveTo(-24, -pw / 2 - 10);
+      ctx.lineTo(16, -pw / 2 - 10);
+      ctx.stroke();
+      ctx.restore();
+    });
+    arrows(ctx, bile(0.92, 0.4));
   },
 };

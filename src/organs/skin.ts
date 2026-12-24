@@ -1,15 +1,19 @@
 import { WORLD } from '../level';
-import { ball, castShadow, DARK, ink, rng, TAU, type Organ } from './kit';
+import { along, arrows, ball, castShadow, DARK, disc, halo, ink, rng, roadShadow, strokeAll, TAU, type Organ } from './kit';
 
 const horn = ink(80, 0.07);
 const clay = ink(58, 0.11);
 const derma = ink(345, 0.08);
 const amber = ink(74, 0.1);
+const copper = ink(56, 0.16);
 
-/** КОЖА: срез по слоям — роговой слой, эпидермис, дерма, жир; волосы. Места под башни в каждом слое свои. */
+/** КОЖА: срез по слоям — роговой слой, эпидермис, дерма, жир; волосы. Клетки свои в каждом слое, дорожка — порез. */
 const SKIN_EDGES = [0.17, 0.36, 0.7];
 const skinWave = (k: number, x: number, H: number): number => H * SKIN_EDGES[k] + Math.sin(x / 150 + k * 2) * 20 + Math.sin(x / 61 + k) * 9;
+/** Слой кожи в точке: 0 — роговой, 1 — эпидермис, 2 — дерма, 3 — жир. */
+const layerAt = (x: number, y: number): number => [0, 1, 2].filter((k) => y >= skinWave(k, x, WORLD.h)).length;
 export const skin: Organ = {
+  wall: [clay(0.15), clay(0.22), copper(0.72, 0.13)],
   shade: DARK,
   ground(ctx, W, H, x0) {
     // верхний край слоя; −1 — роговой слой, он начинается с края карты
@@ -108,29 +112,80 @@ export const skin: Organ = {
     }
   },
   shape(ctx, x, y, s) {
-    const H = WORLD.h;
-    ctx.beginPath();
-    if (y < skinWave(0, x, H)) {
+    const layer = layerAt(x, y);
+    if (layer === 0) {
       // роговой слой: плоская чешуйка
+      ctx.beginPath();
       ctx.moveTo(x - s * 0.47, y);
       ctx.quadraticCurveTo(x - s * 0.3, y - s * 0.36, x, y - s * 0.33);
       ctx.quadraticCurveTo(x + s * 0.3, y - s * 0.36, x + s * 0.47, y);
       ctx.quadraticCurveTo(x + s * 0.3, y + s * 0.36, x, y + s * 0.33);
       ctx.quadraticCurveTo(x - s * 0.3, y + s * 0.36, x - s * 0.47, y);
       ctx.closePath();
-    } else if (y < skinWave(1, x, H)) {
-      // эпидермис: шестиугольная клетка
+    } else if (layer === 1) {
+      // эпидермис: шестиугольная клетка с ядром
+      ctx.beginPath();
       for (let i = 0; i < 6; i++) {
         const a = (i / 6) * TAU + Math.PI / 6;
         ctx.lineTo(x + Math.cos(a) * s * 0.49, y + Math.sin(a) * s * 0.49);
       }
       ctx.closePath();
-    } else if (y < skinWave(2, x, H)) {
+    } else if (layer === 2) {
       // дерма: вытянутое волокно
+      ctx.beginPath();
       ctx.ellipse(x, y, s * 0.46, s * 0.37, -0.12, 0, TAU);
-    } else {
-      // подкожный слой: круглая жировая клетка
-      ctx.arc(x, y, s * 0.46, 0, TAU);
+    } else disc(ctx, x, y, s * 0.46); // подкожный слой: жировая клетка с бликом
+  },
+  detail(ctx, x, y, s) {
+    const layer = layerAt(x, y);
+    if (layer === 1) {
+      ctx.fillStyle = clay(0.2, 0.55);
+      disc(ctx, x, y, 12);
+      ctx.fill();
+    } else if (layer === 2) {
+      ctx.strokeStyle = derma(0.72, 0.22);
+      for (const d of [-0.16, 0.16]) {
+        ctx.beginPath();
+        ctx.ellipse(x, y + s * d, s * 0.32, s * 0.08, -0.12, 0, Math.PI, d < 0);
+        ctx.stroke();
+      }
+    } else if (layer === 3) {
+      ctx.strokeStyle = amber(0.85, 0.28);
+      ctx.lineWidth = 4;
+      ctx.lineCap = 'round';
+      ctx.beginPath();
+      ctx.arc(x, y, s * 0.35, Math.PI * 1.1, Math.PI * 1.5);
+      ctx.stroke();
     }
+  },
+  road(ctx, pw) {
+    const rnd = rng(5); // рваные края раны
+    roadShadow(ctx, pw + 18, halo(56), 0.3, 28);
+    strokeAll(ctx, pw + 18, copper(0.33));
+    along(20, 4, (x, y, a) => {
+      for (const side of [-1, 1]) {
+        ctx.save();
+        ctx.translate(x, y);
+        ctx.rotate(a);
+        ctx.fillStyle = copper(0.33);
+        ctx.beginPath();
+        ctx.arc((rnd() - 0.5) * 8, side * (pw / 2 + 4 + rnd() * 7), 9 + rnd() * 7, 0, TAU);
+        ctx.fill();
+        ctx.restore();
+      }
+    });
+    strokeAll(ctx, pw + 4, copper(0.72));
+    strokeAll(ctx, pw - 2, clay(0.13));
+    along(24, 8, (x, y, a) => {
+      ctx.save();
+      ctx.translate(x, y);
+      ctx.rotate(a);
+      ctx.fillStyle = rnd() < 0.5 ? copper(0.4, 0.2) : `rgba(${DARK},0.3)`;
+      ctx.beginPath();
+      ctx.ellipse(0, (rnd() - 0.5) * pw * 0.7, 10 + rnd() * 12, 5 + rnd() * 6, 0, 0, TAU);
+      ctx.fill();
+      ctx.restore();
+    });
+    arrows(ctx, copper(0.88, 0.4));
   },
 };
