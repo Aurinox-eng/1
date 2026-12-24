@@ -3151,14 +3151,13 @@ export class GameScene extends Phaser.Scene {
 
   /**
    * Вариант мутации на карточке выбора (решение владельца 20 октября 2026, сообщение 2, п. 3.1): что изменится — «было → станет» по `computeStats` (числа без ауры, паразита и «Лихорадки»),
-   * и потолок, в который числа упрутся после выбора (документ дизайна, п. 4.2). Ничего не меняется (копия с долей 0, второй «включатель») — «без изменений».
+   * и потолок, в который числа упрутся после выбора (документ дизайна, п. 4.2). Ничего не меняется (копия с долей 0, второй «включатель») — «такая уже есть».
    */
   private mutationChange(tower: Tower, pickId: string): string {
     const a = computeStats(tower.id, tower.level, tower.picks);
     const b = computeStats(tower.id, tower.level, [...tower.picks, pickId]);
     const n = (x: number): string => num(Math.round(x * 10) / 10);
     const n2 = (x: number): string => num(Math.round(x * 100) / 100);
-    const yesNo = (x: number): string => t(x > 0 ? 'chgYes' : 'chgNo');
     const spiralMul = CONFIG.towerLevels[Math.min(Math.max(1, tower.level), MAX_TOWER_LEVEL) - 1].damageMul;
     const rows: [TextKey, number, number, (x: number) => string][] = [
       ['chgHit', a.damage, b.damage, hitNum],
@@ -3168,7 +3167,7 @@ export class GameScene extends Phaser.Scene {
       ['chgSpiral', a.spiral * spiralMul, b.spiral * spiralMul, hitNum],
       ['chgBeams', a.secondBeam ? 2 : 1, b.secondBeam ? 2 : 1, String],
       ['chgPause', a.cooldownMs / 1000, b.cooldownMs / 1000, n2],
-      ['chgBlast', a.blastRadius, b.blastRadius, (x) => String(Math.round(x))],
+      [tower.id === 'drip' ? 'chgDrop' : 'chgBlast', a.blastRadius, b.blastRadius, (x) => String(Math.round(x))],
       ['chgPuddle', a.puddleRadius, b.puddleRadius, (x) => String(Math.round(x))],
       ['chgPuddles', a.puddleCount, b.puddleCount, String],
       ['chgPuddleSec', a.puddleSec, b.puddleSec, n],
@@ -3183,16 +3182,23 @@ export class GameScene extends Phaser.Scene {
       ['chgFreeze', a.freezeSec, b.freezeSec, n],
       ['chgThawSlow', a.thawSlowSec, b.thawSlowSec, n],
       ['chgAuraDamage', a.auraDamageMul, b.auraDamageMul, n2],
-      ['chgTrap', a.trapSec, b.trapSec, n],
+      [tower.id === 'serum' ? 'chgHold' : 'chgTrap', a.trapSec, b.trapSec, n],
       ['chgTrapHp', a.trapDps * a.trapSec, b.trapDps * b.trapSec, n],
-      // «Включатели» (бронебойность, самая прочная цель, цепной взрыв) числами не видны — «нет → да»
-      ['chgPierce', Number(a.armorPierce), Number(b.armorPierce), yesNo],
-      ['chgToughest', Number(a.toughest), Number(b.toughest), yesNo],
-      ['chgChain', Number(a.chain), Number(b.chain), yesNo],
+      ['chgAntibodies', a.antibodies, b.antibodies, String],
+      ['chgIncome', a.income, b.income, n],
+      ['chgMark', a.markMul, b.markMul, n2],
+      ['chgMarkSec', a.markSec, b.markSec, n],
+      ['chgAuraDamage', a.symbiosisMul, b.symbiosisMul, n2],
+      ['chgGrow', a.growPerWave * 100, b.growPerWave * 100, n],
+      ['chgWet', a.wetSec + a.spongeSec, b.wetSec + b.spongeSec, n],
+      ['chgFreeze', a.knockFreezeSec, b.knockFreezeSec, n],
     ];
     const parts = rows.filter(([, x, y, f]) => f(x) !== f(y)).map(([key, x, y, f]) => t(key, { a: f(x), b: f(y) }));
     // потолка в строке нет (решение владельца 25 октября 2026, сообщение 5, п. 3.1: знак «потолок» убран)
-    return parts.length > 0 ? parts.join(', ') : t('chgNone');
+    if (parts.length > 0) return parts.join(', ');
+    // «Включатели» (бронебойность, второй взрыв, «Очистка») числами не видны, о них всё сказано в описании: строки нет. «Уже есть» — только когда у башни и правда ничего не меняется
+    const same = (Object.keys(b) as (keyof TowerStats)[]).every((key) => key === 'caps' || a[key] === b[key]);
+    return same ? t('chgNone') : '';
   }
 
   /**
@@ -3237,7 +3243,7 @@ export class GameScene extends Phaser.Scene {
     if (st.targeting === 'antibody') return [t('statAntibody', { n: st.antibodies, s: n(st.trapSec) }), pause, t('statRange', { n: Math.round(st.range) })];
     if (st.targeting === 'knockback') return [t('statKnock', { n: Math.round(st.knockPx) }), t('statCone', { a: Math.round(st.coneDeg), r: Math.round(st.range) }), pause];
     if (st.targeting === 'income') return [t('statIncome', { n: n(st.income) }), t('statRange', { n: Math.round(st.range) })];
-    if (st.targeting === 'drip') return [hit, t('statBlast', { r: Math.round(st.blastRadius) }), pause];
+    if (st.targeting === 'drip') return [hit, t('statDrop', { r: Math.round(st.blastRadius) }), pause];
     if (st.targeting === 'mark') return [t('statMark', { n: num(Math.round(st.markMul * 100) / 100), s: n(st.markSec) }), pause, t('statRange', { n: Math.round(st.range) })];
     if (st.targeting === 'pull') return [t('statPull', { s: n(st.trapSec) }), pause, t('statRange', { n: Math.round(st.range) })];
     if (st.targeting === 'poison') return [t('statPoison', { n: n(st.dotPerSec * st.dotSec), s: n(st.dotSec) }), pause, t('statRange', { n: Math.round(st.range) })];

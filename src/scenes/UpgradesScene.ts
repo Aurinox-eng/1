@@ -121,6 +121,10 @@ function effectText(id: UpgradeId, level: number): string {
     case 'damage': case 'towerDamage': case 'reward': case 'price': case 'range': case 'puddleSec': case 'auraBoost': case 'freezeTime': case 'link':
       value = Math.round(Math.abs(total) * 100);
       break;
+    case 'beamWidth':
+      // в таблице — прибавка к половине ширины, на карточке — вся ширина, как в строке «ширина луча было → станет»
+      value = total * 2;
+      break;
     default:
       value = total;
   }
