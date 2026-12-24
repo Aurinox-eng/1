@@ -4,12 +4,13 @@ import { COLOR, ELLIPSE, paintComet, paintNight, paintStars, paintTwinkle, seede
 import { CONFIG } from '../config';
 import { textStyle } from '../screens';
 import { settings } from '../settings';
+import { flourish } from './skin';
 
-/** Части экрана «Улучшения», которые живут поверх и позади нарисованного древа: раскладка экрана, небо с глубиной, кометы на орбитах, мерцание узлов, имя под мышью. */
+/** Общие части экранов в виде звёздного атласа («Улучшения», меню, выбор уровня, «Альманах»): раскладка экрана, небо с глубиной, заголовок, кометы на орбитах, мерцание узлов, имя под мышью. */
 
 const { width: W, height: H } = CONFIG.screen;
 
-/** Раскладка экрана 1280×720: слева почти на всю высоту — древо, над ним заголовок; справа счёт, карточка выбранного, «В меню» и «Играть». */
+/** Раскладка «Улучшений» и выбора уровня, экран 1280×720: слева почти на всю высоту — древо или карта, над ними заголовок; справа счёт, карточка выбранного, «В меню» и «Играть». */
 export const VIEW = { x: 20, y: 72, w: 850, h: 632 };
 export const MID = { x: VIEW.x + VIEW.w / 2, y: VIEW.y + VIEW.h / 2 };
 export const DETAIL = { x: 890, y: 72, w: 370, h: 538 };
@@ -28,11 +29,11 @@ export function sceneCanvas(scene: Phaser.Scene, key: string, w: number, h: numb
   return scene.textures.createCanvas(key, w, h)!;
 }
 
-/** Страница по сторонам игры того же цвета, что край неба: на телефоне космос занимает весь экран. */
-export function spacePage(scene: Phaser.Scene): void {
-  const page = document.documentElement.classList;
-  page.add('space');
-  scene.events.once(Phaser.Scenes.Events.SHUTDOWN, () => page.remove('space'));
+/** Заголовок экрана: золотая надпись с росчерками по сторонам. */
+export function pageTitle(scene: Phaser.Scene, x: number, y: number, text: string, size: number): Phaser.GameObjects.Text {
+  const title = scene.add.text(x, y, text, textStyle(size, COLOR.gold)).setOrigin(0.5);
+  for (const side of [-1, 1]) flourish(scene, x + side * (title.width / 2 + 18), y, side);
+  return title;
 }
 
 /** Во сколько раз крупные звёзды сдвигаются меньше древа. */
@@ -43,10 +44,11 @@ export class Sky {
   private readonly stars: Phaser.GameObjects.TileSprite;
   private readonly lights: { image: Phaser.GameObjects.Image; x: number; y: number; speed: number; phase: number; power: number }[];
 
-  constructor(private readonly scene: Phaser.Scene) {
+  /** `heart` — середина экрана, вокруг неё небо светлее. */
+  constructor(private readonly scene: Phaser.Scene, heart: { x: number; y: number } = MID) {
     const box = { x: 0, y: 0, w: W, h: H };
-    const night = bakeCanvasArt(scene, 'tree-night', box, (c) => {
-      paintNight(c, W, H, MID.x, MID.y);
+    const night = bakeCanvasArt(scene, `night-${heart.x}-${heart.y}`, box, (c) => {
+      paintNight(c, W, H, heart.x, heart.y);
       paintStars(c, W, H, 820, 0.4, 0.95, 7);
     }, 1);
     artImage(scene, night, box);

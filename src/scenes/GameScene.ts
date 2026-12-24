@@ -11,12 +11,15 @@ import { CONFIG, type BossId, type BossSpec, type Ward } from '../config';
 import { COPY_ENABLED, exposeDebug, QA_ENABLED, QA_ENTRANCE, QA_MODE, QA_NORENDER, QA_START_WAVE, STRESS, STRESS_FIZZ, STRESS_HIGH, TIME_SCALE, type QaEvent } from '../debug';
 import { placeTowerQa, qaLog, qaSnapshot, setupStress, stressFrame } from '../qaTools';
 import { Effects } from '../effects';
-import { drawStar, setScreenInfo } from '../screens';
+import { COLOR } from '../atomParts';
+import { paintCrest } from '../levelsArt';
+import { setScreenInfo } from '../screens';
 import { attemptNumber, autoWaveOwned, awardDna, boughtSinceLast, dnaParts, coinsBonus, exposeMetaDebug, feverOwned, finishAttempt, HIDDEN_SCREEN, isLevelBeaten, isLevelOpen, livesBonus, markSeen, wasMet, metaDna, metaLevels, nextBigNode, recordResult, refundBonus, replaceAttempt, towersBoughtSinceLast, rewardMul, shieldCharges, starsForLoss, waveCoinsBonus, type DnaInput, type DnaParts } from '../meta';
 import { attemptLine, copyText, type AttemptRecord } from '../attempt';
 import { num, t, type TextKey } from '../i18n';
 import { ACID_TILES, aimAngle, BLOCKED_TILES, CARTILAGE_TILES, DARK_TILES, SEPTUM_TILES, BONE_TILES, tunnelExit, setValve, VALVE_CLOSED, VALVE_EDGES, FLOW_TILES, SCAR_TILES, CLOSED_EDGES, closePlugs, EDGES, ENTRANCE_EDGES, LEVEL, openPlug, PATH_TILES, PLAQUES, PLUG_LOCKED, TOOTH_TILES, WORLD, cellKey, toothCut, useLevelMap, worldToCell } from '../level';
 import { isPortraitPhone } from '../orientation';
+import { organOf } from '../organSigns';
 import { currentLevel, isTowerOpen, levelParams, setCurrentLevel, setLastBuilt, type LevelParams } from '../progress';
 import { addMap } from '../mapArt';
 import { MapGestures } from '../mapGestures';
@@ -51,10 +54,25 @@ import { computeStats, MAX_TOWER_LEVEL, mergeCap, rankCap, mutationById, mutatio
 import { COLORS, FONT, TEXT_COLORS, fitText, fs } from '../theme';
 import { FPS_ENABLED, FpsMeter, frameReport, installFrameStats } from '../perf';
 import { CONDITION_ICON, Panel, TOP_H, VIEW } from '../ui/Panel';
+import { sceneCanvas } from '../ui/atomUi';
 import { SettingsWindow } from '../ui/SettingsWindow';
+import { buttonImage, flourish, panelImage, SHADE, type Tone } from '../ui/skin';
 
 const NO_TOWERS: ReadonlySet<string> = new Set();
 const { width: W, height: H } = CONFIG.screen;
+/**
+ * Окно паузы и конца попытки, пикселей экрана: верхний край (над ним угловые кнопки конца попытки), радиус круга волн эмблемы и половина её картинки, ширина и низ окна,
+ * высоты строк — заголовок, вторая строка, четыре строки ДНК — без звёзд и со звёздами.
+ */
+const WINDOW = {
+  top: 106,
+  seal: 56,
+  crest: 140,
+  pause: { w: 800, bottom: 634 },
+  end: { w: 1040, bottom: 708 },
+  lines: [226, 286, 338, 384, 420, 456],
+  starLines: [268, 322, 364, 404, 438, 470],
+};
 /** Самое сильное отдаление камеры: карта помещается целиком и по ширине, и по высоте (≈ 0,499). */
 const ZOOM_MIN = Math.min(VIEW.w / WORLD.w, VIEW.h / WORLD.h);
 /** Цвет числа урона по способу стрельбы башни: Таблетка — белый, Шипучка — розовый, Шприц — бирюзовый, лужа (ядовитая мутация Сиропа) — оранжевый, Ампула — светло-голубой;
@@ -3571,17 +3589,17 @@ export class GameScene extends Phaser.Scene {
       this.state = 'paused';
       this.resumeAllowedAt = performance.now() + 250;
       this.ghost.setVisible(false);
-      this.showOverlay(t('paused'), TEXT_COLORS.accent, '');
+      this.showOverlay(t('paused'), `${t(`levelName${currentLevel()}` as TextKey)} · ${t('levelLabel', { n: currentLevel() })}`);
       // Меню паузы: «Продолжить» по центру, ниже два ряда по 76 px — «Альманах» и «Настройки» (на месте прежней кнопки «Звук»), затем «Заново» и «В меню»; тап по свободному месту экрана тоже продолжает игру
-      this.pauseResumeButton = this.addEndButton(W / 2, H / 2 + 20, 320, 76, t('resumeBtn'), 0x2a8a4a, COLORS.merge, () => {
+      this.pauseResumeButton = this.addEndButton(W / 2, H / 2 + 20, 320, 76, t('resumeBtn'), 'go', () => {
         if (performance.now() >= this.resumeAllowedAt) this.togglePause();
       });
-      this.pauseAlmanacButton = this.addEndButton(W / 2 - 180, H / 2 + 110, 320, 76, t('almanacBtn'), 0x2a3550, 0x4a5c82, () => this.openAlmanac());
-      this.pauseSettingsButton = this.addEndButton(W / 2 + 180, H / 2 + 110, 320, 76, t('settingsTitle'), 0x2a3550, 0x4a5c82, () => this.openSettings(), 30);
-      this.pauseRestartButton = this.addEndButton(W / 2 - 180, H / 2 + 200, 320, 76, t('restart'), 0x2a3550, 0x4a5c82, () => {
+      this.pauseAlmanacButton = this.addEndButton(W / 2 - 180, H / 2 + 110, 320, 76, t('almanacBtn'), 'calm', () => this.openAlmanac());
+      this.pauseSettingsButton = this.addEndButton(W / 2 + 180, H / 2 + 110, 320, 76, t('settingsTitle'), 'calm', () => this.openSettings(), 30);
+      this.pauseRestartButton = this.addEndButton(W / 2 - 180, H / 2 + 200, 320, 76, t('restart'), 'calm', () => {
         if (performance.now() >= this.resumeAllowedAt) this.scene.restart();
       });
-      this.pauseMenuButton = this.addEndButton(W / 2 + 180, H / 2 + 200, 320, 76, t('toMenu'), 0x2a3550, 0x4a5c82, () => this.leaveToMenu());
+      this.pauseMenuButton = this.addEndButton(W / 2 + 180, H / 2 + 200, 320, 76, t('toMenu'), 'calm', () => this.leaveToMenu());
     } else if (this.state === 'paused') {
       // Пробел на паузе продолжает игру и при открытом окне «Настройки»: окно закрывается вместе с паузой
       this.settingsWindow?.close(false);
@@ -3802,8 +3820,7 @@ export class GameScene extends Phaser.Scene {
     if (total > 0) sfx.dnaGain(won ? 650 : 700);
     music.duck(true);
     music.setBoss(false);
-    this.showOverlay(won ? t('victory') : t('gameOver'), TEXT_COLORS.accent, t('killed', { n: this.kills }), rows);
-    if (won) this.drawStars(this.stars);
+    this.showOverlay(won ? t('victory') : t('gameOver'), t('killed', { n: this.kills }), rows, won ? this.stars : null);
     this.addEndButtons(won);
   }
 
@@ -3835,22 +3852,22 @@ export class GameScene extends Phaser.Scene {
     const y = H / 2 + 200;
     const y2 = y + h + 14;
     // «Заново» и «В меню» — после полноэкранной рекламы, если она есть (раздел 2.4 плана этапа 9: только здесь, во время попытки — никогда)
-    const restart = this.addEndButton(W / 2 - 180, y, w, h, t('restart'), 0x2a8a4a, COLORS.merge, () => {
+    const restart = this.addEndButton(W / 2 - 180, y, w, h, t('restart'), 'go', () => {
       if (performance.now() >= this.restartAllowedAt) this.leaveAfterAd(() => this.scene.restart());
     });
-    const upgrades = this.addEndButton(W / 2 + 180, y, w, h, t('upgradesBtn'), 0x2a5c9a, COLORS.gold, () => {
+    const upgrades = this.addEndButton(W / 2 + 180, y, w, h, t('upgradesBtn'), 'main', () => {
       if (performance.now() >= this.restartAllowedAt) this.scene.start('Upgrades');
     });
     const hasNext = won && currentLevel() < CONFIG.levels.count && isLevelOpen(currentLevel() + 1);
     if (hasNext) {
-      this.nextButton = this.addEndButton(W / 2 - 180, y2, w, h, t('nextLevel'), 0x2a8a4a, COLORS.merge, () => {
+      this.nextButton = this.addEndButton(W / 2 - 180, y2, w, h, t('nextLevel'), 'go', () => {
         if (performance.now() < this.restartAllowedAt) return;
         // прогресс мог измениться в другой вкладке: уровень закрыт — экран выбора уровней (находка аудита MASTER-0063)
         if (isLevelOpen(currentLevel() + 1)) this.scene.start('Game', { level: currentLevel() + 1 });
         else this.scene.start('Levels');
       }, 28);
     }
-    this.menuButton = this.addEndButton(hasNext ? W / 2 + 180 : W / 2, y2, w, h, t('toMenu'), 0x2a3550, 0x4a5c82, () => {
+    this.menuButton = this.addEndButton(hasNext ? W / 2 + 180 : W / 2, y2, w, h, t('toMenu'), 'calm', () => {
       if (performance.now() >= this.restartAllowedAt) this.leaveAfterAd(() => this.scene.start('Menu'));
     });
     this.endButton = restart;
@@ -3858,7 +3875,7 @@ export class GameScene extends Phaser.Scene {
     // «Скопировать итог» — в правом верхнем углу экрана конца уровня; после нажатия надпись сообщает, получилось ли
     if (COPY_ENABLED) {
       const copyW = 340;
-      const copy = this.addLabeledButton(W - copyW / 2 - 24, 56, copyW, 60, t('copyAttempt'), 0x2a3550, 0x4a5c82, () => {
+      const copy = this.addLabeledButton(W - copyW / 2 - 24, 56, copyW, 60, t('copyAttempt'), 'calm', () => {
         void copyText(this.attemptText).then((ok) => copy.label.setText(t(ok ? 'copyAttemptDone' : 'copyAttemptFail')));
       }, 26);
       this.copyButton = copy.rect;
@@ -3874,7 +3891,7 @@ export class GameScene extends Phaser.Scene {
     if (!adsAvailable()) return;
     const n = CONFIG.ads.rewardStartCoins;
     const rewardW = 420;
-    const button = this.addLabeledButton(rewardW / 2 + 24, 56, rewardW, 60, t('adRewardBtn', { n }), 0x2a6a3a, COLORS.gold, () => {
+    const button = this.addLabeledButton(rewardW / 2 + 24, 56, rewardW, 60, t('adRewardBtn', { n }), 'main', () => {
       if (this.adReward !== 'idle' || this.adLeaving || performance.now() < this.restartAllowedAt) return;
       this.adReward = 'busy';
       void showRewardedAd().then((result) => {
@@ -3906,15 +3923,13 @@ export class GameScene extends Phaser.Scene {
     });
   }
 
-  private addEndButton(x: number, y: number, w: number, h: number, label: string, fill: number, line: number, onTap: () => void, fontSize = 34): { x: number; y: number; w: number; h: number } {
-    return this.addLabeledButton(x, y, w, h, label, fill, line, onTap, fontSize).rect;
+  private addEndButton(x: number, y: number, w: number, h: number, label: string, tone: Tone, onTap: () => void, fontSize = 34): { x: number; y: number; w: number; h: number } {
+    return this.addLabeledButton(x, y, w, h, label, tone, onTap, fontSize).rect;
   }
 
   /** Кнопка затемнения вместе с её надписью (надпись нужна кнопкам, что меняют подпись по тапу, — «Звук: вкл / выкл»). */
-  private addLabeledButton(x: number, y: number, w: number, h: number, label: string, fill: number, line: number, onTap: () => void, fontSize = 34): { rect: { x: number; y: number; w: number; h: number }; label: Phaser.GameObjects.Text } {
-    const g = this.add.graphics();
-    g.fillStyle(fill, 1).fillRoundedRect(x - w / 2, y - h / 2, w, h, 18);
-    g.lineStyle(4, line, 1).strokeRoundedRect(x - w / 2, y - h / 2, w, h, 18);
+  private addLabeledButton(x: number, y: number, w: number, h: number, label: string, tone: Tone, onTap: () => void, fontSize = 34): { rect: { x: number; y: number; w: number; h: number }; label: Phaser.GameObjects.Text } {
+    const plate = buttonImage(this, { x, y, w, h }, tone);
     const text = this.add.text(x, y, label, this.textStyle(fontSize)).setOrigin(0.5);
     // Нажатие кнопки затемнения дальше сцены не идёт: ни жесты карты, ни «тап по экрану продолжает игру» его не получают (решение владельца 20 октября 2026, сообщение 2, п. 1.3)
     const zone = this.add
@@ -3925,27 +3940,48 @@ export class GameScene extends Phaser.Scene {
         sfx.uiTap();
         onTap();
       });
-    this.overlay?.add([g, text, zone]);
+    this.overlay?.add([plate, text, zone]);
     return { rect: { x, y, w, h }, label: text };
   }
 
-  /** Затемнение с надписью: заголовок, вторая строка и (конец уровня) до четырёх строк очков ДНК: итог, из чего сложился, монеты, пометка пройденного уровня. */
-  private showOverlay(title: string, titleColor: string, line2: string, extra: { row: number; text: string }[] = []): void {
+  /**
+   * Окно паузы и конца попытки: затемнение, пластина в раме, на её верхнем крае — эмблема уровня (орган и путь пройденных волн), после победы под ней звёзды; ниже заголовок,
+   * вторая строка и (конец попытки) до четырёх строк очков ДНК: итог, из чего сложился, монеты, пометка пройденного уровня.
+   */
+  private showOverlay(title: string, line2: string, extra: { row: number; text: string }[] = [], stars: number | null = null): void {
+    const paused = this.state === 'paused';
+    const { w, bottom: edge } = paused ? WINDOW.pause : WINDOW.end;
+    const waves = this.waveTotal();
+    const cleared = this.state === 'won' ? waves : Math.max(0, this.waveIdx - 1);
+    const size = WINDOW.crest * 2;
+    const key = 'overlay-crest';
+    const crest = this.textures.exists(key) ? (this.textures.get(key) as Phaser.Textures.CanvasTexture) : sceneCanvas(this, key, size, size);
+    const c = crest.getContext();
+    c.setTransform(1, 0, 0, 1, 0, 0);
+    c.clearRect(0, 0, size, size);
+    c.translate(WINDOW.crest, WINDOW.crest);
+    paintCrest(c, WINDOW.seal, { organ: organOf(currentLevel()), closed: false, waves, cleared }, stars);
+    crest.refresh();
+    const [titleY, line2Y, ...rowY] = stars === null ? WINDOW.lines : WINDOW.starLines;
+    const head = this.add.text(W / 2, titleY, title, this.textStyle(58, COLOR.gold)).setOrigin(0.5);
     const items: Phaser.GameObjects.GameObject[] = [
-      this.add.rectangle(W / 2, H / 2, W, H, 0x000000, 0.78),
-      this.add.text(W / 2, H / 2 - 90, title, this.textStyle(76, titleColor)).setOrigin(0.5),
-      this.add.text(W / 2, H / 2 + 2, line2, this.textStyle(38)).setOrigin(0.5),
+      this.add.rectangle(W / 2, H / 2, W, H, SHADE.color, SHADE.alpha),
+      panelImage(this, (W - w) / 2, WINDOW.top, w, edge - WINDOW.top),
+      this.add.image(W / 2, WINDOW.top, key),
+      ...[-1, 1].map((side) => flourish(this, W / 2 + side * (head.width / 2 + 18), titleY, side)),
+      head,
+      this.add.text(W / 2, line2Y, line2, this.textStyle(paused ? 26 : 32, paused ? TEXT_COLORS.soft : TEXT_COLORS.main)).setOrigin(0.5),
     ];
     const rows = [
-      { y: 46, size: 30, color: TEXT_COLORS.accent },
-      { y: 80, size: 24, color: TEXT_COLORS.main },
-      { y: 108, size: 24, color: TEXT_COLORS.main },
-      { y: 134, size: fs(20, 22), color: TEXT_COLORS.soft },
+      { size: 30, color: COLOR.gold },
+      { size: 24, color: TEXT_COLORS.main },
+      { size: 24, color: TEXT_COLORS.main },
+      { size: fs(20, 22), color: TEXT_COLORS.soft },
     ];
     for (const { row, text } of extra) {
       const r = rows[row];
-      const line = this.add.text(W / 2, H / 2 + r.y, text, this.textStyle(r.size, r.color)).setOrigin(0.5);
-      fitText(line, W - 100); // длинная строка (названия бактерий и башен) сжимается, но не мельче 21 px, дальше переносится — не выходит за экран
+      const line = this.add.text(W / 2, rowY[row], text, this.textStyle(r.size, r.color)).setOrigin(0.5);
+      fitText(line, w - 70); // длинная строка (названия бактерий и башен) сжимается, но не мельче 21 px, дальше переносится — не выходит за окно
       items.push(line);
     }
     let bottom = 0;
@@ -3957,13 +3993,6 @@ export class GameScene extends Phaser.Scene {
     }
     this.overlayBox = { bottom, maxWidth };
     this.overlay = this.add.container(0, 0, items).setDepth(200);
-  }
-
-  /** Три звезды над надписью конца уровня: заработанные — золотые, остальные — тёмные (рисуются кодом). */
-  private drawStars(count: number): void {
-    const g = this.add.graphics();
-    for (let i = 0; i < 3; i++) drawStar(g, W / 2 + (i - 1) * 110, H / 2 - 200, 46, i < count);
-    this.overlay?.add(g);
   }
 
   private textStyle(size: number, color: string = TEXT_COLORS.main): Phaser.Types.GameObjects.Text.TextStyle {

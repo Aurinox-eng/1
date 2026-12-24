@@ -1,5 +1,6 @@
 import './compat';
 import Phaser from 'phaser';
+import { COLOR } from './atomParts';
 import { initCloud } from './cloud';
 import { CONFIG } from './config';
 import { ART_SHEET, QA_MODE, QA_NORENDER, TREE_MOCK } from './debug';
@@ -16,7 +17,6 @@ import { ArtSheetScene } from './qaArtSheet';
 import { TreeMockScene } from './qaTreeMock';
 import { MenuScene } from './scenes/MenuScene';
 import { UpgradesScene } from './scenes/UpgradesScene';
-import { COLORS } from './theme';
 import { installFontAudit } from './qaFonts';
 
 async function boot(): Promise<void> {
@@ -42,7 +42,7 @@ async function boot(): Promise<void> {
     parent: 'game',
     width: CONFIG.screen.width,
     height: CONFIG.screen.height,
-    backgroundColor: COLORS.background,
+    backgroundColor: COLOR.night,
     scale: {
       // FIT: игровой экран целиком помещается на любом устройстве, пропорции 16:9 сохраняются
       mode: Phaser.Scale.FIT,
