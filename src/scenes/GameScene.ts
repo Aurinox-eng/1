@@ -60,6 +60,9 @@ import { SettingsWindow } from '../ui/SettingsWindow';
 import { buttonImage, flourish, panelImage, SHADE, type Tone } from '../ui/skin';
 
 const NO_TOWERS: ReadonlySet<string> = new Set();
+/** Шутка на экране конца попытки, после числа убитых: идут по очереди, от попытки к попытке. */
+const LOSE_JOKES: TextKey[] = ['loseJoke1', 'loseJoke2', 'loseJoke3', 'loseJoke4', 'loseJoke5', 'loseJoke6', 'loseJoke7', 'loseJoke8'];
+const WIN_JOKES: TextKey[] = ['winJoke1', 'winJoke2', 'winJoke3', 'winJoke4', 'winJoke5', 'winJoke6'];
 const { width: W, height: H } = CONFIG.screen;
 /**
  * Окно паузы и конца попытки, пикселей экрана: верхний край (над ним угловые кнопки конца попытки), радиус круга волн эмблемы и половина её картинки, ширина и низ окна,
@@ -3822,7 +3825,9 @@ export class GameScene extends Phaser.Scene {
     if (total > 0) sfx.dnaGain(won ? 650 : 700);
     music.duck(true);
     music.setBoss(false);
-    this.showOverlay(won ? t('victory') : t('gameOver'), t('killed', { n: this.kills }), rows, won ? this.stars : null);
+    const jokes = won ? WIN_JOKES : LOSE_JOKES;
+    const joke = t(jokes[(currentLevel() + attemptNumber(currentLevel())) % jokes.length]);
+    this.showOverlay(won ? t('victory') : t('gameOver'), t('killed', { n: this.kills, joke }), rows, won ? this.stars : null);
     this.addEndButtons(won);
   }
 
@@ -3966,13 +3971,15 @@ export class GameScene extends Phaser.Scene {
     crest.refresh();
     const [titleY, line2Y, ...rowY] = stars === null ? WINDOW.lines : WINDOW.starLines;
     const head = this.add.text(W / 2, titleY, title, this.textStyle(58, COLOR.gold)).setOrigin(0.5);
+    const line2Text = this.add.text(W / 2, line2Y, line2, this.textStyle(paused ? 26 : 30, paused ? TEXT_COLORS.soft : TEXT_COLORS.main)).setOrigin(0.5);
+    fitText(line2Text, w - 70);
     const items: Phaser.GameObjects.GameObject[] = [
       this.add.rectangle(W / 2, H / 2, W, H, SHADE.color, SHADE.alpha),
       panelImage(this, (W - w) / 2, WINDOW.top, w, edge - WINDOW.top),
       this.add.image(W / 2, WINDOW.top, key),
       ...[-1, 1].map((side) => flourish(this, W / 2 + side * (head.width / 2 + 18), titleY, side)),
       head,
-      this.add.text(W / 2, line2Y, line2, this.textStyle(paused ? 26 : 32, paused ? TEXT_COLORS.soft : TEXT_COLORS.main)).setOrigin(0.5),
+      line2Text,
     ];
     const rows = [
       { size: 30, color: COLOR.gold },

@@ -33,6 +33,9 @@ const POWER: Partial<Record<TowerKey, Row>> = {
   frost: { key: 'buyFreeze', value: (st) => st.freezeSec, digits: 1 },
 };
 
+/** Башни, которым «Связка» ветки `branch` на самом деле прибавляет силу: у Сиропа урона нет, прибавлять ему нечего. */
+export const strengthenedBy = (branch: string): TowerKey[] => (linkedTowers(branch) as TowerKey[]).filter((tower) => tower in POWER || CONFIG.towers[tower].damage > 0);
+
 /** Цена постройки без условия уровня (`towerPrice` учитывает «Отёк» последнего сыгранного уровня, на экране древа он ни при чём). */
 const basePrice = (tower: TowerKey): number => Math.max(1, Math.ceil(CONFIG.towers[tower].price * (1 + upgradeBonus('price', tower)) - 1e-9));
 

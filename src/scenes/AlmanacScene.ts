@@ -27,6 +27,8 @@ const MEDAL_ICON_R = 19;
 const NAME_X = 124;
 const LINE_X = 330;
 const LINE_W = 470;
+/** Ширина строки босса: справа у него нет значков, поэтому строка идёт до края ряда. */
+const BOSS_LINE_W = 820;
 const MARKS_X = 830;
 /** Место значка в ряду «Сильна против», «Бьют», пикселей; две строки значков — на столько выше и ниже середины ряда (вниз меньше: у значков есть свисающие части). */
 const MARK = 40;
@@ -74,16 +76,29 @@ const WARD_LINES: [keyof HardWalls, BacteriumKind, TextKey, TowerId | null][] = 
 
 /** Части описания вида, которые называют башню: выводятся, только если башня куплена (там же, п. 2.1). Порядок — порядок в строке. */
 const KIND_TOWER_PARTS: Partial<Record<BacteriumKind, [TowerId, TextKey][]>> = {
-  slick: [['syrup', 'almSlickSyrup'], ['frost', 'almImmFrost'], ['patch', 'almImmPatch']],
-  giant: [['frost', 'almImmFrost']],
-  leaper: [['syrup', 'almImmSyrup'], ['patch', 'almImmPatch']],
+  slick: [['syrup', 'almSlickSyrup']],
   stealth: [['lamp', 'almStealthLamp']],
 };
 
-/** Краткое описание вида (решение владельца 26 октября 2026, сообщение 1, «Далее»): особенность вида и части о купленных башнях через точку; у кокка — ничего. */
+/** Башни, которые на вид не действуют: купленные называются одной фразой, «Холод и Пластырь его не берут». */
+const KIND_IMMUNE: Partial<Record<BacteriumKind, TowerId[]>> = {
+  slick: ['frost', 'patch'],
+  giant: ['frost'],
+  leaper: ['syrup', 'patch'],
+};
+
+/** Перечень имён для фразы: «А», «А и Б», «А, Б и В». */
+const joinNames = (names: string[]): string => (names.length < 2 ? names.join('') : `${names.slice(0, -1).join(', ')} ${t('listAnd')} ${names[names.length - 1]}`);
+
+function immuneLine(kind: BacteriumKind): string {
+  const names = (KIND_IMMUNE[kind] ?? []).filter((tower) => isTowerOpen(tower)).map((tower) => t(`tower${cap(tower)}` as TextKey));
+  return names.length === 0 ? '' : t(names.length === 1 ? 'almImmOne' : 'almImmMany', { list: joinNames(names) });
+}
+
+/** Описание вида: что он делает и шутка (решение владельца 24 декабря 2026), затем предложения о купленных башнях. */
 function kindLine(kind: BacteriumKind): string {
-  const parts = [t(`almBac${cap(kind)}` as TextKey), ...(KIND_TOWER_PARTS[kind] ?? []).filter(([tower]) => isTowerOpen(tower)).map(([, key]) => t(key))];
-  return parts.filter((part) => part.length > 0).join('. ');
+  const parts = [t(`almBac${cap(kind)}` as TextKey), ...(KIND_TOWER_PARTS[kind] ?? []).filter(([tower]) => isTowerOpen(tower)).map(([, key]) => t(key)), immuneLine(kind)];
+  return parts.filter((part) => part.length > 0).join(' ');
 }
 
 /**
@@ -142,18 +157,14 @@ function wardNote(kind: BacteriumKind): string {
  */
 const WARD_LINE_NO_TOWER: Partial<Record<TextKey, TextKey>> = { almWardRunner: 'almWardRunnerAny' };
 
-/**
- * Примечание под строкой босса (решение владельца 4 ноября 2026, сообщение 2, п. 2.2): последнюю фазу Гигантской колонии ранят только взрыв Шипучки и луч Шприца (`bossArea`, ward.ts);
- * показывается, только когда обе башни куплены (правило 26 октября 2026, сообщение 1, п. 2.1), без чисел.
- */
-const BOSS_NOTES: Partial<Record<BossId, [keyof HardWalls, TextKey, TowerId[]]>> = { giantColony: ['bossArea', 'almBossAreaNote', ['fizz', 'syringe']] };
+/** Боссы последних волн, у которых последнюю фазу ранят только взрыв Шипучки и луч Шприца (`hardWalls.bossArea`, ward.ts). */
+const AREA_BOSSES: ReadonlySet<BossId> = new Set(CONFIG.levels.specs.flatMap(({ plan }) => {
+  const boss = plan?.waves[plan.waves.length - 1]?.boss;
+  return boss && plan?.hardWalls?.bossArea ? [boss] : [];
+}));
 
-function bossNote(id: BossId): string {
-  const entry = BOSS_NOTES[id];
-  if (!entry) return '';
-  const [ward, key, towers] = entry;
-  return wardUsed(ward) && towers.every((tower) => isTowerOpen(tower)) ? t(key) : '';
-}
+/** Примечание под строкой босса: показывается, только когда обе башни куплены (правило 26 октября 2026, сообщение 1, п. 2.1), без чисел. */
+const bossNote = (id: BossId): string => (AREA_BOSSES.has(id) && isTowerOpen('fizz') && isTowerOpen('syringe') ? t('almBossAreaNote') : '');
 
 /**
  * «Альманах» (решение владельца 8 октября 2026, docs/expert-plan.md, раздел 3): вместо плашек с автопаузой — один экран со списком башен и бактерий.
@@ -166,9 +177,7 @@ function bossNote(id: BossId): string {
  */
 function vitaminLine(): string {
   const names = CONFIG.mutationCaps.auraExcluded.filter((id) => id !== 'vitamin' && isTowerOpen(id)).map((id) => t(`almExcept${id.charAt(0).toUpperCase()}${id.slice(1)}` as TextKey));
-  if (names.length === 0) return t('almTowerVitamin');
-  const list = names.length === 1 ? names[0] : `${names.slice(0, -1).join(', ')} ${t('listAnd')} ${names[names.length - 1]}`;
-  return t('almTowerVitaminExcept', { list });
+  return names.length === 0 ? t('almTowerVitamin') : t('almTowerVitaminExcept', { list: joinNames(names) });
 }
 
 export class AlmanacScene extends Phaser.Scene {
@@ -314,10 +323,9 @@ export class AlmanacScene extends Phaser.Scene {
     // для проверок: «Название: строка», примечание — после « | »
     this.rowTexts.push(`${line ? `${name}: ${line}` : name}${note ? ` | ${note.replace(/\n/g, ' | ')}` : ''}`);
     // Строка и примечание мелко под ней, вместе — по центру ряда
-    const lineText = line ? this.add.text(LINE_X, 0, line, { ...textStyle(22, TEXT_COLORS.main, false), fontStyle: 'normal', wordWrap: { width: LINE_W } }) : null;
-    if (lineText) this.list.add(lineText);
-    const noteText = note ? this.add.text(LINE_X, 0, note, { ...textStyle(SMALL_FONT, TEXT_COLORS.soft, false), fontStyle: 'normal', wordWrap: { width: LINE_W } }) : null;
-    if (noteText) this.list.add(noteText);
+    const lineW = tab === 'bosses' ? BOSS_LINE_W : LINE_W;
+    const lineText = line ? this.addLines(line, 22, TEXT_COLORS.main, lineW) : null;
+    const noteText = note ? this.addLines(note, SMALL_FONT, TEXT_COLORS.soft, lineW) : null;
     const content = (lineText?.height ?? 0) + (noteText ? 4 + noteText.height : 0);
     const rowH = Math.max(ROW_H, Math.ceil(content) + 24);
     this.addPlate(y, rowH, true);
@@ -357,6 +365,18 @@ export class AlmanacScene extends Phaser.Scene {
       this.marks[kind] = { good, bad: allOthers ? 'all' : bad };
     }
     return rowH;
+  }
+
+  /** Текст записи не шире `width`. Переносится по наименьшей ширине, при которой строк столько же: последняя строка не остаётся из одного слова. */
+  private addLines(line: string, size: number, color: string, width: number): Phaser.GameObjects.Text {
+    const text = this.add.text(LINE_X, 0, line, { ...textStyle(size, color, false), fontStyle: 'normal' });
+    const count = (w: number): number => text.basicWordWrap(line, text.context, w).split('\n').length;
+    const lines = count(width);
+    let w = width;
+    while (lines > 1 && w > width / 2 && count(w - 10) === lines) w -= 10;
+    text.setWordWrapWidth(w);
+    this.list.add(text);
+    return text;
   }
 
   /** Пластина ряда — под всем его содержимым; закрытая запись — тусклая. */

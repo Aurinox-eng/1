@@ -9,11 +9,11 @@ import { exposeMetaDebug, buyNode, canBuy, dnaAtCap, isBranchOpen, isLevelBeaten
 import { medicineArt } from '../objects/Tower';
 import { NET, nodeKey } from '../treeNet';
 import { num, t, type TextKey } from '../i18n';
-import { purchaseResult } from '../purchaseEffect';
+import { purchaseResult, strengthenedBy } from '../purchaseEffect';
 import { maxLevel, UPGRADE_IDS, type UpgradeId } from '../save';
 import { sfx } from '../sound';
 import { music } from '../music';
-import { currentLevel, favoriteBranch } from '../progress';
+import { currentLevel, favoriteBranch, isTowerOpen } from '../progress';
 import { setScreenInfo } from '../screens';
 import { settings } from '../settings';
 import { FONT, TEXT_COLORS } from '../theme';
@@ -67,11 +67,41 @@ const descKey = (effect: UpgradeEffect): TextKey => DESC_KEY[effect] ?? (`upgDes
 /** Узлы, которые не прибавляют число, а открывают башню или меняют поведение: у них в карточке — одна строка описания (`upgInfo…`). */
 const INFO_EFFECTS: ReadonlySet<UpgradeEffect> = new Set(['tower', 'key', 'fever', 'autoWave']);
 
+/** Числа для строк узлов-«включателей»: из config.ts, чтобы текст не разошёлся с игрой. */
+const INFO_VARS: Partial<Record<UpgradeId, () => Record<string, string | number>>> = {
+  fever: () => ({ sec: num(CONFIG.abilities.fever.durationSec), every: num(CONFIG.abilities.fever.rechargeSec) }),
+  fizzKey: () => ({ n: CONFIG.keyNodes.fizz.shards, pct: Math.round(CONFIG.keyNodes.fizz.damageShare * 100) }),
+  syringeKey: () => ({ sec: num(CONFIG.keyNodes.syringe.armorBreakSec) }),
+  vaccineKey: () => ({ kills: CONFIG.keyNodes.vaccine.kills, was: CONFIG.vaccine.memoryKills, mul: num(CONFIG.vaccine.memoryMul) }),
+};
+
+/** Имя башни ветки: именительный падеж («Таблетка») и родительный («Таблетки»). */
+const towerName = (branch: string): string => t(`tower${branch[0].toUpperCase()}${branch.slice(1)}` as TextKey);
+const ofTower = (branch: string): string => t(`towerOf${branch[0].toUpperCase()}${branch.slice(1)}` as TextKey);
+
 /** Строка описания узла-«включателя»: башня — «Открывает башню …», остальные — своя строка (`upgInfo` + id с заглавной буквы). */
 function infoText(id: UpgradeId): string {
   const spec = CONFIG.meta.upgrades[id];
   if (spec.effect === 'tower') return t('upgInfoTower', { name: t(nameKey(id)) });
-  return t(`upgInfo${id[0].toUpperCase()}${id.slice(1)}` as TextKey);
+  return t(`upgInfo${id[0].toUpperCase()}${id.slice(1)}` as TextKey, INFO_VARS[id]?.());
+}
+
+/** Описания, которые у некоторых веток звучат иначе: эффект → ветка → ключ (docs/stage-7-plan.md, п. 9.3). */
+const BRANCH_DESC: Partial<Record<UpgradeEffect, Record<string, TextKey>>> = {
+  // «Сила»: у Сыворотки — удержание, у Спрея — отброс, у Пробиотика — монеты, у Вакцины — урон по меченым, у Сорбента — сколько стоят стянутые
+  towerDamage: { serum: 'upgDescHold', spray: 'upgDescKnock', probiotic: 'upgDescIncome', vaccine: 'upgDescMark', sorbent: 'upgDescPull' },
+  range: { probiotic: 'upgDescNeighbor', drip: 'upgDescDripRange', vaccine: 'upgDescMarkRange', sorbent: 'upgDescPullRange' },
+};
+
+/** Ключ описания улучшения: нестреляющие башни «достают» и «срабатывают» (находки аудита MASTER-0104, 0105, решение владельца 28 октября 2026, сообщение 2, п. 5). */
+function descFor(branch: string, effect: UpgradeEffect): TextKey {
+  const own = BRANCH_DESC[effect]?.[branch];
+  if (own) return own;
+  if (effect === 'range' && NON_SHOOTING.has(branch)) return 'upgDescRangeReach';
+  if (effect === 'cooldown' && NON_SHOOTING.has(branch)) return 'upgDescCooldownActs';
+  // «Быстрый обмен веществ» действует и на доход Пробиотика; некупленная башня не называется
+  if (effect === 'reward' && isTowerOpen('probiotic')) return 'upgRewardDescProbiotic';
+  return descKey(effect);
 }
 
 /** Что даёт улучшение на уровне level (суммарно): числом (жизни, монеты, щит, пиксели), процентами (урон, награда, цена, пауза, радиус, время лужи, возврат); у узлов-«включателей» — строка описания. */
@@ -94,26 +124,16 @@ function effectText(id: UpgradeId, level: number): string {
     default:
       value = total;
   }
-  // нестреляющие башни: «действует дальше» (Витамин, Холод, Пластырь) и «срабатывает чаще» (Холод, Пластырь) — находки аудита MASTER-0104, 0105, решение владельца 28 октября 2026, сообщение 2, п. 5
-  // Пробиотик: Сила — монеты за волну, Дальность — радиус соседства; Капельница: Дальность — радиус капли (docs/stage-7-plan.md, п. 9.3)
-  if (spec.branch === 'probiotic' && spec.effect === 'towerDamage') return t('upgDescIncome', { n: num(value) });
-  if (spec.branch === 'probiotic' && spec.effect === 'range') return t('upgDescNeighbor', { n: num(value) });
-  if (spec.branch === 'drip' && spec.effect === 'range') return t('upgDescDripRange', { n: num(value) });
-  // Вакцина: Сила — урон по меченым, Дальность — радиус метки; Сорбент: Сила — сколько стоят стянутые, Дальность — радиус тяги
-  if (spec.branch === 'vaccine' && spec.effect === 'towerDamage') return t('upgDescMark', { n: num(value) });
-  if (spec.branch === 'vaccine' && spec.effect === 'range') return t('upgDescMarkRange', { n: num(value) });
-  if (spec.branch === 'sorbent' && spec.effect === 'towerDamage') return t('upgDescPull', { n: num(value) });
-  if (spec.branch === 'sorbent' && spec.effect === 'range') return t('upgDescPullRange', { n: num(value) });
-  if (spec.effect === 'range' && NON_SHOOTING.has(spec.branch)) return t('upgDescRangeReach', { n: num(value) });
-  if (spec.effect === 'cooldown' && (spec.branch === 'frost' || spec.branch === 'patch' || spec.branch === 'serum' || spec.branch === 'spray' || spec.branch === 'vaccine' || spec.branch === 'sorbent')) return t('upgDescCooldownActs', { n: num(value) });
-  // Сила Сыворотки — удержание антителами, Сила Спрея — отброс (docs/stage-7-plan.md, п. 9.3)
-  if (spec.effect === 'towerDamage' && spec.branch === 'serum') return t('upgDescHold', { n: num(value) });
-  if (spec.effect === 'towerDamage' && spec.branch === 'spray') return t('upgDescKnock', { n: num(value) });
-  return t(descKey(spec.effect), { n: num(value) });
+  const n = num(value);
+  if (spec.effect === 'link') {
+    const [a, b] = strengthenedBy(spec.branch).map(ofTower);
+    return b ? t('upgDescLink', { a, b, n }) : t('upgDescLinkOne', { a, n });
+  }
+  return t(descFor(spec.branch, spec.effect), spec.branch in CONFIG.towers ? { n, name: towerName(spec.branch), tower: ofTower(spec.branch) } : { n });
 }
 
-/** Ветки башен, которые не стреляют. */
-const NON_SHOOTING: ReadonlySet<string> = new Set(['vitamin', 'frost', 'patch', 'serum', 'spray', 'probiotic', 'vaccine', 'sorbent']);
+/** Ветки башен, которые не стреляют снарядом или лучом: у них «достаёт дальше» и «срабатывает чаще». */
+const NON_SHOOTING: ReadonlySet<string> = new Set(['syrup', 'lamp', 'vitamin', 'frost', 'patch', 'serum', 'spray', 'probiotic', 'drip', 'vaccine', 'sorbent']);
 
 /** Описание улучшения на уровне level, разобранное на подпись («урон всех башен») и значение («+80 %»): все описания записаны как «подпись: значение», делим по первому «: ». */
 function effectParts(id: UpgradeId, level: number): { label: string; value: string } {
