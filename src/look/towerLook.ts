@@ -68,7 +68,7 @@ export class TowerLook {
     this.spin = SPIN[id] ?? 0;
     this.base = scene.add.image(0, 0, baseKey, 'f0').setScale(1 / LOOK_DENSITY);
     this.glow = scene.add.image(0, 0, softDot(scene)).setTint(DRUG[id]).setBlendMode(ADD).setScale(GLOW.radius / 64).setAlpha(GLOW.idle);
-    this.shade = weapon().setPosition(SHADE.x, SHADE.y).setTintFill(0x01030a).setAlpha(SHADE.alpha);
+    this.shade = weapon().setPosition(SHADE.x, SHADE.y).setTint(0).setAlpha(SHADE.alpha);
     this.weapon = weapon();
     this.barrel = scene.add.container(0, 0, [this.weapon]);
     const aura = scene.add.image(0, 0, softDot(scene)).setTint(DRUG[id]).setBlendMode(ADD).setScale(AURA.radius / 64).setAlpha(AURA.alpha);

@@ -42,8 +42,7 @@ export class Puddle {
         g.lineStyle(2, 0xffffff, 0.45).strokeCircle(bx * radius, by * radius, br * radius);
       }
     });
-    const image = look ? scene.add.image(0, 0, lookKey('puddle')).setScale(radius / Puddle.LOOK_R).setRotation(Math.random() * Math.PI * 2).setAlpha(0.86) : artImage(scene, key, box);
-    if (look && poison > 0) image.setTint(0xa8ff4a);
+    const image = look ? scene.add.image(0, 0, lookKey(poison > 0 ? 'puddle-acid' : 'puddle')).setScale(radius / Puddle.LOOK_R).setRotation(Math.random() * Math.PI * 2).setAlpha(0.86) : artImage(scene, key, box);
     this.container = scene.add.container(x, y, [image]).setScale(0.3);
     layer.add(this.container);
     scene.tweens.add({ targets: this.container, scale: 1, duration: 220, ease: 'Back.easeOut' });

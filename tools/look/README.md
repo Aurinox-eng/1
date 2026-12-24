@@ -21,6 +21,7 @@
 | Бактерия или босс | `bugs.py coccus 1.0 24` | `export_bugs.py src/look/battle coccus` (дополняет `sheets.json`) |
 | Башни | `towers.py base 1.0 40`, `towers.py icon 1.0 44 pill 1`, `towers.py head 1.0 32 pill 1,2,3,4,5` | `export_towers.py src/look/battle base icons heads` |
 | Снаряды, лужа, монета, сердце, кнопки боя | `props.py 1.0 64 shot-pill coin` | `export_props.py src/look/battle` |
+| Едкая лужа Сиропа | не нужна | `puddle_acid.py src/look/battle` |
 
 `graph-1.json` — дорожки уровня 1 из самой игры (`window.__pvb.getGraph()` в режиме проверки). Для другой карты снять её граф в `graph-<номер>.json`: сосуд строится точно по нему.
 
