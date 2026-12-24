@@ -2,7 +2,7 @@
 
 Заменяют `docs/catalog-description-draft-2026-11-23.md`. Состав игры – на выкладку: 30 уровней, 15 глав, 16 башен.
 
-Состояние: принято владельцем как черновик 22 декабря 2026. После уровня 30 сверить с игрой числа уровней, глав и башен (в том числе в описании для поисковиков) и прислать владельцу на окончательное утверждение.
+Состояние: черновик принят владельцем 22 декабря 2026. Сверен с игрой 24 декабря 2026 (`main` 8547778): 30 уровней, 15 глав, 16 башен, 50 волн, 4 мини-босса и босс на уровне, новый вид бактерий и новый босс в каждой главе со 2-й. «Мутации» заменены на «модификации» (решение 22 декабря 2026). Ждёт окончательного утверждения; порядок постройки в «Как играть» расходится с игрой, правка предложена владельцу.
 
 ## Русский
 
@@ -22,7 +22,7 @@
 
 Бактерии идут по дорожкам к организму, и остановить их могут только лекарства. Стройте оборону из 16 башен: Таблетка бьёт одну цель, Шипучка взрывается по площади, Сироп замедляет, Шприц пробивает лучом насквозь, Холод замораживает, Вакцина метит цели для остальных башен.
 
-Две одинаковые башни сливаются в одну, более сильную, и по пути получают мутации – новые свойства на выбор.
+Две одинаковые башни сливаются в одну, более сильную, и по пути получают модификации – новые свойства на выбор.
 
 Вас ждут 30 уровней в 15 главах – от горла до мозга. В каждой новой главе свои карты, новый вид бактерий и свой босс. Одни бактерии делятся, другие лечат соседей, крадут монеты или прячутся от башен.
 
@@ -58,7 +58,7 @@ Tower defense against bacteria: build and merge medicine towers, earn DNA for up
 
 Bacteria are marching toward the body, and only medicine can stop them. Build your defense from 16 towers: the Pill hits a single target, the Fizz explodes over an area, the Syrup slows, the Syringe pierces with a beam, the Frost freezes, the Vaccine marks targets for the other towers.
 
-Two identical towers merge into a stronger one and gain mutations along the way – new properties of your choice.
+Two identical towers merge into a stronger one and gain modifications along the way – new properties of your choice.
 
 There are 30 levels in 15 chapters, from the throat to the brain. Each new chapter has its own maps, a new kind of bacteria and its own boss. Some bacteria split, others heal their neighbours, steal coins or hide from towers.
 
