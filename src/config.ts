@@ -1204,8 +1204,8 @@ export const CONFIG = {
           incomeBase: 25,
           incomePerWave: 7,
           incomeMiniBoss: 60,
-          /** Множитель прочности всех видов к форме уровня 1: 10,6 — общий пересчёт на новых картах 23 декабря 2026 (цель — 12 дорожек, медиана первой победы 3–5; docs/recalc-2-30-2026-12-23.md); прежде 7; боссы — в той же пропорции: 884 / 1 342 / 7 420 / 22 260 / 29 680. Единицы: множитель. */
-          hpScale: 10.6,
+          /** Множитель прочности всех видов к форме уровня 1: 11,8 — общий пересчёт на новых картах 23 декабря 2026 (цель — 12 дорожек, медиана первой победы 3–5; docs/recalc-2-30-2026-12-23.md); прежде 7; боссы — в той же пропорции: 984 / 1 494 / 8 260 / 24 780 / 33 040. Единицы: множитель. */
+          hpScale: 11.8,
           hpFlatUntil: 8,
           hpExp: 1.75,
           hpLateFrom: 30,
@@ -1222,7 +1222,7 @@ export const CONFIG = {
         { mix: { coccus: 3, rod: 3, swarm: 12, runner: 3, stealth: 1, film: 1, regen: 1, spitter: 1, thief: 1, commander: 1 } }, // 7
         { mix: { coccus: 3, rod: 4, swarm: 12, runner: 3, spore: 2, stealth: 1, film: 1, regen: 1, spitter: 1, thief: 1, commander: 1, brood: 1 } }, // 8
         { mix: { coccus: 3, rod: 4, swarm: 12, runner: 3, spore: 2, stealth: 1, film: 1, regen: 1, spitter: 1, thief: 1, commander: 1, brood: 1 }, wall: ['spitter', 4] }, // 9
-        { mix: { coccus: 5, rod: 6, swarm: 12, runner: 4, spore: 3, stealth: 2, film: 2, regen: 1, spitter: 1, thief: 1, commander: 1, carrier: 1, brood: 1 }, boss: 'general', bossTune: { hp: 884 } }, // 10 Генерал 884 HP
+        { mix: { coccus: 5, rod: 6, swarm: 12, runner: 4, spore: 3, stealth: 2, film: 2, regen: 1, spitter: 1, thief: 1, commander: 1, carrier: 1, brood: 1 }, boss: 'general', bossTune: { hp: 984 } }, // 10 Генерал 984 HP
         { mix: { coccus: 4, rod: 4, swarm: 12, runner: 3, spore: 2, splitter: 2, stealth: 1, film: 1, regen: 1, spitter: 1, thief: 1, commander: 1, brood: 1 } }, // 11
         { mix: { coccus: 4, rod: 4, swarm: 12, runner: 3, spore: 2, splitter: 2, healer: 1, stealth: 1, film: 1, regen: 1, spitter: 1, thief: 1, commander: 1, brood: 1 } }, // 12
         { mix: { coccus: 4, rod: 4, swarm: 12, runner: 3, spore: 2, splitter: 2, healer: 1, stealth: 1, film: 1, regen: 1, spitter: 1, thief: 1, commander: 1, brood: 1 }, wall: ['thief', 5] }, // 13
@@ -1232,7 +1232,7 @@ export const CONFIG = {
         { mix: { coccus: 4, rod: 5, swarm: 12, runner: 4, spore: 3, splitter: 3, healer: 1, armored: 1, stealth: 2, film: 1, regen: 1, spitter: 1, phago: 1, thief: 2, commander: 1, brood: 1 } }, // 17
         { mix: { coccus: 4, rod: 5, swarm: 12, runner: 4, spore: 2, splitter: 2, healer: 1, armored: 1, leaper: 2, stealth: 2, film: 1, regen: 1, spitter: 1, phago: 1, thief: 2, commander: 1, brood: 1 } }, // 18
         { mix: { coccus: 4, rod: 5, swarm: 12, runner: 4, spore: 2, splitter: 2, healer: 1, armored: 1, leaper: 2, stealth: 2, film: 1, regen: 1, spitter: 1, phago: 1, thief: 2, commander: 1, brood: 1 }, wall: ['armored', 2] }, // 19
-        { mix: { coccus: 8, rod: 10, swarm: 12, runner: 7, spore: 5, splitter: 5, healer: 2, armored: 2, leaper: 4, stealth: 3, film: 3, regen: 2, spitter: 2, phago: 1, thief: 2, commander: 1, carrier: 1, brood: 2 }, boss: 'treasurer', bossTune: { hp: 1342 } }, // 20 Казначей 1342 HP
+        { mix: { coccus: 8, rod: 10, swarm: 12, runner: 7, spore: 5, splitter: 5, healer: 2, armored: 2, leaper: 4, stealth: 3, film: 3, regen: 2, spitter: 2, phago: 1, thief: 2, commander: 1, carrier: 1, brood: 2 }, boss: 'treasurer', bossTune: { hp: 1494 } }, // 20 Казначей 1494 HP
         { mix: { coccus: 4, rod: 6, swarm: 12, runner: 4, spore: 3, splitter: 3, healer: 1, armored: 1, leaper: 2, stealth: 2, film: 2, regen: 1, spitter: 1, phago: 1, thief: 2, commander: 1, brood: 2 } }, // 21
         { mix: { coccus: 5, rod: 6, swarm: 12, runner: 4, spore: 3, splitter: 3, healer: 1, armored: 1, leaper: 2, stealth: 2, film: 2, regen: 1, spitter: 1, phago: 1, thief: 2, commander: 1, brood: 2 } }, // 22
         { mix: { coccus: 5, rod: 6, swarm: 12, runner: 4, spore: 3, splitter: 3, healer: 1, armored: 1, leaper: 2, stealth: 2, film: 2, regen: 1, spitter: 1, phago: 1, thief: 2, commander: 1, brood: 2 }, wall: ['regen', 10] }, // 23
@@ -1242,7 +1242,7 @@ export const CONFIG = {
         { mix: { coccus: 5, rod: 7, swarm: 12, runner: 5, spore: 3, splitter: 3, healer: 2, armored: 1, leaper: 3, stealth: 3, film: 2, regen: 2, spitter: 1, phago: 1, thief: 3, commander: 1, brood: 2 } }, // 27
         { mix: { coccus: 5, rod: 6, swarm: 12, runner: 5, spore: 3, splitter: 3, healer: 2, armored: 1, leaper: 2, slick: 2, stealth: 2, film: 2, regen: 1, spitter: 1, phago: 1, thief: 3, commander: 1, brood: 2 } }, // 28
         { mix: { coccus: 5, rod: 6, swarm: 12, runner: 5, spore: 3, splitter: 3, healer: 2, armored: 1, leaper: 3, slick: 2, stealth: 2, film: 2, regen: 2, spitter: 1, phago: 1, thief: 3, commander: 1, brood: 2 }, wall: ['spitter', 12] }, // 29
-        { mix: { coccus: 8, rod: 10, swarm: 12, runner: 7, spore: 5, splitter: 5, healer: 2, armored: 2, leaper: 4, slick: 3, stealth: 4, film: 3, regen: 2, spitter: 2, phago: 1, thief: 3, commander: 2, carrier: 1, brood: 2 }, boss: 'chest', bossTune: { hp: 7420 } }, // 30 Сундук 7420 HP
+        { mix: { coccus: 8, rod: 10, swarm: 12, runner: 7, spore: 5, splitter: 5, healer: 2, armored: 2, leaper: 4, slick: 3, stealth: 4, film: 3, regen: 2, spitter: 2, phago: 1, thief: 3, commander: 2, carrier: 1, brood: 2 }, boss: 'chest', bossTune: { hp: 8260 } }, // 30 Сундук 8260 HP
         { mix: { coccus: 6, rod: 7, swarm: 12, runner: 6, spore: 4, splitter: 4, healer: 2, armored: 1, leaper: 3, slick: 2, stealth: 3, film: 2, regen: 2, spitter: 1, phago: 1, thief: 3, commander: 2, brood: 2 } }, // 31
         { mix: { coccus: 6, rod: 8, swarm: 12, runner: 6, spore: 4, splitter: 4, healer: 2, armored: 2, leaper: 3, slick: 2, stealth: 3, film: 2, regen: 2, spitter: 1, phago: 1, thief: 3, commander: 2, brood: 2 } }, // 32
         { mix: { coccus: 6, rod: 8, swarm: 12, runner: 6, spore: 4, splitter: 4, healer: 2, armored: 2, leaper: 3, slick: 2, stealth: 3, film: 2, regen: 2, spitter: 2, phago: 1, thief: 3, commander: 2, brood: 2 }, wall: ['commander', 4] }, // 33
@@ -1252,7 +1252,7 @@ export const CONFIG = {
         { mix: { coccus: 8, rod: 10, swarm: 12, runner: 8, spore: 5, splitter: 5, healer: 3, armored: 2, leaper: 4, slick: 3, stealth: 4, film: 3, regen: 2, spitter: 2, phago: 1, thief: 4, commander: 2, brood: 3 } }, // 37
         { mix: { coccus: 8, rod: 10, swarm: 12, runner: 8, spore: 5, splitter: 5, healer: 3, armored: 2, leaper: 4, slick: 3, stealth: 4, film: 3, regen: 3, spitter: 2, phago: 1, thief: 4, commander: 2, brood: 3 } }, // 38
         { mix: { coccus: 8, rod: 10, swarm: 12, runner: 8, spore: 5, splitter: 5, healer: 3, armored: 2, leaper: 4, slick: 3, stealth: 4, film: 3, regen: 3, spitter: 2, phago: 1, thief: 4, commander: 2, brood: 3 }, wall: ['rod', 11] }, // 39
-        { mix: { coccus: 11, rod: 12, swarm: 24, runner: 9, spore: 6, splitter: 6, healer: 3, armored: 2, leaper: 5, slick: 4, stealth: 4, film: 3, regen: 3, spitter: 2, phago: 1, thief: 4, commander: 2, carrier: 1, brood: 3 }, boss: 'swarmQueen', bossTune: { hp: 22260 } }, // 40 Матка роя 22260 HP
+        { mix: { coccus: 11, rod: 12, swarm: 24, runner: 9, spore: 6, splitter: 6, healer: 3, armored: 2, leaper: 5, slick: 4, stealth: 4, film: 3, regen: 3, spitter: 2, phago: 1, thief: 4, commander: 2, carrier: 1, brood: 3 }, boss: 'swarmQueen', bossTune: { hp: 24780 } }, // 40 Матка роя 24780 HP
         { mix: { coccus: 11, rod: 12, swarm: 24, runner: 9, spore: 6, splitter: 6, healer: 3, armored: 2, leaper: 5, slick: 4, stealth: 4, film: 3, regen: 3, spitter: 2, phago: 1, thief: 4, commander: 2, brood: 3 } }, // 41
         { mix: { coccus: 11, rod: 12, swarm: 24, runner: 9, spore: 6, splitter: 6, healer: 3, armored: 2, leaper: 5, slick: 4, stealth: 4, film: 3, regen: 3, spitter: 2, phago: 1, thief: 4, commander: 2, brood: 3 } }, // 42
         { mix: { coccus: 11, rod: 12, swarm: 24, runner: 9, spore: 6, splitter: 6, healer: 3, armored: 2, leaper: 5, slick: 4, stealth: 4, film: 4, regen: 3, spitter: 2, phago: 1, thief: 4, commander: 2, brood: 3 }, wall: ['spitter', 16] }, // 43
@@ -1262,7 +1262,7 @@ export const CONFIG = {
         { mix: { coccus: 12, rod: 14, swarm: 24, runner: 11, spore: 7, splitter: 7, healer: 4, armored: 3, leaper: 6, slick: 4, stealth: 5, film: 4, regen: 4, spitter: 3, phago: 1, thief: 5, commander: 2, brood: 3 } }, // 47
         { mix: { coccus: 12, rod: 15, swarm: 24, runner: 11, spore: 7, splitter: 7, healer: 4, armored: 3, leaper: 6, slick: 4, stealth: 5, film: 4, regen: 4, spitter: 3, phago: 1, thief: 5, commander: 2, brood: 3 }, wall: ['regen', 24] }, // 48
         { mix: { coccus: 13, rod: 16, swarm: 24, runner: 12, spore: 8, splitter: 8, healer: 4, armored: 3, leaper: 6, slick: 5, stealth: 6, film: 4, regen: 4, spitter: 3, phago: 1, thief: 5, commander: 2, brood: 3 } }, // 49
-        { mix: { coccus: 34, rod: 40, swarm: 60, runner: 30, spore: 20, splitter: 20, healer: 10, armored: 8, leaper: 16, slick: 12, stealth: 14, film: 11, regen: 10, spitter: 8, phago: 3, thief: 8, commander: 4, carrier: 1, brood: 6 }, boss: 'cavity', bossTune: { hp: 29680 } }, // 50 Каверна 29680 HP
+        { mix: { coccus: 34, rod: 40, swarm: 60, runner: 30, spore: 20, splitter: 20, healer: 10, armored: 8, leaper: 16, slick: 12, stealth: 14, film: 11, regen: 10, spitter: 8, phago: 3, thief: 8, commander: 4, carrier: 1, brood: 6 }, boss: 'cavity', bossTune: { hp: 33040 } }, // 50 Каверна 33040 HP
           ] as PlanWave[],
         },
       },
@@ -1282,8 +1282,8 @@ export const CONFIG = {
           incomeBase: 25,
           incomePerWave: 7,
           incomeMiniBoss: 60,
-          /** Множитель прочности всех видов к форме уровня 1: 12,55 — общий пересчёт на новых картах 23 декабря 2026 (цель — 12 дорожек, медиана первой победы 3–5; docs/recalc-2-30-2026-12-23.md); прежде 7,25; боссы — в той же пропорции: 1 047 / 1 589 / 8 785 / 26 355 / 35 140. Единицы: множитель. */
-          hpScale: 12.55,
+          /** Множитель прочности всех видов к форме уровня 1: 12,9 — общий пересчёт на новых картах 23 декабря 2026 (цель — 12 дорожек, медиана первой победы 3–5; docs/recalc-2-30-2026-12-23.md); прежде 7,25; боссы — в той же пропорции: 1 076 / 1 633 / 9 030 / 27 090 / 36 120. Единицы: множитель. */
+          hpScale: 12.9,
           hpFlatUntil: 8,
           hpExp: 1.75,
           hpLateFrom: 30,
@@ -1300,7 +1300,7 @@ export const CONFIG = {
         { mix: { coccus: 3, rod: 3, swarm: 12, runner: 3, stealth: 1, film: 1, regen: 1, spitter: 1, thief: 1, commander: 1, brood: 1 } }, // 7
         { mix: { coccus: 3, rod: 4, swarm: 12, runner: 3, spore: 2, stealth: 1, film: 1, regen: 1, spitter: 1, thief: 1, commander: 1, brood: 1 } }, // 8
         { mix: { coccus: 3, rod: 4, swarm: 12, runner: 3, spore: 2, stealth: 1, film: 1, regen: 1, spitter: 1, thief: 1, commander: 1, brood: 1 }, wall: ['spitter', 4] }, // 9
-        { mix: { coccus: 5, rod: 6, swarm: 12, runner: 4, spore: 3, stealth: 2, film: 2, regen: 1, spitter: 1, thief: 1, commander: 1, carrier: 1, brood: 1 }, boss: 'chest', bossTune: { hp: 1047 } }, // 10 Сундук 1047 HP
+        { mix: { coccus: 5, rod: 6, swarm: 12, runner: 4, spore: 3, stealth: 2, film: 2, regen: 1, spitter: 1, thief: 1, commander: 1, carrier: 1, brood: 1 }, boss: 'chest', bossTune: { hp: 1076 } }, // 10 Сундук 1076 HP
         { mix: { coccus: 4, rod: 4, swarm: 12, runner: 3, spore: 2, splitter: 2, stealth: 1, film: 1, regen: 1, spitter: 1, thief: 1, commander: 1, brood: 1 } }, // 11
         { mix: { coccus: 4, rod: 4, swarm: 12, runner: 3, spore: 2, splitter: 2, healer: 1, stealth: 1, film: 1, regen: 1, spitter: 1, thief: 1, commander: 1, brood: 1 } }, // 12
         { mix: { coccus: 4, rod: 4, swarm: 12, runner: 3, spore: 2, splitter: 2, healer: 1, stealth: 1, film: 1, regen: 1, spitter: 1, thief: 1, commander: 1, brood: 1 }, wall: ['thief', 5] }, // 13
@@ -1310,7 +1310,7 @@ export const CONFIG = {
         { mix: { coccus: 4, rod: 5, swarm: 12, runner: 4, spore: 3, splitter: 3, healer: 1, armored: 1, stealth: 2, film: 1, regen: 1, spitter: 1, phago: 1, thief: 2, commander: 1, brood: 1 } }, // 17
         { mix: { coccus: 4, rod: 5, swarm: 12, runner: 4, spore: 2, splitter: 2, healer: 1, armored: 1, leaper: 2, stealth: 2, film: 1, regen: 1, spitter: 1, phago: 1, thief: 2, commander: 1, brood: 1 } }, // 18
         { mix: { coccus: 4, rod: 5, swarm: 12, runner: 4, spore: 2, splitter: 2, healer: 1, armored: 1, leaper: 2, stealth: 2, film: 1, regen: 1, spitter: 1, phago: 1, thief: 2, commander: 1, brood: 1 }, wall: ['armored', 2] }, // 19
-        { mix: { coccus: 8, rod: 10, swarm: 12, runner: 7, spore: 5, splitter: 5, healer: 2, armored: 2, leaper: 4, stealth: 3, film: 3, regen: 2, spitter: 2, phago: 1, thief: 2, commander: 1, carrier: 1, brood: 2 }, boss: 'mortar', bossTune: { hp: 1589 } }, // 20 Мортира 1589 HP
+        { mix: { coccus: 8, rod: 10, swarm: 12, runner: 7, spore: 5, splitter: 5, healer: 2, armored: 2, leaper: 4, stealth: 3, film: 3, regen: 2, spitter: 2, phago: 1, thief: 2, commander: 1, carrier: 1, brood: 2 }, boss: 'mortar', bossTune: { hp: 1633 } }, // 20 Мортира 1633 HP
         { mix: { coccus: 4, rod: 6, swarm: 12, runner: 4, spore: 3, splitter: 3, healer: 1, armored: 1, leaper: 2, stealth: 2, film: 2, regen: 1, spitter: 1, phago: 1, thief: 2, commander: 1, brood: 2 } }, // 21
         { mix: { coccus: 5, rod: 6, swarm: 12, runner: 4, spore: 3, splitter: 3, healer: 1, armored: 1, leaper: 2, stealth: 2, film: 2, regen: 1, spitter: 1, phago: 1, thief: 2, commander: 1, brood: 2 } }, // 22
         { mix: { coccus: 5, rod: 6, swarm: 12, runner: 4, spore: 3, splitter: 3, healer: 1, armored: 1, leaper: 2, stealth: 2, film: 2, regen: 1, spitter: 1, phago: 1, thief: 2, commander: 1, brood: 2 }, wall: ['regen', 10] }, // 23
@@ -1320,7 +1320,7 @@ export const CONFIG = {
         { mix: { coccus: 5, rod: 7, swarm: 12, runner: 5, spore: 3, splitter: 3, healer: 2, armored: 1, leaper: 3, stealth: 3, film: 2, regen: 2, spitter: 1, phago: 1, thief: 3, commander: 1, brood: 2 } }, // 27
         { mix: { coccus: 5, rod: 6, swarm: 12, runner: 5, spore: 3, splitter: 3, healer: 2, armored: 1, leaper: 2, slick: 2, stealth: 2, film: 2, regen: 1, spitter: 1, phago: 1, thief: 3, commander: 1, brood: 2 } }, // 28
         { mix: { coccus: 5, rod: 6, swarm: 12, runner: 5, spore: 3, splitter: 3, healer: 2, armored: 1, leaper: 3, slick: 2, stealth: 2, film: 2, regen: 2, spitter: 1, phago: 1, thief: 3, commander: 1, brood: 2 }, wall: ['spitter', 12] }, // 29
-        { mix: { coccus: 8, rod: 10, swarm: 12, runner: 7, spore: 5, splitter: 5, healer: 2, armored: 2, leaper: 4, slick: 3, stealth: 4, film: 3, regen: 2, spitter: 2, phago: 1, thief: 3, commander: 2, carrier: 1, brood: 2 }, boss: 'sporeMother', bossTune: { hp: 8785 } }, // 30 Мать спор 8785 HP
+        { mix: { coccus: 8, rod: 10, swarm: 12, runner: 7, spore: 5, splitter: 5, healer: 2, armored: 2, leaper: 4, slick: 3, stealth: 4, film: 3, regen: 2, spitter: 2, phago: 1, thief: 3, commander: 2, carrier: 1, brood: 2 }, boss: 'sporeMother', bossTune: { hp: 9030 } }, // 30 Мать спор 9030 HP
         { mix: { coccus: 6, rod: 7, swarm: 12, runner: 6, spore: 4, splitter: 4, healer: 2, armored: 1, leaper: 3, slick: 2, stealth: 3, film: 2, regen: 2, spitter: 1, phago: 1, thief: 3, commander: 2, brood: 2 } }, // 31
         { mix: { coccus: 6, rod: 8, swarm: 12, runner: 6, spore: 4, splitter: 4, healer: 2, armored: 2, leaper: 3, slick: 2, stealth: 3, film: 2, regen: 2, spitter: 1, phago: 1, thief: 3, commander: 2, brood: 2 } }, // 32
         { mix: { coccus: 6, rod: 8, swarm: 12, runner: 6, spore: 4, splitter: 4, healer: 2, armored: 2, leaper: 3, slick: 2, stealth: 3, film: 2, regen: 2, spitter: 2, phago: 1, thief: 3, commander: 2, brood: 2 }, wall: ['commander', 4] }, // 33
@@ -1330,7 +1330,7 @@ export const CONFIG = {
         { mix: { coccus: 8, rod: 10, swarm: 12, runner: 8, spore: 5, splitter: 5, healer: 3, armored: 2, leaper: 4, slick: 3, stealth: 4, film: 3, regen: 2, spitter: 2, phago: 1, thief: 4, commander: 2, brood: 3 } }, // 37
         { mix: { coccus: 8, rod: 10, swarm: 12, runner: 8, spore: 5, splitter: 5, healer: 3, armored: 2, leaper: 4, slick: 3, stealth: 4, film: 3, regen: 3, spitter: 2, phago: 1, thief: 4, commander: 2, brood: 3 } }, // 38
         { mix: { coccus: 8, rod: 10, swarm: 12, runner: 8, spore: 5, splitter: 5, healer: 3, armored: 2, leaper: 4, slick: 3, stealth: 4, film: 3, regen: 3, spitter: 2, phago: 1, thief: 4, commander: 2, brood: 3 }, wall: ['rod', 11] }, // 39
-        { mix: { coccus: 11, rod: 12, swarm: 24, runner: 9, spore: 6, splitter: 6, healer: 3, armored: 2, leaper: 5, slick: 4, stealth: 4, film: 3, regen: 3, spitter: 2, phago: 1, thief: 4, commander: 2, carrier: 1, brood: 3 }, boss: 'treasurer', bossTune: { hp: 26355 } }, // 40 Казначей 26355 HP
+        { mix: { coccus: 11, rod: 12, swarm: 24, runner: 9, spore: 6, splitter: 6, healer: 3, armored: 2, leaper: 5, slick: 4, stealth: 4, film: 3, regen: 3, spitter: 2, phago: 1, thief: 4, commander: 2, carrier: 1, brood: 3 }, boss: 'treasurer', bossTune: { hp: 27090 } }, // 40 Казначей 27090 HP
         { mix: { coccus: 11, rod: 12, swarm: 24, runner: 9, spore: 6, splitter: 6, healer: 3, armored: 2, leaper: 5, slick: 4, stealth: 4, film: 3, regen: 3, spitter: 2, phago: 1, thief: 4, commander: 2, brood: 3 } }, // 41
         { mix: { coccus: 11, rod: 12, swarm: 24, runner: 9, spore: 6, splitter: 6, healer: 3, armored: 2, leaper: 5, slick: 4, stealth: 4, film: 3, regen: 3, spitter: 2, phago: 1, thief: 4, commander: 2, brood: 3 } }, // 42
         { mix: { coccus: 11, rod: 12, swarm: 24, runner: 9, spore: 6, splitter: 6, healer: 3, armored: 2, leaper: 5, slick: 4, stealth: 4, film: 4, regen: 3, spitter: 2, phago: 1, thief: 4, commander: 2, brood: 3 }, wall: ['spitter', 16] }, // 43
@@ -1340,7 +1340,7 @@ export const CONFIG = {
         { mix: { coccus: 12, rod: 14, swarm: 24, runner: 11, spore: 7, splitter: 7, healer: 4, armored: 3, leaper: 6, slick: 4, stealth: 5, film: 4, regen: 4, spitter: 3, phago: 1, thief: 5, commander: 2, brood: 3 } }, // 47
         { mix: { coccus: 12, rod: 15, swarm: 24, runner: 11, spore: 7, splitter: 7, healer: 4, armored: 3, leaper: 6, slick: 4, stealth: 5, film: 4, regen: 4, spitter: 3, phago: 1, thief: 5, commander: 2, brood: 3 }, wall: ['regen', 24] }, // 48
         { mix: { coccus: 13, rod: 16, swarm: 24, runner: 12, spore: 8, splitter: 8, healer: 4, armored: 3, leaper: 6, slick: 5, stealth: 6, film: 4, regen: 4, spitter: 3, phago: 1, thief: 5, commander: 2, brood: 3 } }, // 49
-        { mix: { coccus: 34, rod: 40, swarm: 60, runner: 30, spore: 20, splitter: 20, healer: 10, armored: 8, leaper: 16, slick: 12, stealth: 14, film: 11, regen: 10, spitter: 8, phago: 3, thief: 8, commander: 4, carrier: 1, brood: 6 }, boss: 'cavity', bossTune: { hp: 35140, capsuleChain: 2 } }, // 50 Каверна усиленная 35140 HP
+        { mix: { coccus: 34, rod: 40, swarm: 60, runner: 30, spore: 20, splitter: 20, healer: 10, armored: 8, leaper: 16, slick: 12, stealth: 14, film: 11, regen: 10, spitter: 8, phago: 3, thief: 8, commander: 4, carrier: 1, brood: 6 }, boss: 'cavity', bossTune: { hp: 36120, capsuleChain: 2 } }, // 50 Каверна усиленная 36120 HP
           ] as PlanWave[],
         },
       },
@@ -1438,8 +1438,8 @@ export const CONFIG = {
           incomeBase: 25,
           incomePerWave: 7,
           incomeMiniBoss: 60,
-          /** Множитель прочности всех видов к форме уровня 1: 9,5 — общий пересчёт на новых картах 23 декабря 2026 (цель — 12 дорожек, медиана первой победы 3–5; docs/recalc-2-30-2026-12-23.md); прежде 8; боссы — в той же пропорции: 792 / 1 203 / 6 650 / 19 950 / 26 600. Единицы: множитель. */
-          hpScale: 9.5,
+          /** Множитель прочности всех видов к форме уровня 1: 9,65 — общий пересчёт на новых картах 23 декабря 2026 (цель — 12 дорожек, медиана первой победы 3–5; docs/recalc-2-30-2026-12-23.md); прежде 8; боссы — в той же пропорции: 805 / 1 222 / 6 755 / 20 265 / 27 020. Единицы: множитель. */
+          hpScale: 9.65,
           hpFlatUntil: 8,
           hpExp: 1.75,
           hpLateFrom: 30,
@@ -1456,7 +1456,7 @@ export const CONFIG = {
         { mix: { coccus: 3, rod: 3, swarm: 12, runner: 3, stealth: 1, film: 1, regen: 1, spitter: 1, thief: 1, commander: 1, toxin: 1 } }, // 7
         { mix: { coccus: 3, rod: 4, swarm: 12, runner: 3, spore: 2, stealth: 1, film: 1, regen: 1, spitter: 1, thief: 1, commander: 1, toxin: 1, ram: 1 } }, // 8
         { mix: { coccus: 3, rod: 4, swarm: 12, runner: 3, spore: 2, stealth: 1, film: 1, regen: 1, spitter: 1, thief: 1, commander: 1, toxin: 1 }, wall: ['spitter', 4] }, // 9
-        { mix: { coccus: 5, rod: 6, swarm: 12, runner: 4, spore: 3, stealth: 2, film: 2, regen: 1, spitter: 1, thief: 1, commander: 1, carrier: 1, toxin: 1, ram: 1 }, boss: 'bulldozer', bossTune: { hp: 792 } }, // 10 Бульдозер 792 HP
+        { mix: { coccus: 5, rod: 6, swarm: 12, runner: 4, spore: 3, stealth: 2, film: 2, regen: 1, spitter: 1, thief: 1, commander: 1, carrier: 1, toxin: 1, ram: 1 }, boss: 'bulldozer', bossTune: { hp: 805 } }, // 10 Бульдозер 805 HP
         { mix: { coccus: 4, rod: 4, swarm: 12, runner: 3, spore: 2, splitter: 2, stealth: 1, film: 1, regen: 1, spitter: 1, thief: 1, commander: 1, toxin: 1 } }, // 11
         { mix: { coccus: 4, rod: 4, swarm: 12, runner: 3, spore: 2, splitter: 2, healer: 1, stealth: 1, film: 1, regen: 1, spitter: 1, thief: 1, commander: 1, toxin: 1, ram: 1 } }, // 12
         { mix: { coccus: 4, rod: 4, swarm: 12, runner: 3, spore: 2, splitter: 2, healer: 1, stealth: 1, film: 1, regen: 1, spitter: 1, thief: 1, commander: 1, toxin: 1 }, wall: ['thief', 5] }, // 13
@@ -1466,7 +1466,7 @@ export const CONFIG = {
         { mix: { coccus: 4, rod: 5, swarm: 12, runner: 4, spore: 3, splitter: 3, healer: 1, armored: 1, stealth: 2, film: 1, regen: 1, spitter: 1, phago: 1, thief: 2, commander: 1, toxin: 1 } }, // 17
         { mix: { coccus: 4, rod: 5, swarm: 12, runner: 4, spore: 2, splitter: 2, healer: 1, armored: 1, leaper: 2, stealth: 2, film: 1, regen: 1, spitter: 1, phago: 1, thief: 2, commander: 1, toxin: 1, ram: 1 } }, // 18
         { mix: { coccus: 4, rod: 5, swarm: 12, runner: 4, spore: 2, splitter: 2, healer: 1, armored: 1, leaper: 2, stealth: 2, film: 1, regen: 1, spitter: 1, phago: 1, thief: 2, commander: 1, toxin: 1 }, wall: ['armored', 2] }, // 19
-        { mix: { coccus: 8, rod: 10, swarm: 12, runner: 7, spore: 5, splitter: 5, healer: 2, armored: 2, leaper: 4, stealth: 3, film: 3, regen: 2, spitter: 2, phago: 1, thief: 2, commander: 1, carrier: 1, toxin: 2, ram: 2 }, boss: 'toxicCloud', bossTune: { hp: 1203 } }, // 20 Ядовитое облако 1203 HP
+        { mix: { coccus: 8, rod: 10, swarm: 12, runner: 7, spore: 5, splitter: 5, healer: 2, armored: 2, leaper: 4, stealth: 3, film: 3, regen: 2, spitter: 2, phago: 1, thief: 2, commander: 1, carrier: 1, toxin: 2, ram: 2 }, boss: 'toxicCloud', bossTune: { hp: 1222 } }, // 20 Ядовитое облако 1222 HP
         { mix: { coccus: 4, rod: 6, swarm: 12, runner: 4, spore: 3, splitter: 3, healer: 1, armored: 1, leaper: 2, stealth: 2, film: 2, regen: 1, spitter: 1, phago: 1, thief: 2, commander: 1, toxin: 2 } }, // 21
         { mix: { coccus: 5, rod: 6, swarm: 12, runner: 4, spore: 3, splitter: 3, healer: 1, armored: 1, leaper: 2, stealth: 2, film: 2, regen: 1, spitter: 1, phago: 1, thief: 2, commander: 1, toxin: 2, ram: 2 } }, // 22
         { mix: { coccus: 5, rod: 6, swarm: 12, runner: 4, spore: 3, splitter: 3, healer: 1, armored: 1, leaper: 2, stealth: 2, film: 2, regen: 1, spitter: 1, phago: 1, thief: 2, commander: 1, toxin: 2 }, wall: ['regen', 10] }, // 23
@@ -1476,7 +1476,7 @@ export const CONFIG = {
         { mix: { coccus: 5, rod: 7, swarm: 12, runner: 5, spore: 3, splitter: 3, healer: 2, armored: 1, leaper: 3, stealth: 3, film: 2, regen: 2, spitter: 1, phago: 1, thief: 3, commander: 1, toxin: 2 } }, // 27
         { mix: { coccus: 5, rod: 6, swarm: 12, runner: 5, spore: 3, splitter: 3, healer: 2, armored: 1, leaper: 2, slick: 2, stealth: 2, film: 2, regen: 1, spitter: 1, phago: 1, thief: 3, commander: 1, toxin: 2, ram: 2 } }, // 28
         { mix: { coccus: 5, rod: 6, swarm: 12, runner: 5, spore: 3, splitter: 3, healer: 2, armored: 1, leaper: 3, slick: 2, stealth: 2, film: 2, regen: 2, spitter: 1, phago: 1, thief: 3, commander: 1, toxin: 2 }, wall: ['spitter', 12] }, // 29
-        { mix: { coccus: 8, rod: 10, swarm: 12, runner: 7, spore: 5, splitter: 5, healer: 2, armored: 2, leaper: 4, slick: 3, stealth: 4, film: 3, regen: 2, spitter: 2, phago: 1, thief: 3, commander: 2, carrier: 1, toxin: 2, ram: 2 }, boss: 'mortar', bossTune: { hp: 6650 } }, // 30 Мортира 6650 HP
+        { mix: { coccus: 8, rod: 10, swarm: 12, runner: 7, spore: 5, splitter: 5, healer: 2, armored: 2, leaper: 4, slick: 3, stealth: 4, film: 3, regen: 2, spitter: 2, phago: 1, thief: 3, commander: 2, carrier: 1, toxin: 2, ram: 2 }, boss: 'mortar', bossTune: { hp: 6755 } }, // 30 Мортира 6755 HP
         { mix: { coccus: 6, rod: 7, swarm: 12, runner: 6, spore: 4, splitter: 4, healer: 2, armored: 1, leaper: 3, slick: 2, stealth: 3, film: 2, regen: 2, spitter: 1, phago: 1, thief: 3, commander: 2, toxin: 2, ram: 2 } }, // 31
         { mix: { coccus: 6, rod: 8, swarm: 12, runner: 6, spore: 4, splitter: 4, healer: 2, armored: 2, leaper: 3, slick: 2, stealth: 3, film: 2, regen: 2, spitter: 1, phago: 1, thief: 3, commander: 2, toxin: 2, ram: 2 } }, // 32
         { mix: { coccus: 6, rod: 8, swarm: 12, runner: 6, spore: 4, splitter: 4, healer: 2, armored: 2, leaper: 3, slick: 2, stealth: 3, film: 2, regen: 2, spitter: 2, phago: 1, thief: 3, commander: 2, toxin: 2, ram: 2 }, wall: ['commander', 4] }, // 33
@@ -1486,7 +1486,7 @@ export const CONFIG = {
         { mix: { coccus: 8, rod: 10, swarm: 12, runner: 8, spore: 5, splitter: 5, healer: 3, armored: 2, leaper: 4, slick: 3, stealth: 4, film: 3, regen: 2, spitter: 2, phago: 1, thief: 4, commander: 2, toxin: 3, ram: 2 } }, // 37
         { mix: { coccus: 8, rod: 10, swarm: 12, runner: 8, spore: 5, splitter: 5, healer: 3, armored: 2, leaper: 4, slick: 3, stealth: 4, film: 3, regen: 3, spitter: 2, phago: 1, thief: 4, commander: 2, toxin: 3, ram: 2 } }, // 38
         { mix: { coccus: 8, rod: 10, swarm: 12, runner: 8, spore: 5, splitter: 5, healer: 3, armored: 2, leaper: 4, slick: 3, stealth: 4, film: 3, regen: 3, spitter: 2, phago: 1, thief: 4, commander: 2, toxin: 3, ram: 2 }, wall: ['rod', 11] }, // 39
-        { mix: { coccus: 11, rod: 12, swarm: 24, runner: 9, spore: 6, splitter: 6, healer: 3, armored: 2, leaper: 5, slick: 4, stealth: 4, film: 3, regen: 3, spitter: 2, phago: 1, thief: 4, commander: 2, carrier: 1, toxin: 3, ram: 2 }, boss: 'chest', bossTune: { hp: 19950 } }, // 40 Сундук 19950 HP
+        { mix: { coccus: 11, rod: 12, swarm: 24, runner: 9, spore: 6, splitter: 6, healer: 3, armored: 2, leaper: 5, slick: 4, stealth: 4, film: 3, regen: 3, spitter: 2, phago: 1, thief: 4, commander: 2, carrier: 1, toxin: 3, ram: 2 }, boss: 'chest', bossTune: { hp: 20265 } }, // 40 Сундук 20265 HP
         { mix: { coccus: 11, rod: 12, swarm: 24, runner: 9, spore: 6, splitter: 6, healer: 3, armored: 2, leaper: 5, slick: 4, stealth: 4, film: 3, regen: 3, spitter: 2, phago: 1, thief: 4, commander: 2, toxin: 3, ram: 2 } }, // 41
         { mix: { coccus: 11, rod: 12, swarm: 24, runner: 9, spore: 6, splitter: 6, healer: 3, armored: 2, leaper: 5, slick: 4, stealth: 4, film: 3, regen: 3, spitter: 2, phago: 1, thief: 4, commander: 2, toxin: 3, ram: 2 } }, // 42
         { mix: { coccus: 11, rod: 12, swarm: 24, runner: 9, spore: 6, splitter: 6, healer: 3, armored: 2, leaper: 5, slick: 4, stealth: 4, film: 4, regen: 3, spitter: 2, phago: 1, thief: 4, commander: 2, toxin: 3, ram: 2 }, wall: ['spitter', 16] }, // 43
@@ -1496,7 +1496,7 @@ export const CONFIG = {
         { mix: { coccus: 12, rod: 14, swarm: 24, runner: 11, spore: 7, splitter: 7, healer: 4, armored: 3, leaper: 6, slick: 4, stealth: 5, film: 4, regen: 4, spitter: 3, phago: 1, thief: 5, commander: 2, toxin: 3, ram: 2 } }, // 47
         { mix: { coccus: 12, rod: 15, swarm: 24, runner: 11, spore: 7, splitter: 7, healer: 4, armored: 3, leaper: 6, slick: 4, stealth: 5, film: 4, regen: 4, spitter: 3, phago: 1, thief: 5, commander: 2, toxin: 3, ram: 2 }, wall: ['regen', 24] }, // 48
         { mix: { coccus: 13, rod: 16, swarm: 24, runner: 12, spore: 8, splitter: 8, healer: 4, armored: 3, leaper: 6, slick: 5, stealth: 6, film: 4, regen: 4, spitter: 3, phago: 1, thief: 5, commander: 2, toxin: 3, ram: 2 } }, // 49
-        { mix: { coccus: 34, rod: 40, swarm: 60, runner: 30, spore: 20, splitter: 20, healer: 10, armored: 8, leaper: 16, slick: 12, stealth: 14, film: 11, regen: 10, spitter: 8, phago: 3, thief: 8, commander: 4, carrier: 1, toxin: 6, ram: 4 }, boss: 'acidifier', bossTune: { hp: 26600, cloudRadiusMul: 2 } }, // 50 Кислотник усиленный 26600 HP: облака вдвое шире
+        { mix: { coccus: 34, rod: 40, swarm: 60, runner: 30, spore: 20, splitter: 20, healer: 10, armored: 8, leaper: 16, slick: 12, stealth: 14, film: 11, regen: 10, spitter: 8, phago: 3, thief: 8, commander: 4, carrier: 1, toxin: 6, ram: 4 }, boss: 'acidifier', bossTune: { hp: 27020, cloudRadiusMul: 2 } }, // 50 Кислотник усиленный 27020 HP: облака вдвое шире
           ] as PlanWave[],
         },
       },
