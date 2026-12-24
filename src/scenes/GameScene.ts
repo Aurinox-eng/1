@@ -87,7 +87,7 @@ const WINDOW = {
 /** Самое сильное отдаление камеры: карта помещается целиком и по ширине, и по высоте (≈ 0,499). */
 const ZOOM_MIN = Math.min(VIEW.w / WORLD.w, VIEW.h / WORLD.h);
 /** Пролёт камеры в начале боя, мс: сколько видна вся карта и сколько летим к рабочему виду. Только при первом входе на карту после запуска игры: перед повторной попыткой он не нужен. */
-const FLIGHT = { waitMs: 1300, ms: 2200 };
+const FLIGHT = { waitMs: 1300, ms: 2200, hurryMs: 350 };
 const shownMaps = new Set<typeof MAP_ID>();
 /** Цвет числа урона по способу стрельбы башни: Таблетка — белый, Шипучка — розовый, Шприц — бирюзовый, лужа (ядовитая мутация Сиропа) — оранжевый, Ампула — светло-голубой;
  *  яд Антибиотика чисел не показывает (цвет нужен для полноты таблицы); Лампа — жёлтый, Витамин не бьёт (цвет для полноты); Холод и Пластырь прямым ударом не бьют (цвета для полноты). */
@@ -773,7 +773,8 @@ export class GameScene extends Phaser.Scene {
     new MapGestures(this, this.rig, VIEW, {
       isActive: () => this.state === 'playing' && !isPortraitPhone(),
       // Нажатие, которое сняло паузу, — не жест карты: иначе отпускание после «Продолжить» становилось тапом по карте и ставило башню под кнопкой (решение владельца 20 октября 2026, сообщение 2, п. 1.3)
-      startBlocked: () => this.game.loop.frame === this.resumeFrame,
+      // Нажатие во время пролёта камеры только ускоряет его: клетка под пальцем ещё едет, башня встала бы не туда
+      startBlocked: () => this.game.loop.frame === this.resumeFrame || this.rig.landSoon(FLIGHT.hurryMs),
       onTap: (sx, sy) => this.onTap(sx, sy),
       onHover: (sx, sy) => this.onHover(sx, sy),
       onHoverEnd: () => this.ghost.setVisible(false),
@@ -876,7 +877,7 @@ export class GameScene extends Phaser.Scene {
   }
 
   update(time: number, deltaMs: number): void {
-    this.rig.tickFlight(Math.min(deltaMs, MAX_FRAME_MS));
+    this.rig.tickFlight(deltaMs); // по настоящему времени: на медленном устройстве пролёт не затягивается
     this.rig.tickShake(Math.min(deltaMs, MAX_FRAME_MS));
     this.stage?.update(Math.min(deltaMs, MAX_FRAME_MS) / 1000, this.rig, this.selected !== null);
     this.updateChip(time / 1000);
@@ -3504,6 +3505,7 @@ export class GameScene extends Phaser.Scene {
   /** Любое касание экрана: на паузе — продолжить, на плашке — закрыть её. После конца уровня тап по экрану ничего не делает: заново — только кнопкой. */
   private onScreenTap(pointer?: Phaser.Input.Pointer): void {
     if (isPortraitPhone()) return;
+    this.rig.landSoon(FLIGHT.hurryMs);
     const now = performance.now();
     // Тап по кнопке меню паузы игру сам не возобновляет (кнопка делает своё дело; «Продолжить» возобновляет сама)
     // окно «Настройки» поверх паузы: нажатия забирает оно само (тап мимо его кнопок игру не продолжает)

@@ -51,6 +51,14 @@ export class CameraRig {
     this.flight = { waitMs, leftMs: ms, ms, from, to };
   }
 
+  /** Игрок уже действует: остаток пролёта — быстро, за `ms`. Ответ — идёт ли сейчас пролёт. */
+  landSoon(ms: number): boolean {
+    const f = this.flight;
+    if (!f) return false;
+    if (f.waitMs > 0 || f.leftMs > ms) this.flight = { waitMs: 0, leftMs: ms, ms, from: { zoom: this.zoom, cx: this.cx, cy: this.cy }, to: f.to };
+    return true;
+  }
+
   /** Шаг пролёта (каждый кадр, реальное время, мс). Приближение меняется в одинаковое число раз за равное время, точка, к которой летим, не дёргается. */
   tickFlight(deltaMs: number): void {
     const f = this.flight;

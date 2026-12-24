@@ -59,6 +59,9 @@ async function boot(): Promise<void> {
     // предупреждение «AudioContext was not allowed to start». На этапе 3 эту строку уберём.
     audio: { noAudio: true },
     render: { antialias: true, powerPreference: 'high-performance' },
+    // Эффекты движка (размытие, свечение и другие) игра не использует. Без них запуск быстрее: не собираются 14 шейдеров и не заводятся около 70 запасных картинок в памяти видеокарты
+    disablePreFX: true,
+    disablePostFX: true,
     // Боты без рисования (?qa&norender): цикл кадров по таймеру (не по requestAnimationFrame), до 120 кадров в секунду
     ...(QA_NORENDER ? { fps: { target: 120, forceSetTimeOut: true } } : {}),
     banner: false,

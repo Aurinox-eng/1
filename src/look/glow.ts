@@ -85,18 +85,3 @@ export function trail(scene: Phaser.Scene): string {
     }
   }, 1);
 }
-
-/** Затемнение к краям экрана: середина чистая. */
-export function vignette(scene: Phaser.Scene, w: number, h: number, power: number): string {
-  return bakeCanvasArt(scene, `look-vignette-${power}`, { x: 0, y: 0, w: w / 4, h: h / 4 }, (c) => {
-    c.save();
-    c.translate(w / 8, h / 8);
-    c.scale(1, h / w);
-    const g = c.createRadialGradient(0, 0, w * 0.075, 0, 0, w * 0.155);
-    g.addColorStop(0, 'rgba(2,3,9,0)');
-    g.addColorStop(1, `rgba(2,3,9,${power})`);
-    c.fillStyle = g;
-    c.fillRect(-w, -w, w * 2, w * 2);
-    c.restore();
-  }, 1);
-}

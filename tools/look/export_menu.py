@@ -16,6 +16,8 @@ def light(a, k=1.0, self_gain=0.5, gains=((3, 0.5), (12, 0.35), (44, 0.28)), sat
 def halo(a, k=1.0, **kw):
     """Свечение вокруг предмета: то, что выходит за его край (для слоя со сложением)."""
     al = np.clip(a[..., 3:4], 0, 1); b = bloom(a[..., :3], 1.0, ((3 * k, 0.3), (12 * k, 0.2), (40 * k, 0.12)), 1.2); return to8(tone(b * (1 - al * 0.75), 0.62))
+as8 = lambda x: (np.clip(x, 0, 1) * 255 + 0.5).astype('u1')  # слои складываются в игре уже после проявки, поэтому и здесь
+DIM = lambda r: np.clip((r - 0.3) / 0.32, 0, 1) * 0.72  # затемнение краёв кадра: r — расстояние от середины в долях ширины
 if __name__ == '__main__':
     what = sys.argv[2:]
     if 'titan' in what:
@@ -24,16 +26,19 @@ if __name__ == '__main__':
     if 'sky' in what:
         import grade2
         W, H = 1600, 900; bg, d = sky(W, H, 0.5, 0.516, 0.265, sun=0.0)
-        rng = np.random.default_rng(6); webp('sky', to8(tone(cv2.GaussianBlur(bg, (0, 0), 2.2) * 1.15 + rng.normal(0, 0.00022, bg.shape).astype('f4'), 0.62)), 90)
+        rng = np.random.default_rng(6); sk = tone(cv2.GaussianBlur(bg, (0, 0), 2.2) * 1.15 + rng.normal(0, 0.00022, bg.shape).astype('f4'), 0.62)
+        gy, gx = np.mgrid[0:H, 0:W].astype('f4'); dim = DIM(np.hypot((gx / W - 0.5) * 1.06, (gy / H - 0.5) * 1.06))[..., None]; webp('sky', as8(srgb(sk) * (1 - dim) + np.array([2, 3, 9], 'f4') / 255 * dim), 90)  # края темнее: взгляд держится на середине
         N = 1200; yy, xx = np.mgrid[0:N, 0:N].astype('f4'); u = (xx - N / 2) / N; v = (yy - N / 2) / N; d = np.sqrt(u * u + v * v); ang = np.arctan2(v, u); R = 0.265 * 720 / 1200  # картинка 1200 точек на 1200 игровых пикселей
         e = np.maximum(d - R, 0) * 1200 / 720; fade = np.clip((0.5 - d) * 5, 0, 1) ** 1.5
         def ring(n, s, c, sd):
             r = np.random.default_rng(sd); a = np.concatenate([r.random(n)] * 3).astype('f4')[None]; a = cv2.GaussianBlur(a, (0, 0), s)[0][n:2 * n]; a = (a - a.min()) / (a.max() - a.min()); return np.interp((ang + np.pi) / (2 * np.pi) * n, np.arange(n + 1), np.append(a, a[0])) ** c
         disc = 1 / (1 + np.exp(np.clip((d - R) * 430, -50, 50)))
         sun = (disc * 4)[..., None] * np.array([1.0, 0.70, 0.30], 'f4') + (np.exp(-e * 24) * 1.5)[..., None] * np.array([1.0, 0.60, 0.21], 'f4') + (np.exp(-e * 5.2) * 0.16 * fade)[..., None] * np.array([1.0, 0.40, 0.10], 'f4')
-        webp('sun', to8(tone(sun, 0.62)), 88)
+        px = d * 1200 / 1280; edge = 1 - np.mean([DIM(px * np.hypot(np.cos(q), np.sin(q) * 16 / 9)) for q in np.linspace(0, np.pi / 2, 9)], 0)[..., None]  # то же затемнение, усреднённое по кругу: лучи вращаются
         for i, sd in enumerate((5, 9)):
-            rays = ring(1440, 3.0, 2.2, sd) * 0.8 + ring(420, 2.5, 2.0, sd + 1) * 0.6; r = rays * np.exp(-e * 8) * 0.42 + rays ** 2 * np.exp(-e * 3.2) * 0.13; webp(f'rays{i}', to8(tone((r * fade)[..., None] * np.array([1.0, 0.40, 0.10], 'f4'), 0.62)), 82)
+            rays = ring(1440, 3.0, 2.2, sd) * 0.8 + ring(420, 2.5, 2.0, sd + 1) * 0.6; r = rays * np.exp(-e * 8) * 0.42 + rays ** 2 * np.exp(-e * 3.2) * 0.13; lit = srgb(tone((r * fade)[..., None] * np.array([1.0, 0.40, 0.10], 'f4'), 0.62))
+            if i == 0: lit = lit * 0.7 + srgb(tone(sun, 0.62))  # само солнце — в одной картинке с первым слоем лучей: на один полный слой меньше
+            webp(f'rays{i}', as8(lit * edge), 86)
     for c in 'abc':
         if f'cap{c}' in what:
             a = load(f'/tmp/bl/out/cap-{c}.exr'); webp(f'cap-{c}', solid(a, k={'a': 1.0, 'b': 0.75, 'c': 0.55}[c]), 90)

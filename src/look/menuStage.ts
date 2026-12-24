@@ -4,8 +4,9 @@ import { CONFIG } from '../config';
 import { getLang } from '../lang';
 import { settings } from '../settings';
 import { lookKey } from './files';
-import { bolt, flare, shockRing, softDot, trail, vignette } from './glow';
-import { live, type LiveSpec } from './live';
+import { bolt, flare, shockRing, softDot, trail } from './glow';
+import { onePass, type PassValues } from './onePass';
+import { solidArt } from './solid';
 
 const { width: W, height: H } = CONFIG.screen;
 
@@ -13,6 +14,9 @@ const { width: W, height: H } = CONFIG.screen;
 export const SUN = { x: W / 2, y: 374 };
 /** Ширина картинки бактерии на экране и радиус её тела. */
 const TITAN = { w: 1016, body: 176 };
+/** Ширина картинки неба (с запасом: она сдвигается за указателем) и картинок лучей. */
+const SKY_W = W * 1.06;
+const RAYS_W = 1200;
 const COLOR = { sky: 0x9fd0ff, bolt: 0x7fc4ff, hot: 0xe6f6ff, germ: 0x3dff8a, sun: 0xffb45a };
 /** Логотип: ширина, у каждого языка — высота строк и размер верхнего слова («PILLS» короче и выше), тени под словами (y, ширина, высота, сила). */
 const LOGO = {
@@ -76,20 +80,20 @@ const INTRO_MS = 1300;
 const easeOut = (p: number): number => 1 - (1 - p) ** 3;
 const back = (p: number): number => 1 + 2.4 * (p - 1) ** 3 + 1.4 * (p - 1) ** 2;
 const clamp01 = (v: number): number => Math.min(1, Math.max(0, v));
+/** К краям кадр темнеет: взгляд держится на середине. В картинках неба и лучей это уже есть (tools/look/export_menu.py), здесь — для звёзд и дальних клеток. */
+const lightAt = (x: number, y: number): number => 1 - 0.72 * clamp01((Math.hypot((x - W / 2) / W, (y - H / 2) / H) - 0.3) / 0.32);
 
 /** Заставка меню: затмение, исполинская бактерия и две эскадры капсул, которые её обстреливают. */
 export class MenuStage {
   private readonly layers: { box: Phaser.GameObjects.Container; depth: number }[] = [];
-  private readonly rays: Phaser.GameObjects.Image[] = [];
   private readonly stars: { image: Phaser.GameObjects.Image; speed: number; phase: number; power: number }[] = [];
   private readonly drifters: Drifter[] = [];
   private readonly fleet: Flyer[] = [];
   private readonly shots: Shot[] = [];
   private readonly titan: Phaser.GameObjects.Container;
-  private readonly glow: Phaser.GameObjects.Image;
-  private readonly halo: Phaser.GameObjects.Image;
-  private readonly sun: Phaser.GameObjects.Image;
-  private readonly specs: LiveSpec[] = [];
+  /** Числа двух больших проходов: небо с лучами и бактерия (src/look/onePass.ts). */
+  private readonly sky: PassValues;
+  private readonly germ: PassValues;
   private readonly fx: Phaser.GameObjects.Container;
   private readonly sparks: Phaser.GameObjects.Particles.ParticleEmitter;
   private readonly logo: Phaser.GameObjects.Image[] = [];
@@ -102,9 +106,12 @@ export class MenuStage {
 
   constructor(private readonly scene: Phaser.Scene) {
     const dot = softDot(scene);
-    // небо
+    // небо, солнце (оно в первом слое лучей) и лучи короны
     const sky = this.layer(DEPTH.sky);
-    sky.add(this.picture('sky', W / 2, H / 2, W * 1.06));
+    const back = this.picture('sky', W / 2, H / 2, SKY_W);
+    sky.add(back);
+    this.sky = { uSpan: [back.displayWidth / RAYS_W, back.displayHeight / RAYS_W] };
+    if (!onePass([back], 'sky', ['rays0', 'rays1'], this.sky)) sky.add(['rays0', 'rays1'].map((name) => this.lit(name, SUN.x, SUN.y, RAYS_W)));
     const random = new Phaser.Math.RandomDataGenerator(['pvb']);
     for (let i = 0; i < 190; i++) {
       const [x, y] = [random.between(-20, W + 20), random.between(-20, H + 20)];
@@ -112,32 +119,19 @@ export class MenuStage {
       const power = 0.12 + 0.88 * random.frac() ** 4;
       const image = scene.add.image(x, y, dot).setScale(0.035 + 0.085 * power).setTint(random.frac() < 0.3 ? 0xffd9a8 : COLOR.sky).setBlendMode(Phaser.BlendModes.ADD);
       sky.add(image);
-      this.stars.push({ image, speed: 0.4 + random.frac() * 1.4, phase: random.frac() * 7, power });
+      this.stars.push({ image, speed: 0.4 + random.frac() * 1.4, phase: random.frac() * 7, power: power * lightAt(x, y) });
     }
-    // солнце и лучи короны
-    const light = this.layer(DEPTH.sun);
-    light.setPosition(SUN.x, SUN.y);
-    for (const name of ['rays0', 'rays1']) this.rays.push(this.lit(name, 0, 0, 1200));
-    this.sun = this.lit('sun', 0, 0, 1200);
-    light.add([...this.rays, this.sun]);
     // дальние кровяные клетки
     const far = this.layer(DEPTH.far);
-    [[262, 118, 58, 0], [1018, 118, 58, 1], [92, 372, 44, 2], [1188, 372, 44, 5]].forEach(([x, y, w, i], k) => far.add(this.cell(x, y, w, i, 0.55, k)));
+    [[262, 118, 58, 0], [1018, 118, 58, 1], [92, 372, 44, 2], [1188, 372, 44, 5]].forEach(([x, y, w, i], k) => far.add(this.cell(x, y, w, i, 0.55 * lightAt(x, y), k)));
     // бактерия: тело, свет прожилок и отсвет по краю
     const middle = this.layer(DEPTH.titan);
     this.titan = scene.add.container(SUN.x, SUN.y);
-    const body = this.picture('titan', 0, 0, TITAN.w);
-    this.halo = this.lit('titan-halo', 0, 0, TITAN.w);
-    this.glow = this.lit('titan-glow', 0, 0, TITAN.w);
-    for (const [image, pulse] of [[body, 0], [this.halo, 0], [this.glow, 1]] as const) {
-      const spec: LiveSpec = { sway: 1, pulse, body: TITAN.body / TITAN.w };
-      this.specs.push(spec);
-      live(image, spec);
-    }
-    this.titan.add([body, this.halo, this.glow]);
+    const body = solidArt(scene, 'titan', 0, 0, TITAN.w / scene.textures.get(lookKey('titan')).source[0].width, 0.5);
+    this.titan.add(body);
+    this.germ = { uBody: TITAN.body / TITAN.w };
+    if (!onePass(body, 'titan', ['titan-halo', 'titan-glow'], this.germ)) this.titan.add(['titan-halo', 'titan-glow'].map((name) => this.lit(name, 0, 0, TITAN.w)));
     middle.add(this.titan);
-    // к краям кадр темнеет: взгляд держится на середине; эскадры — поверх затемнения
-    scene.add.image(0, 0, vignette(scene, W, H, 0.72)).setOrigin(0).setDisplaySize(W, H);
     // эскадры: слева и зеркально справа
     const jet = trail(scene);
     for (const ship of SHIPS)
@@ -207,18 +201,18 @@ export class MenuStage {
     for (const s of this.stars) s.image.setAlpha(s.power * (0.66 + 0.34 * Math.sin(t * s.speed + s.phase)));
     const roar = calm ? 0 : this.roar();
     // корона: два слоя лучей навстречу друг другу дают мерцание
-    this.rays[0].setRotation(t * 0.021).setAlpha(0.66 + 0.12 * Math.sin(t * 0.9));
-    this.rays[1].setRotation(-t * 0.016).setAlpha(0.58 + 0.16 * Math.sin(t * 0.63 + 2));
-    this.sun.setAlpha(0.94 + 0.06 * Math.sin(t * 1.15));
+    this.sky.uTurn1 = [Math.cos(t * 0.021), Math.sin(t * 0.021)];
+    this.sky.uTurn2 = [Math.cos(t * 0.016), -Math.sin(t * 0.016)];
+    this.sky.uPower = [0.93 + 0.07 * Math.sin(t * 1.15), 0.58 + 0.16 * Math.sin(t * 0.63 + 2)];
     for (const d of this.drifters) d.image.setPosition(d.x + Math.sin(t * 0.21 + d.phase) * 9, d.y + Math.cos(t * 0.17 + d.phase) * 7).setRotation(t * d.spin + d.phase * 0.2);
     // бактерия
     const intro = easeOut(clamp01(this.ms / INTRO_MS));
     this.recoil.x *= 0.9;
     this.recoil.y *= 0.9;
     this.titan.setPosition(SUN.x + this.recoil.x, SUN.y + this.recoil.y + Math.sin(t * 0.7) * 3).setScale((0.86 + 0.14 * intro) * (1 + 0.012 * Math.sin(t * 1.15) + 0.045 * roar));
-    for (const spec of this.specs) spec.sway = calm ? 0.35 : 1 + roar * 0.9;
-    this.glow.setAlpha(clamp01((0.62 + 0.38 * roar) * intro));
-    this.halo.setAlpha((0.75 + 0.25 * roar) * intro);
+    this.germ.uTime = t;
+    this.germ.uSway = calm ? 0.35 : 1 + roar * 0.9;
+    this.germ.uPower = [(0.75 + 0.25 * roar) * intro, clamp01((0.62 + 0.38 * roar) * intro)];
     this.moveFleet(t, intro, roar);
     if (!calm) this.fight(dt);
     this.moveLogo();
@@ -232,10 +226,11 @@ export class MenuStage {
     const k = 1 - Math.exp(-dt / 260);
     this.pan.x += (Phaser.Math.Clamp(aim.x, -1, 1) - this.pan.x) * k;
     this.pan.y += (Phaser.Math.Clamp(aim.y, -1, 1) - this.pan.y) * k;
-    for (const l of this.layers) {
-      const home = l.box === this.rays[0].parentContainer ? SUN : { x: 0, y: 0 };
-      l.box.setPosition(home.x - this.pan.x * l.depth, home.y - this.pan.y * l.depth * 0.6);
-    }
+    for (const l of this.layers) l.box.setPosition(-this.pan.x * l.depth, -this.pan.y * l.depth * 0.6);
+    // лучи ближе неба: их середина сдвигается сильнее
+    const [w, h] = (this.sky.uSpan as [number, number]).map((v) => v * RAYS_W);
+    const lag = DEPTH.sun - DEPTH.sky;
+    this.sky.uSun = [0.5 + (SUN.x - W / 2 - this.pan.x * lag) / w, 0.5 + (SUN.y - H / 2 - this.pan.y * lag * 0.6) / h];
   }
 
   /** «Рёв»: раз в несколько секунд бактерия вспыхивает, жгуты бьют шире, по кадру идёт волна. Возвращает силу 0…1. */

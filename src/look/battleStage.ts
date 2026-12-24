@@ -11,6 +11,7 @@ import { ADD, mapLook } from './battleArt';
 import { lookKey } from './files';
 import { TITLE_FONT } from './fonts';
 import { bolt, shockRing, softDot } from './glow';
+import { solidArt } from './solid';
 
 const COLOR = { star: 0xb9d4ff, warm: 0xffd7a0, flow: 0x9fd8ff, plasma: 0xff9d8a, spore: 0x4dff9a, socket: 0x8fc4ff, ready: 0xffd58a, sun: 0xffb14a, wound: 0xff3a2a };
 /** Картинка организма: её левый край в мире и плотность подсветки под сосудом. */
@@ -125,10 +126,10 @@ export class BattleStage {
 
     this.air = scene.add.image(ORGANISM.x, 0, lookKey('organism-air')).setOrigin(0).setScale(1 / ORGANISM.airDensity).setBlendMode(ADD);
     back.add(this.air);
-    back.add(scene.add.image(WORLD.w + BEYOND.x, BEYOND.y, lookKey(`${look.files}-far`)).setOrigin(0));
+    back.add(solidArt(scene, `${look.files}-far`, WORLD.w + BEYOND.x, BEYOND.y));
     const [halfW, halfH] = [Math.ceil(WORLD.w / 2), Math.ceil(WORLD.h / 2)];
     for (const qx of [0, 1])
-      for (const qy of [0, 1]) back.add(scene.add.image(qx * halfW, qy * halfH, lookKey(`${look.files}-${qx}${qy}`)).setOrigin(0).setScale(0.5));
+      for (const qy of [0, 1]) back.add(solidArt(scene, `${look.files}-${qx}${qy}`, qx * halfW, qy * halfH, 0.5));
 
     // свободные клетки: одна картинка на все (Blitter); при выбранной башне поверх загорается второй, яркий слой
     const socket = socketArt(scene);
@@ -179,7 +180,7 @@ export class BattleStage {
       this.sparks.push(spark);
     }
 
-    front.add(scene.add.image(0, 0, lookKey(`${look.files}-glass`)).setOrigin(0).setBlendMode(ADD).setAlpha(0.5));
+    front.add(solidArt(scene, `${look.files}-glass`, 0, 0).map((image) => image.setBlendMode(ADD).setAlpha(0.5)));
     this.mist = scene.add.image(WORLD.w + BEYOND.mistX, BEYOND.mistY, lookKey(`${look.files}-mist`)).setOrigin(0).setScale(1 / BEYOND.mistDensity).setBlendMode(ADD);
     front.add(this.mist);
     front.add(scene.add.image(ORGANISM.x - ORGANISM.farW, 0, lookKey('organism-far')).setOrigin(0).setScale(1 / ORGANISM.farDensity));

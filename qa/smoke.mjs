@@ -2105,7 +2105,7 @@ async function runProduction(browser, prodUrl, qaUrl) {
   const play = await context.newPage();
   watchConsole(play, p);
   await play.goto(`${prodUrl}?level=1`, { waitUntil: 'load', timeout: 90000 });
-  await sleep(2100);
+  await sleep(6000); // картинки карты загружаются, затем камера летит от всей карты к рабочему виду (1,3 + 2,2 с)
   const rect = await play.evaluate(() => {
     const r = document.querySelector('canvas').getBoundingClientRect();
     return { left: r.left, top: r.top, width: r.width, height: r.height };
@@ -2113,32 +2113,32 @@ async function runProduction(browser, prodUrl, qaUrl) {
   const g = (x, y) => ({ x: rect.left + (x * rect.width) / W, y: rect.top + (y * rect.height) / H });
   const towerCell = GEO.center(...FREE.a);
   const cellG = { x: VIEW_CENTER.x + (towerCell.x - startCenterPx().x), y: VIEW_CENTER.y + (towerCell.y - startCenterPx().y) }; // приближение на старте = 1
-  // Появление башни ловим по изменению картинки вокруг клетки, а не по точному цвету рисунка (стиль основания меняется, пустая клетка почти того же цвета, что основание):
-  // точки лежат на светлой кромке основания (радиус 35,5 px мира), до постановки там фон карты. Эталон «до» снимается дважды: если точки менялись сами, проверка красная.
-  const ring = [];
-  for (let a = 100; a <= 260; a += 20) ring.push(g(cellG.x + 35.5 * Math.cos((a * Math.PI) / 180), cellG.y + 35.5 * Math.sin((a * Math.PI) / 180)));
-  const sampleRing = async () => samplePixels(play, await play.screenshot(), ring.map((q) => [q.x, q.y]));
+  // Появление башни ловим по изменению картинки во всей клетке (сетка точек внутри гнезда), а не по цвету или месту одной детали рисунка: стиль башен и клеток меняется. Эталон «до» снимается, когда башня
+  // уже выбрана (свободные клетки подсвечены), и дважды: если точки менялись сами, сравнению верить нельзя
+  const patch = [];
+  for (let dx = -24; dx <= 24; dx += 8) for (let dy = -24; dy <= 24; dy += 8) if (Math.hypot(dx, dy) <= 26) patch.push(g(cellG.x + dx, cellG.y + dy));
+  const samplePatch = async () => samplePixels(play, await play.screenshot(), patch.map((q) => [q.x, q.y]));
   const delta = (a, b) => Math.abs(a[0] - b[0]) + Math.abs(a[1] - b[1]) + Math.abs(a[2] - b[2]);
-  const beforePx = await sampleRing();
-  await sleep(250);
-  const before2Px = await sampleRing();
-  const stable = beforePx.filter((c, i) => delta(c, before2Px[i]) < 24).length;
   const btn = g(64, 662); // первая карточка башни (Таблетка) в нижней панели
   await play.touchscreen.tap(btn.x, btn.y);
-  await sleep(300);
+  await sleep(1500);
+  const beforePx = await samplePatch();
+  await sleep(250);
+  const before2Px = await samplePatch();
+  const stable = beforePx.filter((c, i) => delta(c, before2Px[i]) < 24).length;
   const cellPt = g(cellG.x, cellG.y);
   await play.touchscreen.tap(cellPt.x, cellPt.y);
-  // ждём не паузу, а само изменение картинки (до 60 с): башня появилась, когда не меньше 6 из 9 точек заметно изменили цвет
+  // ждём не паузу, а само изменение картинки (до 60 с): башня появилась, когда заметно изменила цвет хотя бы половина точек клетки
   let changed = 0;
   let afterPx = before2Px;
   const waitStart = Date.now();
   while (Date.now() - waitStart < 60000) {
-    afterPx = await sampleRing();
+    afterPx = await samplePatch();
     changed = afterPx.filter((c, i) => delta(c, before2Px[i]) >= 90).length;
-    if (changed >= 6) break;
+    if (changed >= patch.length / 2) break;
     await sleep(150);
   }
-  check(`${p} игра работает: выбрать башню на панели и тапнуть по клетке — башня появляется (картинка вокруг клетки изменилась)`, stable >= 8 && changed >= 6, `точек до постановки без изменений ${stable} из ${ring.length} (≥ 8), изменилось после ${changed} из ${ring.length} (≥ 6)`);
+  check(`${p} игра работает: выбрать башню на панели и тапнуть по клетке — башня появляется (картинка вокруг клетки изменилась)`, stable >= patch.length * 0.9 && changed >= patch.length / 2, `точек до постановки без изменений ${stable} из ${patch.length} (≥ 90 %), изменилось после ${changed} из ${patch.length} (≥ 50 %)`);
   await shot(play, 'production-tower');
   await play.close();
   GRAPH = savedWorld.graph;
@@ -2149,10 +2149,12 @@ async function runProduction(browser, prodUrl, qaUrl) {
 
   // Адрес с номером уровня не обходит блокировку: при пустом хранилище `?level=10` открывает главное меню, а не бой уровня 10. В игровой сборке нет интерфейса проверок,
   // поэтому, что открылось, узнаём по картинке: сетка точек 16 × 9 на снимке, число совпадений цвета с эталонами (меню — адрес без уровня, бой — `?level=1`).
+  // Сетка — по полосе кнопок меню (координаты игры): заставка меню живая, а кнопки неподвижны; в бою на этом месте поле и верх панели башен
+  const band = { x: 190, y: 585, w: 900, h: 50 };
   const gridOf = async (pg) => {
-    const vp = pg.viewportSize();
+    const k = pg.viewportSize().width / W;
     const pts = [];
-    for (let i = 0; i < 16; i++) for (let j = 0; j < 9; j++) pts.push([((i + 0.5) * vp.width) / 16, ((j + 0.5) * vp.height) / 9]);
+    for (let i = 0; i < 16; i++) for (let j = 0; j < 9; j++) pts.push([(band.x + ((i + 0.5) * band.w) / 16) * k, (band.y + ((j + 0.5) * band.h) / 9) * k]);
     return samplePixels(pg, await pg.screenshot(), pts);
   };
   const same = (a, b) => a.filter((c, i) => Math.abs(c[0] - b[i][0]) + Math.abs(c[1] - b[i][1]) + Math.abs(c[2] - b[i][2]) <= 24).length;
@@ -13585,11 +13587,16 @@ async function runMenuReset(browser, baseUrl) {
     let u = await app.ui();
     check(`${p} в меню очки ДНК из сохранения (${balanceText(77)}), кнопка «${readI18n('resetBtn')[li]}» внутри экрана слева, не налезает на «Настройки»`,
       u.texts.includes(balanceText(77)) && u.buttons.reset && insideScreen(u.buttons.reset) && u.buttons.reset.x < W / 2 && !overlaps(u.buttons.reset, u.buttons.settings), JSON.stringify({ texts: u.texts, reset: u.buttons.reset }));
-    // «Сбросить прогресс» не выделена: цвет — как у «Настроек» на той же высоте (заливка у левого края кнопки, вне надписи; «Альманах» — медальон без своей заливки)
+    // «Сбросить прогресс» не выделена: цвет надписи — как у «Настроек». Обе — одни надписи без заливки у края экрана, поэтому берём точки сеткой по надписи и из них самые светлые: это буквы
     const menuPng = await shot(page, `reset-menu-${deviceKey}-${lang}`);
-    const edge = (r) => app.g(r.x - r.w / 2 + 14, r.y);
-    const [resetFill, settingsFill] = await samplePixels(page, menuPng, [edge(u.buttons.reset), edge(u.buttons.settings)].map((q) => [q.x, q.y]));
-    check(`${p} кнопка «${readI18n('resetBtn')[li]}» того же цвета, что «${readI18n('settingsTitle')[li]}»`, resetFill.every((v, i) => Math.abs(v - settingsFill[i]) <= 6), `сброс ${resetFill.slice(0, 3)}, настройки ${settingsFill.slice(0, 3)}`);
+    const inkOf = async (r) => {
+      const points = [];
+      for (let x = r.x - r.w / 2 + 28; x < r.x + r.w / 2 - 28; x += 1.5) for (let y = r.y - 7; y <= r.y + 7; y += 1.5) points.push(app.g(x, y));
+      const px = (await samplePixels(page, menuPng, points.map((q) => [q.x, q.y]))).map((c) => c.slice(0, 3)).sort((a, b) => b[0] + b[1] + b[2] - a[0] - a[1] - a[2]);
+      return px[Math.round(px.length * 0.04)];
+    };
+    const [resetInk, settingsInk] = [await inkOf(u.buttons.reset), await inkOf(u.buttons.settings)];
+    check(`${p} кнопка «${readI18n('resetBtn')[li]}» того же цвета, что «${readI18n('settingsTitle')[li]}»`, resetInk.every((v, i) => Math.abs(v - settingsInk[i]) <= 24), `сброс ${resetInk}, настройки ${settingsInk}`);
     u = await openReset(u, 'окно подтверждения');
     // подложка под заголовком, текстом и кнопками непрозрачная: над солнцем «Играть» и золотыми дорогами она того же цвета, что у её края, где под ней тёмное поле
     const dialogPng = await shot(page, `reset-dialog-${deviceKey}-${lang}`);
