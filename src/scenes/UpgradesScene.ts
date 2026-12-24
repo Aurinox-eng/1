@@ -8,7 +8,7 @@ import { QA_MODE } from '../debug';
 import { exposeMetaDebug, buyNode, canBuy, dnaAtCap, isBranchOpen, isLevelBeaten, isLevelOpen, isNodeOpen, isRingOpen, markSeen, towerGateOpen, metaDna, metaLevel, networkRefund, nextNodeOf, nextPrice, nodeAvailable, nodeBought, nodeVisible, requirementMet, requirementOf, resetNetwork, towerNodeId, towerOwned, wasMet, type MetaScreenInfo } from '../meta';
 import { medicineArt } from '../objects/Tower';
 import { NET, nodeKey } from '../treeNet';
-import { num, t, type TextKey } from '../i18n';
+import { num, seconds, t, type TextKey } from '../i18n';
 import { purchaseResult, strengthenedBy } from '../purchaseEffect';
 import { maxLevel, UPGRADE_IDS, type UpgradeId } from '../save';
 import { sfx } from '../sound';
@@ -69,9 +69,9 @@ const INFO_EFFECTS: ReadonlySet<UpgradeEffect> = new Set(['tower', 'key', 'fever
 
 /** Числа для строк узлов-«включателей»: из config.ts, чтобы текст не разошёлся с игрой. */
 const INFO_VARS: Partial<Record<UpgradeId, () => Record<string, string | number>>> = {
-  fever: () => ({ sec: num(CONFIG.abilities.fever.durationSec), every: num(CONFIG.abilities.fever.rechargeSec) }),
+  fever: () => ({ sec: seconds(CONFIG.abilities.fever.durationSec), every: seconds(CONFIG.abilities.fever.rechargeSec) }),
   fizzKey: () => ({ n: CONFIG.keyNodes.fizz.shards, pct: Math.round(CONFIG.keyNodes.fizz.damageShare * 100) }),
-  syringeKey: () => ({ sec: num(CONFIG.keyNodes.syringe.armorBreakSec) }),
+  syringeKey: () => ({ sec: seconds(CONFIG.keyNodes.syringe.armorBreakSec) }),
   vaccineKey: () => ({ kills: CONFIG.keyNodes.vaccine.kills, was: CONFIG.vaccine.memoryKills, mul: num(CONFIG.vaccine.memoryMul) }),
 };
 

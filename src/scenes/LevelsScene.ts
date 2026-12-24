@@ -38,7 +38,7 @@ const TEXT_LIMIT = DETAIL.y + DETAIL.h - 18;
 let chosen: { level: number; far: number } | null = null;
 
 /** Число и единица не расходятся по строкам: «20 %», «8 с» (неразрывный пробел). */
-const keepUnits = (text: string): string => text.replace(/(\d) (?=(%|с|s)(\s|$|,))/g, '$1\u00a0');
+const keepUnits = (text: string): string => text.replace(/(\d) (?=(%|с|s|секунд[ыу]?|seconds?)(\s|$|,))/g, '$1\u00a0');
 
 function farthestOpen(): number {
   let far = 1;

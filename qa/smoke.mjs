@@ -1468,6 +1468,9 @@ function runNames() {
   // решение владельца 24 декабря 2026: в текстах игры нет ни длинных, ни коротких тире, фразы строятся без них; точек с запятой тоже нет
   const dashed = [...src.matchAll(/^\s+(\w+): (?:'([^']*)'|"([^"]*)"),$/gm)].filter((m) => /[—–;]/.test(m[2] ?? m[3]));
   check('[тексты игры] нет тире и точек с запятой', dashed.length === 0, dashed.map((m) => `${m[1]}: «${m[2] ?? m[3]}»`).join('; '));
+  // «каждые 20 с всех бактерий» читается как опечатка: внутри фразы секунды пишутся словом (`seconds` в i18n.ts), сокращение остаётся в строках чисел («Пауза 1,5 с»)
+  const cut = [...src.matchAll(/^\s+(\w+): (?:'([^']*)'|"([^"]*)"),$/gm)].filter((m) => /[\d}] [сs] [а-яёa-z]/.test(m[2] ?? m[3]));
+  check('[тексты игры] секунды внутри фразы написаны словом', cut.length === 0, cut.map((m) => `${m[1]}: «${m[2] ?? m[3]}»`).join('; '));
 }
 
 async function runRules(browser, baseUrl) {
@@ -10424,7 +10427,7 @@ async function mutationPass(game, id, o0, o1, main, pool) {
     let bad = statsDiff(tw.stats, expectedStats(id, level, picks));
     note1(`ур.${level} до выбора: числа`, bad.length === 0, bad.join(', '));
     if ((level === l0 || level === l1) && want !== null) {
-      // обоих вариантов у башни ещё нет, поэтому каждый что-то меняет (24 декабря 2026: у 17 мутаций карточка писала «без изменений»)
+      // обоих вариантов у башни ещё нет, поэтому каждый что-то меняет (24 декабря 2026: у 16 мутаций карточка писала «без изменений»)
       const { changes } = st.ui.card.lines;
       note1(`ур.${level}: у нового варианта нет строки «${useless}»`, changes.length === 2 && !changes.includes(useless), JSON.stringify(changes));
       const index = want === 0 ? o0 : o1;

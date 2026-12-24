@@ -1,5 +1,5 @@
 import { CONFIG } from './config';
-import { num, t } from './i18n';
+import { num, seconds, t } from './i18n';
 import { LEVEL_WAVES, QA_CONDITION } from './debug';
 
 /**
@@ -228,7 +228,7 @@ export function conditionLine(id: ConditionId): string {
     return t('condSwelling', { price: Math.round((priceMul - 1) * 100), reward: Math.round((rewardMul - 1) * 100) });
   }
   if (id === 'crust') return t('condCrust', { armor: num(CONFIG.conditions.crust.armorMul), coins: CONFIG.conditions.crust.startCoins });
-  if (id === 'sneeze') return t('condSneeze', { sec: CONFIG.conditions.sneeze.everySec });
+  if (id === 'sneeze') return t('condSneeze', { sec: seconds(CONFIG.conditions.sneeze.everySec) });
   if (id === 'breath') return t('condBreath', { n: CONFIG.conditions.breath.every, mul: CONFIG.conditions.breath.countMul });
   if (id === 'acidic') return t('condAcidic', { mul: Math.round(1 / CONFIG.conditions.acidic.puddleSecMul) });
   if (id === 'hunger') return t('condHunger', { reward: Math.round((1 - CONFIG.conditions.hunger.rewardMul) * 100), coins: CONFIG.conditions.hunger.startCoins });
@@ -248,7 +248,7 @@ export function conditionLine(id: ConditionId): string {
   if (id === 'arrhythmia') return t('condArrhythmia', { min: CONFIG.conditions.arrhythmia.pauseMinSec, max: CONFIG.conditions.arrhythmia.pauseMaxSec });
   if (id === 'tachycardia') return t('condTachycardia', { pct: Math.round((CONFIG.conditions.tachycardia.speedMul - 1) * 100), coins: Math.round((CONFIG.conditions.tachycardia.rewardMul - 1) * 100) });
   if (id === 'barrier') return t('condBarrier', { n: CONFIG.conditions.barrier.waves, pct: Math.round((1 - CONFIG.conditions.barrier.damageMul) * 100) });
-  if (id === 'migraine') return t('condMigraine', { every: CONFIG.conditions.migraine.everySec, sec: CONFIG.conditions.migraine.sec });
+  if (id === 'migraine') return t('condMigraine', { every: seconds(CONFIG.conditions.migraine.everySec), sec: seconds(CONFIG.conditions.migraine.sec) });
   if (id === 'fracture') return t('condFracture', { pct: Math.round((1 - CONFIG.conditions.fracture.startCoinsMul) * 100) });
   return t('condNoSell');
 }
