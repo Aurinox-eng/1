@@ -16,7 +16,7 @@ import fs from 'node:fs';
 const SMOKE = 'qa/smoke.mjs';
 const groups = JSON.parse(fs.readFileSync('.github/smoke-groups.json', 'utf8'));
 const allScenarios = [...new Set(groups.flatMap((g) => g.scenarios.split(/\s+/).filter(Boolean)))];
-const git = (...a) => execFileSync('git', a, { encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] });
+const git = (...a) => execFileSync('git', a, { encoding: 'utf8', maxBuffer: 64 * 1024 * 1024, stdio: ['ignore', 'pipe', 'pipe'] });
 
 /** Изменения, которые на проверки не влияют (как paths-ignore в checks.yml). */
 const IGNORED = [/^docs\//, /\.md$/, /^\.github\/workflows\/(preview|pages)\.yml$/, /^\.github\/scripts\/publish-pages\.sh$/];

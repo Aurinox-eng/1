@@ -25,6 +25,20 @@ export const CH8_BOSS_ART: Partial<Record<BossId, 'fougasse' | 'leech' | 'sucker
 export const CH9_BOSS_ART: Partial<Record<BossId, 'guide' | 'labyrinth'>> = { guide: 'guide', labyrinth: 'labyrinth' };
 /** Боссы главы 10 со своим рисунком тела по листу главы (`chapter10Art.ts`). */
 export const CH10_BOSS_ART: Partial<Record<BossId, 'shell' | 'chameleon' | 'turncoat'>> = { shell: 'shell', chameleon: 'chameleon', turncoat: 'turncoat' };
+/** Боссы главы 11 со своим рисунком тела по листу главы (`chapter11Art.ts`). */
+export const CH11_BOSS_ART: Partial<Record<BossId, 'deep' | 'clot'>> = { deep: 'deep', clot: 'clot' };
+
+/** Боссы главы 12 со своим рисунком тела по листу главы (`chapter12Art.ts`). */
+export const CH12_BOSS_ART: Partial<Record<BossId, 'bastion' | 'citadel'>> = { bastion: 'bastion', citadel: 'citadel' };
+
+/** Боссы главы 15 со своим рисунком тела по листу главы (`chapter15Art.ts`). */
+export const CH15_BOSS_ART: Partial<Record<BossId, 'vulture' | 'mind'>> = { vulture: 'vulture', mind: 'mind' };
+
+/** Боссы главы 14 со своим рисунком тела по листу главы (`chapter14Art.ts`). */
+export const CH14_BOSS_ART: Partial<Record<BossId, 'clutch' | 'colossus' | 'motor'>> = { clutch: 'clutch', colossus: 'colossus', motor: 'motor' };
+
+/** Боссы главы 13 со своим рисунком тела по листу главы (`chapter13Art.ts`). */
+export const CH13_BOSS_ART: Partial<Record<BossId, 'mole' | 'bonebreaker'>> = { mole: 'mole', bonebreaker: 'bonebreaker' };
 
 export const BOSS_TINT: Partial<Record<BossId, number>> = {
   swarmQueen: 0xb8f4ec,

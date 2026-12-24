@@ -27,7 +27,7 @@ on:
         type: string
         default: ''
       lanes:
-        description: 'Сколько дорожек (независимых игроков), 1–10'
+        description: 'Сколько дорожек (независимых игроков), 1–12'
         type: string
         default: '6'
       k:
@@ -35,7 +35,7 @@ on:
         type: string
         default: '8'
       to_level:
-        description: 'До какого уровня идти (1–20; для проверки цепочки — 2)'
+        description: 'До какого уровня идти (1–30; для проверки цепочки — 2)'
         type: string
         default: '10'
       speed:
@@ -618,9 +618,249 @@ jobs:
       max_parallel: ${{ needs.plan.outputs.max_parallel }}
       norender: ${{ inputs.norender || '1' }}
 
+  l21:
+    name: Уровень 21
+    needs: [plan, l20]
+    if: ${{ !cancelled() && needs.plan.result == 'success' && (needs.l20.result == 'success' || needs.l20.result == 'skipped') && fromJSON(needs.plan.outputs.to_level) >= 21 && fromJSON(needs.plan.outputs.from_level) <= 21 }}
+    uses: ./.github/workflows/ladder-level.yml
+    with:
+      level: 21
+      state_run: ${{ needs.plan.outputs.from_level == '21' && needs.plan.outputs.state_run || '' }}
+      prev: 20
+      sha: ${{ needs.plan.outputs.sha }}
+      profile: ${{ needs.plan.outputs.profile }}
+      mut: ${{ needs.plan.outputs.mut }}
+      lanes_json: ${{ needs.plan.outputs.lanes }}
+      k: ${{ needs.plan.outputs.k }}
+      speed: ${{ needs.plan.outputs.speed }}
+      cfg: ${{ needs.plan.outputs.cfg }}
+      farm: ${{ needs.plan.outputs.farm }}
+      max_real_sec: ${{ needs.plan.outputs.max_real_sec }}
+      k_total: ${{ needs.plan.outputs.k_total }}
+      chunked: ${{ needs.plan.outputs.chunked }}
+      budget_sec: ${{ inputs.budget_sec || '19800' }}
+      max_parallel: ${{ needs.plan.outputs.max_parallel }}
+      norender: ${{ inputs.norender || '1' }}
+
+  l22:
+    name: Уровень 22
+    needs: [plan, l21]
+    if: ${{ !cancelled() && needs.plan.result == 'success' && (needs.l21.result == 'success' || needs.l21.result == 'skipped') && fromJSON(needs.plan.outputs.to_level) >= 22 && fromJSON(needs.plan.outputs.from_level) <= 22 }}
+    uses: ./.github/workflows/ladder-level.yml
+    with:
+      level: 22
+      state_run: ${{ needs.plan.outputs.from_level == '22' && needs.plan.outputs.state_run || '' }}
+      prev: 21
+      sha: ${{ needs.plan.outputs.sha }}
+      profile: ${{ needs.plan.outputs.profile }}
+      mut: ${{ needs.plan.outputs.mut }}
+      lanes_json: ${{ needs.plan.outputs.lanes }}
+      k: ${{ needs.plan.outputs.k }}
+      speed: ${{ needs.plan.outputs.speed }}
+      cfg: ${{ needs.plan.outputs.cfg }}
+      farm: ${{ needs.plan.outputs.farm }}
+      max_real_sec: ${{ needs.plan.outputs.max_real_sec }}
+      k_total: ${{ needs.plan.outputs.k_total }}
+      chunked: ${{ needs.plan.outputs.chunked }}
+      budget_sec: ${{ inputs.budget_sec || '19800' }}
+      max_parallel: ${{ needs.plan.outputs.max_parallel }}
+      norender: ${{ inputs.norender || '1' }}
+
+  l23:
+    name: Уровень 23
+    needs: [plan, l22]
+    if: ${{ !cancelled() && needs.plan.result == 'success' && (needs.l22.result == 'success' || needs.l22.result == 'skipped') && fromJSON(needs.plan.outputs.to_level) >= 23 && fromJSON(needs.plan.outputs.from_level) <= 23 }}
+    uses: ./.github/workflows/ladder-level.yml
+    with:
+      level: 23
+      state_run: ${{ needs.plan.outputs.from_level == '23' && needs.plan.outputs.state_run || '' }}
+      prev: 22
+      sha: ${{ needs.plan.outputs.sha }}
+      profile: ${{ needs.plan.outputs.profile }}
+      mut: ${{ needs.plan.outputs.mut }}
+      lanes_json: ${{ needs.plan.outputs.lanes }}
+      k: ${{ needs.plan.outputs.k }}
+      speed: ${{ needs.plan.outputs.speed }}
+      cfg: ${{ needs.plan.outputs.cfg }}
+      farm: ${{ needs.plan.outputs.farm }}
+      max_real_sec: ${{ needs.plan.outputs.max_real_sec }}
+      k_total: ${{ needs.plan.outputs.k_total }}
+      chunked: ${{ needs.plan.outputs.chunked }}
+      budget_sec: ${{ inputs.budget_sec || '19800' }}
+      max_parallel: ${{ needs.plan.outputs.max_parallel }}
+      norender: ${{ inputs.norender || '1' }}
+
+  l24:
+    name: Уровень 24
+    needs: [plan, l23]
+    if: ${{ !cancelled() && needs.plan.result == 'success' && (needs.l23.result == 'success' || needs.l23.result == 'skipped') && fromJSON(needs.plan.outputs.to_level) >= 24 && fromJSON(needs.plan.outputs.from_level) <= 24 }}
+    uses: ./.github/workflows/ladder-level.yml
+    with:
+      level: 24
+      state_run: ${{ needs.plan.outputs.from_level == '24' && needs.plan.outputs.state_run || '' }}
+      prev: 23
+      sha: ${{ needs.plan.outputs.sha }}
+      profile: ${{ needs.plan.outputs.profile }}
+      mut: ${{ needs.plan.outputs.mut }}
+      lanes_json: ${{ needs.plan.outputs.lanes }}
+      k: ${{ needs.plan.outputs.k }}
+      speed: ${{ needs.plan.outputs.speed }}
+      cfg: ${{ needs.plan.outputs.cfg }}
+      farm: ${{ needs.plan.outputs.farm }}
+      max_real_sec: ${{ needs.plan.outputs.max_real_sec }}
+      k_total: ${{ needs.plan.outputs.k_total }}
+      chunked: ${{ needs.plan.outputs.chunked }}
+      budget_sec: ${{ inputs.budget_sec || '19800' }}
+      max_parallel: ${{ needs.plan.outputs.max_parallel }}
+      norender: ${{ inputs.norender || '1' }}
+
+  l25:
+    name: Уровень 25
+    needs: [plan, l24]
+    if: ${{ !cancelled() && needs.plan.result == 'success' && (needs.l24.result == 'success' || needs.l24.result == 'skipped') && fromJSON(needs.plan.outputs.to_level) >= 25 && fromJSON(needs.plan.outputs.from_level) <= 25 }}
+    uses: ./.github/workflows/ladder-level.yml
+    with:
+      level: 25
+      state_run: ${{ needs.plan.outputs.from_level == '25' && needs.plan.outputs.state_run || '' }}
+      prev: 24
+      sha: ${{ needs.plan.outputs.sha }}
+      profile: ${{ needs.plan.outputs.profile }}
+      mut: ${{ needs.plan.outputs.mut }}
+      lanes_json: ${{ needs.plan.outputs.lanes }}
+      k: ${{ needs.plan.outputs.k }}
+      speed: ${{ needs.plan.outputs.speed }}
+      cfg: ${{ needs.plan.outputs.cfg }}
+      farm: ${{ needs.plan.outputs.farm }}
+      max_real_sec: ${{ needs.plan.outputs.max_real_sec }}
+      k_total: ${{ needs.plan.outputs.k_total }}
+      chunked: ${{ needs.plan.outputs.chunked }}
+      budget_sec: ${{ inputs.budget_sec || '19800' }}
+      max_parallel: ${{ needs.plan.outputs.max_parallel }}
+      norender: ${{ inputs.norender || '1' }}
+
+  l26:
+    name: Уровень 26
+    needs: [plan, l25]
+    if: ${{ !cancelled() && needs.plan.result == 'success' && (needs.l25.result == 'success' || needs.l25.result == 'skipped') && fromJSON(needs.plan.outputs.to_level) >= 26 && fromJSON(needs.plan.outputs.from_level) <= 26 }}
+    uses: ./.github/workflows/ladder-level.yml
+    with:
+      level: 26
+      state_run: ${{ needs.plan.outputs.from_level == '26' && needs.plan.outputs.state_run || '' }}
+      prev: 25
+      sha: ${{ needs.plan.outputs.sha }}
+      profile: ${{ needs.plan.outputs.profile }}
+      mut: ${{ needs.plan.outputs.mut }}
+      lanes_json: ${{ needs.plan.outputs.lanes }}
+      k: ${{ needs.plan.outputs.k }}
+      speed: ${{ needs.plan.outputs.speed }}
+      cfg: ${{ needs.plan.outputs.cfg }}
+      farm: ${{ needs.plan.outputs.farm }}
+      max_real_sec: ${{ needs.plan.outputs.max_real_sec }}
+      k_total: ${{ needs.plan.outputs.k_total }}
+      chunked: ${{ needs.plan.outputs.chunked }}
+      budget_sec: ${{ inputs.budget_sec || '19800' }}
+      max_parallel: ${{ needs.plan.outputs.max_parallel }}
+      norender: ${{ inputs.norender || '1' }}
+
+  l27:
+    name: Уровень 27
+    needs: [plan, l26]
+    if: ${{ !cancelled() && needs.plan.result == 'success' && (needs.l26.result == 'success' || needs.l26.result == 'skipped') && fromJSON(needs.plan.outputs.to_level) >= 27 && fromJSON(needs.plan.outputs.from_level) <= 27 }}
+    uses: ./.github/workflows/ladder-level.yml
+    with:
+      level: 27
+      state_run: ${{ needs.plan.outputs.from_level == '27' && needs.plan.outputs.state_run || '' }}
+      prev: 26
+      sha: ${{ needs.plan.outputs.sha }}
+      profile: ${{ needs.plan.outputs.profile }}
+      mut: ${{ needs.plan.outputs.mut }}
+      lanes_json: ${{ needs.plan.outputs.lanes }}
+      k: ${{ needs.plan.outputs.k }}
+      speed: ${{ needs.plan.outputs.speed }}
+      cfg: ${{ needs.plan.outputs.cfg }}
+      farm: ${{ needs.plan.outputs.farm }}
+      max_real_sec: ${{ needs.plan.outputs.max_real_sec }}
+      k_total: ${{ needs.plan.outputs.k_total }}
+      chunked: ${{ needs.plan.outputs.chunked }}
+      budget_sec: ${{ inputs.budget_sec || '19800' }}
+      max_parallel: ${{ needs.plan.outputs.max_parallel }}
+      norender: ${{ inputs.norender || '1' }}
+
+  l28:
+    name: Уровень 28
+    needs: [plan, l27]
+    if: ${{ !cancelled() && needs.plan.result == 'success' && (needs.l27.result == 'success' || needs.l27.result == 'skipped') && fromJSON(needs.plan.outputs.to_level) >= 28 && fromJSON(needs.plan.outputs.from_level) <= 28 }}
+    uses: ./.github/workflows/ladder-level.yml
+    with:
+      level: 28
+      state_run: ${{ needs.plan.outputs.from_level == '28' && needs.plan.outputs.state_run || '' }}
+      prev: 27
+      sha: ${{ needs.plan.outputs.sha }}
+      profile: ${{ needs.plan.outputs.profile }}
+      mut: ${{ needs.plan.outputs.mut }}
+      lanes_json: ${{ needs.plan.outputs.lanes }}
+      k: ${{ needs.plan.outputs.k }}
+      speed: ${{ needs.plan.outputs.speed }}
+      cfg: ${{ needs.plan.outputs.cfg }}
+      farm: ${{ needs.plan.outputs.farm }}
+      max_real_sec: ${{ needs.plan.outputs.max_real_sec }}
+      k_total: ${{ needs.plan.outputs.k_total }}
+      chunked: ${{ needs.plan.outputs.chunked }}
+      budget_sec: ${{ inputs.budget_sec || '19800' }}
+      max_parallel: ${{ needs.plan.outputs.max_parallel }}
+      norender: ${{ inputs.norender || '1' }}
+
+  l29:
+    name: Уровень 29
+    needs: [plan, l28]
+    if: ${{ !cancelled() && needs.plan.result == 'success' && (needs.l28.result == 'success' || needs.l28.result == 'skipped') && fromJSON(needs.plan.outputs.to_level) >= 29 && fromJSON(needs.plan.outputs.from_level) <= 29 }}
+    uses: ./.github/workflows/ladder-level.yml
+    with:
+      level: 29
+      state_run: ${{ needs.plan.outputs.from_level == '29' && needs.plan.outputs.state_run || '' }}
+      prev: 28
+      sha: ${{ needs.plan.outputs.sha }}
+      profile: ${{ needs.plan.outputs.profile }}
+      mut: ${{ needs.plan.outputs.mut }}
+      lanes_json: ${{ needs.plan.outputs.lanes }}
+      k: ${{ needs.plan.outputs.k }}
+      speed: ${{ needs.plan.outputs.speed }}
+      cfg: ${{ needs.plan.outputs.cfg }}
+      farm: ${{ needs.plan.outputs.farm }}
+      max_real_sec: ${{ needs.plan.outputs.max_real_sec }}
+      k_total: ${{ needs.plan.outputs.k_total }}
+      chunked: ${{ needs.plan.outputs.chunked }}
+      budget_sec: ${{ inputs.budget_sec || '19800' }}
+      max_parallel: ${{ needs.plan.outputs.max_parallel }}
+      norender: ${{ inputs.norender || '1' }}
+
+  l30:
+    name: Уровень 30
+    needs: [plan, l29]
+    if: ${{ !cancelled() && needs.plan.result == 'success' && (needs.l29.result == 'success' || needs.l29.result == 'skipped') && fromJSON(needs.plan.outputs.to_level) >= 30 && fromJSON(needs.plan.outputs.from_level) <= 30 }}
+    uses: ./.github/workflows/ladder-level.yml
+    with:
+      level: 30
+      state_run: ${{ needs.plan.outputs.from_level == '30' && needs.plan.outputs.state_run || '' }}
+      prev: 29
+      sha: ${{ needs.plan.outputs.sha }}
+      profile: ${{ needs.plan.outputs.profile }}
+      mut: ${{ needs.plan.outputs.mut }}
+      lanes_json: ${{ needs.plan.outputs.lanes }}
+      k: ${{ needs.plan.outputs.k }}
+      speed: ${{ needs.plan.outputs.speed }}
+      cfg: ${{ needs.plan.outputs.cfg }}
+      farm: ${{ needs.plan.outputs.farm }}
+      max_real_sec: ${{ needs.plan.outputs.max_real_sec }}
+      k_total: ${{ needs.plan.outputs.k_total }}
+      chunked: ${{ needs.plan.outputs.chunked }}
+      budget_sec: ${{ inputs.budget_sec || '19800' }}
+      max_parallel: ${{ needs.plan.outputs.max_parallel }}
+      norender: ${{ inputs.norender || '1' }}
+
   report:
     name: Итоговая таблица
-    needs: [plan, l01, l02, l03, l04, l05, l06, l07, l08, l09, l10, l11, l12, l13, l14, l15, l16, l17, l18, l19, l20]
+    needs: [plan, l01, l02, l03, l04, l05, l06, l07, l08, l09, l10, l11, l12, l13, l14, l15, l16, l17, l18, l19, l20, l21, l22, l23, l24, l25, l26, l27, l28, l29, l30]
     # Таблица собирается, даже если часть уровней упала или пропущена
     if: ${{ always() && needs.plan.result == 'success' }}
     runs-on: ubuntu-latest

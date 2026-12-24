@@ -1,10 +1,14 @@
 import Phaser from 'phaser';
+import { artImage, bakeCanvasArt, squareBox } from '../art';
+import { COLOR, paintNucleus } from '../atomParts';
 import { CONFIG } from '../config';
 import { QA_MODE } from '../debug';
+import { fullscreenAvailable, fullscreenOn, onFullscreenChange, toggleFullscreen } from '../fullscreen';
 import { t } from '../i18n';
 import { clampVolume, setCalm, setMusic, setVolume, settings } from '../settings';
 import { sfx } from '../sound';
-import { COLORS, FONT, TEXT_COLORS } from '../theme';
+import { FONT, TEXT_COLORS } from '../theme';
+import { buttonImage, panelImage, roundImage, SHADE } from './skin';
 
 const { width: W, height: H } = CONFIG.screen;
 
@@ -22,6 +26,8 @@ export interface SettingsInfo {
   volume: number;
   music: number;
   calm: boolean;
+  /** Включён ли полный экран. */
+  fullscreen: boolean;
   /** Громкость шины музыки сейчас (null — звук ещё не запущен). */
   musicGain: number | null;
   /** Громкость общего усилителя звука сейчас (null — звук ещё не запущен), сколько звуков сыграно, выключен ли звук. */
@@ -38,6 +44,8 @@ export interface SettingsInfo {
     musicPlus?: Rect;
     musicTrack?: Rect & { x0: number; x1: number };
     calm?: Rect;
+    /** «На весь экран»: нет, если браузер не поддерживает полный экран. */
+    fullscreen?: Rect;
   };
   /** Надписи окна. */
   texts: string[];
@@ -62,24 +70,38 @@ const HIT = 84;
 const TRACK = { x0: LEFT + HIT + 24, x1: RIGHT - HIT - 24, h: 12, knob: 24 };
 /** Переключатель «Без вспышек и тряски». */
 const SWITCH = { w: 112, h: 56 };
+/** Нижние кнопки: «На весь экран» и «Закрыть» рядом; без первой «Закрыть» стоит по центру. */
+const BOTTOM = { w: 320, h: 80, gap: 20 };
+
+/** Металл и стекло полос и переключателя — как у рам окна. */
+const SKIN = { glass: 0x0a0d18, bronze: 0x94804f, gold: 0xe9bd68, green: 0x1f6d4c, cream: 0xfff6dc, dust: 0xa7adbd };
+
+/** Ручка ползунка: маленькое солнце. */
+function knobImage(scene: Phaser.Scene, y: number): Phaser.GameObjects.Image {
+  const r = TRACK.knob * 0.72;
+  const box = squareBox(r * 4.2);
+  return artImage(scene, bakeCanvasArt(scene, 'settings-knob', box, (c) => paintNucleus(c, r, 1), 1), box).setPosition(TRACK.x0, y);
+}
 
 let current: SettingsWindow | null = null;
 
 if (QA_MODE) {
   window.__pvbSettings = {
     get: () =>
-      current?.info() ?? { open: false, volume: settings.volume, music: settings.music, calm: settings.calm, gain: sfx.gain, musicGain: sfx.musicGain, played: sfx.played, muted: sfx.muted, rects: {}, texts: [] },
+      current?.info() ?? { open: false, volume: settings.volume, music: settings.music, calm: settings.calm, fullscreen: fullscreenOn(), gain: sfx.gain, musicGain: sfx.musicGain, played: sfx.played, muted: sfx.muted, rects: {}, texts: [] },
   };
 }
 
 /**
  * Окно «Настройки» (этап 8, пп. 2–4; решение владельца 20 ноября 2026, сообщение 1, п. 6): громкость — ползунок 0–100 % шагом 10 % с кнопками «−» и «+», переключатель «Без вспышек и тряски»,
- * строка клавиш и «Закрыть». Открывается из главного меню и из паузы (вместо прежней кнопки «Звук»). Затемнение на весь экран глушит нажатия под окном и не пропускает их к сцене
+ * строка клавиш, «На весь экран» (решение владельца 22 декабря 2026, сообщение N, п. 6) и «Закрыть». Открывается из главного меню и из паузы (вместо прежней кнопки «Звук»). Затемнение на весь экран глушит нажатия под окном и не пропускает их к сцене
  * (на паузе тап по свободному месту не продолжает игру, пока окно открыто). Вид — как у окна сброса прогресса и паузы.
  */
 export class SettingsWindow {
   private readonly box: Phaser.GameObjects.Container;
   private readonly sliderGfx: Phaser.GameObjects.Graphics;
+  private readonly volumeKnob: Phaser.GameObjects.Image;
+  private readonly musicKnob: Phaser.GameObjects.Image;
   private readonly switchGfx: Phaser.GameObjects.Graphics;
   private readonly valueText: Phaser.GameObjects.Text;
   private readonly musicGfx: Phaser.GameObjects.Graphics;
@@ -91,6 +113,9 @@ export class SettingsWindow {
   /** Указатель, который тянет ползунок (null — никто). */
   private dragId: number | null = null;
   private closed = false;
+  /** Кнопка «На весь экран» (null — браузер полный экран не поддерживает) и отписка от смены режима. */
+  private full: { on: Phaser.GameObjects.Image; off: Phaser.GameObjects.Image } | null = null;
+  private readonly offFullscreen: () => void;
 
   constructor(
     private readonly scene: Phaser.Scene,
@@ -101,22 +126,23 @@ export class SettingsWindow {
     current = this;
     const stop = (event: Phaser.Types.Input.EventData): void => event.stopPropagation();
     const items: Phaser.GameObjects.GameObject[] = [];
-    items.push(scene.add.rectangle(W / 2, H / 2, W, H, 0x000000, 0.82));
+    items.push(scene.add.rectangle(W / 2, H / 2, W, H, SHADE.color, SHADE.alpha));
     items.push(
       scene.add
         .zone(W / 2, H / 2, W, H)
         .setInteractive()
         .on('pointerdown', (_p: Phaser.Input.Pointer, _x: number, _y: number, e: Phaser.Types.Input.EventData) => stop(e)),
     );
-    items.push(scene.add.rectangle(PLATE.x, PLATE.y, PLATE.w, PLATE.h, COLORS.panel, 1).setStrokeStyle(4, COLORS.panelLine, 1));
-    items.push(this.label(PLATE.x, ROW.title, t('settingsTitle'), 52, TEXT_COLORS.accent, 0.5));
+    items.push(panelImage(scene, PLATE.x - PLATE.w / 2, PLATE.y - PLATE.h / 2, PLATE.w, PLATE.h, [ROW.title + 40 - (PLATE.y - PLATE.h / 2)]));
+    items.push(this.label(PLATE.x, ROW.title, t('settingsTitle'), 46, COLOR.gold, 0.5));
 
     // Громкость: подпись слева, значение справа; ниже «−», ползунок, «+»
     items.push(this.label(LEFT, ROW.volume, t('settingsVolume'), 34, TEXT_COLORS.main, 0));
-    this.valueText = this.label(RIGHT, ROW.volume, '', 34, TEXT_COLORS.accent, 1);
+    this.valueText = this.label(RIGHT, ROW.volume, '', 34, COLOR.gold, 1);
     items.push(this.valueText);
     this.sliderGfx = scene.add.graphics();
-    items.push(this.sliderGfx);
+    this.volumeKnob = knobImage(scene, ROW.slider);
+    items.push(this.sliderGfx, this.volumeKnob);
     const step = CONFIG.settings.volumeStep;
     items.push(...this.roundButton(LEFT + HIT / 2, ROW.slider, '−', 'minus', () => this.changeVolume(settings.volume - step)));
     items.push(...this.roundButton(RIGHT - HIT / 2, ROW.slider, '+', 'plus', () => this.changeVolume(settings.volume + step)));
@@ -135,10 +161,11 @@ export class SettingsWindow {
 
     // Музыка: такой же ползунок
     items.push(this.label(LEFT, ROW.music, t('settingsMusic'), 34, TEXT_COLORS.main, 0));
-    this.musicText = this.label(RIGHT, ROW.music, '', 34, TEXT_COLORS.accent, 1);
+    this.musicText = this.label(RIGHT, ROW.music, '', 34, COLOR.gold, 1);
     items.push(this.musicText);
     this.musicGfx = scene.add.graphics();
-    items.push(this.musicGfx);
+    this.musicKnob = knobImage(scene, ROW.musicSlider);
+    items.push(this.musicGfx, this.musicKnob);
     items.push(...this.roundButton(LEFT + HIT / 2, ROW.musicSlider, '−', 'musicMinus', () => this.changeMusic(settings.music - step)));
     items.push(...this.roundButton(RIGHT - HIT / 2, ROW.musicSlider, '+', 'musicPlus', () => this.changeMusic(settings.music + step)));
     items.push(
@@ -179,12 +206,40 @@ export class SettingsWindow {
     const keys = this.label(PLATE.x, ROW.keys, t('settingsKeys'), 24, TEXT_COLORS.soft, 0.5).setWordWrapWidth(PLATE.w - 50).setAlign('center');
     items.push(keys);
 
+    // «На весь экран»: включает и возвращает обычный экран
+    const full = fullscreenAvailable();
+    const shift = full ? (BOTTOM.w + BOTTOM.gap) / 2 : 0;
+    if (full) {
+      const r: Rect = { x: PLATE.x - shift, y: ROW.close, w: BOTTOM.w, h: BOTTOM.h };
+      this.full = { on: buttonImage(scene, r, 'go'), off: buttonImage(scene, r, 'calm') };
+      let downId: number | null = null;
+      items.push(
+        this.full.on,
+        this.full.off,
+        this.label(r.x, r.y, t('settingsFullscreen'), 34, TEXT_COLORS.main, 0.5),
+        scene.add
+          .zone(r.x, r.y, r.w, r.h)
+          .setInteractive({ useHandCursor: true })
+          .on('pointerdown', (pointer: Phaser.Input.Pointer, _x: number, _y: number, e: Phaser.Types.Input.EventData) => {
+            stop(e);
+            downId = pointer.id;
+            sfx.uiTap();
+          })
+          .on('pointerout', () => (downId = null))
+          // по отпусканию: касание браузер считает действием игрока, только когда палец поднят
+          .on('pointerup', (pointer: Phaser.Input.Pointer) => {
+            if (pointer.id !== downId) return;
+            downId = null;
+            void toggleFullscreen().then(() => this.redraw());
+          }),
+      );
+      this.rects.fullscreen = r;
+    }
+    this.offFullscreen = onFullscreenChange(() => this.redraw());
+
     // «Закрыть»
-    const close: Rect = { x: PLATE.x, y: ROW.close, w: 320, h: 80 };
-    const g = scene.add.graphics();
-    g.fillStyle(0x2a3550, 1).fillRoundedRect(close.x - close.w / 2, close.y - close.h / 2, close.w, close.h, 18);
-    g.lineStyle(4, 0x4a5c82, 1).strokeRoundedRect(close.x - close.w / 2, close.y - close.h / 2, close.w, close.h, 18);
-    items.push(g, this.label(close.x, close.y, t('settingsClose'), 34, TEXT_COLORS.main, 0.5));
+    const close: Rect = { x: PLATE.x + shift, y: ROW.close, w: BOTTOM.w, h: BOTTOM.h };
+    items.push(buttonImage(scene, close, 'calm'), this.label(close.x, close.y, t('settingsClose'), 34, TEXT_COLORS.main, 0.5));
     items.push(
       scene.add
         .zone(close.x, close.y, close.w, close.h)
@@ -211,6 +266,7 @@ export class SettingsWindow {
     if (this.closed) return;
     this.closed = true;
     if (current === this) current = null;
+    this.offFullscreen();
     this.scene.input.off('pointermove', this.onMove, this);
     this.scene.input.off('pointerup', this.onUp, this);
     this.scene.input.off('pointerupoutside', this.onUp, this);
@@ -224,6 +280,7 @@ export class SettingsWindow {
       volume: settings.volume,
       music: settings.music,
       calm: settings.calm,
+      fullscreen: fullscreenOn(),
       gain: sfx.gain,
       musicGain: sfx.musicGain,
       played: sfx.played,
@@ -245,6 +302,7 @@ export class SettingsWindow {
     if (r.musicPlus) out.musicPlus = r.musicPlus;
     if (r.musicTrack) out.musicTrack = { x: r.musicTrack.x, y: r.musicTrack.y, w: r.musicTrack.w, h: r.musicTrack.h };
     if (r.calm) out.calmToggle = r.calm;
+    if (r.fullscreen) out.fullscreenToggle = r.fullscreen;
     return out;
   }
 
@@ -280,39 +338,40 @@ export class SettingsWindow {
 
   /** Ползунок, значение и переключатель по текущим настройкам. */
   private redraw(): void {
+    if (this.closed) return;
+    // «На весь экран»: в полном экране — зелёная, как включённый переключатель
+    this.full?.on.setVisible(fullscreenOn());
+    this.full?.off.setVisible(!fullscreenOn());
     this.valueText.setText(t('settingsVolumeValue', { n: settings.volume }));
     this.musicText.setText(t('settingsVolumeValue', { n: settings.music }));
-    this.drawSlider(this.sliderGfx, ROW.slider, settings.volume);
-    this.drawSlider(this.musicGfx, ROW.musicSlider, settings.music);
+    this.drawSlider(this.sliderGfx, this.volumeKnob, ROW.slider, settings.volume);
+    this.drawSlider(this.musicGfx, this.musicKnob, ROW.musicSlider, settings.music);
     const s = this.switchGfx.clear();
     const on = settings.calm;
     const sx = RIGHT - SWITCH.w;
     const sy = ROW.calm - SWITCH.h / 2;
-    s.fillStyle(on ? 0x2a8a4a : 0x2a3550, 1).fillRoundedRect(sx, sy, SWITCH.w, SWITCH.h, SWITCH.h / 2);
-    s.lineStyle(4, on ? COLORS.merge : 0x4a5c82, 1).strokeRoundedRect(sx, sy, SWITCH.w, SWITCH.h, SWITCH.h / 2);
-    const r = SWITCH.h / 2 - 8;
-    s.fillStyle(on ? 0xffffff : 0x9fb3d9, 1).fillCircle(on ? sx + SWITCH.w - SWITCH.h / 2 : sx + SWITCH.h / 2, ROW.calm, r);
+    s.fillStyle(on ? SKIN.green : SKIN.glass, 1).fillRoundedRect(sx, sy, SWITCH.w, SWITCH.h, SWITCH.h / 2);
+    s.lineStyle(2.6, on ? SKIN.gold : SKIN.bronze, 1).strokeRoundedRect(sx, sy, SWITCH.w, SWITCH.h, SWITCH.h / 2);
+    const r = SWITCH.h / 2 - 9;
+    s.fillStyle(on ? SKIN.cream : SKIN.dust, 1).fillCircle(on ? sx + SWITCH.w - SWITCH.h / 2 : sx + SWITCH.h / 2, ROW.calm, r);
   }
 
-  /** Ползунок: полоса, заливка до значения, отметки шагов 0, 10, …, 100 %, ручка. */
-  private drawSlider(gfx: Phaser.GameObjects.Graphics, y: number, v: number): void {
+  /** Ползунок: полоса, пройденная часть золотом, отметки шагов 0, 10, …, 100 %, ручка — маленькое солнце. */
+  private drawSlider(gfx: Phaser.GameObjects.Graphics, knob: Phaser.GameObjects.Image, y: number, v: number): void {
     const g = gfx.clear();
-    const { x0, x1, h, knob } = TRACK;
+    const { x0, x1, h } = TRACK;
     const kx = x0 + ((x1 - x0) * v) / 100;
-    g.fillStyle(0x0a1530, 1).fillRoundedRect(x0, y - h / 2, x1 - x0, h, h / 2);
-    g.lineStyle(2, 0x3a5f9c, 1).strokeRoundedRect(x0, y - h / 2, x1 - x0, h, h / 2);
-    if (v > 0) g.fillStyle(COLORS.pillBlue, 1).fillRoundedRect(x0, y - h / 2, Math.max(h, kx - x0), h, h / 2);
+    g.fillStyle(SKIN.glass, 1).fillRoundedRect(x0, y - h / 2, x1 - x0, h, h / 2);
+    g.lineStyle(2, SKIN.bronze, 1).strokeRoundedRect(x0, y - h / 2, x1 - x0, h, h / 2);
+    if (v > 0) g.fillStyle(SKIN.gold, 1).fillRoundedRect(x0, y - h / 2, Math.max(h, kx - x0), h, h / 2);
     const steps = 100 / CONFIG.settings.volumeStep;
-    for (let i = 0; i <= steps; i++) g.fillStyle(0x4a5c82, 1).fillCircle(x0 + ((x1 - x0) * i) / steps, y + h / 2 + 10, 3);
-    g.fillStyle(0xffffff, 1).fillCircle(kx, y, knob);
-    g.lineStyle(4, COLORS.gold, 1).strokeCircle(kx, y, knob);
+    for (let i = 0; i <= steps; i++) g.fillStyle((i * CONFIG.settings.volumeStep) <= v ? SKIN.gold : SKIN.bronze, 1).fillCircle(x0 + ((x1 - x0) * i) / steps, y + h / 2 + 12, 3.5);
+    knob.setX(kx);
   }
 
   /** Круглая кнопка «−» или «+»: видимый круг радиуса STEP_R, зона касания HIT × HIT. */
   private roundButton(x: number, y: number, sign: string, key: 'minus' | 'plus' | 'musicMinus' | 'musicPlus', onTap: () => void): Phaser.GameObjects.GameObject[] {
-    const g = this.scene.add.graphics();
-    g.fillStyle(0x1d3760, 1).fillCircle(x, y, STEP_R);
-    g.lineStyle(4, 0x4a76b8, 1).strokeCircle(x, y, STEP_R);
+    const plate = roundImage(this.scene, STEP_R).setPosition(x, y);
     const zone = this.scene.add
       .zone(x, y, HIT, HIT)
       .setInteractive({ useHandCursor: true })
@@ -321,7 +380,7 @@ export class SettingsWindow {
         onTap();
       });
     this.rects[key] = { x, y, w: HIT, h: HIT };
-    return [g, this.label(x, y - 2, sign, 44, TEXT_COLORS.main, 0.5), zone];
+    return [plate, this.label(x, y - 2, sign, 44, TEXT_COLORS.main, 0.5), zone];
   }
 
   private label(x: number, y: number, text: string, size: number, color: string, ox: number): Phaser.GameObjects.Text {

@@ -1,5 +1,5 @@
 import Phaser from 'phaser';
-import { artImage, bakeCanvasArt, squareBox, type ArtBox } from '../art';
+import { artImage, bakeCanvasArt, dusky, squareBox, type ArtBox } from '../art';
 import { circle, css, darken, lighten, roundBody, type BodyColors } from './chapter2Art';
 
 /**
@@ -24,8 +24,8 @@ export const CH7_COLORS = {
   gluttonRing: 0xff9cc4,
   ingotRing: 0xffd45a,
   /** Ворсинки: розовые мягкие «пальцы» на клетке. */
-  villi: 0xe7909f,
-  villiDark: 0x8c3a4c,
+  villi: 0xb29dc4,
+  villiDark: 0x54456c,
 };
 
 /** Радиус вида «Сливающаяся», пикселей мира (как у кокка: 26 — чуть меньше, чтобы слитая из трёх оставалась средней). */
@@ -202,10 +202,10 @@ export function ch7BodyImage(scene: Phaser.Scene, which: Ch7Body, r: number, sw 
   return artImage(scene, key, box);
 }
 
-/** Клетка «ворсинки» (непроходимая, как зуб главы 2): розовые мягкие пальцы, растущие из основания клетки. size — сторона клетки. */
+/** Клетка «ворсинки» (непроходимая, как зуб главы 2): мягкие пальцы, растущие из основания клетки; серо-лиловые, как всё на тёмной карте. size — сторона клетки. */
 export function villiImage(scene: Phaser.Scene, size: number): Phaser.GameObjects.Image {
   const box = squareBox(size / 2 + 4);
-  const key = bakeCanvasArt(scene, `ch7-villi-${Math.round(size)}`, box, (ctx, d) => {
+  const key = bakeCanvasArt(scene, `ch7-villi-${Math.round(size)}`, box, dusky((ctx, d) => {
     const h = size / 2;
     ctx.fillStyle = css(darken(CH7_COLORS.villi, 0.55), 0.55);
     ctx.beginPath();
@@ -237,6 +237,6 @@ export function villiImage(scene: Phaser.Scene, size: number): Phaser.GameObject
       ctx.strokeStyle = css(CH7_COLORS.villiDark, 0.9);
       ctx.stroke();
     }
-  });
+  }));
   return artImage(scene, key, box);
 }

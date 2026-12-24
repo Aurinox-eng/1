@@ -10,7 +10,8 @@
  */
 import { CONFIG, type UpgradeBranch, type UpgradeEffect } from './config';
 import { QA_MODE, READY_OVERRIDE } from './debug';
-import { emptyMeta, loadMeta, MAX_LOG, MAX_LOG_LEN, maxLevel, META_KEY, nodesOfLevels, saveMeta, tryLoadMeta, UPGRADE_IDS, type MetaSave, type UpgradeId } from './save';
+import { conditionMiniBossDnaMul, levelCondition } from './conditions';
+import { emptyMeta, loadMeta, MAX_LOG, MAX_LOG_LEN, MAX_SETTLED, maxLevel, META_KEY, nodesOfLevels, saveMeta, tryLoadMeta, UPGRADE_IDS, type MetaSave, type UpgradeId } from './save';
 import { CORE, NET, nodeKey } from './treeNet';
 import { setLevelReachedCheck, setTowerOwnedCheck } from './progress';
 
@@ -55,11 +56,22 @@ if (bestOverride) bestOverride.forEach((n, i) => { if (i < state.progress.best.l
 /** С подменой из адреса (`&meta=`, `&stars=`, `&best=`) в сохранение ничего не пишется. */
 const noPersist = override !== null || starsOverride !== null || bestOverride !== null;
 
+/** Пишется ли прогресс вообще (для облачного сохранения, `src/cloud.ts`): с подменой из адреса — нет. */
+export const metaPersistent = !noPersist;
+
+/** Кого известить о каждой записи прогресса (облачное сохранение). */
+let savedListener: (() => void) | null = null;
+export function onMetaSaved(listener: () => void): void {
+  savedListener = listener;
+}
+
 /** Хранилище принимает записи: после неудачной записи память страницы новее хранилища, и перечитывать его нельзя (стёрлись бы свои изменения). */
 let storageOk = true;
 
 function persist(): void {
-  if (!noPersist) storageOk = saveMeta(state);
+  if (noPersist) return;
+  storageOk = saveMeta(state);
+  savedListener?.();
 }
 
 /** Перечитывает последнее сохранённое состояние (его могла записать другая вкладка) — перед каждым изменением; с подменой из адреса и без хранилища снимок живёт только в памяти. */
@@ -67,6 +79,18 @@ function refresh(): void {
   if (noPersist || !storageOk) return;
   const fresh = tryLoadMeta();
   if (fresh) state = fresh;
+}
+
+/** Последнее сохранённое состояние целиком (для облачного сохранения). */
+export function metaSnapshot(): MetaSave {
+  refresh();
+  return state;
+}
+
+/** Заменяет прогресс записью из облака (до создания игры) и записывает её в браузер. */
+export function adoptMeta(next: MetaSave): void {
+  state = next;
+  persist();
 }
 
 /** Другая вкладка записала сохранение: снимок этой вкладки обновляется сразу (экран «Улучшения», счёт ДНК в меню). */
@@ -78,7 +102,7 @@ if (!noPersist) {
 
 /** Сбрасывает весь прогресс вне партии (очки ДНК, улучшения, уровни и звёзды, показанные подсказки) и записывает пустое сохранение; звук, скорость и язык хранятся отдельно и не затрагиваются. */
 export function resetProgress(): void {
-  state = emptyMeta();
+  state = { ...emptyMeta(), settled: state.settled }; // прерванная до сброса попытка на другом устройстве не вернётся
   seenHere.clear();
   persist();
 }
@@ -170,6 +194,19 @@ export function nodeAvailable(key: string): boolean {
   return false;
 }
 
+/**
+ * Виден ли узел на экране «Улучшения» (решение владельца 22 декабря 2026, сообщение N, п. 5): купленный; в открытом кольце — соседний с купленным (или с ядром) и тот, что был виден до сброса сети.
+ * Узел башни и её сектор до первого уровня её главы (`fromLevel`) не видны.
+ */
+export function nodeVisible(key: string): boolean {
+  if (nodeBought(key)) return true;
+  const node = NET.nodes.get(key);
+  if (!node || !isRingOpen(node.ring) || !towerGateOpen(node.upgrade)) return false;
+  if (!isBranchOpen(CONFIG.meta.upgrades[node.upgrade].branch) && !towerGateOpen(node.upgrade, 0, true)) return false;
+  for (const q of NET.adj.get(key) ?? []) if (nodeBought(q)) return true;
+  return state.shown.includes(key);
+}
+
 /** Узел улучшения, который купит `buyUpgrade`: наименьший не купленный уровень, который можно взять по сети; null — такого нет. */
 export function nextNodeOf(id: UpgradeId): string | null {
   for (let L = 1; L <= maxLevel(id); L++) {
@@ -249,9 +286,11 @@ export function resetNetwork(): number {
   const refund = networkRefund();
   if (refund <= 0) return 0;
   const keep = state.nodes.filter((key) => (NET.nodes.get(key)?.ring ?? 1) === 0);
+  // покупка узлов только добавляет соседей, поэтому всё, что игрок видел, видно и сейчас: запомнить достаточно здесь
+  const shown = [...NET.nodes.keys()].filter(nodeVisible);
   const levels = { ...state.levels };
   for (const id of UPGRADE_IDS) if (CONFIG.meta.upgrades[id].branch !== 'towers') levels[id] = 0;
-  state = { ...state, dna: state.dna + refund, levels, nodes: keep };
+  state = { ...state, dna: state.dna + refund, levels, nodes: keep, shown };
   persist();
   return refund;
 }
@@ -323,6 +362,22 @@ export function replaceAttempt(oldLine: string, newLine: string): void {
   persist();
 }
 
+/** Сколько за попытку уже засчитано (здесь или на другом устройстве с этим же прогрессом); null — не засчитывалась. */
+export function settledOf(id: string): { waves: number; dna: number; attempt: number } | null {
+  const row = state.settled.find((x) => x.startsWith(`${id}:`));
+  if (!row) return null;
+  const [waves, dna, attempt] = row.split(':').slice(1).map((x) => Math.max(0, Math.floor(Number(x)) || 0));
+  return { waves, dna, attempt };
+}
+
+/** Попытка `id` засчитана: пройдено волн, начислено ДНК за попытку, её номер. */
+export function markSettled(id: string, waves: number, dna: number, attempt: number): void {
+  refresh();
+  const settled = [...state.settled.filter((x) => !x.startsWith(`${id}:`)), [id, waves, dna, attempt].join(':')].slice(-MAX_SETTLED);
+  state = { ...state, settled };
+  persist();
+}
+
 /** Строки итога последних попыток (старые первыми). */
 export function attemptLog(): string[] {
   return [...state.log];
@@ -383,7 +438,9 @@ export function dnaParts(input: DnaInput): DnaParts {
   const coinsRaw = input.won && coinsPerPoint > 0 ? Math.min(Math.floor(Math.max(0, input.coinsLeft) / coinsPerPoint), Math.floor(full * coinsCapShare)) : 0;
   const fresh = freshBossBits(input.level, input.bossBits);
   let bosses = 0;
-  for (let bit = 0; bit < 4; bit++) if (fresh & (1 << bit)) bosses += miniBossFirst;
+  // «Лимфоузлы» (уровень 23): за мини-боссов очков больше
+  const miniBoss = miniBossFirst * conditionMiniBossDnaMul(levelCondition(input.level));
+  for (let bit = 0; bit < 4; bit++) if (fresh & (1 << bit)) bosses += miniBoss;
   if (fresh & (1 << 4)) bosses += bossFirst;
   const flawless = input.won && input.flawless && !(state.flawless[input.level - 1] > 0) ? Math.round(full * flawlessShare) : 0;
   const waves = input.replay ? Math.floor(full * replayFactor) : full;
@@ -555,6 +612,37 @@ export function upgradeBonus(effect: UpgradeEffect, branch?: UpgradeBranch): num
   return sum;
 }
 
+/** Считает `fn` так, как будто у улучшения `id` уровень `level` (карточка узла: итог башни до и после покупки); сохранение и снимок прогресса не меняются. */
+export function withLevel<T>(id: UpgradeId, level: number, fn: () => T): T {
+  const real = state;
+  state = { ...real, levels: { ...real.levels, [id]: level } };
+  try {
+    return fn();
+  } finally {
+    state = real;
+  }
+}
+
+/** Башни, которым перемычка «Связка» башни `tower` прибавляет силу: своя и следующая по кругу сектора (обратное к `linkBonus`). */
+export function linkedTowers(tower: string): string[] {
+  const sectors = CONFIG.meta.network.sectors;
+  const i = sectors.indexOf(tower);
+  // за последним сектором башни по кругу идёт «Организм» — это не башня
+  return i < 0 ? [] : [tower, sectors[(i + 1) % sectors.length]].filter((id) => id in CONFIG.towers);
+}
+
+/** Башни, ветку которых игрок усилил после прошлой попытки (в первой волне они подсвечиваются); у «Связки» — обе её башни. Узел башни, «Организм», «Защита» и умения веток башен не имеют. */
+export function towersBoughtSinceLast(): Set<string> {
+  const out = new Set<string>();
+  for (const [id] of boughtSinceLast()) {
+    const spec = CONFIG.meta.upgrades[id];
+    // куплено и сброшено до начала попытки — не усилено
+    if (!spec || !(state.levels[id] > 0) || !(spec.branch in CONFIG.towers)) continue;
+    for (const tower of spec.effect === 'link' ? linkedTowers(spec.branch) : [spec.branch]) out.add(tower);
+  }
+  return out;
+}
+
 /** Бонусы партии от купленных улучшений. */
 export const livesBonus = (): number => upgradeBonus('lives');
 export const coinsBonus = (): number => upgradeBonus('coins');
@@ -587,9 +675,11 @@ export interface MetaScreenInfo {
   labels?: Rect[];
   respec?: Rect | null;
   refund?: number;
-  nodes: { id: UpgradeId; level: number; max: number; price: number | null; canBuy: boolean; open: boolean; onScreen: boolean; rect: Rect; /** Подпись под кружком (название узла): центр и размер на экране игры. */ label: Rect; recommended: boolean }[];
+  /** Доля появления новых колец (1 — стоят на месте). */
+  appear?: number;
+  nodes: { id: UpgradeId; level: number; max: number; price: number | null; canBuy: boolean; open: boolean; /** Нарисован ли узел (древо открывается постепенно). */ visible: boolean; onScreen: boolean; rect: Rect; /** Подпись под кружком (название узла): центр и размер на экране игры. */ label: Rect; recommended: boolean }[];
   /** Карточка выбранного узла: тексты (название, уровень, что даст дальше, условие, кнопка), кнопка покупки, помещаются ли тексты. */
-  detail: { texts: string[]; buy: Rect; fits: boolean; /** «★ рекомендуем» у узла с меткой (иначе пусто). */ hint: string } | null;
+  detail: { texts: string[]; /** Итог башни до и после покупки («урон Шприца 3 → 3,2»; у «Связки» — две строки); пусто — нечего показать. */ result: string; buy: Rect; fits: boolean; /** «★ рекомендуем» у узла с меткой (иначе пусто). */ hint: string } | null;
   play: Rect | null;
 }
 
@@ -608,6 +698,8 @@ export interface MetaDebugSnapshot {
   nodes: string[];
   available: string[];
   rings: number[];
+  /** Узлы, видимые на экране «Улучшения». */
+  visible: string[];
   /** Связи сети по орбите между соседними секторами (`src/treeNet.ts`). */
   orbit: [string, string][];
   flawless: number[];
@@ -621,7 +713,7 @@ declare global {
 
 /** Делает состояние очков и улучшений доступным проверкам (`window.__pvbMeta`); `screen` отдаёт описание экрана «Улучшения» (или «не показан»). */
 export function exposeMetaDebug(screen: () => MetaScreenInfo): void {
-  if (QA_MODE) window.__pvbMeta = { getMeta: () => ({ log: [...state.log], logMax: MAX_LOG_LEN, dna: state.dna, levels: metaLevels(), progress: { stars: [...state.progress.stars], best: [...state.progress.best] }, seen: [...state.seen], bossWins: [...state.bossWins], flawless: [...state.flawless], screen: screen(), nodes: [...state.nodes], dnaCap: dnaCap(), atCap: dnaAtCap(), available: [...NET.nodes.keys()].filter(nodeAvailable), rings: [1, 2, 3, 4, 5, 6].filter(isRingOpen), orbit: NET.orbit.map(([a, b]) => [a, b] as [string, string]) }), dnaFor: dnaParts, starsFor: starsForLoss };
+  if (QA_MODE) window.__pvbMeta = { getMeta: () => ({ log: [...state.log], logMax: MAX_LOG_LEN, dna: state.dna, levels: metaLevels(), progress: { stars: [...state.progress.stars], best: [...state.progress.best] }, seen: [...state.seen], bossWins: [...state.bossWins], flawless: [...state.flawless], screen: screen(), nodes: [...state.nodes], dnaCap: dnaCap(), atCap: dnaAtCap(), available: [...NET.nodes.keys()].filter(nodeAvailable), rings: [1, 2, 3, 4, 5, 6].filter(isRingOpen), visible: [...NET.nodes.keys()].filter(nodeVisible), orbit: NET.orbit.map(([a, b]) => [a, b] as [string, string]) }), dnaFor: dnaParts, starsFor: starsForLoss };
 }
 
 export const HIDDEN_SCREEN: MetaScreenInfo = { visible: false, sound: {}, balance: '', selected: '', scroll: 0, view: { x: 0, y: 0, w: 0, h: 0 }, nodes: [], detail: null, play: null };

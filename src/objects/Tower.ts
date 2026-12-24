@@ -1,8 +1,8 @@
 import Phaser from 'phaser';
 import { CONFIG } from '../config';
-import { aimAngle, AIM_STEPS, bestBeamDirection, cellKey, DARK_TILES, remainingNear, toothBlocks, toothCut, WORLD } from '../level';
+import { aimAngle, AIM_QUARTER, AIM_STEPS, bestBeamDirection, cellKey, DARK_TILES, remainingNear, toothBlocks, toothCut, WORLD } from '../level';
 import {
-  artImage, bakeArt, glowCircle, glowRing, glowRR, ringImage, setArt, shArc, shBox, shCirc, shEll, shLine, shPath, shPoly, shQuad, shRot, shRR, shStar, squareBox,
+  artImage, bakeArt, bakeCanvasArt, glowCircle, glowRing, glowRR, ringImage, setArt, shArc, shBox, shCirc, shEll, shLine, shPath, shPoly, shQuad, shRot, shRR, shStar, squareBox,
   type ArtBox, type Pt,
 } from '../art';
 import { COLORS, PILL_EYES, TOWER_ART } from '../theme';
@@ -1631,6 +1631,22 @@ function aimLineImage(scene: Phaser.Scene, image: Phaser.GameObjects.Image | nul
   return image;
 }
 
+/** Свечение под башней, усиленной в древе (первая волна): мягкий золотой круг, рисуется один раз. */
+function boughtGlowImage(scene: Phaser.Scene): Phaser.GameObjects.Image {
+  const r = CONFIG.feedback.boughtGlowRadius;
+  const rgb = [COLORS.gold >> 16, (COLORS.gold >> 8) & 255, COLORS.gold & 255].join(',');
+  const box = squareBox(r);
+  const key = bakeCanvasArt(scene, `bought-glow-${r}`, box, (ctx) => {
+    const g = ctx.createRadialGradient(0, 0, r * 0.35, 0, 0, r);
+    g.addColorStop(0, `rgba(${rgb},0.95)`);
+    g.addColorStop(0.55, `rgba(${rgb},0.75)`);
+    g.addColorStop(1, `rgba(${rgb},0)`);
+    ctx.fillStyle = g;
+    ctx.fillRect(-r, -r, r * 2, r * 2);
+  });
+  return artImage(scene, key, box);
+}
+
 /** Две изогнутые стрелки по бокам башни с лучом: левая — «повернуть против часовой», правая — «по часовой» (тап по левой/правой половине башни). */
 function turnArrowsImage(scene: Phaser.Scene): Phaser.GameObjects.Image {
   return artImage(scene, bakeArt(scene, 'tower-turn', TURN_BOX, drawTurnArrows), TURN_BOX);
@@ -1810,6 +1826,11 @@ export function createTowerArt(scene: Phaser.Scene, parent: Phaser.GameObjects.C
   return buildTowerArt(scene, parent, id, level).barrel;
 }
 
+/** Лекарство башни без основания — готовая картинка рисунка уровня I (экран «Улучшения» ставит её в ромб древа). */
+export function medicineArt(scene: Phaser.Scene, id: TowerId): HTMLCanvasElement {
+  return scene.textures.get(barrelTexture(scene, id, 1)).getSourceImage() as HTMLCanvasElement;
+}
+
 /**
  * Башня для листа образцов режима проверки (`?qa&artsheet`): legacy — прежний рисунок пилотных башен (до утверждения стиля), eyes — глаза у Таблетки независимо от theme.PILL_EYES.
  * В игре не используется.
@@ -1851,7 +1872,7 @@ const MAX_CONE_TICKS = 8;
  * Башня: стоит в клетке и сама стреляет. Способ стрельбы задан в таблице `towers` (config.ts): `targeting` — как бьёт
  * (по радиусу, по площади, лужей на дорожку, лучом), `side` — куда смотрит (любых в радиусе, только «вперёд» или только «назад»).
  * Выбор цели здесь: из бактерий в радиусе и с нужной стороны берётся та, которой до организма ближе всего по дорожкам (мутация «Охотник» —
- * самая прочная). У луча цели нет: башня смотрит туда, куда её повернул игрок (тап по половине выбранной башни — шаг 45°), и стреляет, когда на линии кто-то есть.
+ * самая прочная). У луча цели нет: башня смотрит туда, куда её повернул игрок (тап по половине выбранной башни — шаг 22,5°), и стреляет, когда на линии кто-то есть.
  * Что делает сам выстрел (снаряд, взрыв, лужа, очередь луча), решает сцена. Спора может «заглушить» башню: она на несколько
  * секунд темнеет и не стреляет.
  *
@@ -1932,6 +1953,8 @@ export class Tower {
   private readonly selectRing: Phaser.GameObjects.Graphics;
   private readonly mergeRing: Phaser.GameObjects.Image;
   private readonly badge: Phaser.GameObjects.Container;
+  /** Свечение усиленной в древе башни, пока горит (читает и снимок режима проверки). */
+  boughtGlow: Phaser.GameObjects.Image | null = null;
   private readonly scene: Phaser.Scene;
 
   constructor(
@@ -1982,7 +2005,7 @@ export class Tower {
     this.container.add(this.badge);
     this.badgeTween = scene.tweens.add({ targets: this.badge, scale: { from: 0.85, to: 1.2 }, duration: 420, yoyo: true, repeat: -1, paused: true });
     if (this.aimLine) {
-      // линия — под основанием башни; стрелки поворота (влево/вправо на 45°) — над ней
+      // линия — под основанием башни; стрелки поворота (влево/вправо на 22,5°) — над ней
       this.container.sendToBack(this.aimLine);
       this.container.add(turnArrowsImage(scene));
       this.applyAim();
@@ -2152,6 +2175,26 @@ export class Tower {
     if (on) this.drawSelectRing();
   }
 
+  /** Подсветка «ветку этой башни усилили в древе»: золотое свечение под башней ровно `feedback.boughtGlowMs`, один раз, без мигания (решение владельца 22 декабря 2026, п. 2, вариант В). */
+  glowBought(): void {
+    if (this.boughtGlow) return;
+    const { boughtGlowMs, boughtGlowFadeMs } = CONFIG.feedback;
+    const glow = boughtGlowImage(this.scene).setAlpha(0);
+    this.boughtGlow = glow;
+    this.container.addAt(glow, 0);
+    this.scene.tweens.add({
+      targets: glow,
+      alpha: 1,
+      duration: boughtGlowFadeMs,
+      hold: Math.max(0, boughtGlowMs - 2 * boughtGlowFadeMs),
+      yoyo: true,
+      onComplete: () => {
+        glow.destroy();
+        this.boughtGlow = null;
+      },
+    });
+  }
+
   /** Подсветка «с этой башней можно слить». */
   setMergeCandidate(on: boolean): void {
     this.mergeRing.setVisible(on);
@@ -2161,7 +2204,7 @@ export class Tower {
     if (on && settings.calm) this.mergeRing.setAlpha(1);
   }
 
-  /** Повернуть луч на один шаг (45°): dir 1 — по часовой стрелке, -1 — против. Для башен без луча ничего не делает. */
+  /** Повернуть луч на один шаг (22,5°): dir 1 — по часовой стрелке, -1 — против. Для башен без луча ничего не делает. */
   rotateAim(dir: 1 | -1 = 1): void {
     if (!this.isBeam) return;
     this.aim = (this.aim + dir + AIM_STEPS) % AIM_STEPS;
@@ -2177,7 +2220,7 @@ export class Tower {
       this.aimLine.setRotation(angle);
     }
     if (this.stats.secondBeam) {
-      const angle2 = aimAngle(this.aim + 2);
+      const angle2 = aimAngle(this.aim + AIM_QUARTER);
       const fresh = !this.aimLine2;
       this.aimLine2 = aimLineImage(this.scene, this.aimLine2, beamReach(this.x, this.y, angle2, this.stats.beamLengthPx));
       if (fresh) {
@@ -2190,7 +2233,7 @@ export class Tower {
 
   /** Направления лучей (номера): основной и, если есть мутация «Второй луч», второй — под 90° к первому. */
   beamDirections(): number[] {
-    return this.stats.secondBeam ? [this.aim, (this.aim + 2) % AIM_STEPS] : [this.aim];
+    return this.stats.secondBeam ? [this.aim, (this.aim + AIM_QUARTER) % AIM_STEPS] : [this.aim];
   }
 
   /** Кого сейчас задевает луч (оба луча, если их два): бактерии на линии от башни по направлению луча (до длины луча или края карты). */
@@ -2484,7 +2527,7 @@ export class Tower {
   destroy(): void {
     this.mergeTween.remove();
     this.badgeTween.remove();
-    this.scene.tweens.killTweensOf([this.mergeRing, this.badge, this.container]);
+    this.scene.tweens.killTweensOf([this.mergeRing, this.badge, this.container, ...(this.boughtGlow ? [this.boughtGlow] : [])]);
     this.container.destroy();
   }
 }

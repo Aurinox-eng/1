@@ -2,6 +2,7 @@ import Phaser from 'phaser';
 import { createTowerArt, type TowerId } from '../objects/Tower';
 import { t } from '../i18n';
 import { BIG_TEXT, COLORS, FONT, fitText, fs, SMALL_FONT, TEXT_COLORS } from '../theme';
+import { cutPlate, GLASS } from './panelArt';
 
 /** Что показывает карточка выбранной башни (тексты уже на нужном языке; считает сцена). */
 export interface CardModel {
@@ -16,7 +17,7 @@ export interface CardModel {
   pending: { name: string; desc: string; change: string }[] | null;
   /** Уже выбранные мутации. */
   picked: { name: string; desc: string }[];
-  /** Башня с лучом: показываются кнопки поворота на 45° влево и вправо. */
+  /** Башня с лучом: показываются кнопки поворота на 22,5° влево и вправо. */
   beam: boolean;
   /** Слияние: можно («ready»), нет пары («none»), высший уровень («max»), идёт выбор пары («active» — кнопка «Отмена»). */
   /** cap — башня на пределе роста уровня игры (`growthLimits`): кнопка серая, без текста. */
@@ -78,6 +79,9 @@ const HIT = 80;
 /** Высота узкой полосы карточки в режиме слияния, пикселей: полная карточка (104 px) и подсказка над ней закрывали бы кандидатов в нижней части карты. */
 export const CARD_COMPACT_H = 60;
 const COMPACT_BTN_H = 46;
+/** Срез углов кнопок и вид «Отмена» в режиме слияния. */
+const BTN_CUT = 14;
+const CANCEL = { fill: 0x6b431c, line: 0xd9a14e, width: 3 };
 
 /**
  * Карточка выбранной стоящей башни: полоса над нижней панелью, на карте. Слева «✕», значок, название и уровень; дальше числа башни (или две кнопки выбора мутации);
@@ -219,8 +223,7 @@ export class TowerCard {
     this.setShown(true);
     this.zones.merge.setSize(BTN_W, BTN_H);
     this.bg.clear();
-    this.bg.fillStyle(0x0e1a32, 0.9).fillRoundedRect(x, y, w, h, 14);
-    this.bg.lineStyle(2, 0x33578f, 1).strokeRoundedRect(x, y, w, h, 14);
+    cutPlate(this.bg, x, y, w, h, 16, { fill: GLASS.bar, alpha: 0.93, line: GLASS.bronze });
     this.btns.clear();
     const cy = y + h / 2;
 
@@ -228,8 +231,8 @@ export class TowerCard {
     const closeX = x + PAD + CLOSE / 2;
     this.closeText.setPosition(closeX, cy);
     this.zones.close.setPosition(closeX, cy);
-    this.btns.fillStyle(0x1d3760, 1).fillCircle(closeX, cy, CLOSE / 2);
-    this.btns.lineStyle(2, 0x33578f, 1).strokeCircle(closeX, cy, CLOSE / 2);
+    this.btns.fillStyle(GLASS.card, 1).fillCircle(closeX, cy, CLOSE / 2);
+    this.btns.lineStyle(2, GLASS.bronze, 1).strokeCircle(closeX, cy, CLOSE / 2);
     this.rects.close = { x: closeX, y: cy, w: HIT, h: HIT };
     if (this.iconId !== m.id) {
       this.icon.removeAll(true);
@@ -256,8 +259,7 @@ export class TowerCard {
       const xl = xr - HIT;
       for (const [dir, zone, cx] of [[-1, this.zones.rotL, xl], [1, this.zones.rotR, xr]] as const) {
         zone.setPosition(cx, cy);
-        this.btns.fillStyle(0x1d366a, 1).fillRoundedRect(cx - half, cy - half, ROT, ROT, 10);
-        this.btns.lineStyle(2, COLORS.needle, 1).strokeRoundedRect(cx - half, cy - half, ROT, ROT, 10);
+        cutPlate(this.btns, cx - half, cy - half, ROT, ROT, 9, { fill: GLASS.card, line: COLORS.needle });
         this.btns.fillStyle(COLORS.needle, 1).fillTriangle(cx + dir * 10, cy, cx - dir * 7, cy - 10, cx - dir * 7, cy + 10);
       }
       this.rects.rotL = { x: xl, y: cy, w: HIT, h: HIT };
@@ -290,8 +292,7 @@ export class TowerCard {
       m.pending.slice(0, 2).forEach((opt, i) => {
         const bx = midX + i * (pickW + 8);
         const top = cy - btnH / 2;
-        this.btns.fillStyle(0x2a4d8e, 1).fillRoundedRect(bx, top, pickW, btnH, 12);
-        this.btns.lineStyle(3, COLORS.gold, 1).strokeRoundedRect(bx, top, pickW, btnH, 12);
+        cutPlate(this.btns, bx, top, pickW, btnH, 12, { fill: GLASS.armed, line: GLASS.gold, width: 3 });
         this.pickDescs[i].setWordWrapWidth(pickW - 20);
         this.pickChanges[i].setWordWrapWidth(pickW - 20);
         this.pickNames[i].setVisible(true).setText(opt.name).setPosition(bx + 10, top + 6);
@@ -328,16 +329,17 @@ export class TowerCard {
         this.listText.setVisible(true).setText(`${t('cardMutations')} ${m.picked.map((p) => p.name).join(', ')}`).setPosition(midX, ty).setWordWrapWidth(Math.max(200, room));
         this.shownMutations = this.listText.text;
       }
+      // строки — по середине карточки: перенос в списке модификаций не выводит их за её край
+      const end = m.picked.length > 0 ? this.listText.y + this.listText.height : ty - 2;
+      const shift = Math.round(cy - (y + 9 + end) / 2);
+      for (const text of [...this.statTexts, this.listText]) text.setY(text.y + shift);
     }
     this.applyEnabled();
 
     // «Слить» и «Продать»
     this.sellVisible = m.merge !== 'active' && m.sell !== null; // в режиме слияния «Продать» скрыта: выбор пары по карте не должен заканчиваться случайной продажей
     this.mergeEnabled = m.merge === 'ready' || m.merge === 'active';
-    const mergeColor = m.merge === 'active' ? 0x9a5a1c : this.mergeEnabled ? 0x1f7a46 : 0x25324d;
-    const mergeEdge = m.merge === 'active' ? 0xffb347 : this.mergeEnabled ? COLORS.merge : 0x3a4a6b;
-    this.btns.fillStyle(mergeColor, 1).fillRoundedRect(mergeX - BTN_W / 2, cy - BTN_H / 2, BTN_W, BTN_H, 14);
-    this.btns.lineStyle(3, mergeEdge, 1).strokeRoundedRect(mergeX - BTN_W / 2, cy - BTN_H / 2, BTN_W, BTN_H, 14);
+    cutPlate(this.btns, mergeX - BTN_W / 2, cy - BTN_H / 2, BTN_W, BTN_H, BTN_CUT, m.merge === 'active' ? CANCEL : this.mergeEnabled ? { fill: 0x17523a, line: GLASS.gold, width: 3 } : { fill: GLASS.shut, line: GLASS.dim, width: 3 });
     const mergeLabel = { ready: t('cardMerge'), active: t('cardMergeCancel'), none: t('cardNoPair'), max: t('cardMaxLevel'), cap: '' }[m.merge];
     this.mergeText.setText(mergeLabel).setColor(this.mergeEnabled ? TEXT_COLORS.main : TEXT_COLORS.dim);
     // длинная надпись («Рядом нет пары») — в две строки, а не мельче 21 px (этап 8, п. 1)
@@ -347,8 +349,7 @@ export class TowerCard {
     this.zones.merge.setPosition(mergeX, cy);
     this.rects.merge = { x: mergeX, y: cy, w: BTN_W, h: BTN_H };
     if (this.sellVisible) {
-      this.btns.fillStyle(0x8a2f45, 1).fillRoundedRect(sellX - BTN_W / 2, cy - BTN_H / 2, BTN_W, BTN_H, 14);
-      this.btns.lineStyle(3, 0xff8aa0, 1).strokeRoundedRect(sellX - BTN_W / 2, cy - BTN_H / 2, BTN_W, BTN_H, 14);
+      cutPlate(this.btns, sellX - BTN_W / 2, cy - BTN_H / 2, BTN_W, BTN_H, BTN_CUT, { fill: 0x55202a, line: 0xb0765a, width: 3 });
       this.sellText.setText(t('cardSell', { n: m.sell ?? 0 })).setPosition(sellX, cy);
       fitText(this.sellText, BTN_W - 16);
       this.zones.sell.setPosition(sellX, cy);
@@ -372,25 +373,23 @@ export class TowerCard {
     const cy = sy + sh / 2;
     this.setShown(true);
     this.bg.clear();
-    this.bg.fillStyle(0x0e1a32, 0.92).fillRoundedRect(x, sy, w, sh, 14);
-    this.bg.lineStyle(2, 0xffb347, 1).strokeRoundedRect(x, sy, w, sh, 14);
+    cutPlate(this.bg, x, sy, w, sh, 14, { fill: GLASS.bar, alpha: 0.93, line: CANCEL.line });
     this.btns.clear();
     const closeX = x + PAD + CLOSE / 2;
     this.closeText.setPosition(closeX, cy);
     // узкая полоса ниже зоны касания: зона поднята, чтобы не заходить на нижнюю панель
     const closeY = y + h - HIT / 2;
     this.zones.close.setPosition(closeX, closeY);
-    this.btns.fillStyle(0x1d3760, 1).fillCircle(closeX, cy, CLOSE / 2);
-    this.btns.lineStyle(2, 0x33578f, 1).strokeCircle(closeX, cy, CLOSE / 2);
+    this.btns.fillStyle(GLASS.card, 1).fillCircle(closeX, cy, CLOSE / 2);
+    this.btns.lineStyle(2, GLASS.bronze, 1).strokeCircle(closeX, cy, CLOSE / 2);
     this.rects.close = { x: closeX, y: closeY, w: HIT, h: HIT };
     this.icon.setVisible(false);
     const nameX = closeX + CLOSE / 2 + 14;
-    this.nameText.setText(m.name).setPosition(nameX, cy - 14);
-    this.levelText.setText(t('cardLevel', { n: m.level, max: m.maxLevel })).setPosition(nameX, cy + 13);
+    this.nameText.setText(m.name).setPosition(nameX, cy - 26);
+    this.levelText.setText(t('cardLevel', { n: m.level, max: m.maxLevel })).setPosition(nameX, cy + 1);
     // Справа «Отмена»; между названием и ней — подсказка
     const cancelX = x + w - PAD - BTN_W / 2;
-    this.btns.fillStyle(0x9a5a1c, 1).fillRoundedRect(cancelX - BTN_W / 2, cy - COMPACT_BTN_H / 2, BTN_W, COMPACT_BTN_H, 14);
-    this.btns.lineStyle(3, 0xffb347, 1).strokeRoundedRect(cancelX - BTN_W / 2, cy - COMPACT_BTN_H / 2, BTN_W, COMPACT_BTN_H, 14);
+    cutPlate(this.btns, cancelX - BTN_W / 2, cy - COMPACT_BTN_H / 2, BTN_W, COMPACT_BTN_H, BTN_CUT, CANCEL);
     this.mergeText.setText(t('cardMergeCancel')).setColor(TEXT_COLORS.main).setPosition(cancelX, cy);
     fitText(this.mergeText, BTN_W - 16);
     this.mergeSub.setVisible(false);

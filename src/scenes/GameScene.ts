@@ -3,23 +3,27 @@ import { CH4_COLORS, darknessTileImage, scarImage } from '../objects/chapter4Art
 import { CH5_COLORS, flowTileImage } from '../objects/chapter5Art';
 import { acidTileImage, bolusImage, CH6_COLORS } from '../objects/chapter6Art';
 import { bileTileImage } from '../objects/chapter10Art';
+import { bloodCurrentTileImage, rbcSchoolImage } from '../objects/chapter11Art';
 import { CH7_COLORS, villiImage } from '../objects/chapter7Art';
 import { CH8_COLORS } from '../objects/chapter8Art';
 import { CameraRig } from '../cameraRig';
 import { CONFIG, type BossId, type BossSpec, type Ward } from '../config';
-import { exposeDebug, QA_ENABLED, QA_ENTRANCE, QA_MODE, QA_NORENDER, QA_START_WAVE, STRESS, STRESS_FIZZ, STRESS_HIGH, TIME_SCALE, type QaEvent } from '../debug';
+import { COPY_ENABLED, exposeDebug, QA_ENABLED, QA_ENTRANCE, QA_MODE, QA_NORENDER, QA_START_WAVE, STRESS, STRESS_FIZZ, STRESS_HIGH, TIME_SCALE, type QaEvent } from '../debug';
 import { placeTowerQa, qaLog, qaSnapshot, setupStress, stressFrame } from '../qaTools';
 import { Effects } from '../effects';
-import { drawStar, setScreenInfo } from '../screens';
-import { attemptNumber, autoWaveOwned, awardDna, boughtSinceLast, dnaParts, coinsBonus, exposeMetaDebug, feverOwned, finishAttempt, HIDDEN_SCREEN, isLevelBeaten, isLevelOpen, livesBonus, markSeen, wasMet, metaDna, metaLevels, nextBigNode, recordResult, refundBonus, replaceAttempt, rewardMul, shieldCharges, starsForLoss, waveCoinsBonus, type DnaInput, type DnaParts } from '../meta';
+import { COLOR } from '../atomParts';
+import { paintCrest } from '../levelsArt';
+import { setScreenInfo } from '../screens';
+import { attemptNumber, autoWaveOwned, awardDna, boughtSinceLast, dnaParts, coinsBonus, exposeMetaDebug, feverOwned, finishAttempt, HIDDEN_SCREEN, isLevelBeaten, isLevelOpen, livesBonus, markSeen, wasMet, metaDna, metaLevels, nextBigNode, recordResult, refundBonus, replaceAttempt, towersBoughtSinceLast, rewardMul, shieldCharges, starsForLoss, waveCoinsBonus, type DnaInput, type DnaParts } from '../meta';
 import { attemptLine, copyText, type AttemptRecord } from '../attempt';
 import { num, t, type TextKey } from '../i18n';
-import { ACID_TILES, aimAngle, BLOCKED_TILES, CARTILAGE_TILES, DARK_TILES, SEPTUM_TILES, FLOW_TILES, SCAR_TILES, CLOSED_EDGES, closePlugs, EDGES, ENTRANCE_EDGES, LEVEL, openPlug, PATH_TILES, PLAQUES, PLUG_LOCKED, TOOTH_TILES, WORLD, cellKey, toothCut, useLevelMap, worldToCell } from '../level';
+import { ACID_TILES, aimAngle, BLOCKED_TILES, CARTILAGE_TILES, DARK_TILES, SEPTUM_TILES, BONE_TILES, tunnelExit, setValve, VALVE_CLOSED, VALVE_EDGES, FLOW_TILES, SCAR_TILES, CLOSED_EDGES, closePlugs, EDGES, ENTRANCE_EDGES, LEVEL, openPlug, PATH_TILES, PLAQUES, PLUG_LOCKED, TOOTH_TILES, WORLD, cellKey, toothCut, useLevelMap, worldToCell } from '../level';
 import { isPortraitPhone } from '../orientation';
+import { organOf } from '../organSigns';
 import { currentLevel, isTowerOpen, levelParams, setCurrentLevel, setLastBuilt, type LevelParams } from '../progress';
 import { addMap } from '../mapArt';
 import { MapGestures } from '../mapGestures';
-import { Bacterium, setBranchPicker, type BacteriumExtra, type BacteriumKind } from '../objects/Bacterium';
+import { Bacterium, setBranchPicker, setTunnelPicker, type BacteriumExtra, type BacteriumKind } from '../objects/Bacterium';
 import { GroundShot } from '../objects/GroundShot';
 import { Projectile } from '../objects/Projectile';
 import { Cloud } from '../objects/Cloud';
@@ -28,13 +32,17 @@ import { Plaque } from '../objects/Plaque';
 import { Plug } from '../objects/Plug';
 import { cartilageImage, spitBlobImage } from '../objects/chapter3Art';
 import { septumImage } from '../objects/chapter9Art';
-import { activeCondition, canSell, conditionFlush, conditionIncomeMul, conditionHealShare, conditionLifeDamage, conditionPauseMul, conditionPoisonMul, conditionTowerDamageMul, conditionRangeMul, conditionPuddleSecMul, conditionRewardMul, conditionSneeze, conditionSpawnGapMul, conditionStartCoins, conditionWaveMul, levelCondition, setActiveCondition, towerLimit } from '../conditions';
+import { boneImage, tunnelMoundImage, tunnelMouthImage } from '../objects/chapter13Art';
+import { CH15_COLORS, gyrusImage } from '../objects/chapter15Art';
+import { CH14_COLORS, pulseRingImage, valveImage } from '../objects/chapter14Art';
+import { activeCondition, canSell, conditionFlush, conditionIncomeMul, conditionHealShare, conditionLifeDamage, conditionLives, conditionFreezeMul, conditionStartCoinsMul, conditionPauseMul, conditionRandomPause, conditionPoisonMul, conditionTowerDamageMul, conditionBarrierMul, conditionMigraine, setConditionWave, conditionRangeMul, conditionPuddleSecMul, conditionRewardMul, conditionSneeze, conditionSpawnGapMul, conditionStartCoins, conditionThrombusUntil, conditionTowerSpeedMul, conditionWaveMul, levelCondition, setActiveCondition, towerLimit } from '../conditions';
 import { conditionIconImage, toothImage } from '../objects/chapter2Art';
 import { Trap } from '../objects/Trap';
 import { Antibody } from '../objects/Antibody';
 import { Puddle } from '../objects/Puddle';
 import { beamReach, createTowerArt, defaultAim, drawAimLine, Tower, type TowerId } from '../objects/Tower';
 import { artStats } from '../art';
+import { hasOrganArt, hasOwnBlocks } from '../organs';
 import { pointAt, tileCenter, unitCenter, type Edge } from '../pathing';
 import { adsAvailable, gameplay, showFullscreenAd, showRewardedAd } from '../sdk';
 import { grantAdCoins, takeAdCoins } from '../adReward';
@@ -46,9 +54,26 @@ import { computeStats, MAX_TOWER_LEVEL, mergeCap, rankCap, mutationById, mutatio
 import { COLORS, FONT, TEXT_COLORS, fitText, fs } from '../theme';
 import { FPS_ENABLED, FpsMeter, frameReport, installFrameStats } from '../perf';
 import { CONDITION_ICON, Panel, TOP_H, VIEW } from '../ui/Panel';
+import { sceneCanvas } from '../ui/atomUi';
+import { GLASS } from '../ui/panelArt';
 import { SettingsWindow } from '../ui/SettingsWindow';
+import { buttonImage, flourish, panelImage, SHADE, type Tone } from '../ui/skin';
 
+const NO_TOWERS: ReadonlySet<string> = new Set();
 const { width: W, height: H } = CONFIG.screen;
+/**
+ * Окно паузы и конца попытки, пикселей экрана: верхний край (над ним угловые кнопки конца попытки), радиус круга волн эмблемы и половина её картинки, ширина и низ окна,
+ * высоты строк — заголовок, вторая строка, четыре строки ДНК — без звёзд и со звёздами.
+ */
+const WINDOW = {
+  top: 106,
+  seal: 56,
+  crest: 140,
+  pause: { w: 800, bottom: 634 },
+  end: { w: 1040, bottom: 708 },
+  lines: [226, 286, 338, 384, 420, 456],
+  starLines: [274, 326, 367, 406, 439, 471],
+};
 /** Самое сильное отдаление камеры: карта помещается целиком и по ширине, и по высоте (≈ 0,499). */
 const ZOOM_MIN = Math.min(VIEW.w / WORLD.w, VIEW.h / WORLD.h);
 /** Цвет числа урона по способу стрельбы башни: Таблетка — белый, Шипучка — розовый, Шприц — бирюзовый, лужа (ядовитая мутация Сиропа) — оранжевый, Ампула — светло-голубой;
@@ -73,6 +98,8 @@ const SIM_STEP_SEC = 1 / 30;
 const MAX_SPAWNS_PER_FRAME = 10;
 /** Все типы бактерий в порядке появления в игре. */
 const KINDS = Object.keys(CONFIG.types) as BacteriumKind[];
+/** За сколько секунд до вылупления на яйце видна трещина (глава 14). */
+const EGG_CRACK_SEC = 1.5;
 /** Цепной взрыв: пауза до второго взрыва, секунд; радиус поиска бактерии для него, пикселей. */
 const CHAIN_DELAY_SEC = 0.3;
 const CHAIN_REACH_PX = 160;
@@ -181,6 +208,7 @@ export class GameScene extends Phaser.Scene {
   coinsStolen = 0;
   /** «Чих» (уровень 9): секунд с прошлого чиха и сколько чихов было за партию (для проверок). */
   private sneezeClock = 0;
+  private migraineClock = 0;
   /** Пищевой комок (глава 6): часы до следующего, сам комок (картинка, центр, сдвиг за всё время, сколько секунд висит) и счётчики для проверок. */
   private bolusClock = 0;
   private bolus: { img: Phaser.GameObjects.Image; x: number; y: number; x0: number; dx: number; left: number } | null = null;
@@ -219,6 +247,8 @@ export class GameScene extends Phaser.Scene {
   private feverGfx: Phaser.GameObjects.Graphics | null = null;
   private feverText: Phaser.GameObjects.Text | null = null;
   private feverKey = '';
+  /** Каким башням светиться в первой волне (`towersBoughtSinceLast`); null — первая волна ещё не началась, пустой набор — она прошла. */
+  private glowFor: ReadonlySet<string> | null = null;
   /** (читает снимок режима проверки, qaTools) */ feverUses = 0;
   /** Полоса прочности босса (вверху окна карты): графика, имя; ключ нарисованного состояния. */
   private bossBarGfx!: Phaser.GameObjects.Graphics;
@@ -347,7 +377,7 @@ export class GameScene extends Phaser.Scene {
   private pausedByPlatform = false;
   /** Кадр, в котором пауза снята (кнопкой «Продолжить», кнопкой паузы или тапом по экрану): касание, начатое в этом кадре, принадлежит интерфейсу паузы, а не карте. */
   private resumeFrame = -1;
-  /** Кнопка «Заново» не срабатывает раньше этого момента (реальные часы, мс) — чтобы не нажать случайно, продолжая быстро тапать. */
+  /** Кнопки экрана конца не срабатывают раньше этого момента (реальные часы, мс) — чтобы не нажать случайно, продолжая тапать. Infinity — экран ещё не показан: отсчёт начнётся в `update`. */
   private restartAllowedAt = 0;
 
   private world!: Phaser.GameObjects.Container;
@@ -402,7 +432,7 @@ export class GameScene extends Phaser.Scene {
     this.qaChip = '';
     // награда за рекламу с прошлого экрана конца попытки (раздел 2.1 плана этапа 9) — прибавка к стартовым монетам этой попытки
     this.adStartCoins = takeAdCoins();
-    this.coins = (this.params.plan ? this.params.plan.startCoins : CONFIG.economy.startCoins) + coinsBonus() + this.adStartCoins + conditionStartCoins(activeCondition());
+    this.coins = Math.floor(((this.params.plan ? this.params.plan.startCoins : CONFIG.economy.startCoins) + coinsBonus() + this.adStartCoins + conditionStartCoins(activeCondition())) * conditionStartCoinsMul(activeCondition()));
     this.rewardButton = null;
     this.adReward = 'idle';
     this.adLeaving = false;
@@ -452,6 +482,7 @@ export class GameScene extends Phaser.Scene {
     this.rewardPool = 0;
     this.coinsStolen = 0;
     this.sneezeClock = 0;
+    this.migraineClock = 0;
     this.sneezes = 0;
     this.bolusClock = 0;
     this.bolus = null;
@@ -470,6 +501,8 @@ export class GameScene extends Phaser.Scene {
     this.resistKills = new Map();
     this.resistWave = -1;
     setBranchPicker((b, node, options) => this.pickBranch(b, node, options));
+    this.tunnels = [];
+    setTunnelPicker((b, node) => this.digTunnel(b, node));
     this.stonesBroken = 0;
     this.stoneCoins = 0;
     this.carrierCapsules = 0;
@@ -524,6 +557,8 @@ export class GameScene extends Phaser.Scene {
     this.slimeHits = 0;
     // перезапуск на той же карте: пробки снова целы, ветки закрыты
     closePlugs();
+    setValve(0);
+    setConditionWave(1);
     this.traps = [];
     this.antibodies = [];
     this.drips = [];
@@ -545,6 +580,7 @@ export class GameScene extends Phaser.Scene {
     this.phase = 'countdown';
     this.phaseTimer = CONFIG.waves.firstDelaySec;
     this.waveIdx = Math.min(QA_START_WAVE, this.waveTotal()) - 1;
+    this.glowFor = null;
     this.waveSpawned = 0;
     this.waveCount = 0;
     this.waveQueue = [];
@@ -568,7 +604,7 @@ export class GameScene extends Phaser.Scene {
     this.overlay = null;
 
     this.input.mouse?.disableContextMenu();
-    this.cameras.main.setBackgroundColor(COLORS.background);
+    this.cameras.main.setBackgroundColor(COLOR.night); // вокруг карты при отдалении: темнее самой карты
 
     // Мир: карта и всё, что на ней. Камера двигает и масштабирует этот контейнер; панель лежит поверх и не двигается.
     // имя — для перечня надписей режима проверки (`src/qaFonts.ts`: надписи мира карты масштабируются вместе с камерой карты)
@@ -582,8 +618,10 @@ export class GameScene extends Phaser.Scene {
     this.fxLayer = this.add.container(0, 0);
     this.world.add([mapLayer, this.puddleLayer, this.ghostLayer, this.towerLayer, this.bacteriaLayer, this.projectileLayer, this.fxLayer]);
     addMap(this, mapLayer);
+    const own = hasOrganArt(); // карта со своим рисунком: зоны (темнота, течение, кислота) уже на ней
     // Препятствия главы 2: зубы (рисунок один на размер) и налёт; на карте главы 7 те же клетки — ворсинки
     for (const key of TOOTH_TILES) {
+      if (BONE_TILES.has(key) || hasOwnBlocks()) continue;
       const [c, r] = key.split(',').map(Number);
       const at = tileCenter(c, r);
       mapLayer.add((LEVEL.villi ? villiImage(this, CONFIG.map.tile) : toothImage(this, CONFIG.map.tile - 6)).setPosition(at.x, at.y));
@@ -599,7 +637,21 @@ export class GameScene extends Phaser.Scene {
       const [c, r] = key.split(',').map(Number);
       const at = tileCenter(c, r);
       // рубец (глава 4) — тоже непроходимая клетка, но свой рисунок
-      mapLayer.add((SCAR_TILES.has(key) ? scarImage : cartilageImage)(this, CONFIG.map.tile - 6).setPosition(at.x, at.y));
+      mapLayer.add((SCAR_TILES.has(key) ? scarImage : cartilageImage)(this, CONFIG.map.tile - 6, !own).setPosition(at.x, at.y));
+    }
+    // Кости (глава 13): одна кость — на все свои клетки
+    for (const bone of LEVEL.bones ?? []) {
+      const first = tileCenter(bone.cells[0][0], bone.cells[0][1]);
+      const last = tileCenter(bone.cells[bone.cells.length - 1][0], bone.cells[bone.cells.length - 1][1]);
+      const vertical = bone.cells.length > 1 && bone.cells[0][0] === bone.cells[1][0];
+      mapLayer.add(boneImage(this, bone.cells.length, CONFIG.map.tile - 8, CONFIG.map.tile, vertical).setPosition((first.x + last.x) / 2, (first.y + last.y) / 2));
+    }
+    // Извилины (глава 15): одна складка — на все свои клетки
+    for (const gyrus of LEVEL.gyri ?? []) {
+      const first = tileCenter(gyrus.cells[0][0], gyrus.cells[0][1]);
+      const last = tileCenter(gyrus.cells[gyrus.cells.length - 1][0], gyrus.cells[gyrus.cells.length - 1][1]);
+      const vertical = gyrus.cells.length > 1 && gyrus.cells[0][0] === gyrus.cells[1][0];
+      mapLayer.add(gyrusImage(this, gyrus.cells.length, CONFIG.map.tile - 6, CONFIG.map.tile, vertical).setPosition((first.x + last.x) / 2, (first.y + last.y) / 2));
     }
     // Перегородки (глава 9): одна перегородка — полоса через свои клетки (в ряд или в столбец)
     for (const septum of LEVEL.septa ?? []) {
@@ -609,26 +661,40 @@ export class GameScene extends Phaser.Scene {
       mapLayer.add(septumImage(this, septum.cells.length, CONFIG.map.tile - 8, CONFIG.map.tile, vertical).setPosition((first.x + last.x) / 2, (first.y + last.y) / 2));
     }
     // Зона «темнота» (глава 4): затенение клеток поверх карты, под башнями
-    for (const key of DARK_TILES) {
+    if (!own) for (const key of DARK_TILES) {
       const [c, r] = key.split(',').map(Number);
       const at = tileCenter(c, r);
       mapLayer.add(darknessTileImage(this, CONFIG.map.tile).setPosition(at.x, at.y));
     }
     // Зона «течение» (глава 5): струи и стрелки на клетках дорожки у рёбер течения, поверх дорожки, под бактериями
-    for (const key of FLOW_TILES) {
+    if (!own) for (const key of FLOW_TILES) {
       const [c, r] = key.split(',').map(Number);
       const at = tileCenter(c, r);
-      mapLayer.add(flowTileImage(this, CONFIG.map.tile).setPosition(at.x, at.y));
+      mapLayer.add((LEVEL.blood ? bloodCurrentTileImage : flowTileImage)(this, CONFIG.map.tile).setPosition(at.x, at.y));
     }
     // Зона «кислота» (глава 6): жёлто-зелёные пятна с пузырьками на клетках дорожки у рёбер кислоты
-    for (const key of ACID_TILES) {
+    if (!own) for (const key of ACID_TILES) {
       const [c, r] = key.split(',').map(Number);
       const at = tileCenter(c, r);
       mapLayer.add((LEVEL.bile ? bileTileImage : acidTileImage)(this, CONFIG.map.tile).setPosition(at.x, at.y));
     }
+    // Клапан (глава 14): створки в начале обеих веток, поперёк дорожки
+    this.valveArt = [];
+    VALVE_EDGES.forEach((id, i) => {
+      const p = pointAt(EDGES[id], Math.min(EDGES[id].length * 0.3, CONFIG.map.tile * 1.4));
+      const pair = [false, true].map((closed) => valveImage(this, CONFIG.map.pathWidth, closed).setPosition(p.x, p.y).setRotation(p.angle - Math.PI));
+      for (const art of pair) mapLayer.add(art);
+      this.valveArt.push(pair);
+      this.showValve(i);
+    });
     (LEVEL.plugs ?? []).forEach((spec, i) => {
       if (!PLUG_LOCKED[i]) return;
-      const plug = new Plug(this, mapLayer, i, spec.dna === true);
+      // тромб (глава 11): только при условии «Тромб»; без него ветка открыта с начала
+      if (spec.thrombus && conditionThrombusUntil() <= 0) {
+        openPlug(i);
+        return;
+      }
+      const plug = new Plug(this, mapLayer, i, spec.dna === true, spec.thrombus === true, spec.lymph === true);
       this.plugs.push(plug);
       for (const key of plug.keys) this.plugTiles.add(key);
     });
@@ -687,8 +753,8 @@ export class GameScene extends Phaser.Scene {
       getEvents: (from = 0) => this.qaEvents.slice(from),
       getGraph: () => ({
         // рёбра, по которым бактерии ходят сейчас; закрытые целой пробкой (глава 3) — отдельно (`closedEdges`): бот их не считает, проверка карт — считает
-        edges: EDGES.filter((e) => !CLOSED_EDGES.has(e.id)).map((e) => ({ id: e.id, from: e.from, to: e.to, length: e.length, pts: e.pts.map((p): [number, number] => [p.x, p.y]) })),
-        closedEdges: EDGES.filter((e) => CLOSED_EDGES.has(e.id)).map((e) => ({ id: e.id, from: e.from, to: e.to, length: e.length, pts: e.pts.map((p): [number, number] => [p.x, p.y]) })),
+        edges: EDGES.filter((e) => !CLOSED_EDGES.has(e.id) || VALVE_EDGES.includes(e.id)).map((e) => ({ id: e.id, from: e.from, to: e.to, length: e.length, pts: e.pts.map((p): [number, number] => [p.x, p.y]) })),
+        closedEdges: EDGES.filter((e) => CLOSED_EDGES.has(e.id) && !VALVE_EDGES.includes(e.id)).map((e) => ({ id: e.id, from: e.from, to: e.to, length: e.length, pts: e.pts.map((p): [number, number] => [p.x, p.y]) })),
         entrances: ENTRANCE_EDGES.map((e) => e.id),
         exits: Object.keys(LEVEL.nodes).filter((n) => !EDGES.some((e) => e.from === n)),
         // закрытые клетки, зубы, хрящ, налёт (глава 2; разбитый налёт бот не занимает — проще и надёжнее) и клетки у веток целых пробок (глава 3)
@@ -767,6 +833,7 @@ export class GameScene extends Phaser.Scene {
     this.rig.tickShake(Math.min(deltaMs, MAX_FRAME_MS));
     this.updateChip(time / 1000);
     if (this.state === 'playing' || this.state === 'paused') this.trackUnfinished();
+    if (this.restartAllowedAt === Infinity) this.restartAllowedAt = performance.now() + CONFIG.gameOver.restartLockMs;
     if (this.state !== 'playing' || isPortraitPhone()) return;
 
     const frameDt = (Math.min(deltaMs, MAX_FRAME_MS) / 1000) * TIME_SCALE * this.userSpeed;
@@ -798,9 +865,12 @@ export class GameScene extends Phaser.Scene {
     this.applyErase();
     this.applyHealing(dt);
     this.applyDetoxHealing(dt);
-    this.applyHaste();
+    this.updateTunnels(dt);
+    this.applyHaste(dt);
+    this.applyShields(dt);
     this.applySteals();
     this.applySneeze(dt);
+    this.applyMigraine(dt);
     this.applyMerges();
     for (const bacterium of this.bacteria) {
       const leaps = bacterium.leaps;
@@ -812,6 +882,7 @@ export class GameScene extends Phaser.Scene {
     this.applyPoison(dt);
     this.applyTraps(dt);
     this.updateBrood(dt);
+    this.updateEggs(dt);
     this.updateFilms(dt);
     // защита от глушения спорами — по Витаминам, стоящим сейчас (а не по прошлому шагу): находки аудита MASTER-0061, 0062
     this.refreshImmunity();
@@ -822,7 +893,9 @@ export class GameScene extends Phaser.Scene {
     this.updateParasites();
     this.applyAuras();
     this.applyLamps();
-    for (const tower of this.towers) tower.update(dt, this.bacteria, (target, x, y) => this.fire(tower, target, x, y));
+    // «Жар» (уровень 21): часы башен идут быстрее
+    const towerDt = dt * conditionTowerSpeedMul();
+    for (const tower of this.towers) tower.update(towerDt, this.bacteria, (target, x, y) => this.fire(tower, target, x, y));
     this.hitPlaques(dt);
     this.updateSpits(dt);
     this.updateAntibodies(dt);
@@ -881,15 +954,30 @@ export class GameScene extends Phaser.Scene {
         this.phase = 'done';
       } else {
         this.phase = 'pause';
-        this.phaseTimer = (this.params.plan ? this.params.plan.pauseSec : CONFIG.waves.pauseSec) * conditionPauseMul(this.waveIdx + 1);
+        // «Аритмия» (уровень 27): пауза случайная
+        this.phaseTimer = conditionRandomPause() ?? (this.params.plan ? this.params.plan.pauseSec : CONFIG.waves.pauseSec) * conditionPauseMul(this.waveIdx + 1);
         this.extendPauseForNewKinds(this.waveIdx);
         this.announceBoss(this.waveIdx);
       }
     }
   }
 
+  /** Начало волны: в первой волне попытки башни, ветку которых усилили в древе после прошлой попытки, подсвечиваются; со второй волны подсветки нет. */
+  private glowBought(): void {
+    if (this.glowFor !== null) {
+      this.glowFor = NO_TOWERS;
+      return;
+    }
+    this.glowFor = towersBoughtSinceLast();
+    for (const tower of this.towers) if (this.glowFor.has(tower.id)) tower.glowBought();
+  }
+
   private startWave(): void {
+    this.glowBought();
     const w = CONFIG.waves;
+    this.dissolveThrombus(this.waveIdx + 1);
+    this.turnValve(this.waveIdx + 1);
+    setConditionWave(this.waveIdx + 1);
     this.payProbiotics();
     // Улучшение «Подкрепление»: монеты в начале каждой волны (число бактерий на сумму не влияет)
     const reinforcement = waveCoinsBonus();
@@ -1050,7 +1138,7 @@ export class GameScene extends Phaser.Scene {
 
   /** Жизней в начале партии: из таблицы плюс купленные улучшения (docs/upgrades.md). */
   private maxLives(): number {
-    return CONFIG.lives.start + livesBonus();
+    return CONFIG.lives.start + livesBonus() + conditionLives();
   }
 
   /** Множитель наград текущей волны по кривой `economy.rewardCurve` (точки [волна, множитель], между ними — по прямой). */
@@ -1259,13 +1347,13 @@ export class GameScene extends Phaser.Scene {
       // Холод: замерзают все в радиусе, кто может (вид замерзает, не заморожен, окно после оттаивания прошло); с ключом «Хрупкость» по замёрзшим удары сильнее
       const frozen = tower.inRange(this.bacteria).filter((b) => b.freezable);
       if (frozen.length === 0) return false;
-      for (const bacterium of frozen) bacterium.freeze(st.freezeSec, st.brittle, st.thawSlowSec, st.thawSlowFactor, st.noHealFrozen);
+      for (const bacterium of frozen) bacterium.freeze(st.freezeSec * conditionFreezeMul(), st.brittle, st.thawSlowSec, st.thawSlowFactor, st.noHealFrozen);
       this.freezes++;
       this.effects.frost(tower.x, tower.y, st.range);
     } else if (st.targeting === 'trap') {
       // Пластырь: ловушка на дорожке под этой бактерией (первой из подходящих; с мутацией «Две ловушки» — и под следующей)
       if (target.trapped || CONFIG.types[target.kind].trapImmune > 0) return false;
-      target.trap(st.trapSec, st.trapDps);
+      target.trap(st.trapSec, st.trapDps * conditionBarrierMul()); // «Барьер» (уровень 29): слабее и ловушка
       this.traps.push(new Trap(this, this.puddleLayer, target.x, target.y, pointAt(target.edge, target.s).angle, target));
       this.trapsMade++;
       this.effects.flash(target.x, target.y, target.radius * 0.8, COLORS.patch);
@@ -1286,6 +1374,8 @@ export class GameScene extends Phaser.Scene {
       for (const b of hits) {
         const mul = b.boss ? CONFIG.spray.bossKnockMul : small.includes(b.kind) ? st.smallKnockMul : 1;
         b.pushBack(st.knockPx * mul);
+        // «Смыв»: отброс гасит щит Щитоносца (глава 12)
+        if (st.flush && b.kind === 'shielder' && !b.boss) b.shieldOffLeft = CONFIG.shieldRules.flushSec;
         if (st.wetSec > 0 && CONFIG.types[b.kind].slowImmune === 0) b.slow(st.wetFactor, st.wetSec);
         if (st.knockFreezeSec > 0) b.freeze(st.knockFreezeSec);
         if (st.stunSec > 0) b.hold(st.stunSec);
@@ -1429,7 +1519,7 @@ export class GameScene extends Phaser.Scene {
     for (const bacterium of [...this.bacteria]) {
       for (const puddle of this.puddles) {
         if (bacterium.hp <= 0 || !puddle.covers(bacterium)) continue;
-        if (puddle.poison > 0 && bacterium.drain(puddle.poison * dt)) {
+        if (puddle.poison > 0 && bacterium.drain(puddle.poison * conditionBarrierMul() * dt)) {
           this.killBacterium(bacterium);
           break;
         }
@@ -1455,7 +1545,7 @@ export class GameScene extends Phaser.Scene {
       });
     }
     const bolus = this.bolus;
-    const r2 = CONFIG.bolus.radiusPx ** 2;
+    const r2 = (this.bolusSpec()?.radiusPx ?? 0) ** 2;
     const underBolus = (t: Tower): boolean => bolus !== null && (t.x - bolus.x) ** 2 + (t.y - bolus.y) ** 2 <= r2;
     for (const tower of this.towers) tower.setSuppressed(!tower.immune && (this.clouds.some((cloud) => cloud.covers(tower.x, tower.y)) || underBolus(tower)));
   }
@@ -1572,8 +1662,10 @@ export class GameScene extends Phaser.Scene {
    *  башни под ним не стреляют (`updateClouds`). Постройку и тапы не загораживает (картинка не ловит касания).
    */
   private updateBolus(dt: number): void {
-    if (!LEVEL.bolus) return;
-    const { everySec, sec, radiusPx, driftPx } = CONFIG.bolus;
+    // эритроциты (глава 11, `MapSpec.rbc`) — той же механикой: стайка вместо комка, свои числа (`CONFIG.rbc`)
+    const spec = this.bolusSpec();
+    if (!spec) return;
+    const { everySec, sec, radiusPx, driftPx } = spec;
     if (this.bolus) {
       const b = this.bolus;
       b.left -= dt;
@@ -1589,11 +1681,16 @@ export class GameScene extends Phaser.Scene {
     if (this.bolusClock < everySec || this.towers.length === 0) return;
     this.bolusClock = 0;
     const tower = this.towers[Math.floor(Math.random() * this.towers.length)];
-    const img = bolusImage(this, radiusPx).setPosition(tower.x, tower.y).setAlpha(0.2);
+    const img = (LEVEL.rbc ? rbcSchoolImage : bolusImage)(this, radiusPx).setPosition(tower.x, tower.y).setAlpha(0.2);
     this.fxLayer.add(img);
     this.bolus = { img, x: tower.x, y: tower.y, x0: tower.x, dx: -driftPx, left: sec };
     this.bolusesMade++;
-    if (QA_MODE) qaLog(this, 'bolus', { n: this.bolusesMade, x: Math.round(tower.x), y: Math.round(tower.y), wave: this.waveIdx });
+    if (QA_MODE) qaLog(this, 'bolus', { n: this.bolusesMade, x: Math.round(tower.x), y: Math.round(tower.y), wave: this.waveIdx, rbc: LEVEL.rbc === true });
+  }
+
+  /** Числа заслона над башнями карты: пищевой комок (глава 6) или эритроциты (глава 11); нет на карте — null. */
+  private bolusSpec(): { everySec: number; sec: number; radiusPx: number; driftPx: number } | null {
+    return LEVEL.rbc ? CONFIG.rbc : LEVEL.bolus ? CONFIG.bolus : null;
   }
 
   /** Аура Витамина: каждая башня получает самый сильный (наименьший) множитель паузы среди работающих Витаминов, в радиусе которых стоит её центр; Витамины не складываются. */
@@ -1926,6 +2023,37 @@ export class GameScene extends Phaser.Scene {
     if (QA_MODE) qaLog(this, 'sneeze', { n: this.sneezes, wave: this.waveIdx, count: this.bacteria.length });
   }
 
+  /** «Мигрень» (уровень 30): раз в `migraine.everySec` секунд все башни заглушены на `migraine.sec` секунд (кроме защищённых от глушения). */
+  private applyMigraine(dt: number): void {
+    const migraine = conditionMigraine();
+    if (!migraine) return;
+    this.migraineClock += dt;
+    if (this.migraineClock < migraine.everySec) return;
+    this.migraineClock -= migraine.everySec;
+    let hit = 0;
+    for (const tower of this.towers) {
+      if (tower.isDisabled || tower.immune) continue;
+      tower.disable(migraine.sec);
+      this.disables++;
+      this.effects.zap(tower.x, tower.y);
+      hit++;
+    }
+    if (hit > 0) sfx.disabled();
+    if (QA_MODE) qaLog(this, 'migraine', { towers: hit, wave: this.waveIdx });
+  }
+
+  /** Глава 15: погибла бактерия — Падальщики рядом, Стервятник и Разум крепнут. Яйцо (глава 14) за гибель не считается. */
+  private feedOn(dead: Bacterium): void {
+    if (dead.kind === 'egg') return;
+    for (const b of this.bacteria) {
+      if (b === dead || b.hp <= 0) continue;
+      const plan = b.feastPlan;
+      if (!plan) continue;
+      if (plan.radiusPx > 0 && Math.hypot(b.x - dead.x, b.y - dead.y) > plan.radiusPx) continue;
+      if (b.feast(plan.share, plan.maxMul) && QA_MODE) qaLog(this, 'feed', { id: b.id, boss: b.bossId ?? null, mul: b.fedMul, maxHp: b.maxHp });
+    }
+  }
+
   /** Носитель и Сундук (глава 5) убиты: капсула ДНК к очкам партии (`carrierRules.capsuleDna` × `capsuleDnaMul` босса). */
   private dropCapsule(b: Bacterium): void {
     const n = Math.round(CONFIG.carrierRules.capsuleDna * (b.boss?.capsuleDnaMul ?? 1));
@@ -1955,8 +2083,12 @@ export class GameScene extends Phaser.Scene {
   }
 
   /** Командир: все остальные бактерии в его кольце идут быстрее (берётся сильнейшее из ускорений); выставляется заново каждый кадр. */
-  private applyHaste(): void {
-    for (const bacterium of this.bacteria) bacterium.haste = 1;
+  private applyHaste(dt: number): void {
+    for (const bacterium of this.bacteria) {
+      // удар сердца Мотора (глава 14)
+      bacterium.haste = bacterium.pulseLeft > 0 ? CONFIG.pulseRules.speedMul : 1;
+      bacterium.pulseLeft = Math.max(0, bacterium.pulseLeft - dt);
+    }
     for (const commander of this.bacteria) {
       const { radius: hasteRadius, factor: hasteFactor } = commander.hasteAura();
       if (hasteRadius <= 0 || commander.hp <= 0) continue;
@@ -1964,6 +2096,58 @@ export class GameScene extends Phaser.Scene {
         if (bacterium === commander) continue;
         if (Math.hypot(bacterium.x - commander.x, bacterium.y - commander.y) > hasteRadius) continue;
         bacterium.haste = Math.max(bacterium.haste, hasteFactor);
+      }
+    }
+  }
+
+  /** Ходы Бурильщиков на поле (глава 13): чей ход, рисунок и сколько секунд он ещё виден после выхода. */
+  private tunnels: Array<{ owner: Bacterium; art: Phaser.GameObjects.Container; left: number }> = [];
+
+  /** Развилка для Бурильщика, Крота и Костолома: куда рыть ход; ход рисуется под бактериями — устья на концах и кочки между ними. */
+  private digTunnel(b: Bacterium, node: string): { edge: Edge; s: number } | null {
+    const exit = tunnelExit(node, CONFIG.drillRules);
+    if (!exit) return null;
+    const from = pointAt(b.edge, b.edge.length);
+    const to = pointAt(exit.edge, exit.s);
+    const art = this.add.container(0, 0);
+    const n = Math.max(2, Math.round(Math.hypot(to.x - from.x, to.y - from.y) / 30));
+    for (let i = 1; i < n; i++) art.add(tunnelMoundImage(this, 11).setPosition(from.x + ((to.x - from.x) * i) / n, from.y + ((to.y - from.y) * i) / n));
+    art.add(tunnelMouthImage(this, 22).setPosition(from.x, from.y));
+    art.add(tunnelMouthImage(this, 22).setPosition(to.x, to.y));
+    this.puddleLayer.add(art);
+    this.tunnels.push({ owner: b, art, left: CONFIG.drillRules.showSec });
+    if (QA_MODE) qaLog(this, 'tunnel', { id: b.id, kind: b.kind, boss: b.bossId ?? null, node, edge: exit.edge.id });
+    return exit;
+  }
+
+  /** Ход бледнеет и исчезает, когда хозяин из него вышел или погиб. */
+  private updateTunnels(dt: number): void {
+    if (this.tunnels.length === 0) return;
+    this.tunnels = this.tunnels.filter((t) => {
+      if (t.owner.tunnel && t.owner.hp > 0) return true;
+      t.left -= dt;
+      t.art.setAlpha(Math.max(0, t.left / CONFIG.drillRules.showSec));
+      if (t.left > 0) return true;
+      t.art.destroy();
+      return false;
+    });
+  }
+
+  /** Щит соседям (глава 12): бактерии в кольце Щитоносца, Бастиона или Цитадели получают прибавку к броне (сильнейшую; себе не даёт); выставляется заново каждый кадр. */
+  private applyShields(dt: number): void {
+    const bearers: Bacterium[] = [];
+    for (const b of this.bacteria) {
+      b.armorGift = 0;
+      if (b.kind !== 'shielder') continue;
+      b.stepShield(dt);
+      if (b.shieldGives > 0) bearers.push(b);
+    }
+    const r2 = CONFIG.shieldRules.radiusPx ** 2;
+    for (const bearer of bearers) {
+      const add = bearer.shieldGives;
+      for (const b of this.bacteria) {
+        if (b === bearer || b.armorGift >= add || (b.x - bearer.x) ** 2 + (b.y - bearer.y) ** 2 > r2) continue;
+        b.armorGift = add;
       }
     }
   }
@@ -2019,6 +2203,20 @@ export class GameScene extends Phaser.Scene {
     if (this.plugs.some((p) => p.broken)) this.plugs = this.plugs.filter((p) => !p.broken);
   }
 
+  /** «Тромб» (уровень 22): с волны `thrombus.untilWave` (номер начинающейся волны — `wave`) тромб растворяется — ветка открыта, клетки у неё — под постройку. */
+  private dissolveThrombus(wave: number): void {
+    const until = conditionThrombusUntil();
+    if (until <= 0 || wave < until) return;
+    for (const plug of this.plugs) {
+      if (!plug.thrombus || plug.broken) continue;
+      plug.dissolve();
+      openPlug(plug.index);
+      for (const key of plug.keys) this.plugTiles.delete(key);
+      if (QA_MODE) qaLog(this, 'thrombusOpen', { index: plug.index, wave });
+    }
+    this.plugs = this.plugs.filter((p) => !p.broken);
+  }
+
   /** Нет ли бактерий в зоне башни (у Шприца — на линии луча). */
   private zoneEmpty(tower: Tower): boolean {
     return tower.isBeam ? tower.beamHits(this.bacteria).length === 0 : tower.inRange(this.bacteria).length === 0;
@@ -2028,7 +2226,8 @@ export class GameScene extends Phaser.Scene {
   private plaqueFor(tower: Tower): Plaque | Plug | null {
     let best: Plaque | Plug | null = null;
     let bestD = Infinity;
-    const all: (Plaque | Plug)[] = this.plugs.length > 0 ? [...this.plaques, ...this.plugs] : this.plaques;
+    // тромб (глава 11) башни не бьют
+    const all: (Plaque | Plug)[] = this.plugs.length > 0 ? [...this.plaques, ...this.plugs.filter((p) => !p.thrombus)] : this.plaques;
     if (tower.isBeam) {
       for (const dir of tower.beamDirections()) {
         const angle = aimAngle(dir);
@@ -2147,6 +2346,97 @@ export class GameScene extends Phaser.Scene {
   /** Стоит ли бактерия на плёнке (центр — в круге плёнки). */
   private onFilm(b: Bacterium): boolean {
     return this.films.some((film) => film.covers(b.x, b.y));
+  }
+
+  /** Рисунки клапана по веткам: открыт и закрыт (глава 14). */
+  private valveArt: Phaser.GameObjects.Image[][] = [];
+
+  private showValve(i: number): void {
+    this.valveArt[i][0].setVisible(i !== VALVE_CLOSED);
+    this.valveArt[i][1].setVisible(i === VALVE_CLOSED);
+  }
+
+  /** Клапан: перед волной 6, 11, 16… (`valveRules.everyWaves`) закрытая ветка открывается, открытая закрывается. */
+  private turnValve(wave: number): void {
+    const every = CONFIG.valveRules.everyWaves;
+    if (VALVE_EDGES.length === 0 || every <= 0) return;
+    const closed = Math.floor((wave - 1) / every) % 2;
+    if (closed === VALVE_CLOSED) return;
+    setValve(closed);
+    this.valveArt.forEach((_, i) => this.showValve(i));
+    if (QA_MODE) qaLog(this, 'valve', { wave, closed: VALVE_EDGES[closed] });
+  }
+
+  /** Глава 14: Наседка и Кладка кладут яйца; целое яйцо через `eggRules.hatchSec` превращается в кокков (замёрзшее или прилипшее — ждёт). */
+  private updateEggs(dt: number): void {
+    const rules = CONFIG.eggRules;
+    for (const b of [...this.bacteria]) {
+      if (b.hp <= 0 || b.held) continue;
+      if (b.kind === 'egg') {
+        b.hatchLeft -= dt;
+        if (b.hatchLeft <= EGG_CRACK_SEC) b.showCrack();
+        if (b.hatchLeft > 0) continue;
+        this.releaseFrom(b, rules.hatchKind, rules.hatchCount);
+        if (QA_MODE) qaLog(this, 'hatch', { id: b.id });
+        this.removeBacterium(b);
+        continue;
+      }
+      const count = b.eggsAtOnce;
+      if (count <= 0) continue;
+      b.layClock += dt;
+      if (b.layClock < rules.everySec) continue;
+      b.layClock -= rules.everySec;
+      for (let i = 0; i < count; i++) {
+        const egg = new Bacterium(this, this.bacteriaLayer, 'egg', b.edge, b.s, b.hpMul, this.childExtra(b));
+        egg.moveForward(i * rules.gapPx);
+        egg.hatchLeft = rules.hatchSec;
+        this.bacteria.push(egg);
+        this.meet('egg');
+      }
+      if (QA_MODE) qaLog(this, 'egg', { id: b.id, boss: b.bossId ?? null, count });
+    }
+  }
+
+  /** Кольцо, расходящееся от босса (сотрясение Колосса, удар Мотора). */
+  private pulseRing(x: number, y: number, radius: number, color: number): void {
+    const ring = pulseRingImage(this, radius, color).setPosition(x, y).setScale(0.3);
+    this.fxLayer.add(ring);
+    this.tweens.add({ targets: ring, scale: 1, alpha: 0, duration: 450, ease: 'Quad.easeOut', onComplete: () => ring.destroy() });
+  }
+
+  /** Главы 14–15: сотрясение Колосса и разряды Разума глушат башни рядом, удар Мотора ненадолго ускоряет всех бактерий на поле. */
+  private updateHeartBosses(boss: Bacterium, dt: number): void {
+    const spec = boss.boss;
+    if (!spec || boss.held) return;
+    const quakeEvery = boss.quakeEvery;
+    if (quakeEvery > 0) {
+      boss.quakeClock += dt;
+      if (boss.quakeClock >= quakeEvery) {
+        boss.quakeClock -= quakeEvery;
+        const radius = spec.quakeRadius ?? 0;
+        let hit = 0;
+        for (const tower of this.towers) {
+          if (tower.isDisabled || tower.immune || Math.hypot(tower.x - boss.x, tower.y - boss.y) > radius) continue;
+          tower.disable(spec.quakeSec ?? 0);
+          this.disables++;
+          this.effects.zap(tower.x, tower.y);
+          hit++;
+        }
+        if (hit > 0) sfx.disabled();
+        this.pulseRing(boss.x, boss.y, radius, boss.bossId === 'mind' ? CH15_COLORS.mindRing : CH14_COLORS.colossusRing);
+        if (QA_MODE) qaLog(this, 'quake', { id: boss.id, towers: hit });
+      }
+    }
+    const pulseEvery = boss.pulseEvery;
+    if (pulseEvery > 0) {
+      boss.pulseClock += dt;
+      if (boss.pulseClock >= pulseEvery) {
+        boss.pulseClock = 0;
+        for (const b of this.bacteria) b.pulseLeft = CONFIG.pulseRules.sec;
+        this.pulseRing(boss.x, boss.y, boss.radius * 2.4, CH14_COLORS.motorRing);
+        if (QA_MODE) qaLog(this, 'pulse', { id: boss.id, phase: boss.phaseIndex });
+      }
+    }
   }
 
   /** Матка: раз в brewEverySec секунд рожает brewCount бактерий роя на своём месте (чуть друг за другом). Рождённые в «вышло за волну» не считаются. */
@@ -2428,6 +2718,7 @@ export class GameScene extends Phaser.Scene {
     this.splitIntoChildren(bacterium);
     this.leaveCloud(bacterium);
     this.popPush(bacterium);
+    this.feedOn(bacterium);
     if (bacterium.boss) {
       sfx.bossDown();
       this.bossDefeated(bacterium);
@@ -2488,6 +2779,7 @@ export class GameScene extends Phaser.Scene {
     for (const boss of [...this.bacteria]) {
       const spec = boss.boss;
       if (!spec || boss.hp <= 0) continue;
+      this.updateHeartBosses(boss, dt);
       const plan = boss.spawnPlan;
       if (plan && !boss.held) {
         boss.spawnClock += dt;
@@ -2682,7 +2974,7 @@ export class GameScene extends Phaser.Scene {
 
   /**
    * Тап по карте. Идёт выбор пары для слияния: по подсвеченной башне — слить, мимо — отмена. Иначе тап по поставленной башне выбирает её
-   * (карточка в панели); по уже выбранной башне с лучом — поворачивает её на 45° (по правой половине — по часовой, по левой — против).
+   * (карточка в панели); по уже выбранной башне с лучом — поворачивает её на 22,5° (по правой половине — по часовой, по левой — против).
    * Тап по пустой клетке: если выбрана башня на панели — ставим её; если нет — снимаем выбор башни.
    */
   private onTap(sx: number, sy: number): void {
@@ -3019,7 +3311,10 @@ export class GameScene extends Phaser.Scene {
     const center = tileCenter(col, row);
     this.coins -= price;
     this.occupied.add(key);
-    this.towers.push(new Tower(this, this.towerLayer, id, col, row, center.x, center.y));
+    const tower = new Tower(this, this.towerLayer, id, col, row, center.x, center.y);
+    this.towers.push(tower);
+    // поставленная уже во время первой волны — тоже подсвечивается
+    if (this.glowFor?.has(id)) tower.glowBought();
     this.builds++;
     this.effects.placed(center.x, center.y);
     sfx.place();
@@ -3296,17 +3591,17 @@ export class GameScene extends Phaser.Scene {
       this.state = 'paused';
       this.resumeAllowedAt = performance.now() + 250;
       this.ghost.setVisible(false);
-      this.showOverlay(t('paused'), TEXT_COLORS.accent, '');
+      this.showOverlay(t('paused'), `${t(`levelName${currentLevel()}` as TextKey)} · ${t('levelLabel', { n: currentLevel() })}`);
       // Меню паузы: «Продолжить» по центру, ниже два ряда по 76 px — «Альманах» и «Настройки» (на месте прежней кнопки «Звук»), затем «Заново» и «В меню»; тап по свободному месту экрана тоже продолжает игру
-      this.pauseResumeButton = this.addEndButton(W / 2, H / 2 + 20, 320, 76, t('resumeBtn'), 0x2a8a4a, COLORS.merge, () => {
+      this.pauseResumeButton = this.addEndButton(W / 2, H / 2 + 20, 320, 76, t('resumeBtn'), 'go', () => {
         if (performance.now() >= this.resumeAllowedAt) this.togglePause();
       });
-      this.pauseAlmanacButton = this.addEndButton(W / 2 - 180, H / 2 + 110, 320, 76, t('almanacBtn'), 0x2a3550, 0x4a5c82, () => this.openAlmanac());
-      this.pauseSettingsButton = this.addEndButton(W / 2 + 180, H / 2 + 110, 320, 76, t('settingsTitle'), 0x2a3550, 0x4a5c82, () => this.openSettings(), 30);
-      this.pauseRestartButton = this.addEndButton(W / 2 - 180, H / 2 + 200, 320, 76, t('restart'), 0x2a3550, 0x4a5c82, () => {
+      this.pauseAlmanacButton = this.addEndButton(W / 2 - 180, H / 2 + 110, 320, 76, t('almanacBtn'), 'calm', () => this.openAlmanac());
+      this.pauseSettingsButton = this.addEndButton(W / 2 + 180, H / 2 + 110, 320, 76, t('settingsTitle'), 'calm', () => this.openSettings(), 30);
+      this.pauseRestartButton = this.addEndButton(W / 2 - 180, H / 2 + 200, 320, 76, t('restart'), 'calm', () => {
         if (performance.now() >= this.resumeAllowedAt) this.scene.restart();
       });
-      this.pauseMenuButton = this.addEndButton(W / 2 + 180, H / 2 + 200, 320, 76, t('toMenu'), 0x2a3550, 0x4a5c82, () => this.leaveToMenu());
+      this.pauseMenuButton = this.addEndButton(W / 2 + 180, H / 2 + 200, 320, 76, t('toMenu'), 'calm', () => this.leaveToMenu());
     } else if (this.state === 'paused') {
       // Пробел на паузе продолжает игру и при открытом окне «Настройки»: окно закрывается вместе с паузой
       this.settingsWindow?.close(false);
@@ -3390,12 +3685,12 @@ export class GameScene extends Phaser.Scene {
     this.feverKey = key;
     const { x, y, r } = FEVER_BTN;
     g.clear();
-    g.fillStyle(state === 'wait' ? 0x2a3550 : 0x8a2a1a, 1).fillCircle(x, y, r);
+    g.fillStyle(state === 'wait' ? GLASS.card : 0x8a2a1a, 1).fillCircle(x, y, r);
     if (state === 'wait') {
       const done = 1 - this.feverWait / f.rechargeSec;
       g.fillStyle(0x8a2a1a, 0.8).slice(x, y, r, -Math.PI / 2, -Math.PI / 2 + done * Math.PI * 2, false).fillPath();
     }
-    g.lineStyle(5, state === 'on' ? COLORS.gold : state === 'ready' ? 0xff8a3a : 0x4a5c82, 1).strokeCircle(x, y, r);
+    g.lineStyle(5, state === 'on' ? COLORS.gold : state === 'ready' ? 0xff8a3a : GLASS.bronze, 1).strokeCircle(x, y, r);
     // Значок — термометр (рисуется кодом)
     if (state === 'ready') {
       g.fillStyle(0xffffff, 1).fillRoundedRect(x - 5, y - 22, 10, 30, 5).fillCircle(x, y + 12, 9);
@@ -3425,7 +3720,7 @@ export class GameScene extends Phaser.Scene {
     g.clear();
     g.fillStyle(0x000000, 0.65).fillRoundedRect(x - w / 2 - 3, y - h / 2 - 3, w + 6, h + 6, 6);
     g.fillStyle(boss.shielded ? COLORS.iceEdge : boss.boss.color, 1).fillRect(x - w / 2, y - h / 2, w * share, h);
-    g.lineStyle(2, 0xffffff, 0.9).strokeRect(x - w / 2, y - h / 2, w, h);
+    g.lineStyle(2, GLASS.gold, 1).strokeRect(x - w / 2, y - h / 2, w, h);
     const marks = [...(boss.boss.burstAt ? [boss.boss.burstAt] : []), ...(boss.boss.phases ?? []).map((p) => p.below)];
     g.lineStyle(3, 0xffffff, 1);
     for (const m of marks) g.lineBetween(x - w / 2 + w * m, y - h / 2 - 4, x - w / 2 + w * m, y + h / 2 + 4);
@@ -3459,7 +3754,7 @@ export class GameScene extends Phaser.Scene {
     gameplay(false);
     const settled = takeSettled(); // часть попытки уже засчитала другая вкладка (src/unfinished.ts): ДНК — только сверх засчитанного, попытка не прибавляется
     endUnfinished(); // попытка закончилась: записи «не завершена» больше нет
-    this.restartAllowedAt = performance.now() + CONFIG.gameOver.restartLockMs;
+    this.restartAllowedAt = Infinity; // отсчёт — со следующего кадра, когда экран конца уже виден (`update`): на медленном телефоне его первый кадр длится долго
     this.ghost.setVisible(false);
     this.panel.clearToasts(); // уведомление (например, «Новая бактерия») гаснет, когда показывается экран победы или проигрыша
     // Снаряды в полёте не должны «зависать» под экраном конца уровня
@@ -3527,8 +3822,7 @@ export class GameScene extends Phaser.Scene {
     if (total > 0) sfx.dnaGain(won ? 650 : 700);
     music.duck(true);
     music.setBoss(false);
-    this.showOverlay(won ? t('victory') : t('gameOver'), TEXT_COLORS.accent, t('killed', { n: this.kills }), rows);
-    if (won) this.drawStars(this.stars);
+    this.showOverlay(won ? t('victory') : t('gameOver'), t('killed', { n: this.kills }), rows, won ? this.stars : null);
     this.addEndButtons(won);
   }
 
@@ -3560,32 +3854,34 @@ export class GameScene extends Phaser.Scene {
     const y = H / 2 + 200;
     const y2 = y + h + 14;
     // «Заново» и «В меню» — после полноэкранной рекламы, если она есть (раздел 2.4 плана этапа 9: только здесь, во время попытки — никогда)
-    const restart = this.addEndButton(W / 2 - 180, y, w, h, t('restart'), 0x2a8a4a, COLORS.merge, () => {
+    const restart = this.addEndButton(W / 2 - 180, y, w, h, t('restart'), 'go', () => {
       if (performance.now() >= this.restartAllowedAt) this.leaveAfterAd(() => this.scene.restart());
     });
-    const upgrades = this.addEndButton(W / 2 + 180, y, w, h, t('upgradesBtn'), 0x2a5c9a, COLORS.gold, () => {
+    const upgrades = this.addEndButton(W / 2 + 180, y, w, h, t('upgradesBtn'), 'main', () => {
       if (performance.now() >= this.restartAllowedAt) this.scene.start('Upgrades');
     });
     const hasNext = won && currentLevel() < CONFIG.levels.count && isLevelOpen(currentLevel() + 1);
     if (hasNext) {
-      this.nextButton = this.addEndButton(W / 2 - 180, y2, w, h, t('nextLevel'), 0x2a8a4a, COLORS.merge, () => {
+      this.nextButton = this.addEndButton(W / 2 - 180, y2, w, h, t('nextLevel'), 'go', () => {
         if (performance.now() < this.restartAllowedAt) return;
         // прогресс мог измениться в другой вкладке: уровень закрыт — экран выбора уровней (находка аудита MASTER-0063)
         if (isLevelOpen(currentLevel() + 1)) this.scene.start('Game', { level: currentLevel() + 1 });
         else this.scene.start('Levels');
       }, 28);
     }
-    this.menuButton = this.addEndButton(hasNext ? W / 2 + 180 : W / 2, y2, w, h, t('toMenu'), 0x2a3550, 0x4a5c82, () => {
+    this.menuButton = this.addEndButton(hasNext ? W / 2 + 180 : W / 2, y2, w, h, t('toMenu'), 'calm', () => {
       if (performance.now() >= this.restartAllowedAt) this.leaveAfterAd(() => this.scene.start('Menu'));
     });
     this.endButton = restart;
     this.upgradesButton = upgrades;
     // «Скопировать итог» — в правом верхнем углу экрана конца уровня; после нажатия надпись сообщает, получилось ли
-    const copyW = 340;
-    const copy = this.addLabeledButton(W - copyW / 2 - 24, 56, copyW, 60, t('copyAttempt'), 0x2a3550, 0x4a5c82, () => {
-      void copyText(this.attemptText).then((ok) => copy.label.setText(t(ok ? 'copyAttemptDone' : 'copyAttemptFail')));
-    }, 26);
-    this.copyButton = copy.rect;
+    if (COPY_ENABLED) {
+      const copyW = 340;
+      const copy = this.addLabeledButton(W - copyW / 2 - 24, 56, copyW, 60, t('copyAttempt'), 'calm', () => {
+        void copyText(this.attemptText).then((ok) => copy.label.setText(t(ok ? 'copyAttemptDone' : 'copyAttemptFail')));
+      }, 26);
+      this.copyButton = copy.rect;
+    }
     this.addRewardButton();
   }
 
@@ -3597,7 +3893,7 @@ export class GameScene extends Phaser.Scene {
     if (!adsAvailable()) return;
     const n = CONFIG.ads.rewardStartCoins;
     const rewardW = 420;
-    const button = this.addLabeledButton(rewardW / 2 + 24, 56, rewardW, 60, t('adRewardBtn', { n }), 0x2a6a3a, COLORS.gold, () => {
+    const button = this.addLabeledButton(rewardW / 2 + 24, 56, rewardW, 60, t('adRewardBtn', { n }), 'main', () => {
       if (this.adReward !== 'idle' || this.adLeaving || performance.now() < this.restartAllowedAt) return;
       this.adReward = 'busy';
       void showRewardedAd().then((result) => {
@@ -3629,15 +3925,13 @@ export class GameScene extends Phaser.Scene {
     });
   }
 
-  private addEndButton(x: number, y: number, w: number, h: number, label: string, fill: number, line: number, onTap: () => void, fontSize = 34): { x: number; y: number; w: number; h: number } {
-    return this.addLabeledButton(x, y, w, h, label, fill, line, onTap, fontSize).rect;
+  private addEndButton(x: number, y: number, w: number, h: number, label: string, tone: Tone, onTap: () => void, fontSize = 34): { x: number; y: number; w: number; h: number } {
+    return this.addLabeledButton(x, y, w, h, label, tone, onTap, fontSize).rect;
   }
 
   /** Кнопка затемнения вместе с её надписью (надпись нужна кнопкам, что меняют подпись по тапу, — «Звук: вкл / выкл»). */
-  private addLabeledButton(x: number, y: number, w: number, h: number, label: string, fill: number, line: number, onTap: () => void, fontSize = 34): { rect: { x: number; y: number; w: number; h: number }; label: Phaser.GameObjects.Text } {
-    const g = this.add.graphics();
-    g.fillStyle(fill, 1).fillRoundedRect(x - w / 2, y - h / 2, w, h, 18);
-    g.lineStyle(4, line, 1).strokeRoundedRect(x - w / 2, y - h / 2, w, h, 18);
+  private addLabeledButton(x: number, y: number, w: number, h: number, label: string, tone: Tone, onTap: () => void, fontSize = 34): { rect: { x: number; y: number; w: number; h: number }; label: Phaser.GameObjects.Text } {
+    const plate = buttonImage(this, { x, y, w, h }, tone);
     const text = this.add.text(x, y, label, this.textStyle(fontSize)).setOrigin(0.5);
     // Нажатие кнопки затемнения дальше сцены не идёт: ни жесты карты, ни «тап по экрану продолжает игру» его не получают (решение владельца 20 октября 2026, сообщение 2, п. 1.3)
     const zone = this.add
@@ -3648,27 +3942,48 @@ export class GameScene extends Phaser.Scene {
         sfx.uiTap();
         onTap();
       });
-    this.overlay?.add([g, text, zone]);
+    this.overlay?.add([plate, text, zone]);
     return { rect: { x, y, w, h }, label: text };
   }
 
-  /** Затемнение с надписью: заголовок, вторая строка и (конец уровня) до четырёх строк очков ДНК: итог, из чего сложился, монеты, пометка пройденного уровня. */
-  private showOverlay(title: string, titleColor: string, line2: string, extra: { row: number; text: string }[] = []): void {
+  /**
+   * Окно паузы и конца попытки: затемнение, пластина в раме, на её верхнем крае — эмблема уровня (орган и путь пройденных волн), после победы под ней звёзды; ниже заголовок,
+   * вторая строка и (конец попытки) до четырёх строк очков ДНК: итог, из чего сложился, монеты, пометка пройденного уровня.
+   */
+  private showOverlay(title: string, line2: string, extra: { row: number; text: string }[] = [], stars: number | null = null): void {
+    const paused = this.state === 'paused';
+    const { w, bottom: edge } = paused ? WINDOW.pause : WINDOW.end;
+    const waves = this.waveTotal();
+    const cleared = this.state === 'won' ? waves : Math.max(0, this.waveIdx - 1);
+    const size = WINDOW.crest * 2;
+    const key = 'overlay-crest';
+    const crest = this.textures.exists(key) ? (this.textures.get(key) as Phaser.Textures.CanvasTexture) : sceneCanvas(this, key, size, size);
+    const c = crest.getContext();
+    c.setTransform(1, 0, 0, 1, 0, 0);
+    c.clearRect(0, 0, size, size);
+    c.translate(WINDOW.crest, WINDOW.crest);
+    paintCrest(c, WINDOW.seal, { organ: organOf(currentLevel()), closed: false, waves, cleared }, stars);
+    crest.refresh();
+    const [titleY, line2Y, ...rowY] = stars === null ? WINDOW.lines : WINDOW.starLines;
+    const head = this.add.text(W / 2, titleY, title, this.textStyle(58, COLOR.gold)).setOrigin(0.5);
     const items: Phaser.GameObjects.GameObject[] = [
-      this.add.rectangle(W / 2, H / 2, W, H, 0x000000, 0.78),
-      this.add.text(W / 2, H / 2 - 90, title, this.textStyle(76, titleColor)).setOrigin(0.5),
-      this.add.text(W / 2, H / 2 + 2, line2, this.textStyle(38)).setOrigin(0.5),
+      this.add.rectangle(W / 2, H / 2, W, H, SHADE.color, SHADE.alpha),
+      panelImage(this, (W - w) / 2, WINDOW.top, w, edge - WINDOW.top),
+      this.add.image(W / 2, WINDOW.top, key),
+      ...[-1, 1].map((side) => flourish(this, W / 2 + side * (head.width / 2 + 18), titleY, side)),
+      head,
+      this.add.text(W / 2, line2Y, line2, this.textStyle(paused ? 26 : 32, paused ? TEXT_COLORS.soft : TEXT_COLORS.main)).setOrigin(0.5),
     ];
     const rows = [
-      { y: 46, size: 30, color: TEXT_COLORS.accent },
-      { y: 80, size: 24, color: TEXT_COLORS.main },
-      { y: 108, size: 24, color: TEXT_COLORS.main },
-      { y: 134, size: fs(20, 22), color: TEXT_COLORS.soft },
+      { size: 30, color: COLOR.gold },
+      { size: 24, color: TEXT_COLORS.main },
+      { size: 24, color: TEXT_COLORS.main },
+      { size: fs(20, 22), color: TEXT_COLORS.soft },
     ];
     for (const { row, text } of extra) {
       const r = rows[row];
-      const line = this.add.text(W / 2, H / 2 + r.y, text, this.textStyle(r.size, r.color)).setOrigin(0.5);
-      fitText(line, W - 100); // длинная строка (названия бактерий и башен) сжимается, но не мельче 21 px, дальше переносится — не выходит за экран
+      const line = this.add.text(W / 2, rowY[row], text, this.textStyle(r.size, r.color)).setOrigin(0.5);
+      fitText(line, w - 70); // длинная строка (названия бактерий и башен) сжимается, но не мельче 21 px, дальше переносится — не выходит за окно
       items.push(line);
     }
     let bottom = 0;
@@ -3680,13 +3995,6 @@ export class GameScene extends Phaser.Scene {
     }
     this.overlayBox = { bottom, maxWidth };
     this.overlay = this.add.container(0, 0, items).setDepth(200);
-  }
-
-  /** Три звезды над надписью конца уровня: заработанные — золотые, остальные — тёмные (рисуются кодом). */
-  private drawStars(count: number): void {
-    const g = this.add.graphics();
-    for (let i = 0; i < 3; i++) drawStar(g, W / 2 + (i - 1) * 110, H / 2 - 200, 46, i < count);
-    this.overlay?.add(g);
   }
 
   private textStyle(size: number, color: string = TEXT_COLORS.main): Phaser.Types.GameObjects.Text.TextStyle {
@@ -3714,17 +4022,17 @@ export class GameScene extends Phaser.Scene {
     this.panel.setWaveButton(next !== null, next === null ? 0 : this.skipBonus());
   }
 
-  /** Подсказка «◀ Организм»: показываем, когда организм за краем экрана; мигает, если бактерия близко к нему. */
+  /** Подсказка «◀ Организм»: показываем, когда организм за краем экрана; мигает, если бактерии осталось до него меньше `ui.dangerDistancePx` по дорожке (по прямой нельзя: на части карт дорожка идёт вдоль организма задолго до выхода). */
   private updateChip(timeSec: number): void {
     const leftEdge = this.rig.cx - VIEW.w / 2 / this.rig.zoom;
     const visible = leftEdge > CONFIG.map.orgW;
-    const danger = visible && this.bacteria.some((b) => b.x - CONFIG.map.orgW < CONFIG.ui.dangerDistancePx);
+    const danger = visible && this.bacteria.some((b) => b.remaining < CONFIG.ui.dangerDistancePx);
     this.panel.setChip(visible, danger, timeSec);
     if (QA_MODE) {
       const key = `${visible}|${danger}`;
       if (key !== this.qaChip) {
         this.qaChip = key;
-        qaLog(this, 'chip', { visible, danger, nearest: this.bacteria.length ? Math.min(...this.bacteria.map((b) => b.x - CONFIG.map.orgW)) : null });
+        qaLog(this, 'chip', { visible, danger, nearest: this.bacteria.length ? Math.min(...this.bacteria.map((b) => b.remaining)) : null });
       }
     }
   }

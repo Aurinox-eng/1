@@ -29,7 +29,8 @@ type GameSceneInternals = any;
 const { width: W, height: H } = CONFIG.screen;
 /** Самое сильное отдаление камеры (то же число, что `ZOOM_MIN` в GameScene). */
 const ZOOM_MIN = Math.min(VIEW.w / WORLD.w, VIEW.h / WORLD.h);
-const KINDS = Object.keys(CONFIG.types) as BacteriumKind[];
+/** Виды стресс-сценария: яйцо (глава 14) само не ходит. */
+const STRESS_KINDS = (Object.keys(CONFIG.types) as BacteriumKind[]).filter((kind) => kind !== 'egg');
 
 /** Стресс-сценарий (`?qa&stress`; второй — `?qa&stress=fizz`, см. ниже): сколько башен, сколько бактерий держится на карте, скорость игры, во сколько раз прочнее бактерии (чтобы жили дольше). */
 const STRESS_TOWERS = 40;
@@ -130,6 +131,7 @@ export function qaSnapshot(s: GameSceneInternals): DebugSnapshot {
     upgradesButton: s.upgradesButton ? { ...s.upgradesButton } : null,
     nextButton: s.nextButton ? { ...s.nextButton } : null,
     menuButton: s.menuButton ? { ...s.menuButton } : null,
+    endUnlockAt: (s.state === 'won' || s.state === 'lost') && s.restartAllowedAt !== Infinity ? s.restartAllowedAt : null,
     copyButton: s.copyButton ? { ...s.copyButton } : null,
     rewardButton: s.rewardButton ? { ...s.rewardButton } : null,
     ads: { available: adsAvailable(), reward: s.adReward, startCoins: s.adStartCoins, pendingCoins: pendingAdCoins(), held: gameHeld() },
@@ -172,6 +174,7 @@ export function qaSnapshot(s: GameSceneInternals): DebugSnapshot {
       suppressed: tw.isSuppressed,
       auraMul: tw.auraMul,
       latchMul: tw.latchMul,
+      boughtGlow: tw.boughtGlow !== null,
       stats: {
         damage: tw.stats.damage,
         cooldownMs: tw.stats.cooldownMs,
@@ -247,7 +250,7 @@ export function qaSnapshot(s: GameSceneInternals): DebugSnapshot {
     teeth: [...TOOTH_TILES],
     // глава 3: хрящ, пробки (целые), клетки у веток целых пробок, закрытые рёбра, капсулы ДНК партии, плевки и попадания слизи
     cartilage: [...CARTILAGE_TILES],
-    plugs: s.plugs.map((p: any) => ({ index: p.index, x: p.x, y: p.y, r: p.radius, hits: p.hits, keys: p.keys, capsule: p.capsule })),
+    plugs: s.plugs.map((p: any) => ({ index: p.index, x: p.x, y: p.y, r: p.radius, hits: p.hits, keys: p.keys, capsule: p.capsule, thrombus: p.thrombus, lymph: p.lymph, hitsNeeded: p.hitsNeeded, broken: p.broken })),
     plugTiles: [...s.plugTiles],
     plugsBroken: s.plugsBroken,
     closedEdges: [...CLOSED_EDGES],
@@ -269,7 +272,7 @@ export function qaSnapshot(s: GameSceneInternals): DebugSnapshot {
     acid: [...ACID_TILES],
     acidEdges: [...ACID_EDGES],
     boluses: s.bolusesMade,
-    bolus: s.bolus ? { x: s.bolus.x, y: s.bolus.y, r: CONFIG.bolus.radiusPx } : null,
+    bolus: s.bolus ? { x: s.bolus.x, y: s.bolus.y, r: (LEVEL.rbc ? CONFIG.rbc : CONFIG.bolus).radiusPx, rbc: LEVEL.rbc === true } : null,
     puddlesErased: s.puddlesErased,
     trapsFreed: s.trapsFreed,
     bossClouds: s.bossClouds,
@@ -314,6 +317,12 @@ export function qaSnapshot(s: GameSceneInternals): DebugSnapshot {
       markLeft: b.markLeft,
       memory: b.memory,
       memory2: b.memory2,
+      diveCount: b.diveCount,
+      dives: b.dives,
+      armorGift: b.armorGift,
+      shieldGives: b.shieldGives,
+      inTunnel: b.tunnel !== null,
+      tunnelsDug: b.tunnelsDug,
       latchedTo: b.latchedTo ? { col: b.latchedTo.col, row: b.latchedTo.row } : null,
       latchedCount: (b.latchedTo ? 1 : 0) + b.latchedMore.length,
       lead: b.leadPlan?.radius ?? 0,
@@ -450,7 +459,7 @@ function setupStressFizz(s: GameSceneInternals, free: [number, number][]): void 
 /** Добавляет бактерий случайных типов в случайные места сети (не больше `limit` за раз), пока их меньше STRESS_BACTERIA. */
 function refillStress(s: GameSceneInternals, limit: number): void {
   for (let n = 0; n < limit && s.bacteria.length < STRESS_BACTERIA; n++) {
-    const kind = KINDS[Math.floor(Math.random() * KINDS.length)];
+    const kind = STRESS_KINDS[Math.floor(Math.random() * STRESS_KINDS.length)];
     // Место — случайная точка сети не ближе STRESS_ORGANISM_GAP_TILES клеток к организму (иначе потеря жизни шла бы каждый кадр)
     let edge = EDGES[0];
     let along = 0;

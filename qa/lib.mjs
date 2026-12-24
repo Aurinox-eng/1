@@ -3,6 +3,7 @@
  * данные уровня (дорожки) и снятие цвета пикселей со скриншота.
  * Используются скриптами smoke.mjs (проверка + скриншоты) и bot.mjs (бот-замерщик баланса).
  */
+import { SUPPORT_TOWERS, supportGain } from './support-value.mjs';
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -10,6 +11,7 @@ import { chromium } from 'playwright';
 import { preview } from 'vite';
 // прибавка силы от Шприца — одно число для модели и лестницы ботов (решение владельца 19 октября 2026, сообщение 4, п. 2)
 import { SYRINGE_GAIN } from '../docs/redesign-model-2026-10-19.mjs';
+import { advance, clock } from './step-clock.mjs';
 
 export const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 
@@ -113,7 +115,8 @@ export function parseArgs(argv) {
   return args;
 }
 
-export const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
+/** Ждать ms миллисекунд; в пошаговом режиме бота (qa/step-clock.mjs) — просчитать столько времени игры. */
+export const sleep = (ms) => (clock.page ? advance(ms) : new Promise((resolve) => setTimeout(resolve, ms)));
 
 // ------------------------------------------------------------------ данные игры (читаем из исходников)
 
@@ -412,6 +415,9 @@ export function makeGraphGeometry(graph, map, cols, rows) {
 
 // ------------------------------------------------------------------ ввод
 
+/** Сколько времени игры занимает тап в пошаговом режиме, мс (кадр при 120 кадрах в секунду). */
+const TAP_MS = 8;
+
 /**
  * Ввод игрока. Координаты — на странице (пиксели окна браузера).
  * На компьютере — мышь, на телефоне — настоящие касания браузера (Input.dispatchTouchEvent, в том числе два пальца сразу).
@@ -426,6 +432,7 @@ export function createInput(page, cdp, isTouch) {
     async tap(p) {
       if (isTouch) await page.touchscreen.tap(p.x, p.y);
       else await page.mouse.click(p.x, p.y);
+      if (clock.page) await advance(TAP_MS); // настоящий тап тоже занимает время: в обычном режиме проходит около кадра
     },
     /** Нажатие и удержание на месте (без сдвига) заданное время, мс. */
     async hold(p, ms) {
@@ -579,6 +586,9 @@ export function readMetaTable() {
     const ringsBody = body.slice(body.indexOf('rings:', netStart));
     for (const m of ringsBody.slice(0, ringsBody.indexOf('} as Record')).matchAll(/(\w+):\s*\[([^\]]*)\]/g)) if (upgrades[m[1]]) upgrades[m[1]].rings = m[2].split(',').map((x) => Number(x.trim()));
   }
+  // «Связка» усиливает башни своего сектора и следующего по кругу (`linkBonus` в src/meta.ts): следующий сектор — в `linkNext`
+  const sectors = netStart < 0 ? [] : [...(/sectors:\s*\[([^\]]*)\]/.exec(body.slice(netStart))?.[1] ?? '').matchAll(/'(\w+)'/g)].map((x) => x[1]);
+  for (const u of Object.values(upgrades)) if (u.effect === 'link' && sectors.includes(u.branch)) u.linkNext = sectors[(sectors.indexOf(u.branch) + 1) % sectors.length];
   const levelMul = /levelMul:\s*\[([^\]]*)\]/.exec(body);
   return {
     dna: {
@@ -657,6 +667,9 @@ export function buyGreedy({ upgrades, order, levels, dna, openRing = Infinity, p
 
 /** Множитель силы обороны от l-го уровня узла «+шаг» при доле башни share в уроне обороны: (1 + шаг·share·l) / (1 + шаг·share·(l − 1)) (как `pct` в docs/redesign-model-2026-10-19.mjs). */
 const pctGain = (step, share = 1) => (l) => (1 + step * share * l) / (1 + step * share * (l - 1));
+/** Узлы без оценки прироста силы (жизни, щит, монеты за волну, возврат при продаже): действуют в игре, но сравнить их с уроном нечем — покупаются на остаток (`spare` в buyBest).
+ *  «Автостарт волны» сюда не входит: он только сокращает паузу между волнами. */
+const SPARE_EFFECTS = ['lives', 'shield', 'waveCoins', 'sellRefund'];
 /** Доля башни в уроне обороны эксперта (для веток башен; как в модели): Таблетка — основа, Сироп — лужа (замедление), Витамин — аура на всех. */
 const BRANCH_SHARE = { pill: 0.5, syrup: 0.6, fizz: 0.3, syringe: 0.3, ampule: 0.2, antibiotic: 0.2, lamp: 0.08, vitamin: 1, frost: 0.25, patch: 0.1 };
 /** Крупные узлы (башни, умения, ключевые узлы) и их оценка силы (модель, раздел 5 документа дизайна): покупаются первыми, как только хватает очков. */
@@ -670,6 +683,11 @@ const BIG_GAIN = {
 const BEAM_BAND_PX = 33;
 function nodeGain(upgrades, id, level, shares = null) {
   const u = upgrades[id];
+  // башни поддержки: по тому, сколько их стояло на поле и сколько урона они добавили остальным (qa/support-value.mjs; решение владельца 22 декабря 2026, 12:04 UTC)
+  if (shares?.support && SUPPORT_TOWERS.includes(u.branch)) {
+    const gain = supportGain(id, u, level, shares.support[u.branch]);
+    if (gain !== null) return gain;
+  }
   if (BIG_GAIN[id] !== undefined) return BIG_GAIN[id];
   // доля башни в уроне обороны: по составу поля прошлой попытки (shares; решение владельца 20 октября 2026, сообщение 5, п. 3.1), иначе — постоянная BRANCH_SHARE
   const share = shares?.[u.branch] ?? BRANCH_SHARE[u.branch] ?? 1;
@@ -685,6 +703,7 @@ function nodeGain(upgrades, id, level, shares = null) {
     case 'price': return pctGain(-u.perLevel, share)(level);
     case 'coins': return 1 + (u.perLevel / 1345) * 0.6; // монеты на старте: заметны в начале попытки (к 15-й волне уровня 1 у игрока ≈ 1 345 монет)
     case 'reward': return pctGain(u.perLevel * 0.6)(level);
+    case 'link': return pctGain(u.perLevel, Math.min(1, share + (shares?.[u.linkNext] ?? BRANCH_SHARE[u.linkNext] ?? 0)))(level);
     default: return 1;
   }
 }
@@ -701,9 +720,10 @@ export function nodeChain(upgrades, id) {
  * затем остальные — по наибольшему приросту силы на очко ДНК (ln(прирост) / цена); узлы без прироста силы не покупаются. `towers` (необязательно) — башни стратегии:
  * ДНК — только на узлы и ветки своих башен и общие узлы (решение владельца 19 октября 2026, сообщение 4, п. 1.2); узлы других башен не покупаются, даже если общий узел
  * («Лихорадка») их требует. `saveFor` (необязательно) — башни ядра, на которые игрок копит: пока они не открыты, ДНК идёт только на цепочку к ним (без покупок по пути).
+ * `spare` (необязательно) — когда узлов и башен с приростом силы в открытых кольцах больше нет (не «не хватает очков», а нет совсем), остаток идёт на узлы защиты SPARE_EFFECTS.
  * Возвращает новые уровни, остаток очков и список покупок.
  */
-export function buyBest({ upgrades, levels, dna, towers = null, saveFor = null, shares = null, openRing = Infinity, playLevel = 0 }) {
+export function buyBest({ upgrades, levels, dna, towers = null, saveFor = null, shares = null, openRing = Infinity, playLevel = 0, spare = false }) {
   // узлы башен на пути к своим башням (цепочка «требует»), если своя башня ещё не открыта
   const needed = new Set(towers ? towers.filter((id) => !(levels[towerNodeId(id)] > 0)).map(towerNodeId).flatMap((id) => nodeChain(upgrades, id)) : []);
   const foreign = (id) => {
@@ -727,13 +747,26 @@ export function buyBest({ upgrades, levels, dna, towers = null, saveFor = null, 
       bought.push(target);
       continue;
     }
-    const opts = Object.keys(upgrades).filter((id) => {
+    // узел открыт сейчас (цена не проверяется)
+    const reachable = (id) => {
       const u = upgrades[id];
-      const price = u.prices[next[id] ?? 0];
-      return price !== undefined && price <= left && gateLevel(upgrades, id) <= playLevel && !foreign(id) && branchOpen(u.branch, next) && nextRing(u, next[id] ?? 0) <= openRing && (!u.requires || (next[u.requires.id] ?? 0) >= u.requires.level) && (BIG_GAIN[id] !== undefined || nodeGain(upgrades, id, (next[id] ?? 0) + 1, shares) > 1);
-    });
+      return u.prices[next[id] ?? 0] !== undefined && gateLevel(upgrades, id) <= playLevel && !foreign(id) && branchOpen(u.branch, next) && nextRing(u, next[id] ?? 0) <= openRing && (!u.requires || (next[u.requires.id] ?? 0) >= u.requires.level);
+    };
+    const affordable = (id) => upgrades[id].prices[next[id] ?? 0] <= left;
+    // ключевые узлы башен поддержки — не «крупные»: соперничают с остальными по своей пользе на поле
+    const isBig = (id) => BIG_GAIN[id] !== undefined && !(shares?.support && SUPPORT_TOWERS.includes(upgrades[id].branch));
+    const useful = Object.keys(upgrades).filter((id) => reachable(id) && (isBig(id) || nodeGain(upgrades, id, (next[id] ?? 0) + 1, shares) > 1));
+    const opts = useful.filter(affordable);
+    if (!opts.length && spare && !useful.length) {
+      const id = Object.keys(upgrades).filter((x) => (SPARE_EFFECTS.includes(upgrades[x].effect) || (x === 'vitaminKey' && shares?.support?.vitamin.n > 0)) && reachable(x) && affordable(x)).sort((a, b) => upgrades[a].prices[next[a] ?? 0] - upgrades[b].prices[next[b] ?? 0])[0];
+      if (!id) break;
+      left -= upgrades[id].prices[next[id] ?? 0];
+      next[id] = (next[id] ?? 0) + 1;
+      bought.push(id);
+      continue;
+    }
     if (!opts.length) break;
-    const big = opts.filter((id) => BIG_GAIN[id] !== undefined);
+    const big = opts.filter(isBig);
     const from = big.length ? big : opts;
     const score = (id) => Math.log(nodeGain(upgrades, id, (next[id] ?? 0) + 1, shares)) / upgrades[id].prices[next[id] ?? 0];
     from.sort((a, b) => score(b) - score(a));

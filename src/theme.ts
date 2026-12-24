@@ -93,6 +93,16 @@ export const COLORS = {
     /** Следопыт (глава 9) — зелёный с антенной и стрелкой (лист главы 9, `src/objects/chapter9Art.ts`). */
     tracker: { body: 0x7fd39c, shell: 0x1f5a3a, crack: 0x1f5a3a },
     resistant: { body: 0x9fb4c8, shell: 0x3e5468, crack: 0x3e5468 },
+    diver: { body: 0x4cc4b8, shell: 0x135a56, crack: 0x135a56 },
+    /** Щитоносец (глава 12) — золотистый с тёмно-синим щитом (лист главы 12, `src/objects/chapter12Art.ts`). */
+    shielder: { body: 0xe8c860, shell: 0x2c3a72, crack: 0x1a2148 },
+    /** Бурильщик (глава 13) — землисто-бурый с буром (лист главы 13, `src/objects/chapter13Art.ts`). */
+    driller: { body: 0xb98a5c, shell: 0x4c3018, crack: 0x2a1808 },
+    /** Наседка и её яйцо (глава 14; лист главы 14, `src/objects/chapter14Art.ts`). */
+    nester: { body: 0xf0c4b0, shell: 0x8a5a4c, crack: 0x5a3428 },
+    egg: { body: 0xfff4dc, shell: 0x8a6a4c, crack: 0x4a2c18 },
+    /** Падальщик (глава 15; лист главы 15, `src/objects/chapter15Art.ts`). */
+    scavenger: { body: 0x9aa07c, shell: 0x3c4030, crack: 0x20241a },
   } satisfies Record<Kind, { body: number; shell: number; crack: number }>,
   /** Крест лекаря, аура лекаря, лужа сиропа и луч шприца. */
   cross: 0xe0457a,
@@ -292,8 +302,8 @@ export const MAP_COLORS = {
   laneOuter: '#24406b',
   organismFrom: '#3a1a26',
   organismTo: '#5c2436',
-  loseLine: '#ff4d5e',
-  organismText: '#ffb3bd',
+  loseLine: '#c24656',
+  organismText: '#d9a0aa',
 } as const;
 
 export const TEXT_COLORS = {

@@ -1,12 +1,19 @@
 import Phaser from 'phaser';
 import { CONFIG } from '../config';
-import { cellKey, EDGES, PLUG_EDGES, PLUG_LOCKED } from '../level';
+import { cellKey, EDGES, LEVEL, PLUG_EDGES, PLUG_LOCKED } from '../level';
+import { organShade } from '../organs';
 import { pointAt, tileCenter } from '../pathing';
 import { lockedCellImage, plugImage } from './chapter3Art';
+import { ch11BodyImage } from './chapter11Art';
+import { lymphNodeImage } from './chapter12Art';
 
+/** Во сколько раз лимфоузел крупнее пробки. */
+const LYMPH_SIZE_MUL = 1.35;
 /** Где на закрытой ветке стоит пробка: столько пикселей от начала ветки (не дальше доли PLUG_AT_SHARE её длины) — сразу за развилкой, видно, что ветка закрыта. */
 const PLUG_AT_PX = 150;
 const PLUG_AT_SHARE = 0.3;
+/** Тромб — рисунок бактерии Сгусток, но это препятствие: приглушён, как остальные (`dusky` в art.ts). */
+const THROMBUS_TINT = 0x8088a0;
 /** Поперечник пробки — во столько раз шире дорожки. */
 const PLUG_SIZE_MUL = 1.55;
 
@@ -34,18 +41,23 @@ export class Plug {
     readonly index: number,
     /** Капсула ДНК внутри. */
     readonly capsule: boolean,
+    /** Тромб (глава 11, условие «Тромб»): башни его не бьют, сцена растворяет его с волны `conditions.thrombus.untilWave` (`dissolve`). */
+    readonly thrombus = false,
+    /** Лимфоузел (глава 12): крупнее пробки, ударов нужно больше (`obstacles.lymphHits`). */
+    readonly lymph = false,
   ) {
     const edge = EDGES[PLUG_EDGES[index]];
-    const at = pointAt(edge, Math.min(PLUG_AT_PX, edge.length * PLUG_AT_SHARE));
+    const share = LEVEL.plugs?.[index].at;
+    const at = pointAt(edge, share === undefined ? Math.min(PLUG_AT_PX, edge.length * PLUG_AT_SHARE) : edge.length * share);
     this.x = at.x;
     this.y = at.y;
-    this.radius = (CONFIG.map.pathWidth * PLUG_SIZE_MUL) / 2;
+    this.radius = ((CONFIG.map.pathWidth * PLUG_SIZE_MUL) / 2) * (lymph ? LYMPH_SIZE_MUL : 1);
     const cells = PLUG_LOCKED[index] ?? [];
     this.keys = cells.map(([c, r]) => cellKey(c, r));
     const { tile } = CONFIG.map;
     this.locks = cells.map(([c, r]) => {
       const p = tileCenter(c, r);
-      const img = lockedCellImage(scene, tile - 6).setPosition(p.x, p.y);
+      const img = lockedCellImage(scene, tile - 6, organShade()).setPosition(p.x, p.y);
       layer.add(img);
       return img;
     });
@@ -53,7 +65,12 @@ export class Plug {
   }
 
   get broken(): boolean {
-    return this.hits >= CONFIG.obstacles.plugHits;
+    return this.hits >= this.hitsNeeded;
+  }
+
+  /** Сколько ударов нужно, чтобы разбить. */
+  get hitsNeeded(): number {
+    return this.lymph ? CONFIG.obstacles.lymphHits : CONFIG.obstacles.plugHits;
   }
 
   /** Расстояние от точки (x, y) до края пробки, пикселей (0 — внутри). */
@@ -65,7 +82,7 @@ export class Plug {
   hit(): boolean {
     if (this.broken) return false;
     this.hits++;
-    const share = this.hits / CONFIG.obstacles.plugHits;
+    const share = this.hits / this.hitsNeeded;
     const stage: 0 | 1 | 2 = share >= 2 / 3 ? 2 : share >= 1 / 3 ? 1 : 0;
     if (this.broken) {
       const img = this.image;
@@ -81,8 +98,18 @@ export class Plug {
     return false;
   }
 
+  /** Тромб растворился (условие «Тромб»): ветка открыта, клетки — под постройку (сцена вызывает `openPlug`). */
+  dissolve(): void {
+    if (this.broken) return;
+    this.hits = this.hitsNeeded;
+    const img = this.image;
+    this.scene.tweens.add({ targets: img, alpha: 0, scale: 0.6, duration: 600, onComplete: () => img.destroy() });
+    for (const lock of this.locks) this.scene.tweens.add({ targets: lock, alpha: 0, duration: 300, onComplete: () => lock.destroy() });
+  }
+
   private draw(): Phaser.GameObjects.Image {
-    const img = plugImage(this.scene, this.radius * 2, this.stage, this.capsule).setPosition(this.x, this.y);
+    // тромб — комок красных клеток по рисунку Сгустка главы 11
+    const img = (this.thrombus ? ch11BodyImage(this.scene, 'clot', this.radius * 0.8).setTint(THROMBUS_TINT) : this.lymph ? lymphNodeImage(this.scene, this.radius * 2, this.stage, this.capsule) : plugImage(this.scene, this.radius * 2, this.stage, this.capsule)).setPosition(this.x, this.y);
     this.layer.add(img);
     return img;
   }

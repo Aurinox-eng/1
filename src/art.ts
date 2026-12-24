@@ -74,6 +74,21 @@ export function bakeCanvasArt(scene: Phaser.Scene, key: string, box: ArtBox, dra
   return key;
 }
 
+/**
+ * Препятствия (налёт, пробки, хрящи, камни, кости) стоят на тёмных картах (решение владельца 24 декабря 2026): готовый рисунок затягивается тёмно-синим,
+ * светлота и насыщенность падают вместе, форма остаётся. Башни и бактерии так не приглушаются: они должны быть самыми заметными на поле.
+ */
+const DUSK = 'rgba(6,10,24,0.5)';
+export const dusky =
+  (draw: (ctx: CanvasRenderingContext2D, d: number) => void) =>
+  (ctx: CanvasRenderingContext2D, d: number): void => {
+    draw(ctx, d);
+    ctx.setTransform(1, 0, 0, 1, 0, 0);
+    ctx.globalCompositeOperation = 'source-atop';
+    ctx.fillStyle = DUSK;
+    ctx.fillRect(0, 0, ctx.canvas.width, ctx.canvas.height);
+  };
+
 /** Сколько картинок нарисовано и сколько памяти они занимают (ширина × высота × 4 байта); prefix — только ключи, начинающиеся с него. Для проверок и отчётов (`getArtStats`). */
 export function artStats(prefix = ''): { count: number; bytes: number; keys: Record<string, [number, number]> } {
   let count = 0;

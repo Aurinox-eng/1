@@ -32,6 +32,10 @@ import type { PerfReport } from './perf';
 /** Разрешён ли режим проверки в этой сборке (в игровой сборке — всегда false). */
 export const QA_ENABLED: boolean = import.meta.env.DEV || import.meta.env.MODE === 'qa';
 
+/** Кнопки «Скопировать итог» и «Скопировать все попытки»: только в проверочных сборках — тестовой и сборках GitHub Pages (`VITE_COPY=1` в pages.yml и preview.yml). В сборке для игроков
+ *  (`npm run build`, архив для Яндекса) их нет: строка итога служебная, п. 1.14 требований площадки (решение владельца 22 декабря 2026, сообщение N, п. 3.1). */
+export const COPY_ENABLED: boolean = QA_ENABLED || import.meta.env.VITE_COPY === '1';
+
 const params = new URLSearchParams(window.location.search);
 
 export const QA_MODE: boolean = QA_ENABLED && params.has('qa');
@@ -109,7 +113,7 @@ export const TIME_SCALE: number = QA_MODE ? Math.min(10, Math.max(0.1, Number(pa
  * Журнал пишет сама игра в тот кадр, когда событие случилось, поэтому проверкам не нужно «ловить» его опросом состояния, а реальное время (и скорость сервера) на него не влияет.
  */
 export interface QaEvent {
-  type: 'spawn' | 'kill' | 'blast' | 'beam' | 'latch' | 'chip' | 'leak' | 'boss' | 'fever' | 'menuExit' | 'unfinished' | 'adRewarded' | 'adFullscreen' | 'plugBroken' | 'slime' | 'steal' | 'sneeze' | 'capsule' | 'bolus' | 'merge' | 'engulf' | 'push' | 'stone' | 'branch' | 'resist' | 'hit';
+  type: 'spawn' | 'kill' | 'blast' | 'beam' | 'latch' | 'chip' | 'leak' | 'boss' | 'fever' | 'menuExit' | 'unfinished' | 'adRewarded' | 'adFullscreen' | 'plugBroken' | 'slime' | 'steal' | 'sneeze' | 'capsule' | 'bolus' | 'merge' | 'engulf' | 'push' | 'stone' | 'branch' | 'resist' | 'hit' | 'thrombusOpen' | 'tunnel' | 'egg' | 'hatch' | 'quake' | 'pulse' | 'valve' | 'feed' | 'migraine';
   t: number;
   [key: string]: unknown;
 }
@@ -221,6 +225,8 @@ export interface DebugSnapshot {
   /** «Следующий уровень» (только после победы, не на последнем уровне) и «В меню» на экране конца уровня; «В меню» на паузе (или null). */
   nextButton: { x: number; y: number; w: number; h: number } | null;
   menuButton: { x: number; y: number; w: number; h: number } | null;
+  /** Когда кнопки экрана конца начнут принимать нажатия (часы страницы `performance.now()`, мс); null — экран ещё не показан или партия идёт. */
+  endUnlockAt: number | null;
   /** «Скопировать итог» на экране конца уровня (или null). */
   copyButton: { x: number; y: number; w: number; h: number } | null;
   /** Реклама с вознаграждением на экране конца попытки (этап 9): кнопка (null — нет SDK или попытка идёт). */
@@ -270,7 +276,7 @@ export interface DebugSnapshot {
   /** Выбрана ли башня на панели (её название) и цена. */
   selected: string | null;
   /** Поставленные башни: клетка и центр в пикселях мира; заглушена ли (спорой); расстояние до организма по дорожкам (для «вперёд/назад»);
-   *  aim — номер направления луча 0…7 (0 — вправо, дальше по часовой стрелке; у башен без луча всегда 0);
+   *  aim — номер направления луча 0…15 (0 — вправо, дальше по часовой стрелке; у башен без луча всегда 0);
    *  level — уровень (слияние), picks — выбранные мутации (id), pending — какой порог мутации ждёт выбора (0/1) или null,
    *  stats — итоговые числа (урон, пауза мс, радиус, ударов в очереди) с учётом уровня и мутаций. */
   towers: {
@@ -324,7 +330,7 @@ export interface DebugSnapshot {
   /** Глава 3: клетки с хрящом; целые пробки (номер, центр, радиус, удары, клетки у ветки, капсула ДНК); клетки, которые они ещё закрывают; сколько разбито; закрытые рёбра;
    *  очки ДНК из капсул этой партии; комков слизи в полёте; плевков и попаданий слизи за партию; предел башен условия «Запас» (null — без предела). */
   cartilage: string[];
-  plugs: { index: number; x: number; y: number; r: number; hits: number; keys: string[]; capsule: boolean }[];
+  plugs: { index: number; x: number; y: number; r: number; hits: number; keys: string[]; capsule: boolean; thrombus: boolean; lymph: boolean; hitsNeeded: number; broken: boolean }[];
   plugTiles: string[];
   plugsBroken: number;
   closedEdges: number[];
@@ -346,7 +352,7 @@ export interface DebugSnapshot {
   acid: string[];
   acidEdges: number[];
   boluses: number;
-  bolus: { x: number; y: number; r: number } | null;
+  bolus: { x: number; y: number; r: number; rbc: boolean } | null;
   puddlesErased: number;
   trapsFreed: number;
   bossClouds: number;
@@ -401,6 +407,14 @@ export interface DebugSnapshot {
     memory: string | null;
     /** Глава 10, Перевёртыш: вид башни, ударившей перед последней. */
     memory2: string | null;
+    diveCount: number;
+    dives: boolean;
+    /** Глава 12: прибавка к броне от Щитоносца рядом; сколько брони даёт соседям сама. */
+    armorGift: number;
+    shieldGives: number;
+    /** Глава 13: идёт ходом; сколько ходов прорыла. */
+    inTunnel: boolean;
+    tunnelsDug: number;
     /** Скорость без замедлений и рывков, пикселей в секунду (с условием уровня «Сладкое»). */
     speed: number;
     latchedTo: { col: number; row: number } | null;

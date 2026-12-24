@@ -34,6 +34,8 @@ const titleOf = (id) => (id === 'expert' ? 'эксперт' : `эксперт ($
 const whoList = (list) => [...new Set(list.map(who))].sort((a, b) => (a === 'expert' ? -1 : b === 'expert' ? 1 : a.localeCompare(b)));
 const RESULT_RU = { won: 'победа', lost: 'проигрыш', timeout: 'timeout', error: 'ОШИБКА' };
 const mean = (a) => (a.length ? a.reduce((x, y) => x + y, 0) / a.length : NaN);
+/** Уровней в игре: до какого уровня строить таблицы лестницы. */
+const LAST_LEVEL = 30;
 const f1 = (n) => (Number.isFinite(n) ? (Math.round(n * 10) / 10).toString() : '—');
 const pct = (n) => (Number.isFinite(n) ? `${Math.round(n * 100)} %` : '—');
 const esc = (s) => String(s).replace(/\|/g, '\\|');
@@ -274,7 +276,7 @@ if (ladderResults.length) {
   lines.push('');
   lines.push('| Уровень | Дорожек дошло | Выиграли | Партий до первой победы (среднее; по дорожкам) | Волна первой партии (среднее) | Звёзды (среднее) |');
   lines.push('|---|---|---|---|---|---|');
-  for (let level = 1; level <= 10; level++) {
+  for (let level = 1; level <= LAST_LEVEL; level++) {
     const recs = [...lanes.values()].map((l) => l.levels.get(level)).filter(Boolean);
     if (!recs.length) continue;
     const wins = recs.filter((x) => x.firstWin);
@@ -288,7 +290,7 @@ if (ladderResults.length) {
   lines.push('');
   lines.push('| Уровень | Профиль, дорожка | Волны по попыткам | Первая победа | Не куплено на входе (всё / открытые) | Очков на входе |');
   lines.push('|---|---|---|---|---|---|');
-  for (let level = 1; level <= 10; level++) {
+  for (let level = 1; level <= LAST_LEVEL; level++) {
     for (const l of [...lanes.values()].sort((a, b) => a.profile.localeCompare(b.profile) || a.run - b.run)) {
       const x = l.levels.get(level);
       if (!x) continue;
@@ -298,7 +300,7 @@ if (ladderResults.length) {
   }
   lines.push('');
   const farmRows = [];
-  for (let level = 1; level <= 10; level++) {
+  for (let level = 1; level <= LAST_LEVEL; level++) {
     for (const l of [...lanes.values()].sort((a, b) => a.profile.localeCompare(b.profile) || a.run - b.run)) {
       const x = l.levels.get(level);
       if (x?.farm) farmRows.push(`| ${level} | ${titleOf(l.profile)} ${l.run} | ${x.farm.level} | ${x.farm.result === 'won' ? 'победа' : `гибель на ${x.farm.wave}-й волне`} | ${x.farm.dnaGame ?? '—'} (модель ${x.farm.dnaModel ?? '—'}) | ${x.attemptDnaText ?? x.farm.attemptDna ?? '—'} | ${x.farm.gameSec ?? '—'} / ${x.farm.realSec ?? '—'} |`);

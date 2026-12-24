@@ -1,81 +1,24 @@
 import Phaser from 'phaser';
 
-/**
- * Фон и «кнопки» правой панели рисуются обычным canvas один раз (градиенты, свечение, скругления) и кладутся в игру картинками:
- * так выглядит одинаково и в WebGL, и в canvas-режиме. Размеры — в пикселях экрана игры.
- */
+/** Панели боя: тёмное стекло в бронзовой раме со срезанными углами — как кнопки и окна остальных экранов (`skin.ts`). Размеры — в пикселях экрана игры. */
 
-/** Запас вокруг карточки под свечение и тень, пикселей. */
-export const GLOW = 12;
+/** Полоса, углубление под числом, карточка башни (обычная, выбранная, закрытая), металл рам: тень, бронза, золото. */
+export const GLASS = { bar: 0x0a0e1a, well: 0x04060c, card: 0x182039, armed: 0x22355f, shut: 0x0e121e, dim: 0x45402f, bronze: 0x94804f, gold: 0xe9bd68 } as const;
 
-function roundRect(ctx: CanvasRenderingContext2D, x: number, y: number, w: number, h: number, r: number): void {
-  ctx.beginPath();
-  ctx.moveTo(x + r, y);
-  ctx.arcTo(x + w, y, x + w, y + h, r);
-  ctx.arcTo(x + w, y + h, x, y + h, r);
-  ctx.arcTo(x, y + h, x, y, r);
-  ctx.arcTo(x, y, x + w, y, r);
-  ctx.closePath();
+/** Пластина со срезанными углами: (x, y) — левый верхний угол, `cut` — катет среза; линия рамы ложится внутрь края. */
+export function cutPlate(g: Phaser.GameObjects.Graphics, x: number, y: number, w: number, h: number, cut: number, look: { fill: number; alpha?: number; line?: number; width?: number }): void {
+  const { fill, alpha = 1, line, width = 2 } = look;
+  const shape = (inset: number): Phaser.Types.Math.Vector2Like[] => {
+    const k = Math.max(0, cut - inset * 0.59);
+    const [l, t, r, b] = [x + inset, y + inset, x + w - inset, y + h - inset];
+    return [[l + k, t], [r - k, t], [r, t + k], [r, b - k], [r - k, b], [l + k, b], [l, b - k], [l, t + k]].map(([px, py]) => ({ x: px, y: py }));
+  };
+  g.fillStyle(fill, alpha).fillPoints(shape(0) as Phaser.Math.Vector2[], true);
+  if (line !== undefined) g.lineStyle(width, line, 1).strokePoints(shape(width / 2) as Phaser.Math.Vector2[], true, true);
 }
 
-/** Создаёт canvas-текстуру, если её ещё нет, и рисует в неё `paint`; возвращает ключ. */
-function make(scene: Phaser.Scene, key: string, w: number, h: number, paint: (ctx: CanvasRenderingContext2D) => void): string {
-  if (scene.textures.exists(key)) return key;
-  const texture = scene.textures.createCanvas(key, Math.ceil(w), Math.ceil(h));
-  if (!texture) return key;
-  paint(texture.getContext());
-  texture.refresh();
-  return key;
-}
-
-/** Круглая кнопка (скорость, пауза). */
-export function roundButton(scene: Phaser.Scene, r: number): string {
-  const size = (r + GLOW) * 2;
-  return make(scene, `ui-round-${r}`, size, size, (ctx) => {
-    ctx.save();
-    ctx.shadowColor = 'rgba(0,0,0,0.5)';
-    ctx.shadowBlur = 8;
-    ctx.shadowOffsetY = 3;
-    ctx.beginPath();
-    ctx.arc(size / 2, size / 2, r, 0, Math.PI * 2);
-    const g = ctx.createLinearGradient(0, size / 2 - r, 0, size / 2 + r);
-    g.addColorStop(0, '#2b4a86');
-    g.addColorStop(1, '#1a3163');
-    ctx.fillStyle = g;
-    ctx.fill();
-    ctx.restore();
-    ctx.beginPath();
-    ctx.arc(size / 2, size / 2, r, 0, Math.PI * 2);
-    ctx.lineWidth = 2.5;
-    ctx.strokeStyle = '#5f8fd6';
-    ctx.stroke();
-  });
-}
-
-/** Зелёная кнопка «Начать волну»: скругление r (по умолчанию — «таблетка» на всю высоту). */
-export function waveButton(scene: Phaser.Scene, w: number, h: number, r: number = h / 2): string {
-  return make(scene, `ui-wave-btn-${w}x${h}-${r}`, w + GLOW * 2, h + GLOW * 2, (ctx) => {
-    ctx.save();
-    ctx.shadowColor = 'rgba(0,0,0,0.5)';
-    ctx.shadowBlur = 8;
-    ctx.shadowOffsetY = 3;
-    roundRect(ctx, GLOW, GLOW, w, h, r);
-    const g = ctx.createLinearGradient(0, GLOW, 0, GLOW + h);
-    g.addColorStop(0, '#3fae5a');
-    g.addColorStop(1, '#26803f');
-    ctx.fillStyle = g;
-    ctx.fill();
-    ctx.restore();
-    roundRect(ctx, GLOW, GLOW, w, h, r);
-    ctx.lineWidth = 2.5;
-    ctx.strokeStyle = '#8be5a0';
-    ctx.stroke();
-  });
-}
-
-/** Тёмная плашка под подсказкой или сообщением (скруглённая, полупрозрачная). */
-export function drawPlate(g: Phaser.GameObjects.Graphics, cx: number, cy: number, w: number, h: number, alpha = 0.72): void {
+/** Плашка под сообщением: полупрозрачная, центр в (cx, cy). */
+export function drawPlate(g: Phaser.GameObjects.Graphics, cx: number, cy: number, w: number, h: number, alpha = 0.82): void {
   g.clear();
-  g.fillStyle(0x0b1326, alpha).fillRoundedRect(cx - w / 2, cy - h / 2, w, h, h / 2);
-  g.lineStyle(2, 0x3a5f9c, 0.8).strokeRoundedRect(cx - w / 2, cy - h / 2, w, h, h / 2);
+  cutPlate(g, cx - w / 2, cy - h / 2, w, h, 12, { fill: GLASS.bar, alpha, line: GLASS.bronze, width: 1.6 });
 }

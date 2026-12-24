@@ -153,7 +153,9 @@ jobs:
           PLAYWRIGHT_SKIP_BROWSER_DOWNLOAD: '1'
         run: |
           npm ci
-          npx playwright install --with-deps chromium
+          npx playwright install chromium
+          # системные пакеты — только если браузер без них не запускается: зеркало Ubuntu иногда отдаёт их по 5–15 минут, и весь уровень ждёт одну дорожку
+          node -e "require('playwright').chromium.launch().then((b) => b.close())" || npx playwright install-deps chromium
       - name: Собрать тестовую версию игры
         run: npm run build:qa
       - name: Бот
@@ -182,7 +184,8 @@ jobs:
           if [ -n "$CFG" ]; then args+=(--cfg="$CFG"); fi
           if [ -n "$CAMPAIGN" ] && [ "$CAMPAIGN" != "0" ]; then args+=(--campaign="$CAMPAIGN"); fi
           if [ -n "$META" ]; then args+=(--meta="$META"); fi
-          if [ "$NORENDER" = "1" ]; then args+=(--norender); fi
+          # без рисования время игры считается подряд, без ожидания настоящих часов (--step: docs/step-mode-2026-12-22.md)
+          if [ "$NORENDER" = "1" ]; then args+=(--norender --step); fi
           if [ -n "$MAX_GAME_SEC" ]; then args+=(--max-game-sec="$MAX_GAME_SEC"); fi
           if [ -n "$MAX_REAL_SEC" ]; then args+=(--max-real-sec="$MAX_REAL_SEC"); fi
           node qa/bot.mjs "${args[@]}" 2>&1 | tee bot.log

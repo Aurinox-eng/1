@@ -61,6 +61,7 @@
  * «дёргаются» крупнее, а бот тратит больше игрового времени на каждый тап). Для итоговых чисел баланса — speed 2; для проб — 4.
  * Боты запускать по одному, не параллельно.
  */
+import { SUPPORT_TOWERS, supportValue } from './support-value.mjs';
 import fs from 'node:fs';
 import { graphLayout } from './graph-layout.mjs';
 import path from 'node:path';
@@ -88,6 +89,7 @@ import {
   dnaCapOf,
   nextRing,
 } from './lib.mjs';
+import { clock, installStepClock, now, startStepClock, STEP_FRAME_MS, stepState } from './step-clock.mjs';
 
 // ------------------------------------------------------------------ параметры бота
 
@@ -121,7 +123,7 @@ const CALM_MAX_BACTERIA = 8; // они копят монеты на дорогу
 const MERGE_NEAR_SHARE = 0.8; // слияние по радиусу: покупая башню, профиль выбирает среди клеток с оценкой не хуже этой доли от лучшей ту, что в радиусе слияния от башни того же вида и 1-го уровня
 const MERGE_NEAR_SHARE_PICKY = 0.9; // … для Сиропа и Шприца (луч) доля строже: качеством клетки жертвуют меньше
 const MERGE_NEAR_MARGIN = 0.98; // клетка считается «в радиусе», если расстояние до центра башни ≤ mergeRadiusPx × это (запас от округлений)
-const AIM_STEPS = 8; // «Шприц»: сколько направлений луча (тап по башне — шаг 45°; как AIM_STEPS в src/level.ts; 0 — вправо, дальше по часовой стрелке)
+const AIM_STEPS = 16; // «Шприц»: сколько направлений луча (тап по башне — шаг 22,5°; как AIM_STEPS в src/level.ts; 0 — вправо, дальше по часовой стрелке)
 const BEAM_MARGIN_PX = 22; // «Шприц»: насколько дальше полуширины луча от линии выстрела может лежать середина дорожки, чтобы луч её задел (как в игре)
 const MERGE_ZONE_PX = 170; // «Шипучка»: участки дорожки ближе этого к узлу слияния считаются «кучей»
 const MERGE_FACTOR = 2; // … и ценятся вдвое
@@ -237,6 +239,7 @@ const HELP = `Бот-замерщик баланса: играет целые п
   --lamps[=1|veteran|first]             Лампы против скрытных (как раньше)
   --farm                                (лестница) контроль «фарма»: повтор пройденного уровня после первой победы
   --norender, --canvas                  не рисовать сцену / рисовать через canvas
+  --step[=N]                            пошаговый режим: без ожидания настоящих часов, кадр N мс (по умолчанию 8; только с --norender; qa/step-clock.mjs)
   --help                                эта справка
 
 Сначала соберите тестовую игру: npm run build:qa.`;
@@ -250,7 +253,7 @@ if (args.help || args.h) {
   console.log(HELP);
   process.exit(0);
 }
-const KNOWN = new Set(['profile', 'strategy', 'pair', 'focus', 'core', 'mut', 'runs', 'speed', 'exclude', 'cfg', 'tag', 'seed', 'max-game-sec', 'max-real-sec', 'verbose', 'shots', 'canvas', 'norender', 'level', 'meta', 'campaign', 'ladder', 'ladder-total', 'ladder-budget-sec', 'ladder-last', 'from-level', 'to-level', 'state-in', 'state-out', 'run-offset', 'solo', 'lamps', 'farm', 'help']);
+const KNOWN = new Set(['profile', 'strategy', 'pair', 'focus', 'core', 'mut', 'runs', 'speed', 'exclude', 'cfg', 'tag', 'seed', 'max-game-sec', 'max-real-sec', 'verbose', 'shots', 'canvas', 'norender', 'step', 'level', 'meta', 'campaign', 'ladder', 'ladder-total', 'ladder-budget-sec', 'ladder-last', 'from-level', 'to-level', 'state-in', 'state-out', 'run-offset', 'solo', 'lamps', 'farm', 'help']);
 for (const key of Object.keys(args)) if (!KNOWN.has(key)) die(`Неизвестный параметр --${key}. Справка: node qa/bot.mjs --help`);
 
 function numArg(name, fallback, { min = -Infinity, max = Infinity, int = false } = {}) {
@@ -324,22 +327,48 @@ const REVIEW_GROUPS = {
   pillA: { type: 'pill', cell: [11, 6], t0: { pillRapid: 3, pillPierce: 1 }, t1: 'pillHunter' },
   pillB: { type: 'pill', cell: [7, 10], t0: { pillRapid: 3, pillPierce: 1 }, t1: 'pillDouble' },
 };
+let FIRST_BEAM = 0; // место первого Шприца в этой партии (номер по порядку graph-layout.mjs)
+let FIRST_BEAMS = 1; // сколько мест нашлось на карте
+/**
+ * Смена места первого Шприца, как у человека: две попытки подряд на одном месте с гибелью в первой половине волн — следующая попытка на другом месте;
+ * все места испробованы — остаётся то, где волна гибели в среднем дальше. rec — запись уровня: waves — волны гибели, beams — места по попыткам.
+ */
+function nextFirstBeam(rec, waveTotal = 50) {
+  const beams = rec.beams ?? [];
+  if (!beams.length) return 0;
+  const cur = beams.at(-1);
+  const at = (k) => rec.waves.filter((_, i) => beams[i] === k);
+  const last = at(cur).slice(-2);
+  if (last.length < 2 || last.some((w) => w > waveTotal / 2)) return cur;
+  const tried = new Set(beams);
+  for (let k = 0; k < (rec.beamPlaces ?? 1); k++) if (!tried.has(k)) return k;
+  const mean = (k) => at(k).reduce((a, w) => a + w, 0) / at(k).length;
+  return [...tried].reduce((m, k) => (mean(k) > mean(m) ? k : m));
+}
 /**
  * Образец на других картах (вариант Б, решение владельца 5 ноября 2026, сообщение 1, п. 1; правило по графу карты — решение 6 ноября 2026, сообщение 1, п. 1.1): группы — те же, что на «Горле»
- * (те же мутации, очередь REVIEW_STEPS и слияние внутри группы), клетки и направление луча Шприца `aim` (0 — вправо, 2 — вниз, 4 — влево, 6 — вверх) — по графу карты (`qa/graph-layout.mjs`):
+ * (те же мутации, очередь REVIEW_STEPS и слияние внутри группы), клетки и направление луча Шприца `aim` (0 — вправо, 4 — вниз, 8 — влево, 12 — вверх) — по графу карты (`qa/graph-layout.mjs`):
  * оборона у спуска каждого канала, лужа Сиропа на путях каждой обороны, башни не в одном круге 150 px, луч Шприца с наибольшей длиной путей под ним (обрывается на зубе).
- * На «Горле» — клетки рецензента (REVIEW_GROUPS): это его записанная оборона; правило по графу выбирает там те же ключевые клетки (Таблетки (11,6), Сироп (16,7), Шприц (0,9) вправо).
+ * На «Горле» — клетки рецензента (REVIEW_GROUPS), это его записанная оборона; кроме первого Шприца: его место и луч на всех картах выбирает одно правило (решение владельца 22 декабря 2026).
  * Клетки зависят от радиусов башен (улучшения древа), поэтому считаются в начале каждой партии. Возвращает { groups, layout } или null (графа нет).
  */
 function reviewGroupsFor(mapId, world) {
-  if (mapId === 'throat') return { groups: REVIEW_GROUPS, layout: null };
-  if (!world?.layoutInput) return null;
+  if (!world?.layoutInput) return mapId === 'throat' ? { groups: REVIEW_GROUPS, layout: null } : null;
+  const throat = mapId === 'throat';
   const L = graphLayout({
     ...world.layoutInput,
     ranges: { pill: TABLE.pill.range, fizz: TABLE.fizz.range, syrup: TABLE.syrup.range, ...Object.fromEntries(reviewNewTowers().map((id) => [id, TABLE[id].range])) },
     beam: { length: TABLE.syringe.beamLengthPx, halfWidth: TABLE.syringe.beamHalfWidthPx + BEAM_MARGIN_PX },
     toothRadius: TOOTH_RADIUS,
+    firstBeam: FIRST_BEAM,
+    // «Горло»: остальные группы стоят в клетках рецензента, первый Шприц — по общему правилу, в свободной клетке
+    occupied: throat ? Object.entries(REVIEW_GROUPS).filter(([key]) => key !== 'syringeA').map(([, g]) => g.cell) : [],
   });
+  FIRST_BEAMS = L.firstBeams;
+  if (throat) {
+    const { cell, aim } = L.groups.syringeA ?? REVIEW_GROUPS.syringeA;
+    return { groups: { ...REVIEW_GROUPS, syringeA: { ...REVIEW_GROUPS.syringeA, cell, aim } }, layout: null };
+  }
   const groups = {};
   for (const [key, g] of Object.entries({ ...REVIEW_GROUPS, ...REVIEW_NEW_GROUPS })) {
     const c = L.groups[key];
@@ -492,6 +521,9 @@ const LADDER_TOTAL = numArg('ladder-total', 0, { min: 0, max: 40, int: true }) |
 // (уровень доиграет следующий запуск, если он есть), задача не обрывается пределом GitHub 5 ч 50 мин. --ladder-last — последний запуск уровня: недоигранный уровень считается «застряла».
 const LADDER_BUDGET_SEC = numArg('ladder-budget-sec', 0, { min: 0, max: 100000 });
 const LADDER_LAST = args['ladder-last'] === true;
+// --step — пошаговый режим: игра считается без ожидания настоящих часов (qa/step-clock.mjs); только вместе с --norender
+const STEP = args.step === undefined ? 0 : args.step === true ? STEP_FRAME_MS : numArg('step', STEP_FRAME_MS, { min: 1, max: 50, int: true }); // длина кадра, мс (0 — обычный режим)
+if (STEP && !args.norender) die('--step работает только вместе с --norender.');
 const PROCESS_START = Date.now();
 // --farm: контроль «фарма» очков ДНК (решение владельца 13 октября, docs/tester-feedback-plan.md): после первой победы на уровне L дорожка играет одну повторную партию на
 // пройденном уровне (L − 1, у первого уровня — он же) со всеми башнями, открытыми к уровню L; очки за неё и время только записываются, на дорожку не переходят.
@@ -733,6 +765,9 @@ const emptyLevels = () => Object.fromEntries(Object.keys(META.upgrades).map((id)
 /** Первые победы над боссами и «без потерь» по уровням — то, что игра хранит в сохранении (бот передаёт улучшения адресом, сохранение не пишется, поэтому ведёт их сам). */
 const emptyProgress = () => ({ bossWins: Array(30).fill(0), flawless: Array(30).fill(0) });
 
+/** «Лимфоузлы» (глава 12): уровень условия и множитель очков за первую победу над мини-боссом (`conditions` в src/config.ts). */
+const LYMPH_LEVEL = Number(/(\d+): 'lymphnodes'/.exec(fs.readFileSync(path.join(ROOT, 'src', 'config.ts'), 'utf8'))?.[1] ?? 0);
+const LYMPH_DNA_MUL = readConfigNumber('lymphnodes', 'miniBossDnaMul');
 /**
  * Очки ДНК за партию — как `dnaParts` в src/meta.ts (документ дизайна, раздел 6): за волны (2k + 0,1·k(k+1)) × множитель уровня; добавка за первую победу на уровне без босса; перевод остатка монет (только при победе);
  * первые победы над мини-боссами и боссом (биты `game.bossBits` против `progress.bossWins`); «без потерь» один раз; не меньше `floor`. Повтор пройденного уровня: волны и монеты × replayFactor.
@@ -746,7 +781,7 @@ function dnaForGame(game, replay = false, progress = emptyProgress(), level = LE
   const coinsRaw = won && D.coinsPerPoint > 0 ? Math.min(Math.floor(Math.max(0, Math.floor(game.coins ?? 0)) / D.coinsPerPoint), Math.floor(full * D.coinsCapShare)) : 0;
   const fresh = (game.bossBits ?? 0) & ~(progress.bossWins[level - 1] ?? 0);
   let bosses = 0;
-  for (let bit = 0; bit < 4; bit++) if (fresh & (1 << bit)) bosses += D.miniBossFirst;
+  for (let bit = 0; bit < 4; bit++) if (fresh & (1 << bit)) bosses += D.miniBossFirst * (level === LYMPH_LEVEL ? LYMPH_DNA_MUL : 1);
   if (fresh & (1 << 4)) bosses += D.bossFirst;
   const lost = Math.max(0, game.maxLives - game.lives) + (game.shieldAbsorbed ?? 0);
   const flawless = won && lost <= 1e-9 && !progress.flawless[level - 1] ? Math.round(full * D.flawlessShare) : 0;
@@ -771,14 +806,25 @@ function treeLeft(levels) {
 }
 
 /** Покупка очков ДНК между партиями в лучшем найденном порядке (`buyBest` в qa/lib.mjs: крупные узлы первыми, затем наибольший прирост силы на очко ДНК). */
-/** Доли башен с уроном в обороне — по составу поля прошлой попытки (башен вида на конец партии ÷ всех башен с уроном); Сироп урона не наносит — его доля остаётся постоянной (BRANCH_SHARE). null — данных нет. */
+/** Доли башен с уроном в обороне — по составу поля прошлой попытки (башен вида на конец партии ÷ всех башен с уроном); Сироп, Витамин, Холод, Пластырь урона не наносят — их доля остаётся постоянной (BRANCH_SHARE). null — данных нет. */
+/** Ценность башен поддержки на поле каждой партии: счёт башен партии (`game.towers`) → `supportValue`. */
+const SUPPORT_OF = new WeakMap();
+const AURA_EXCLUDED = [.../auraExcluded:\s*\[([^\]]*)\]/.exec(fs.readFileSync(path.join(ROOT, 'src', 'config.ts'), 'utf8').replace(/\/\*[\s\S]*?\*\//g, ''))[1].matchAll(/'(\w+)'/g)].map((m) => m[1]);
 function fieldShares(towers) {
   if (!towers) return null;
   const hits = Object.entries(towers).filter(([id, n]) => n > 0 && id !== 'syrup' && TABLE[id] && (TABLE[id].damage > 0 || TABLE[id].dotPerSec > 0));
   const total = hits.reduce((sum, [, n]) => sum + n, 0);
   if (!total) return null;
-  const out = Object.fromEntries(KNOWN_TOWERS.filter((id) => id !== 'syrup').map((id) => [id, 0]));
+  // доля нужна только башням со своим уроном; у Витамина, Холода, Пластыря (как у Сиропа) урона нет — для них остаётся постоянная BRANCH_SHARE, иначе их узлы оценивались бы в ноль
+  // (ошибка до 21 декабря 2026: docs/remeasure-9-20-2026-12-21.md)
+  const out = Object.fromEntries(KNOWN_TOWERS.filter((id) => id !== 'syrup' && TABLE[id] && (TABLE[id].damage > 0 || TABLE[id].dotPerSec > 0)).map((id) => [id, 0]));
   for (const [id, n] of hits) out[id] = n / total;
+  // Сироп, Витамин, Холод, Пластырь: доля добавленного ими урона на поле прошлой попытки (qa/support-value.mjs)
+  const support = SUPPORT_OF.get(towers);
+  if (support) {
+    out.support = support;
+    for (const id of SUPPORT_TOWERS) out[id] = support[id].share;
+  }
   return out;
 }
 /** Уровень, который играется сейчас (в лестнице меняется от уровня к уровню): от него зависит круг покупок эксперта (`L2_EXTRA`) и открытые кольца сети древа. */
@@ -817,7 +863,7 @@ function buyReview(levels, dna, towers, saveFor = null) {
     const probe = buyBest({ upgrades: META.upgrades, levels: head.levels, dna: 1e12, towers: owned, saveFor: null, shares: fieldShares(towers), openRing: openRingNow(), playLevel: PLAY_LEVEL });
     if (probe.bought.some((id) => !id.startsWith('tower'))) saveFor = null;
   }
-  const rest = buyBest({ upgrades: META.upgrades, levels: head.levels, dna: head.dna, towers: [...REVIEW_TOWERS, ...reviewNewTowers()], saveFor: saveFor?.length ? saveFor : null, shares: fieldShares(towers), openRing: openRingNow(), playLevel: PLAY_LEVEL });
+  const rest = buyBest({ upgrades: META.upgrades, levels: head.levels, dna: head.dna, towers: [...REVIEW_TOWERS, ...reviewNewTowers()], saveFor: saveFor?.length ? saveFor : null, shares: fieldShares(towers), openRing: openRingNow(), playLevel: PLAY_LEVEL, spare: true });
   return { levels: rest.levels, dna: rest.dna, bought: [...head.bought, ...rest.bought] };
 }
 function buyUpgrades(levels, dna, reached = 0, towers = null, saveFor = null) {
@@ -973,7 +1019,7 @@ function buildWorld(graph, map, cols, rows) {
   const byKey = new Map(cells.map((c) => [c.key, c]));
   const maxRem = Math.max(0, ...cells.map((c) => c.rem));
   const dirs = Array.from({ length: AIM_STEPS }, (_, i) => [Math.cos((i * 2 * Math.PI) / AIM_STEPS), Math.sin((i * 2 * Math.PI) / AIM_STEPS)]);
-  /** Отрезки дорожки под лучом «Шприца» из клетки в направлении dir (номер 0…7): середина отрезка в полосе длины beamLengthPx (кэш). */
+  /** Отрезки дорожки под лучом «Шприца» из клетки в направлении dir (номер 0…15): середина отрезка в полосе длины beamLengthPx (кэш). */
   const rayCache = new Map();
   const rayOf = (type, cell, dir) => {
     const key = `${type}|${cell.idx}|${dir}`;
@@ -1022,7 +1068,7 @@ function buildWorld(graph, map, cols, rows) {
   };
 
   /**
-   * Отрезки дорожки в конусе Лампы из клетки в направлении dir (номер 0…7): середина отрезка не дальше длины конуса и в пределах половины угла конуса плюс CONE_MARGIN_DEG (кэш; ключ — и длина конуса:
+   * Отрезки дорожки в конусе Лампы из клетки в направлении dir (номер 0…15): середина отрезка не дальше длины конуса и в пределах половины угла конуса плюс CONE_MARGIN_DEG (кэш; ключ — и длина конуса:
    * улучшения ветки башни меняют радиус).
    */
   const coneCache = new Map();
@@ -1513,13 +1559,13 @@ function makePlayer({ world, rng, buttons, forced = null, mapId = null }) {
 
 class FatalConsole extends Error {}
 
-const getState = (page) => page.evaluate(() => window.__pvb?.getState());
+const getState = (page) => (STEP ? stepState(page) : page.evaluate(() => window.__pvb?.getState()));
 
 /** Ждёт, пока условие выполнится (возвращает состояние); по истечении времени возвращает последнее состояние (не бросает). */
 async function pollUntil(page, predicate, timeoutMs, pollMs = 35) {
-  const started = Date.now();
+  const started = now();
   let s = await getState(page);
-  while (!predicate(s) && Date.now() - started < timeoutMs) {
+  while (!predicate(s) && now() - started < timeoutMs) {
     await sleep(pollMs);
     s = await getState(page);
   }
@@ -1567,7 +1613,9 @@ async function playGame(browser, baseUrl, run, metaLevels = null, salt = '', lev
   const profile = PROFILE;
   const rng = makeRng(`${SEED}:${STRATEGY_LABEL}:${run}${salt}`);
   const context = await browser.newContext({ viewport: { width: W, height: H }, deviceScaleFactor: 1, locale: 'ru-RU' });
+  if (STEP) await installStepClock(context, STEP);
   const page = await context.newPage();
+  if (STEP) startStepClock(page); // с этого места ожидания бота просчитывают время игры (qa/step-clock.mjs)
   page.setDefaultTimeout(30000);
   const problems = [];
   const warnings = [];
@@ -1687,7 +1735,7 @@ async function playGame(browser, baseUrl, run, metaLevels = null, salt = '', lev
       return after.selectedTower ? after : null;
     };
     /**
-     * «Особо сильный» после постановки Шприца выбирает его и поворачивает кнопками-стрелками карточки (на 45° влево/вправо) на лучшее направление луча
+     * «Особо сильный» после постановки Шприца выбирает его и поворачивает кнопками-стрелками карточки (на 22,5° влево/вправо) на лучшее направление луча
      * (forcedDir — направление из разведки fx:scout). Возвращает направление, на которое поворачивал.
      */
     const aimTower = async (st, tower, cell, forcedDir = null) => {
@@ -1914,7 +1962,7 @@ async function playGame(browser, baseUrl, run, metaLevels = null, salt = '', lev
         if (drop > TABLE[type].price + 0.5) record.anomalies.push(`монеты упали на ${drop}, а цена ${type} по таблице ${TABLE[type].price}`);
         record.spent += TABLE[type].price;
         let aim = tower?.aim ?? null;
-        if (tower && TABLE[type].targeting === 'beam' && !REVIEW) aim = await aimTower(st, tower, cell, choice.aim ?? null); // образец на «Горле»: лучи вправо, как при постановке
+        if (tower && TABLE[type].targeting === 'beam' && !REVIEW) aim = await aimTower(st, tower, cell, choice.aim ?? null); // образец без направления группы: луч вправо, как при постановке
         else if (tower && TABLE[type].targeting === 'beam' && REVIEW && choice.aimDir !== null && choice.aimDir !== undefined) aim = await aimTower(st, tower, cell, choice.aimDir); // образец на других картах: луч группы (правило по графу, qa/graph-layout.mjs)
         return { ok: true, tower, aim };
       }
@@ -1948,9 +1996,12 @@ async function playGame(browser, baseUrl, run, metaLevels = null, salt = '', lev
     let lastLives = s.lives;
     let minLives = s.lives;
     let maxOnMap = 0;
+    let aliveSum = 0; // бактерий на поле в среднем за опросы, где они есть (для ценности Пластыря)
+    let alivePolls = 0;
+    const puddlePolls = new Float64Array(WORLD.segs.length); // сколько опросов отрезок дороги был в луже (для ценности Сиропа)
     let nextDecisionAt = 0;
     let lastElapsed = -1;
-    let lastProgressReal = Date.now();
+    let lastProgressReal = now();
     let lastBeat = Date.now();
     let result = null;
     let last = s;
@@ -1961,7 +2012,7 @@ async function playGame(browser, baseUrl, run, metaLevels = null, salt = '', lev
       if (s.state === 'info') {
         // Плашка перед волной с новым типом: закрыть тапом и продолжить (игровое время на ней стоит — сторож «время не идёт» не должен сработать)
         s = await closePlaques();
-        lastProgressReal = Date.now();
+        lastProgressReal = now();
         continue;
       }
       if (s.state === 'won' || s.state === 'lost') {
@@ -1979,9 +2030,10 @@ async function playGame(browser, baseUrl, run, metaLevels = null, salt = '', lev
       }
       if (s.elapsed > lastElapsed + 1e-9) {
         lastElapsed = s.elapsed;
-        lastProgressReal = Date.now();
-      } else if (Date.now() - lastProgressReal > STALL_SEC * 1000) {
-        const info = await page
+        lastProgressReal = now();
+      } else if (now() - lastProgressReal > STALL_SEC * 1000) {
+        // в пошаговом режиме часы страницы стоят: проверка кадров по часам не закончилась бы
+        const info = STEP ? 'пошаговый режим' : await page
           .evaluate(
             () =>
               new Promise((resolve) => {
@@ -2037,6 +2089,11 @@ async function playGame(browser, baseUrl, run, metaLevels = null, salt = '', lev
       }
       minLives = Math.min(minLives, s.lives);
       maxOnMap = Math.max(maxOnMap, s.bacteria.length);
+      if (s.bacteria.length) {
+        aliveSum += s.bacteria.length;
+        alivePolls++;
+        if (s.puddles?.length) WORLD.segs.forEach((sg, i) => { if (s.puddles.some((p) => Math.hypot(p.x - sg.x, p.y - sg.y) <= p.r)) puddlePolls[i]++; });
+      }
 
       // «Лихорадка» (раздел 10.1, п. 3): готова и куплена — эксперт включает её на волне босса или мини-босса, когда босс вошёл в радиус башни с уроном
       if (s.state === 'playing' && s.fever?.owned && s.fever.wait === 0 && s.fever.left === 0) {
@@ -2133,6 +2190,8 @@ async function playGame(browser, baseUrl, run, metaLevels = null, salt = '', lev
     xpByWave.end = xpSnapshot(last);
     const counts = {};
     for (const id of KNOWN_TOWERS) counts[id] = last.towers.filter((tw) => tw.id === id).length;
+    const support = supportValue({ towers: last.towers, segs: WORLD.segs, puddled: Array.from(puddlePolls, (n) => (alivePolls ? n / alivePolls : 0)), alive: alivePolls ? aliveSum / alivePolls : 1, prices: Object.fromEntries(KNOWN_TOWERS.map((id) => [id, TABLE[id].price])), auraExcluded: AURA_EXCLUDED });
+    if (support) SUPPORT_OF.set(counts, support);
     const startCoins = (last.plan?.startCoins ?? cfgGet('economy.startCoins') ?? readConfigNumber('economy', 'startCoins')) + (metaLevels ? (metaLevels.coins ?? 0) * META.upgrades.coins.perLevel : 0); // уровень нового формата — монеты плана (200)
     return {
       profile,
@@ -2169,6 +2228,7 @@ async function playGame(browser, baseUrl, run, metaLevels = null, salt = '', lev
       earned: last.coins + record.spent - startCoins,
       spent: record.spent,
       towers: counts,
+      support, // ценность башен поддержки на поле (для покупок и разбора)
       towerTotal: last.towers.length,
       maxOnMap,
       gameSec: Math.round(last.elapsed * 10) / 10,
@@ -2190,6 +2250,8 @@ async function playGame(browser, baseUrl, run, metaLevels = null, salt = '', lev
       warnings: [...new Set(warnings)],
     };
   } finally {
+    if (STEP) console.log(`  пошаговый режим: просчитано ${Math.round(clock.ms / 1000)} с часов, реально ${Math.round((Date.now() - realStart) / 1000)} с (игра ${Math.round(clock.spent.game / 1000)}, снимки состояния ${Math.round(clock.spent.state / 1000)})`);
+    clock.page = null;
     await context.close().catch(() => {});
   }
 }
@@ -2518,6 +2580,7 @@ async function ladderLane(profile, run) {
         if (stopRequested) return true;
         let rg;
         try {
+          FIRST_BEAM = lane.perLevel.find((x) => x.level === prev)?.beams?.at(-1) ?? 0; // повтор — на месте, где уровень пройден
           rg = await playGame(browser, server.url, run, lane.levels, `:L${prev}:rep${r}`, prev, starsQ);
         } catch (error) {
           if (error instanceof FatalConsole) {
@@ -2571,6 +2634,7 @@ async function ladderLane(profile, run) {
         }
       }
       let game = null;
+      FIRST_BEAM = nextFirstBeam(rec);
       for (let attempt = 1; attempt <= 2 && !game; attempt++) {
         try {
           game = await playGame(browser, server.url, run, lane.levels, `:L${level}:${n}`, level, '', { forced: rec.scout?.forced ?? null });
@@ -2610,12 +2674,16 @@ async function ladderLane(profile, run) {
       lane.dna = buy.dna;
       if (lane.saveFor) lane.saveFor = reviewSaveFor(lane.levels);
       rec.waves.push(game.result === 'won' ? game.waveTotal : game.wave);
+      (rec.beams ??= Array(rec.waves.length - 1).fill(0)).push(FIRST_BEAM);
+      rec.beamPlaces = FIRST_BEAMS;
+      if (FIRST_BEAM > 0) console.log(`    место первого Шприца: ${FIRST_BEAM + 1} из ${FIRST_BEAMS}`);
       rec.results.push(game.result);
       rec.bought.push(buy.bought);
       rec.treeLeftAfter.push(treeLeft(lane.levels));
       rec.dnaGained.push(gained);
       console.log(`[${tag}, уровень ${level}, партия ${n}] ${RESULT_RU[game.result]} · волна ${game.wave}/${game.waveTotal} · жизни ${game.lives}/${game.maxLives}${stars ? ` · звёзд ${stars}` : ''}${game.fevers?.length ? ` · «Лихорадка» на волнах ${game.fevers.join(', ')}` : ''} · очков ДНК +${gained} (остаток ${lane.dna}) · куплено ${buy.bought.length ? buy.bought.join(', ') : '—'} · древа не куплено ${rec.treeLeftAfter.at(-1).all} (в открытых ветках ${rec.treeLeftAfter.at(-1).open}) · слияний ${game.merges} (мимо ${game.mergeMisses}) · игра ${game.gameSec} с, реал. ${game.realSec} с`);
       if (game.attemptLine) console.log(`    итог: ${game.attemptLine}`);
+      if (game.support) console.log(`    поддержка: ${SUPPORT_TOWERS.map((id) => `${id} ${game.support[id].n} — ${Math.round(game.support[id].share * 1000) / 10} % урона`).join(' · ')}`);
       for (const a of game.anomalies ?? []) console.log(`      ⚠ ${a}`);
       saveResults();
       if (game.result === 'won') {
