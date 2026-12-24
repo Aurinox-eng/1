@@ -55,6 +55,7 @@ import { COLORS, FONT, TEXT_COLORS, fitText, fs } from '../theme';
 import { FPS_ENABLED, FpsMeter, frameReport, installFrameStats } from '../perf';
 import { CONDITION_ICON, Panel, TOP_H, VIEW } from '../ui/Panel';
 import { sceneCanvas } from '../ui/atomUi';
+import { GLASS } from '../ui/panelArt';
 import { SettingsWindow } from '../ui/SettingsWindow';
 import { buttonImage, flourish, panelImage, SHADE, type Tone } from '../ui/skin';
 
@@ -3683,12 +3684,12 @@ export class GameScene extends Phaser.Scene {
     this.feverKey = key;
     const { x, y, r } = FEVER_BTN;
     g.clear();
-    g.fillStyle(state === 'wait' ? 0x2a3550 : 0x8a2a1a, 1).fillCircle(x, y, r);
+    g.fillStyle(state === 'wait' ? GLASS.card : 0x8a2a1a, 1).fillCircle(x, y, r);
     if (state === 'wait') {
       const done = 1 - this.feverWait / f.rechargeSec;
       g.fillStyle(0x8a2a1a, 0.8).slice(x, y, r, -Math.PI / 2, -Math.PI / 2 + done * Math.PI * 2, false).fillPath();
     }
-    g.lineStyle(5, state === 'on' ? COLORS.gold : state === 'ready' ? 0xff8a3a : 0x4a5c82, 1).strokeCircle(x, y, r);
+    g.lineStyle(5, state === 'on' ? COLORS.gold : state === 'ready' ? 0xff8a3a : GLASS.bronze, 1).strokeCircle(x, y, r);
     // Значок — термометр (рисуется кодом)
     if (state === 'ready') {
       g.fillStyle(0xffffff, 1).fillRoundedRect(x - 5, y - 22, 10, 30, 5).fillCircle(x, y + 12, 9);
@@ -3718,7 +3719,7 @@ export class GameScene extends Phaser.Scene {
     g.clear();
     g.fillStyle(0x000000, 0.65).fillRoundedRect(x - w / 2 - 3, y - h / 2 - 3, w + 6, h + 6, 6);
     g.fillStyle(boss.shielded ? COLORS.iceEdge : boss.boss.color, 1).fillRect(x - w / 2, y - h / 2, w * share, h);
-    g.lineStyle(2, 0xffffff, 0.9).strokeRect(x - w / 2, y - h / 2, w, h);
+    g.lineStyle(2, GLASS.gold, 1).strokeRect(x - w / 2, y - h / 2, w, h);
     const marks = [...(boss.boss.burstAt ? [boss.boss.burstAt] : []), ...(boss.boss.phases ?? []).map((p) => p.below)];
     g.lineStyle(3, 0xffffff, 1);
     for (const m of marks) g.lineBetween(x - w / 2 + w * m, y - h / 2 - 4, x - w / 2 + w * m, y + h / 2 + 4);

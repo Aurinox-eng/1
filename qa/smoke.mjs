@@ -2029,7 +2029,7 @@ async function runRotate(browser, baseUrl) {
 // ================================================================== игровая сборка
 
 /**
- * Яркость заливки кнопки паузы на нижней полосе (`button` — её центр в координатах игры, четыре точки вокруг знака «II»). На любой карте она одна и та же, а экраны паузы и конца уровня
+ * Яркость белого знака «II» на кнопке паузы нижней полосы (`button` — её центр в координатах игры, по две точки на каждой черте). На любой карте она одна и та же, а экраны паузы и конца уровня
  * её затемняют, поэтому по ней видно, идёт ли бой. Яркость всего кадра для этого не годится (23 декабря 2026): карты органов светлее проверочной, на экране проигрыша есть яркий рисунок.
  */
 async function pauseLight(page, button) {
@@ -2037,7 +2037,7 @@ async function pauseLight(page, button) {
     const r = document.querySelector('canvas').getBoundingClientRect();
     return { left: r.left, top: r.top, width: r.width, height: r.height };
   });
-  const points = [[0, -27], [0, 27], [-25, 0], [25, 0]].map(([dx, dy]) => [rect.left + ((button.x + dx) * rect.width) / W, rect.top + ((button.y + dy) * rect.height) / H]);
+  const points = [[-9, -8], [-9, 8], [9, -8], [9, 8]].map(([dx, dy]) => [rect.left + ((button.x + dx) * rect.width) / W, rect.top + ((button.y + dy) * rect.height) / H]);
   const px = await samplePixels(page, await page.screenshot(), points);
   return px.reduce((sum, [r, g, b]) => sum + r + g + b, 0) / px.length / 3;
 }
