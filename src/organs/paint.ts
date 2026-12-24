@@ -3,7 +3,7 @@ import { t } from '../i18n';
 import { ACID_EDGES, BLOCKED_TILES, CARTILAGE_TILES, DARK_TILES, FLOW_EDGES, LEVEL, PATH_TILES, TOOTH_TILES, WORLD, cellKey } from '../level';
 import { FONT, MAP_COLORS } from '../theme';
 import { currentOrgan } from './index';
-import { TAU, along, ribbon, rng, type Ctx, type Organ } from './kit';
+import { DARK, TAU, along, ribbon, rng, type Ctx, type Organ } from './kit';
 
 /** Кусок карты, который рисуется на свою текстуру, пикселей мира. */
 export interface MapPiece {
@@ -88,22 +88,24 @@ function farShade(ctx: Ctx, shade: string): void {
   ctx.restore();
 }
 
-/** Темнота (башня в этих клетках видит ближе): затемняет всю зону, цвета ткани и дорожки остаются, край мягкий. */
+/** Темнота (башня в этих клетках видит ближе): гасит всю зону и затягивает её фиолетовой дымкой, край мягкий. Дымка нужна: карта и так тёмная, одним затемнением зону не показать. */
 function darkZone(ctx: Ctx): void {
   const { orgW } = CONFIG.map;
+  const veil = (rgb: string, alpha: number): void => {
+    ctx.globalAlpha = alpha;
+    tileMask(ctx, 10, (m) => {
+      m.fillStyle = `rgb(${rgb})`;
+      m.shadowColor = m.fillStyle;
+      m.shadowBlur = 9;
+      return (key) => DARK_TILES.has(key);
+    });
+  };
   ctx.save();
   ctx.beginPath();
   ctx.rect(orgW, 0, WORLD.w - orgW, WORLD.h);
   ctx.clip();
-  ctx.globalCompositeOperation = 'multiply';
-  tileMask(ctx, 10, (m, w, h) => {
-    m.fillStyle = '#fff';
-    m.fillRect(0, 0, w, h);
-    m.fillStyle = 'rgb(74,60,112)';
-    m.shadowColor = 'rgb(74,60,112)';
-    m.shadowBlur = 9;
-    return (key) => DARK_TILES.has(key);
-  });
+  veil(DARK, 0.46);
+  veil('104,84,176', 0.15);
   ctx.restore();
 }
 
@@ -148,19 +150,19 @@ function turned(ctx: Ctx, x: number, y: number, angle: number, draw: () => void)
   ctx.restore();
 }
 
-/** Течение: светлая лента, струи и двойные стрелки по ходу; в крови — красная. */
+/** Течение: полупрозрачная лента, струи и двойные стрелки по ходу; в крови — красноватая. */
 function flowZone(ctx: Ctx, pw: number): void {
-  const tone = LEVEL.blood ? '255,150,132' : '196,240,255';
+  const tone = LEVEL.blood ? '226,128,116' : '142,190,214';
   const rnd = rng(37);
   const inZone = (edge: number): boolean => FLOW_EDGES.has(edge);
-  ribbon(ctx, inZone, pw - 8, tone, 0.22);
-  ribbon(ctx, inZone, pw * 0.5, tone, 0.12);
+  ribbon(ctx, inZone, pw - 4, tone, 0.13);
+  ribbon(ctx, inZone, pw * 0.5, tone, 0.08);
   ctx.lineCap = 'round';
   along(38, 16, (x, y, a, _s, edge) => {
     if (!inZone(edge)) return;
     turned(ctx, x, y, a, () => {
       const o = (rnd() - 0.5) * pw * 0.74;
-      ctx.strokeStyle = `rgba(${tone},${0.3 + rnd() * 0.3})`;
+      ctx.strokeStyle = `rgba(${tone},${0.16 + rnd() * 0.2})`;
       ctx.lineWidth = 3 + rnd() * 2;
       ctx.beginPath();
       ctx.moveTo(-24, o);
@@ -171,8 +173,8 @@ function flowZone(ctx: Ctx, pw: number): void {
   along(96, 48, (x, y, a, _s, edge) => {
     if (!inZone(edge)) return;
     turned(ctx, x, y, a, () => {
-      ctx.strokeStyle = `rgba(${tone},0.95)`;
-      ctx.lineWidth = 6.5;
+      ctx.strokeStyle = `rgba(${tone},0.62)`;
+      ctx.lineWidth = 5.5;
       for (const k of [-10, 9]) {
         ctx.beginPath();
         ctx.moveTo(k - 7, -17);
@@ -184,9 +186,9 @@ function flowZone(ctx: Ctx, pw: number): void {
   });
 }
 
-/** Кислота (желчь): жёлто-зелёная лента, потёки и пузырьки. */
+/** Кислота (желчь): тёмная болотно-зелёная (жёлтая) лента, потёки и пузырьки. */
 function acidZone(ctx: Ctx, pw: number): void {
-  const [base, dark, light] = LEVEL.bile ? ['196,190,40', '92,86,8', '240,236,140'] : ['196,224,44', '96,120,10', '244,255,170'];
+  const [base, dark, light] = LEVEL.bile ? ['138,122,30', '64,54,8', '204,190,104'] : ['98,120,38', '42,54,10', '176,196,112'];
   const rnd = rng(53);
   const inZone = (edge: number): boolean => ACID_EDGES.has(edge);
   ribbon(ctx, inZone, pw - 4, dark, 0.55);
@@ -203,8 +205,8 @@ function acidZone(ctx: Ctx, pw: number): void {
   along(34, 20, (x, y, a, _s, edge) => {
     if (!inZone(edge)) return;
     const o = (rnd() - 0.5) * pw * 0.72;
-    ctx.fillStyle = `rgba(${light},0.5)`;
-    ctx.strokeStyle = `rgba(${light},0.95)`;
+    ctx.fillStyle = `rgba(${light},0.22)`;
+    ctx.strokeStyle = `rgba(${light},0.6)`;
     ctx.lineWidth = 2;
     ctx.beginPath();
     ctx.arc(x - Math.sin(a) * o, y + Math.cos(a) * o, 4 + rnd() * 7, 0, TAU);
@@ -235,10 +237,9 @@ function organism(ctx: Ctx, organ: Organ): void {
   }
   ctx.save();
   ctx.shadowColor = MAP_COLORS.loseLine;
-  ctx.shadowBlur = 26;
+  ctx.shadowBlur = 20;
   ctx.fillStyle = MAP_COLORS.loseLine;
-  ctx.fillRect(orgW - 4, 0, 8, H);
-  ctx.fillRect(orgW - 4, 0, 8, H);
+  ctx.fillRect(orgW - 3, 0, 6, H);
   ctx.restore();
   ctx.save();
   ctx.translate(orgW / 2 - 4, H / 2);

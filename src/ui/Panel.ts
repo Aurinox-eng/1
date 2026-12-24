@@ -197,7 +197,7 @@ export class Panel {
 
     // ---- «Начать волну» (видна, пока идёт отсчёт до волны), скорость и пауза — правая часть панели, на месте всегда
     const wy = CTRL_Y;
-    this.waveBtnItems.push(buttonImage(scene, { x: WAVE_BTN.x + WAVE_BTN.w / 2, y: wy, w: WAVE_BTN.w, h: WAVE_BTN.h }, 'go', false).setDepth(D.item + 1));
+    this.waveBtnItems.push(buttonImage(scene, { x: WAVE_BTN.x + WAVE_BTN.w / 2, y: wy, w: WAVE_BTN.w, h: WAVE_BTN.h }, 'wave', false).setDepth(D.item + 1));
     this.waveBtnLabel = this.text(WAVE_BTN.x + WAVE_BTN.w / 2, wy - 12, t('startWave'), fs(19, 22));
     this.waveBtnBonus = this.text(WAVE_BTN.x + WAVE_BTN.w / 2, wy + 16, '', SMALL_FONT, TEXT_COLORS.accent);
     this.waveBtnItems.push(this.waveBtnLabel, this.waveBtnBonus);
@@ -663,10 +663,10 @@ export class Panel {
 
   private drawChip(danger: boolean): void {
     this.chipDanger = danger;
-    this.chipFill = danger ? COLORS.loseLine : 0x5c2436;
+    this.chipFill = danger ? COLORS.loseLine : 0x331722;
     this.chipBg.clear();
     // левые углы — за краем экрана: плашка выходит из него
-    cutPlate(this.chipBg, -20, 0, this.chipW + 20, 34, 10, { fill: this.chipFill, alpha: 0.95, line: COLORS.loseLine });
+    cutPlate(this.chipBg, -20, 0, this.chipW + 20, 34, 10, { fill: this.chipFill, alpha: 0.95, line: danger ? COLORS.loseLine : 0xa04656 });
   }
 
   private text(x: number, y: number, str: string, size: number, color: string = TEXT_COLORS.main, ox = 0.5, oy = 0.5): Phaser.GameObjects.Text {

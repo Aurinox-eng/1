@@ -3,7 +3,7 @@ import Phaser from 'phaser';
 /** Панели боя: тёмное стекло в бронзовой раме со срезанными углами — как кнопки и окна остальных экранов (`skin.ts`). Размеры — в пикселях экрана игры. */
 
 /** Полоса, углубление под числом, карточка башни (обычная, выбранная, закрытая), металл рам: тень, бронза, золото. */
-export const GLASS = { bar: 0x0a0e1a, well: 0x04060c, card: 0x182039, armed: 0x2b4a86, shut: 0x0e121e, dim: 0x45402f, bronze: 0x94804f, gold: 0xe9bd68 } as const;
+export const GLASS = { bar: 0x0a0e1a, well: 0x04060c, card: 0x182039, armed: 0x22355f, shut: 0x0e121e, dim: 0x45402f, bronze: 0x94804f, gold: 0xe9bd68 } as const;
 
 /** Пластина со срезанными углами: (x, y) — левый верхний угол, `cut` — катет среза; линия рамы ложится внутрь края. */
 export function cutPlate(g: Phaser.GameObjects.Graphics, x: number, y: number, w: number, h: number, cut: number, look: { fill: number; alpha?: number; line?: number; width?: number }): void {

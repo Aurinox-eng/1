@@ -1,14 +1,18 @@
-import { along, arrows, hex, labyrinth, pad, plus, relief, rng, roadShadow, strokeAll, TAU, type Organ } from './kit';
+import { along, arrows, DARK, halo, ink, inkRgb, labyrinth, pad, plus, relief, rng, roadShadow, strokeAll, TAU, type Organ } from './kit';
+
+const purple = ink(306, 0.13);
+const lilac = ink(302, 0.14);
+const spark = ink(212, 0.12);
 
 /** МОЗГ: кора с извилинами во всю карту; клетки — бугорки коры, дорожка — борозда, по которой бежит импульс. */
 export const brain: Organ = {
-  wall: ['#3a2a52', '#665083', 'rgba(230,210,255,0.16)'],
-  shade: '30,10,50',
+  wall: [purple(0.15), purple(0.23), lilac(0.77, 0.13)],
+  shade: DARK,
   ground(ctx, W, H) {
-    const cv = relief(labyrinth(9, 9, 4), hex('#5d3a63'), hex('#b98aa6'), hex('#e7c3cd'), 34);
+    const cv = relief(labyrinth(9, 9, 4), inkRgb(298, 0.16, 0.14), inkRgb(305, 0.14, 0.23), inkRgb(312, 0.12, 0.31), 15);
     ctx.imageSmoothingEnabled = true;
     ctx.drawImage(cv, 0, 0, W, H);
-    ctx.fillStyle = 'rgba(70,35,85,0.22)';
+    ctx.fillStyle = `rgba(${DARK},0.08)`;
     ctx.fillRect(0, 0, W, H);
   },
   cell(ctx, x, y, s, c, r) {
@@ -30,8 +34,8 @@ export const brain: Organ = {
       }
       ctx.closePath();
     };
-    pad(ctx, bean, y, s, '#dcb3c8', '#a27798', 'rgba(255,232,242,0.45)', 'rgba(40,14,52,0.65)');
-    ctx.strokeStyle = 'rgba(110,55,100,0.45)';
+    pad(ctx, bean, y, s, purple(0.44), purple(0.34), lilac(0.78, 0.42), `rgba(${DARK},0.6)`);
+    ctx.strokeStyle = `rgba(${DARK},0.32)`;
     ctx.lineWidth = 4;
     ctx.lineCap = 'round';
     ctx.save();
@@ -44,29 +48,30 @@ export const brain: Organ = {
     }
     ctx.stroke();
     ctx.restore();
-    plus(ctx, x, y, 'rgba(95,45,90,0.55)');
+    plus(ctx, x, y, lilac(0.93, 0.44));
   },
   road(ctx, pw) {
-    roadShadow(ctx, pw + 26, '30,5,45', 0.85, 34);
-    strokeAll(ctx, pw + 26, '#7c4c78');
-    strokeAll(ctx, pw + 10, '#4d2c57');
-    strokeAll(ctx, pw, '#2c1838');
-    strokeAll(ctx, pw * 0.55, '#352046');
+    roadShadow(ctx, pw + 26, halo(302), 0.28, 34);
+    strokeAll(ctx, pw + 26, purple(0.17));
+    strokeAll(ctx, pw + 18, purple(0.33));
+    strokeAll(ctx, pw + 4, lilac(0.7));
+    strokeAll(ctx, pw - 2, purple(0.12));
+    strokeAll(ctx, pw * 0.55, purple(0.165));
     // нервный импульс: светлая нить с узелками
-    roadShadow(ctx, 4, '127,232,255', 0.4, 12);
-    strokeAll(ctx, 4, 'rgba(140,230,255,0.4)');
+    roadShadow(ctx, 4, halo(212), 0.3, 12);
+    strokeAll(ctx, 4, spark(0.8, 0.32));
     along(110, 45, (x, y) => {
       for (const [r, alpha] of [
         [17, 0.1],
         [12, 0.18],
         [6, 0.85],
       ] as const) {
-        ctx.fillStyle = `rgba(190,245,255,${alpha})`;
+        ctx.fillStyle = spark(0.9, alpha * 0.75);
         ctx.beginPath();
         ctx.arc(x, y, r, 0, TAU);
         ctx.fill();
       }
     });
-    arrows(ctx, 'rgba(235,220,255,0.5)');
+    arrows(ctx, lilac(0.93, 0.42));
   },
 };

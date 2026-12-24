@@ -1,11 +1,16 @@
-import { along, arrows, blob, castShadow, pad, plus, ramp, rimFree, rng, roadShadow, strokeAll, TAU, type Organ } from './kit';
+import { along, arrows, blob, castShadow, DARK, halo, ink, pad, plus, ramp, rimFree, rng, roadShadow, strokeAll, TAU, type Organ } from './kit';
+
+const sea = ink(236, 0.13);
+const glass = ink(222, 0.13);
+const wine = ink(292, 0.12);
+const mint = ink(180, 0.14);
 
 /** ГОРЛО: вид при осмотре — дужки одна в другой, язычок, миндалины. Клетки — бугорки задней стенки, дорожка — влажная борозда в мятной слизи. */
 export const throat: Organ = {
-  wall: ['#8a2f1f', '#c4553a', 'rgba(255,225,205,0.18)'],
-  shade: '104,18,14',
+  wall: [sea(0.14), sea(0.22), mint(0.7, 0.1)],
+  shade: DARK,
   ground(ctx, W, H, x0) {
-    ctx.fillStyle = ramp(ctx, 0, 0, 0, H, '#f3a17c', '#d9694a');
+    ctx.fillStyle = ramp(ctx, 0, 0, 0, H, sea(0.3), sea(0.25));
     ctx.fillRect(0, 0, W, H);
     const cx = x0 + (W - x0) * 0.63;
     const arch = (k: number): void => {
@@ -18,14 +23,14 @@ export const throat: Organ = {
       ctx.bezierCurveTo(cx + hw * 0.72, top, cx + hw * 1.08, top + 330, cx + hw, H + 90);
       ctx.closePath();
     };
-    const tone = ['#e98a68', '#d86f52', '#bd5140', '#983431', '#6c1d25', '#43101a'];
+    const tone = [0.285, 0.265, 0.24, 0.215, 0.185, 0.155];
     tone.forEach((c, i) => {
-      castShadow(ctx, () => arch(i / 5), '80,10,5', 0.55, 34);
+      castShadow(ctx, () => arch(i / 5), DARK, 0.5, 34);
       arch(i / 5);
-      ctx.fillStyle = c;
+      ctx.fillStyle = sea(c);
       ctx.fill();
-      ctx.strokeStyle = 'rgba(255,205,180,0.28)';
-      ctx.lineWidth = 9;
+      ctx.strokeStyle = mint(0.7, 0.2);
+      ctx.lineWidth = 5;
       ctx.stroke();
     });
     // миндалины с белёсыми пробками
@@ -37,14 +42,14 @@ export const throat: Organ = {
       const x = x0 + (W - x0) * u;
       const y = H * v;
       const tonsil = (): void => blob(ctx, x, y, 1, 9, 0.05, u * 9, rx, ry);
-      castShadow(ctx, tonsil, '70,5,5', 0.6, 30);
+      castShadow(ctx, tonsil, DARK, 0.6, 30);
       tonsil();
-      ctx.fillStyle = '#d2604f';
+      ctx.fillStyle = wine(0.31);
       ctx.fill();
       for (let i = 0; i < 26; i++) {
         const a = rnd() * TAU;
         const q = Math.sqrt(rnd()) * 0.82;
-        ctx.fillStyle = rnd() < 0.4 ? 'rgba(255,238,205,0.6)' : 'rgba(120,20,25,0.4)';
+        ctx.fillStyle = rnd() < 0.4 ? wine(0.6, 0.2) : wine(0.12, 0.45);
         blob(ctx, x + Math.cos(a) * rx * q, y + Math.sin(a) * ry * q, 11 + rnd() * 13, 3, 0.16, a);
         ctx.fill();
       }
@@ -58,24 +63,24 @@ export const throat: Organ = {
       ctx.bezierCurveTo(cx + 74, 200, cx + 60, 110, cx + 120, -20);
       ctx.closePath();
     };
-    castShadow(ctx, uvula, '50,0,5', 0.7, 30, 12);
+    castShadow(ctx, uvula, DARK, 0.7, 30, 12);
     uvula();
-    ctx.fillStyle = ramp(ctx, 0, 0, 0, 330, '#f0957a', '#d25c4c');
+    ctx.fillStyle = ramp(ctx, 0, 0, 0, 330, sea(0.35), sea(0.28));
     ctx.fill();
-    ctx.strokeStyle = 'rgba(255,225,210,0.5)';
+    ctx.strokeStyle = mint(0.75, 0.2);
     ctx.lineWidth = 12;
     ctx.lineCap = 'round';
     ctx.beginPath();
     ctx.moveTo(cx - 34, 150);
     ctx.quadraticCurveTo(cx - 40, 220, cx - 30, 268);
     ctx.stroke();
-    // сеть покрасневших сосудов
+    // сеть сосудов
     ctx.lineWidth = 5;
     for (let i = 0; i < 60; i++) {
       let x = x0 + rnd() * (W - x0);
       let y = rnd() * H;
       let a = rnd() * TAU;
-      ctx.strokeStyle = 'rgba(165,20,25,0.3)';
+      ctx.strokeStyle = wine(0.5, 0.14);
       ctx.beginPath();
       ctx.moveTo(x, y);
       for (let k = 0; k < 6; k++) {
@@ -95,12 +100,12 @@ export const throat: Organ = {
       () => blob(ctx, x, y, s * 0.45, 4, 0.05, ph, 1 + rnd() * 0.02, 0.9),
       y,
       s,
-      'rgba(255,205,172,0.86)',
-      'rgba(232,128,94,0.86)',
-      'rgba(255,240,226,0.6)',
-      'rgba(90,12,8,0.5)',
+      glass(0.4, 0.94),
+      glass(0.3, 0.94),
+      mint(0.7, 0.5),
+      `rgba(${DARK},0.55)`,
     );
-    ctx.strokeStyle = 'rgba(196,48,42,0.28)';
+    ctx.strokeStyle = mint(0.6, 0.2);
     ctx.lineWidth = 3;
     ctx.lineCap = 'round';
     for (let i = 0; i < 3; i++) {
@@ -115,13 +120,13 @@ export const throat: Organ = {
       );
       ctx.stroke();
     }
-    plus(ctx, x, y, 'rgba(150,40,28,0.5)');
+    plus(ctx, x, y, mint(0.86, 0.36));
   },
   road(ctx, pw) {
     const rnd = rng(3);
-    const slime = '#c9ece0';
-    roadShadow(ctx, pw + 26, '70,8,5', 0.75, 26, 6);
-    strokeAll(ctx, pw + 26, '#7fb9ab');
+    const slime = mint(0.33);
+    roadShadow(ctx, pw + 26, halo(176), 0.32, 30);
+    strokeAll(ctx, pw + 26, mint(0.2));
     strokeAll(ctx, pw + 20, slime);
     along(31, 9, (x, y, a) => {
       for (const side of [-1, 1]) {
@@ -132,10 +137,10 @@ export const throat: Organ = {
         ctx.fill();
       }
     });
-    strokeAll(ctx, pw + 4, '#4f968c');
-    strokeAll(ctx, pw - 5, '#123c43');
-    strokeAll(ctx, pw * 0.56, '#1a4d55');
-    ctx.strokeStyle = 'rgba(255,255,255,0.85)';
+    strokeAll(ctx, pw + 4, mint(0.74));
+    strokeAll(ctx, pw - 2, sea(0.13));
+    strokeAll(ctx, pw * 0.56, sea(0.17));
+    ctx.strokeStyle = mint(0.9, 0.3);
     ctx.lineWidth = 5;
     along(118, 52, (x, y, a, _s, e) => {
       if (!rimFree(x + Math.sin(a) * (pw / 2 + 5), y - Math.cos(a) * (pw / 2 + 5), e, pw / 2 + 12)) return;
@@ -148,6 +153,6 @@ export const throat: Organ = {
       ctx.stroke();
       ctx.restore();
     });
-    arrows(ctx, 'rgba(214,255,243,0.5)');
+    arrows(ctx, mint(0.88, 0.38));
   },
 };

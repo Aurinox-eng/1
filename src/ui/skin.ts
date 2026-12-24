@@ -5,8 +5,8 @@ import { artImage, bakeCanvasArt, squareBox, type ArtBox } from '../art';
  * Кнопки, карточки и окна всех экранов: тёмное стекло в тонкой бронзовой раме с ромбами, как на старинном звёздном атласе. Рисуются один раз в картинку; размеры — пиксели экрана игры.
  */
 
-/** Главное действие (зелёная), важное (синяя в яркой раме), обычная, недоступная и опасная (красная). */
-export type Tone = 'go' | 'main' | 'calm' | 'off' | 'stop';
+/** Главное действие (зелёная), то же в бою (темнее: рядом поле, владелец просил тёмные цвета), важное (синяя в яркой раме), обычная, недоступная и опасная (красная). */
+export type Tone = 'go' | 'wave' | 'main' | 'calm' | 'off' | 'stop';
 interface Look {
   top: string;
   bottom: string;
@@ -16,6 +16,7 @@ interface Look {
 }
 const TONES: Record<Tone, Look> = {
   go: { top: '#1f6d4c', bottom: '#0b3324', metal: ['#fff3c9', '#e9bd68', '#7d5220'], glow: 'rgba(255,196,96,0.32)' },
+  wave: { top: '#174a38', bottom: '#08231b', metal: ['#e9d9a8', '#b8954f', '#5d421c'], glow: 'rgba(255,196,96,0.14)' },
   main: { top: '#2b4a86', bottom: '#101c3c', metal: ['#fff3c9', '#e9bd68', '#7d5220'], glow: 'rgba(255,196,96,0.24)' },
   calm: { top: '#1a2136', bottom: '#0a0d18', metal: ['#d8c79c', '#94804f', '#463a20'], glow: 'rgba(0,0,0,0)' },
   off: { top: '#11141d', bottom: '#0a0c12', metal: ['#5d5848', '#45402f', '#26231a'], glow: 'rgba(0,0,0,0)' },

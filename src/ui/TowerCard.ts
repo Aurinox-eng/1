@@ -81,7 +81,7 @@ export const CARD_COMPACT_H = 60;
 const COMPACT_BTN_H = 46;
 /** Срез углов кнопок и вид «Отмена» в режиме слияния. */
 const BTN_CUT = 14;
-const CANCEL = { fill: 0x9a5a1c, line: 0xffb347, width: 3 };
+const CANCEL = { fill: 0x6b431c, line: 0xd9a14e, width: 3 };
 
 /**
  * Карточка выбранной стоящей башни: полоса над нижней панелью, на карте. Слева «✕», значок, название и уровень; дальше числа башни (или две кнопки выбора мутации);
@@ -339,7 +339,7 @@ export class TowerCard {
     // «Слить» и «Продать»
     this.sellVisible = m.merge !== 'active' && m.sell !== null; // в режиме слияния «Продать» скрыта: выбор пары по карте не должен заканчиваться случайной продажей
     this.mergeEnabled = m.merge === 'ready' || m.merge === 'active';
-    cutPlate(this.btns, mergeX - BTN_W / 2, cy - BTN_H / 2, BTN_W, BTN_H, BTN_CUT, m.merge === 'active' ? CANCEL : this.mergeEnabled ? { fill: 0x1f7a46, line: GLASS.gold, width: 3 } : { fill: GLASS.shut, line: GLASS.dim, width: 3 });
+    cutPlate(this.btns, mergeX - BTN_W / 2, cy - BTN_H / 2, BTN_W, BTN_H, BTN_CUT, m.merge === 'active' ? CANCEL : this.mergeEnabled ? { fill: 0x17523a, line: GLASS.gold, width: 3 } : { fill: GLASS.shut, line: GLASS.dim, width: 3 });
     const mergeLabel = { ready: t('cardMerge'), active: t('cardMergeCancel'), none: t('cardNoPair'), max: t('cardMaxLevel'), cap: '' }[m.merge];
     this.mergeText.setText(mergeLabel).setColor(this.mergeEnabled ? TEXT_COLORS.main : TEXT_COLORS.dim);
     // длинная надпись («Рядом нет пары») — в две строки, а не мельче 21 px (этап 8, п. 1)
@@ -349,7 +349,7 @@ export class TowerCard {
     this.zones.merge.setPosition(mergeX, cy);
     this.rects.merge = { x: mergeX, y: cy, w: BTN_W, h: BTN_H };
     if (this.sellVisible) {
-      cutPlate(this.btns, sellX - BTN_W / 2, cy - BTN_H / 2, BTN_W, BTN_H, BTN_CUT, { fill: 0x7e2a2c, line: 0xd98d63, width: 3 });
+      cutPlate(this.btns, sellX - BTN_W / 2, cy - BTN_H / 2, BTN_W, BTN_H, BTN_CUT, { fill: 0x55202a, line: 0xb0765a, width: 3 });
       this.sellText.setText(t('cardSell', { n: m.sell ?? 0 })).setPosition(sellX, cy);
       fitText(this.sellText, BTN_W - 16);
       this.zones.sell.setPosition(sellX, cy);

@@ -1,5 +1,5 @@
 import Phaser from 'phaser';
-import { artImage, bakeCanvasArt, squareBox, type ArtBox } from '../art';
+import { artImage, bakeCanvasArt, dusky, squareBox, type ArtBox } from '../art';
 import { circle, css, darken, lighten, roundBody, type BodyColors } from './chapter2Art';
 
 /**
@@ -197,7 +197,7 @@ export function blastRingImage(scene: Phaser.Scene, r: number): Phaser.GameObjec
 export function stoneImage(scene: Phaser.Scene, cells: number, size: number, tile: number, stage: 0 | 1 | 2): Phaser.GameObjects.Image {
   const w = (cells - 1) * tile + size;
   const box: ArtBox = { x: -w / 2 - 6, y: -size / 2 - 6, w: w + 12, h: size + 12 };
-  const key = bakeCanvasArt(scene, `ch8-stone-${cells}-${Math.round(size)}-${Math.round(tile)}-${stage}`, box, (ctx, d) => {
+  const key = bakeCanvasArt(scene, `ch8-stone-${cells}-${Math.round(size)}-${Math.round(tile)}-${stage}`, box, dusky((ctx, d) => {
     const h = size / 2;
     let seed = 7 + cells * 13;
     const rnd = (): number => ((seed = (seed * 16807) % 2147483647) / 2147483647);
@@ -272,6 +272,6 @@ export function stoneImage(scene: Phaser.Scene, cells: number, size: number, til
         ctx.stroke();
       }
     }
-  });
+  }));
   return artImage(scene, key, box);
 }

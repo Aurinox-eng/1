@@ -1,5 +1,5 @@
 import Phaser from 'phaser';
-import { artImage, bakeCanvasArt, squareBox, type ArtBox } from '../art';
+import { artImage, bakeCanvasArt, dusky, squareBox, type ArtBox } from '../art';
 import { circle, css, darken, lighten, roundBody, type BodyColors } from './chapter2Art';
 
 /**
@@ -219,7 +219,7 @@ export function eggImage(scene: Phaser.Scene, r: number, cracked = false): Phase
 export function valveImage(scene: Phaser.Scene, span: number, closed: boolean): Phaser.GameObjects.Image {
   const h = span / 2;
   const box: ArtBox = { x: -span * 0.5 - 8, y: -h - 16, w: span + 16, h: span + 32 };
-  const key = bakeCanvasArt(scene, `ch14-valve-${Math.round(span)}-${closed ? 'c' : 'o'}`, box, (ctx, d) => {
+  const key = bakeCanvasArt(scene, `ch14-valve-${Math.round(span)}-${closed ? 'c' : 'o'}`, box, dusky((ctx, d) => {
     ctx.lineJoin = 'round';
     for (const side of [-1, 1]) {
       ctx.save();
@@ -260,7 +260,7 @@ export function valveImage(scene: Phaser.Scene, span: number, closed: boolean): 
       }
       ctx.restore();
     }
-  });
+  }));
   return artImage(scene, key, box);
 }
 

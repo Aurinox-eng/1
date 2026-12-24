@@ -1,13 +1,17 @@
-import { along, arrows, blob, pad, plus, rng, roadShadow, strokeAll, TAU, type Organ } from './kit';
+import { along, arrows, blob, DARK, halo, ink, pad, plus, rng, roadShadow, strokeAll, TAU, type Organ } from './kit';
+
+const forest = ink(172, 0.1);
+const moss = ink(156, 0.13);
+const mint = ink(150, 0.15);
 
 /** КИШЕЧНИК: тёмная полость с петлями вдали; дорожка — сама кишка с перетяжками; клетки — ворсинки. */
 export const intestine: Organ = {
-  wall: ['#5b2418', '#8f4630', 'rgba(255,205,170,0.16)'],
-  shade: '15,3,2',
+  wall: [forest(0.14), forest(0.21), mint(0.74, 0.13)],
+  shade: DARK,
   ground(ctx, W, H, x0) {
     const g = ctx.createRadialGradient(W * 0.5, H * 0.45, 100, W * 0.5, H * 0.5, W * 0.65);
-    g.addColorStop(0, '#5a2a22');
-    g.addColorStop(1, '#27100e');
+    g.addColorStop(0, forest(0.24));
+    g.addColorStop(1, forest(0.15));
     ctx.fillStyle = g;
     ctx.fillRect(0, 0, W, H);
     // дальние петли
@@ -28,32 +32,32 @@ export const intestine: Organ = {
         ctx.strokeStyle = st;
         ctx.stroke();
       };
-      wave(132, 'rgba(30,8,8,0.8)');
-      wave(112, '#7d3f35');
-      wave(80, '#8f4f44');
-      wave(30, 'rgba(235,165,145,0.2)');
+      wave(132, `rgba(${DARK},0.6)`);
+      wave(112, forest(0.24));
+      wave(80, forest(0.29));
+      wave(6, mint(0.72, 0.14));
       void rnd;
     }
-    ctx.fillStyle = 'rgba(35,12,10,0.3)';
+    ctx.fillStyle = `rgba(${DARK},0.2)`;
     ctx.fillRect(0, 0, W, H);
   },
   cell(ctx, x, y, s, c, r) {
     const ph = (c * 7 + r * 13) % 6;
-    pad(ctx, () => blob(ctx, x, y, s * 0.435, 8, 0.085, ph), y, s, '#e2958a', '#a9544f', 'rgba(255,214,204,0.45)', 'rgba(20,4,2,0.55)');
+    pad(ctx, () => blob(ctx, x, y, s * 0.435, 8, 0.085, ph), y, s, moss(0.41), moss(0.31), mint(0.76, 0.42), `rgba(${DARK},0.55)`);
     ctx.lineCap = 'round';
-    ctx.lineWidth = 4;
+    ctx.lineWidth = 3;
     for (let i = 0; i < 8; i++) {
       const a = (i / 8) * TAU - ph / 8 + (Math.PI * 1.5) / 8;
-      ctx.strokeStyle = 'rgba(120,36,36,0.38)';
+      ctx.strokeStyle = mint(0.7, 0.15);
       ctx.beginPath();
       ctx.moveTo(x + Math.cos(a) * s * 0.24, y + Math.sin(a) * s * 0.24);
       ctx.lineTo(x + Math.cos(a) * s * 0.38, y + Math.sin(a) * s * 0.38);
       ctx.stroke();
     }
     blob(ctx, x, y, s * 0.2, 8, 0.05, ph);
-    ctx.fillStyle = 'rgba(255,205,192,0.28)';
+    ctx.fillStyle = mint(0.7, 0.1);
     ctx.fill();
-    plus(ctx, x, y, 'rgba(110,38,20,0.5)');
+    plus(ctx, x, y, mint(0.92, 0.42));
   },
   road(ctx, pw) {
     const step = 74;
@@ -69,32 +73,32 @@ export const intestine: Organ = {
         ctx.fill();
         ctx.restore();
       });
-    roadShadow(ctx, pw + 30, '10,0,0', 0.85, 30, 10);
-    strokeAll(ctx, pw + 30, '#7d3026');
-    lobes(5, () => '#7d3026');
-    strokeAll(ctx, pw + 26, '#d9806c');
-    lobes(0, () => '#e08d78');
+    roadShadow(ctx, pw + 30, halo(150), 0.28, 34);
+    strokeAll(ctx, pw + 30, moss(0.16));
+    lobes(5, () => moss(0.16));
+    strokeAll(ctx, pw + 26, moss(0.28));
+    lobes(0, () => moss(0.31));
     along(step, step / 2, (x, y, a) => {
       ctx.save();
       ctx.translate(x, y);
       ctx.rotate(a);
       for (const k of [-1, 1]) {
-        ctx.fillStyle = k < 0 ? 'rgba(255,214,196,0.55)' : 'rgba(255,190,170,0.28)';
+        ctx.fillStyle = k < 0 ? mint(0.74, 0.24) : mint(0.74, 0.12);
         ctx.beginPath();
         ctx.ellipse(-4, k * (half + 20), step * 0.36, 8, 0, 0, TAU);
         ctx.fill();
       }
       ctx.restore();
     });
-    strokeAll(ctx, pw + 6, '#9c4236');
-    strokeAll(ctx, pw - 4, '#5f1f1c');
-    strokeAll(ctx, pw * 0.55, '#6f2824');
+    strokeAll(ctx, pw + 4, mint(0.7));
+    strokeAll(ctx, pw - 2, forest(0.12));
+    strokeAll(ctx, pw * 0.55, forest(0.165));
     along(step, 0, (x, y, a) => {
       ctx.save();
       ctx.translate(x, y);
       ctx.rotate(a);
-      ctx.strokeStyle = 'rgba(222,130,112,0.42)';
-      ctx.lineWidth = 9;
+      ctx.strokeStyle = mint(0.6, 0.2);
+      ctx.lineWidth = 6;
       ctx.lineCap = 'round';
       for (const k of [-1, 1]) {
         ctx.beginPath();
@@ -104,6 +108,6 @@ export const intestine: Organ = {
       }
       ctx.restore();
     });
-    arrows(ctx, 'rgba(255,215,195,0.45)');
+    arrows(ctx, mint(0.92, 0.4));
   },
 };
