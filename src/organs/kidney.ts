@@ -1,17 +1,21 @@
-import { along, arrows, blob, castShadow, pad, plus, rng, roadShadow, strokeAll, TAU, type Organ } from './kit';
+import { along, arrows, blob, castShadow, DARK, halo, ink, pad, plus, rng, roadShadow, strokeAll, TAU, type Organ } from './kit';
 
-/** ПОЧКИ: разрез — бордовая кора, полосатые пирамиды сходятся к лоханке; клетки — клубочки сосудов, дорожка — золотой каналец. */
+const graphite = ink(312, 0.08);
+const sand = ink(66, 0.09);
+const copper = ink(64, 0.16);
+
+/** ПОЧКИ: разрез — тёмная кора, полосатые пирамиды сходятся к лоханке; клетки — клубочки сосудов, дорожка — медный каналец. */
 export const kidney: Organ = {
-  wall: ['#5b1a2b', '#93384a', 'rgba(255,205,190,0.18)'],
-  shade: '24,0,12',
+  wall: [graphite(0.15), graphite(0.23), copper(0.74, 0.13)],
+  shade: DARK,
   ground(ctx, W, H, x0) {
     const cx = x0 + 150;
     const cy = H * 0.5;
-    ctx.fillStyle = '#5d1a2d';
+    ctx.fillStyle = graphite(0.19);
     ctx.fillRect(0, 0, W, H);
     const rnd = rng(19);
     for (let i = 0; i < 900; i++) {
-      ctx.fillStyle = rnd() < 0.5 ? 'rgba(190,80,90,0.28)' : 'rgba(40,5,18,0.3)';
+      ctx.fillStyle = rnd() < 0.5 ? graphite(0.5, 0.14) : `rgba(${DARK},0.3)`;
       ctx.beginPath();
       ctx.arc(x0 + rnd() * (W - x0), rnd() * H, 5 + rnd() * 10, 0, TAU);
       ctx.fill();
@@ -30,13 +34,13 @@ export const kidney: Organ = {
         ctx.quadraticCurveTo(...P(mid, far + 110), ...P(mid + half, far));
         ctx.closePath();
       };
-      castShadow(ctx, pyramid, '25,0,10', 0.7, 30);
+      castShadow(ctx, pyramid, DARK, 0.7, 30);
       pyramid();
-      ctx.fillStyle = '#a4475a';
+      ctx.fillStyle = graphite(0.28);
       ctx.fill();
       for (let k = 0; k < 13; k++) {
         const a = mid - half + ((k + 0.5) / 13) * half * 2;
-        ctx.strokeStyle = k % 2 ? 'rgba(232,140,140,0.5)' : 'rgba(90,20,45,0.5)';
+        ctx.strokeStyle = k % 2 ? copper(0.6, 0.14) : `rgba(${DARK},0.32)`;
         ctx.lineWidth = 9;
         ctx.beginPath();
         ctx.moveTo(...P(mid + (a - mid) * 0.12, near + 20));
@@ -46,12 +50,12 @@ export const kidney: Organ = {
     }
     // лоханка
     const pelvis = (): void => blob(ctx, cx, cy, 1, 7, 0.09, 0.4, 400, 470);
-    castShadow(ctx, pelvis, '25,0,10', 0.6, 30);
+    castShadow(ctx, pelvis, DARK, 0.6, 30);
     pelvis();
-    ctx.fillStyle = '#d9a063';
+    ctx.fillStyle = sand(0.25);
     ctx.fill();
     blob(ctx, cx, cy, 1, 7, 0.09, 0.4, 340, 405);
-    ctx.fillStyle = '#ecc489';
+    ctx.fillStyle = sand(0.3);
     ctx.fill();
   },
   cell(ctx, x, y, s, c, r) {
@@ -65,19 +69,19 @@ export const kidney: Organ = {
       },
       y,
       s,
-      'rgba(248,214,190,0.9)',
-      'rgba(214,150,132,0.9)',
-      'rgba(255,240,228,0.7)',
-      'rgba(25,0,12,0.6)',
+      graphite(0.42, 0.94),
+      graphite(0.32, 0.94),
+      copper(0.76, 0.44),
+      `rgba(${DARK},0.6)`,
     );
-    ctx.fillStyle = 'rgba(146,36,58,0.75)';
+    ctx.fillStyle = graphite(0.2, 0.8);
     blob(ctx, x, y, s * 0.33, 7, 0.07, ph);
     ctx.fill();
     ctx.lineCap = 'round';
     ctx.lineJoin = 'round';
     for (const [w, st] of [
-      [9, 'rgba(120,20,44,0.8)'],
-      [5.5, '#e2707a'],
+      [8, `rgba(${DARK},0.5)`],
+      [3, copper(0.56, 0.6)],
     ] as const) {
       ctx.strokeStyle = st;
       ctx.lineWidth = w;
@@ -92,33 +96,33 @@ export const kidney: Organ = {
       }
       ctx.stroke();
     }
-    plus(ctx, x, y, 'rgba(255,236,226,0.75)');
+    plus(ctx, x, y, copper(0.94, 0.5));
   },
   road(ctx, pw) {
-    roadShadow(ctx, pw + 50, '20,0,10', 0.85, 30, 8);
-    strokeAll(ctx, pw + 50, '#7d4a10');
-    strokeAll(ctx, pw + 42, '#f2c24e'); // стенка канальца сложена из клеток с ядрами
+    roadShadow(ctx, pw + 42, halo(64), 0.3, 32);
+    strokeAll(ctx, pw + 42, copper(0.16));
+    strokeAll(ctx, pw + 36, copper(0.35)); // стенка канальца сложена из клеток с ядрами
     along(33, 10, (x, y, a) => {
       ctx.save();
       ctx.translate(x, y);
       ctx.rotate(a);
-      ctx.strokeStyle = '#a8701c';
+      ctx.strokeStyle = copper(0.2);
       ctx.lineWidth = 3.5;
       for (const k of [-1, 1]) {
         ctx.beginPath();
         ctx.moveTo(0, k * (pw / 2 + 1));
-        ctx.lineTo(0, k * (pw / 2 + 20));
+        ctx.lineTo(0, k * (pw / 2 + 18));
         ctx.stroke();
-        ctx.fillStyle = '#b06a1c';
+        ctx.fillStyle = copper(0.58);
         ctx.beginPath();
-        ctx.arc(16, k * (pw / 2 + 11), 5.5, 0, TAU);
+        ctx.arc(16, k * (pw / 2 + 10), 4, 0, TAU);
         ctx.fill();
       }
       ctx.restore();
     });
-    strokeAll(ctx, pw + 3, '#a8701c');
-    strokeAll(ctx, pw - 6, '#432706');
-    strokeAll(ctx, pw * 0.56, '#54340b');
-    arrows(ctx, 'rgba(255,236,170,0.6)');
+    strokeAll(ctx, pw + 4, copper(0.75));
+    strokeAll(ctx, pw - 2, graphite(0.12));
+    strokeAll(ctx, pw * 0.56, graphite(0.165));
+    arrows(ctx, copper(0.92, 0.42));
   },
 };

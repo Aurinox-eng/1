@@ -1,5 +1,5 @@
 import Phaser from 'phaser';
-import { artImage, bakeCanvasArt, squareBox, type ArtBox } from '../art';
+import { artImage, bakeCanvasArt, dusky, squareBox, type ArtBox } from '../art';
 import { circle, css, darken, lighten, roundBody, wavyPath, type BodyColors } from './chapter2Art';
 
 /**
@@ -189,7 +189,7 @@ export function fedRingImage(scene: Phaser.Scene, r: number): Phaser.GameObjects
 export function gyrusImage(scene: Phaser.Scene, cells: number, size: number, tile: number, vertical = false): Phaser.GameObjects.Image {
   const w = size + (cells - 1) * tile;
   const box: ArtBox = { x: -w / 2 - 8, y: -size / 2 - 8, w: w + 16, h: size + 18 };
-  const key = bakeCanvasArt(scene, `ch15-gyrus-${cells}-${Math.round(size)}`, box, (ctx, d) => {
+  const key = bakeCanvasArt(scene, `ch15-gyrus-${cells}-${Math.round(size)}`, box, dusky((ctx, d) => {
     const h = size * 0.42;
     const n = cells * 2;
     const step = w / n;
@@ -241,7 +241,7 @@ export function gyrusImage(scene: Phaser.Scene, cells: number, size: number, til
       ctx.lineTo(-w / 2 + step * i, side * h * 0.62);
     }
     ctx.stroke();
-  });
+  }));
   const img = artImage(scene, key, box);
   if (vertical) img.setRotation(Math.PI / 2);
   return img;

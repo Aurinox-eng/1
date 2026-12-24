@@ -1,26 +1,36 @@
 import Phaser from 'phaser';
 import { ALMANAC_BEATEN_BY, ALMANAC_TOWERS } from '../almanac';
+import { artImage, bakeCanvasArt, squareBox } from '../art';
+import { putTower } from '../atomArt';
+import { COLOR, putGlow, putMedallion, type Hue } from '../atomParts';
 import { CONFIG, type BossId, type HardWalls } from '../config';
 import { t, type TextKey } from '../i18n';
 import type { BacteriumKind } from '../objects/Bacterium';
 import { styleIcon } from '../objects/styleArt';
-import { createTowerArt, type TowerId } from '../objects/Tower';
+import { createTowerArt, medicineArt, type TowerId } from '../objects/Tower';
 import { isLevelOpen, wasMet } from '../meta';
 import { isTowerOpen, levelKinds } from '../progress';
 import { addButton, setScreenInfo, textStyle, type Rect, type ScreenInfo } from '../screens';
 import { COLORS, SMALL_FONT, TEXT_COLORS, fitText, fs } from '../theme';
+import { pageTitle, Sky } from '../ui/atomUi';
+import { buttonImage, rowImage } from '../ui/skin';
 
 const { width: W, height: H } = CONFIG.screen;
 
 /** Область списка: слева направо на всю ширину, сверху вниз от полосы вкладок до низа экрана, пикселей. */
 const LIST = { x: 40, y: 138, w: W - 80, h: H - 138 - 16 };
-const ROW_H = 92;
-const ICON_X = 52;
-const NAME_X = 120;
+const ROW_H = 100;
+const ICON_X = 62;
+/** Медальон под рисунком записи: радиус и радиус бактерии в нём. */
+const MEDAL_R = 30;
+const MEDAL_ICON_R = 19;
+const NAME_X = 124;
 const LINE_X = 330;
 const LINE_W = 470;
 const MARKS_X = 830;
-const MARK = 46;
+/** Место значка в ряду «Сильна против», «Бьют», пикселей; две строки значков — на столько выше и ниже середины ряда (вниз меньше: у значков есть свисающие части). */
+const MARK = 40;
+const MARK_LINES = [-23, 19];
 /** Высота строки о сером кольце над списком бактерий. */
 const HINT_H = 40;
 
@@ -29,6 +39,17 @@ type Tab = 'towers' | 'bacteria' | 'bosses';
 const TOWERS = Object.keys(CONFIG.towers) as TowerId[];
 const KINDS = Object.keys(CONFIG.types) as BacteriumKind[];
 const BOSSES = Object.keys(CONFIG.bosses) as BossId[];
+
+/** Стекло медальона под бактерией — цвет ночного неба: тело любого цвета на нём видно. */
+const NIGHT_GLASS: Hue = ['#cfe0ff', '#33497a', '#0a1128'];
+/** Стекло медальона босса — оттенки его цвета. */
+const glassOf = (color: number): Hue => {
+  const mix = (to: number, k: number): string => {
+    const { r, g, b } = Phaser.Display.Color.Interpolate.ColorWithColor(Phaser.Display.Color.IntegerToColor(color), Phaser.Display.Color.IntegerToColor(to), 1, k);
+    return Phaser.Display.Color.RGBToString(Math.round(r), Math.round(g), Math.round(b));
+  };
+  return [mix(0xffffff, 0.6), mix(0xffffff, 0.1), mix(0x04060c, 0.4)];
+};
 
 const cap = (id: string): string => id.charAt(0).toUpperCase() + id.slice(1);
 
@@ -152,11 +173,13 @@ function vitaminLine(): string {
 
 export class AlmanacScene extends Phaser.Scene {
   private from: 'menu' | 'game' = 'menu';
+  private sky!: Sky;
   private tab: Tab = 'towers';
   private list!: Phaser.GameObjects.Container;
   private scrollY = 0;
   private maxScroll = 0;
-  private tabGraphics!: Phaser.GameObjects.Graphics;
+  /** Вкладка: картинка выбранной и остальных. */
+  private tabArt: Partial<Record<Tab, { on: Phaser.GameObjects.Image; off: Phaser.GameObjects.Image }>> = {};
   private tabRects: Record<Tab, Rect> = { towers: { x: 0, y: 0, w: 0, h: 0 }, bacteria: { x: 0, y: 0, w: 0, h: 0 }, bosses: { x: 0, y: 0, w: 0, h: 0 } };
   private backRect: Rect = { x: 0, y: 0, w: 0, h: 0 };
   private rowTexts: string[] = [];
@@ -175,13 +198,12 @@ export class AlmanacScene extends Phaser.Scene {
   }
 
   create(): void {
-    this.cameras.main.setBackgroundColor(COLORS.background);
-    // Сплошной фон: под экраном может стоять приостановленная партия
-    this.add.rectangle(W / 2, H / 2, W, H, COLORS.background, 1).setDepth(-1);
-    this.add.text(W / 2, 40, t('almanacTitle'), textStyle(46, TEXT_COLORS.accent)).setOrigin(0.5);
-    this.backRect = addButton(this, { x: 130, y: 44, w: 190, h: 64, label: t('almBack'), fontSize: 32, fill: 0x2a3550, line: 0x4a5c82, onTap: () => this.leave() });
+    this.cameras.main.setBackgroundColor(COLOR.night);
+    // Небо закрывает весь экран: под ним может стоять приостановленная партия
+    this.sky = new Sky(this);
+    pageTitle(this, W / 2, 38, t('almanacTitle'), 42);
+    this.backRect = addButton(this, { x: 122, y: 40, w: 164, h: 58, label: t('almBack'), fontSize: 28, tone: 'calm', onTap: () => this.leave() });
 
-    this.tabGraphics = this.add.graphics();
     const count = (tab: Tab, ids: string[]): { n: number; m: number } => ({ n: ids.filter((id) => isOpenEntry(tab, id)).length, m: ids.length });
     this.tabRects.towers = this.addTab(W / 2 - 280, 100, 'towers', t('almTabTowers', count('towers', TOWERS)));
     this.tabRects.bacteria = this.addTab(W / 2, 100, 'bacteria', t('almTabBacteria', count('bacteria', KINDS)));
@@ -208,11 +230,16 @@ export class AlmanacScene extends Phaser.Scene {
     );
   }
 
+  update(): void {
+    this.sky.move({ x: 0, y: 0 }, 1);
+  }
+
   private addTab(x: number, y: number, tab: Tab, label: string): Rect {
     const w = 260;
     const h = 56;
-    const text = this.add.text(x, y, label, textStyle(30)).setOrigin(0.5);
-    fitText(text, w - 16);
+    this.tabArt[tab] = { on: buttonImage(this, { x, y, w, h }, 'main'), off: buttonImage(this, { x, y, w, h }, 'calm') };
+    const text = this.add.text(x, y, label, textStyle(28)).setOrigin(0.5);
+    fitText(text, w - 28);
     this.add
       .zone(x, y, w, h)
       .setInteractive({ useHandCursor: true })
@@ -221,13 +248,9 @@ export class AlmanacScene extends Phaser.Scene {
   }
 
   private drawTabs(): void {
-    const g = this.tabGraphics;
-    g.clear();
-    for (const tab of ['towers', 'bacteria', 'bosses'] as Tab[]) {
-      const r = this.tabRects[tab];
-      const on = tab === this.tab;
-      g.fillStyle(on ? 0x2a5c9a : 0x1b2a4a, 1).fillRoundedRect(r.x - r.w / 2, r.y - r.h / 2, r.w, r.h, 14);
-      g.lineStyle(3, on ? COLORS.gold : 0x3a5f9c, 1).strokeRoundedRect(r.x - r.w / 2, r.y - r.h / 2, r.w, r.h, 14);
+    for (const [tab, art] of Object.entries(this.tabArt)) {
+      art.on.setVisible(tab === this.tab);
+      art.off.setVisible(tab !== this.tab);
     }
   }
 
@@ -264,12 +287,10 @@ export class AlmanacScene extends Phaser.Scene {
   private addRow(tab: Tab, id: string, y: number): number {
     const key = cap(id);
     const open = isOpenEntry(tab, id);
-    const g = this.add.graphics();
-    this.list.add(g);
-    g.fillStyle(0x14264b, 1).fillRoundedRect(0, y + 4, LIST.w, ROW_H - 8, 14);
-    g.lineStyle(2, 0x3a5f9c, 1).strokeRoundedRect(0, y + 4, LIST.w, ROW_H - 8, 14);
     if (!open) {
+      this.addPlate(y, ROW_H, false);
       const closed = t('almBacClosed');
+      this.list.add(this.emptyMedal(y + ROW_H / 2));
       this.rowTexts.push(closed);
       this.list.add(this.add.text(NAME_X, y + ROW_H / 2, closed, { ...textStyle(24, TEXT_COLORS.soft, false), fontStyle: 'normal' }).setOrigin(0, 0.5));
       return ROW_H;
@@ -299,11 +320,7 @@ export class AlmanacScene extends Phaser.Scene {
     if (noteText) this.list.add(noteText);
     const content = (lineText?.height ?? 0) + (noteText ? 4 + noteText.height : 0);
     const rowH = Math.max(ROW_H, Math.ceil(content) + 24);
-    if (rowH > ROW_H) {
-      g.clear();
-      g.fillStyle(0x14264b, 1).fillRoundedRect(0, y + 4, LIST.w, rowH - 8, 14);
-      g.lineStyle(2, 0x3a5f9c, 1).strokeRoundedRect(0, y + 4, LIST.w, rowH - 8, 14);
-    }
+    this.addPlate(y, rowH, true);
     const cy = y + rowH / 2;
     const top = cy - content / 2;
     lineText?.setY(top);
@@ -314,54 +331,78 @@ export class AlmanacScene extends Phaser.Scene {
     this.list.add(nameText);
 
     if (tab === 'bosses') {
-      // Значок босса — вид-основа в кольце своего цвета
+      // Значок босса — вид-основа под стеклом своего цвета
       const boss = CONFIG.bosses[id as BossId];
-      this.list.add(this.bacteriumIcon(boss.base as BacteriumKind, ICON_X, cy, 30));
-      g.lineStyle(4, boss.color, 1).strokeCircle(ICON_X, cy, 36);
+      this.list.add([this.medal(cy, id, glassOf(boss.color)), this.bacteriumIcon(boss.base as BacteriumKind, ICON_X, cy, MEDAL_ICON_R)]);
       return rowH;
     }
     if (tab === 'towers') {
-      this.list.add(this.towerIcon(ICON_X, cy, id as TowerId, 0.78));
-      this.addMarks(MARKS_X, cy - 20, t('almStrong'), strongAgainst(id as TowerId).map((k) => this.bacteriumIcon(k)), COLORS.merge);
-      this.addMarks(MARKS_X, cy + 20, t('almWeak'), weakAgainst(id as TowerId).map((k) => this.bacteriumIcon(k)), COLORS.loseLine);
+      this.list.add(this.towerMedal(cy, id as TowerId));
+      this.addMarks(cy, [
+        { label: t('almStrong'), color: COLORS.merge, icons: strongAgainst(id as TowerId).map((k) => this.bacteriumIcon(k)) },
+        { label: t('almWeak'), color: COLORS.loseLine, icons: weakAgainst(id as TowerId).map((k) => this.bacteriumIcon(k)) },
+      ]);
     } else {
-      this.list.add(this.bacteriumIcon(id as BacteriumKind, ICON_X, cy, 30));
+      this.list.add([this.medal(cy, 'bacteria', NIGHT_GLASS), this.bacteriumIcon(id as BacteriumKind, ICON_X, cy, MEDAL_ICON_R)]);
       const kind = id as BacteriumKind;
       // Бронированную ранит только бронебойный удар: вместо значков — слова «все остальные»
       const allOthers = kind === 'armored' && wardedOnOpenLevels('armoredPierce', kind);
       const good = beatenBy(kind);
       const bad = allOthers ? [] : resistedBy(kind);
-      const second = allOthers || bad.length > 0;
-      const icons = (towers: TowerId[]): Phaser.GameObjects.Container[] => towers.map((tower) => this.towerIcon(0, 0, tower, second ? 0.5 : 0.6));
-      this.addMarks(MARKS_X, second ? cy - 20 : cy, t('almBeatenBy'), icons(good), COLORS.merge);
-      if (allOthers) {
-        const label = this.addMarkLabel(MARKS_X, cy + 20, t('almResists'), COLORS.loseLine);
-        this.list.add(this.add.text(MARKS_X + label.width + 14, cy + 20, t('almAllOthers'), textStyle(22, TEXT_COLORS.main, false)).setOrigin(0, 0.5));
-      } else this.addMarks(MARKS_X, cy + 20, t('almResists'), icons(bad), COLORS.loseLine);
+      const icons = (towers: TowerId[]): Phaser.GameObjects.Container[] => towers.map((tower) => this.towerIcon(0, 0, tower, 0.5));
+      this.addMarks(cy, [
+        { label: t('almBeatenBy'), color: COLORS.merge, icons: icons(good) },
+        { label: t('almResists'), color: COLORS.loseLine, icons: icons(bad), ...(allOthers ? { text: t('almAllOthers') } : {}) },
+      ]);
       this.marks[kind] = { good, bad: allOthers ? 'all' : bad };
     }
     return rowH;
   }
 
-  /** Подпись и ряд значков справа в строке; значки создаются без позиции и расставляются здесь. */
-  private addMarks(x: number, cy: number, label: string, icons: Phaser.GameObjects.Container[], color: number): void {
-    // Пустой список (у Витамина) — без подписи
-    if (icons.length === 0) return;
-    const text = this.addMarkLabel(x, cy, label, color);
-    let ix = x + text.width + 14 + MARK / 2;
-    // много значков — ставятся теснее, чтобы ряд не выходил за край строки
-    const step = Math.min(MARK + 6, (LIST.w - 10 - MARK / 2 - ix) / Math.max(1, icons.length - 1));
-    for (const icon of icons) {
-      icon.setPosition(ix, cy);
-      this.list.add(icon);
-      ix += step;
-    }
+  /** Пластина ряда — под всем его содержимым; закрытая запись — тусклая. */
+  private addPlate(y: number, h: number, open: boolean): void {
+    this.list.addAt(rowImage(this, LIST.w - 14, h - 8, open).setPosition(LIST.w / 2, y + h / 2), 0);
   }
 
-  private addMarkLabel(x: number, cy: number, label: string, color: number): Phaser.GameObjects.Text {
-    const text = this.add.text(x, cy, label, { ...textStyle(fs(18, 22), '#' + color.toString(16).padStart(6, '0'), false) }).setOrigin(0, 0.5);
-    this.list.add(text);
-    return text;
+  /** Медальон башни — тот же, что в древе. */
+  private towerMedal(cy: number, id: TowerId): Phaser.GameObjects.Image {
+    const box = squareBox(MEDAL_R * 1.5);
+    return artImage(this, bakeCanvasArt(this, `alm-medal-${id}`, box, (c) => putTower(c, 0, 0, MEDAL_R, 1, 'bought', id, medicineArt(this, id)), 1), box).setPosition(ICON_X, cy);
+  }
+
+  /** Тусклый медальон без рисунка — у закрытой записи. */
+  private emptyMedal(cy: number): Phaser.GameObjects.Image {
+    const box = squareBox(MEDAL_R * 1.5);
+    return artImage(this, bakeCanvasArt(this, 'alm-medal-closed', box, (c) => putMedallion(c, 0, 0, MEDAL_R, 1, 'idle', NIGHT_GLASS, 'alm-closed', () => undefined), 1), box).setPosition(ICON_X, cy).setAlpha(0.5);
+  }
+
+  /** Медальон в свете своего цвета: бактерия ставится поверх стекла. */
+  private medal(cy: number, id: string, glass: Hue): Phaser.GameObjects.Image {
+    const box = squareBox(MEDAL_R * 1.5);
+    const key = bakeCanvasArt(this, `alm-medal-${id}`, box, (c) => {
+      putGlow(c, 0, 0, MEDAL_R, 1, glass[1], 1.5, 0.9);
+      putMedallion(c, 0, 0, MEDAL_R, 1, 'bought', glass, `alm-${id}`, () => undefined);
+    }, 1);
+    return artImage(this, key, box).setPosition(ICON_X, cy);
+  }
+
+  /**
+   * Строки «подпись и значки» справа в ряду: две — одна под другой, единственная — по середине; пустая (у Витамина) не выводится.
+   * Значки обеих строк начинаются с одной вертикали. Они создаются без позиции и расставляются здесь.
+   */
+  private addMarks(cy: number, rows: { label: string; color: number; icons: Phaser.GameObjects.Container[]; text?: string }[]): void {
+    const shown = rows.filter((row) => row.icons.length > 0 || row.text);
+    const lineY = (i: number): number => cy + (shown.length > 1 ? MARK_LINES[i]! : 0);
+    const labels = shown.map((row, i) => this.add.text(MARKS_X, lineY(i), row.label, textStyle(fs(18, 22), '#' + row.color.toString(16).padStart(6, '0'), false)).setOrigin(0, 0.5));
+    this.list.add(labels);
+    const from = MARKS_X + Math.max(0, ...labels.map((label) => label.width)) + 14;
+    for (const [i, { icons, text }] of shown.entries()) {
+      if (text) this.list.add(this.add.text(from, lineY(i), text, textStyle(22, TEXT_COLORS.main, false)).setOrigin(0, 0.5));
+      // много значков — ставятся теснее, чтобы ряд не выходил за край строки
+      const x0 = from + MARK / 2;
+      const step = Math.min(MARK + 6, (LIST.w - 30 - MARK / 2 - x0) / Math.max(1, icons.length - 1));
+      for (const [k, icon] of icons.entries()) this.list.add(icon.setPosition(x0 + k * step, lineY(i)));
+    }
   }
 
   private towerIcon(x: number, y: number, id: TowerId, scale: number): Phaser.GameObjects.Container {

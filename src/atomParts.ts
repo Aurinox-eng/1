@@ -20,7 +20,7 @@ export const ELLIPSE = 0.27;
 export const STAR_R = 10;
 
 export const COLOR = {
-  /** Край неба — тот же цвет у страницы по сторонам игры, пока открыто древо. */
+  /** Край неба — тот же цвет у страницы по сторонам игры (index.html). */
   night: '#04060c',
   cream: '#fff6dc',
   gold: '#ffd27a',
@@ -266,8 +266,11 @@ function spikes(c: C2, r: number, long: number, short: number, waist: number): v
   c.closePath();
 }
 
-/** Узел радиуса `r` пикселей картинки. Мелкий — без значка: только обод и камень. */
-function drawNode(c: C2, r: number, state: NodeState, kind: NodeKind, hue: Hue, glyph: Glyph): void {
+/** Знак на камне узла: рисуется вокруг начала координат, размер и цвет задаёт узел. */
+type Sign = (c: C2, size: number, color: string) => void;
+
+/** Узел радиуса `r` пикселей картинки. Мелкий — без знака: только обод и камень. */
+function drawNode(c: C2, r: number, state: NodeState, kind: NodeKind, hue: Hue, sign: Sign): void {
   const metal = METAL[state];
   if (kind === 'key') {
     spikes(c, r, 1.42, 1.16, 1.0);
@@ -300,10 +303,10 @@ function drawNode(c: C2, r: number, state: NodeState, kind: NodeKind, hue: Hue, 
     c.save();
     c.globalAlpha = 0.5;
     c.translate(0, r * 0.07);
-    paintGlyph(c, glyph, size, '#120a04');
+    sign(c, size, '#120a04');
     c.restore();
   }
-  paintGlyph(c, glyph, size, state === 'bought' ? COLOR.cream : state === 'ready' ? '#c9ffe4' : '#8f8a7c');
+  sign(c, size, state === 'bought' ? COLOR.cream : state === 'ready' ? '#c9ffe4' : '#8f8a7c');
   // блик стекла
   c.beginPath();
   c.arc(0, 0, glass * 0.88, Math.PI * 1.08, Math.PI * 1.62);
@@ -317,7 +320,20 @@ export function putNode(c: C2, x: number, y: number, r: number, px: number, stat
   const size = sizeFor(r);
   // мелкие узлы без значка одинаковы у всех улучшений
   const name = size < 6.5 ? '' : glyph;
-  put(c, stamp(`n|${state}|${kind}|${state === 'bought' ? hue[1] : ''}|${name}|${size}`, size * (kind === 'key' ? 1.5 : 1.25) + 2, (s) => drawNode(s, size, state, kind, hue, glyph)), size, x, y, r, px);
+  put(c, stamp(`n|${state}|${kind}|${state === 'bought' ? hue[1] : ''}|${name}|${size}`, size * (kind === 'key' ? 1.5 : 1.25) + 2, (s) => drawNode(s, size, state, kind, hue, (a, k, color) => paintGlyph(a, glyph, k, color))), size, x, y, r, px);
+}
+
+/** Узел с числом вместо значка (номер уровня). */
+export function putNumber(c: C2, x: number, y: number, r: number, px: number, state: NodeState, hue: Hue, n: number, font: string): void {
+  const size = sizeFor(r);
+  const number: Sign = (s, k, color) => {
+    s.font = `800 ${k * 1.9}px ${font}`;
+    s.textAlign = 'center';
+    s.textBaseline = 'middle';
+    s.fillStyle = color;
+    s.fillText(String(n), 0, k * 0.1);
+  };
+  put(c, stamp(`l|${state}|${state === 'bought' ? hue[1] : ''}|${n}|${size}`, size * 1.25 + 2, (s) => drawNode(s, size, state, 'node', hue, number)), size, x, y, r, px);
 }
 
 /** Свет вокруг узла: можно взять — зелёный, куплен — цвета башни. */

@@ -4,12 +4,13 @@ import { COLOR, ELLIPSE, paintComet, paintNight, paintStars, paintTwinkle, seede
 import { CONFIG } from '../config';
 import { textStyle } from '../screens';
 import { settings } from '../settings';
+import { flourish } from './skin';
 
-/** Части экрана «Улучшения», которые живут поверх и позади нарисованного древа: раскладка экрана, небо с глубиной, кометы на орбитах, мерцание узлов, имя под мышью. */
+/** Общие части экранов в виде звёздного атласа («Улучшения», меню, выбор уровня, «Альманах»): раскладка экрана, небо с глубиной, заголовок, кометы на орбитах, мерцание узлов, имя под мышью. */
 
 const { width: W, height: H } = CONFIG.screen;
 
-/** Раскладка экрана 1280×720: слева почти на всю высоту — древо, над ним заголовок; справа счёт, карточка выбранного, «В меню» и «Играть». */
+/** Раскладка «Улучшений» и выбора уровня, экран 1280×720: слева почти на всю высоту — древо или карта, над ними заголовок; справа счёт, карточка выбранного, «В меню» и «Играть». */
 export const VIEW = { x: 20, y: 72, w: 850, h: 632 };
 export const MID = { x: VIEW.x + VIEW.w / 2, y: VIEW.y + VIEW.h / 2 };
 export const DETAIL = { x: 890, y: 72, w: 370, h: 538 };
@@ -28,11 +29,11 @@ export function sceneCanvas(scene: Phaser.Scene, key: string, w: number, h: numb
   return scene.textures.createCanvas(key, w, h)!;
 }
 
-/** Страница по сторонам игры того же цвета, что край неба: на телефоне космос занимает весь экран. */
-export function spacePage(scene: Phaser.Scene): void {
-  const page = document.documentElement.classList;
-  page.add('space');
-  scene.events.once(Phaser.Scenes.Events.SHUTDOWN, () => page.remove('space'));
+/** Заголовок экрана: золотая надпись с росчерками по сторонам. */
+export function pageTitle(scene: Phaser.Scene, x: number, y: number, text: string, size: number): Phaser.GameObjects.Text {
+  const title = scene.add.text(x, y, text, textStyle(size, COLOR.gold)).setOrigin(0.5);
+  for (const side of [-1, 1]) flourish(scene, x + side * (title.width / 2 + 18), y, side);
+  return title;
 }
 
 /** Во сколько раз крупные звёзды сдвигаются меньше древа. */
@@ -40,18 +41,24 @@ const DEPTH = 0.13;
 
 /** Небо: туманности и мелкие звёзды стоят, крупные звёзды и мерцающие сдвигаются вслед за древом медленнее его — видна глубина. */
 export class Sky {
-  private readonly stars: Phaser.GameObjects.TileSprite;
+  /** Крупные звёзды отдельным слоем — только там, где небо сдвигается: лишний слой на весь экран замедляет каждый кадр. */
+  private readonly stars: Phaser.GameObjects.TileSprite | null;
   private readonly lights: { image: Phaser.GameObjects.Image; x: number; y: number; speed: number; phase: number; power: number }[];
 
-  constructor(private readonly scene: Phaser.Scene) {
+  /** `heart` — середина экрана, вокруг неё небо светлее. `deep` — небо сдвигается вслед за древом; иначе крупные звёзды нарисованы на той же картинке. */
+  constructor(private readonly scene: Phaser.Scene, heart: { x: number; y: number } = MID, deep = false) {
     const box = { x: 0, y: 0, w: W, h: H };
-    const night = bakeCanvasArt(scene, 'tree-night', box, (c) => {
-      paintNight(c, W, H, MID.x, MID.y);
+    const n = 512;
+    const stars = bakeCanvasArt(scene, 'tree-stars', { x: 0, y: 0, w: n, h: n }, (c) => paintStars(c, n, n, 46, 0.7, 1.5, 19), 1);
+    const night = bakeCanvasArt(scene, `night-${heart.x}-${heart.y}${deep ? '-deep' : ''}`, box, (c) => {
+      paintNight(c, W, H, heart.x, heart.y);
       paintStars(c, W, H, 820, 0.4, 0.95, 7);
+      if (deep) return;
+      const tile = scene.textures.get(stars).getSourceImage() as HTMLCanvasElement;
+      for (let x = 0; x < W; x += n) for (let y = 0; y < H; y += n) c.drawImage(tile, x, y);
     }, 1);
     artImage(scene, night, box);
-    const n = 512;
-    this.stars = scene.add.tileSprite(W / 2, H / 2, W, H, bakeCanvasArt(scene, 'tree-stars', { x: 0, y: 0, w: n, h: n }, (c) => paintStars(c, n, n, 46, 0.7, 1.5, 19), 1));
+    this.stars = deep ? scene.add.tileSprite(W / 2, H / 2, W, H, stars) : null;
     const light = squareBox(24);
     const key = bakeCanvasArt(scene, 'tree-twinkle', light, (c) => paintTwinkle(c, 22, '#dfe9ff'), 1);
     const random = seeded(23);
@@ -61,7 +68,7 @@ export class Sky {
 
   /** `pan` — сдвиг древа, `near` — во сколько раз оно крупнее общего вида. */
   move(pan: { x: number; y: number }, near: number): void {
-    this.stars.setTilePosition(-pan.x * DEPTH, -pan.y * DEPTH).setTileScale(near ** 0.1);
+    this.stars?.setTilePosition(-pan.x * DEPTH, -pan.y * DEPTH).setTileScale(near ** 0.1);
     const now = settings.calm ? 0 : this.scene.time.now / 1000;
     for (const l of this.lights) {
       const [x, y] = [l.x + pan.x * DEPTH, l.y + pan.y * DEPTH];

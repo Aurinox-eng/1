@@ -17,8 +17,8 @@ import { currentLevel, favoriteBranch } from '../progress';
 import { setScreenInfo } from '../screens';
 import { settings } from '../settings';
 import { FONT, TEXT_COLORS } from '../theme';
-import { Breath, Comets, DETAIL, DETAIL_MID, HEAD_Y, MENU_BTN, MID, PLAY_BTN, sceneCanvas, Sky, spacePage, Tip, VIEW, viewFade, viewMask } from '../ui/atomUi';
-import { buttonImage, flourish, panelImage } from '../ui/skin';
+import { Breath, Comets, DETAIL, DETAIL_MID, HEAD_Y, MENU_BTN, MID, pageTitle, PLAY_BTN, sceneCanvas, Sky, Tip, VIEW, viewFade, viewMask } from '../ui/atomUi';
+import { buttonImage, panelImage } from '../ui/skin';
 
 const { width: W } = CONFIG.screen;
 
@@ -273,11 +273,9 @@ export class UpgradesScene extends Phaser.Scene {
     this.selected = 'damage';
     this.selectedKey = representative('damage');
     this.cameras.main.setBackgroundColor(COLOR.night);
-    spacePage(this);
-    this.sky = new Sky(this);
+    this.sky = new Sky(this, MID, true);
     this.buildField();
-    const title = this.add.text(MID.x, HEAD_Y, t('upgradesTitle'), this.style(42, COLOR.gold)).setOrigin(0.5);
-    for (const side of [-1, 1]) flourish(this, MID.x + side * (title.width / 2 + 18), HEAD_Y, side);
+    pageTitle(this, MID.x, HEAD_Y, t('upgradesTitle'), 42);
     this.balance = this.add.text(DETAIL_MID, HEAD_Y, '', this.style(30)).setOrigin(0.5);
     this.listen();
     this.buildRespec();

@@ -1,13 +1,18 @@
-import { along, blob, pad, plus, ramp, rng, roadShadow, strokeAll, TAU, type Organ } from './kit';
+import { along, blob, DARK, halo, ink, pad, plus, ramp, rng, roadShadow, strokeAll, TAU, type Organ } from './kit';
+
+const pine = ink(184, 0.11);
+const jade = ink(168, 0.13);
+const violet = ink(293, 0.15);
+const straw = ink(98, 0.1);
 
 /** ЛИМФА: тёмная зелень со светящейся сетью сосудов и узлами; клетки — лимфоциты с большим ядром, дорожка — сосуд-бусы с клапанами. */
 export const lymph: Organ = {
-  wall: ['#12463a', '#2c7a62', 'rgba(205,255,230,0.18)'],
-  shade: '0,22,18',
+  wall: [pine(0.14), pine(0.22), straw(0.78, 0.13)],
+  shade: DARK,
   ground(ctx, W, H, x0) {
     const g = ctx.createRadialGradient(W * 0.55, H * 0.5, 100, W * 0.55, H * 0.5, W * 0.65);
-    g.addColorStop(0, '#1f5c4b');
-    g.addColorStop(1, '#0a2622');
+    g.addColorStop(0, pine(0.25));
+    g.addColorStop(1, pine(0.15));
     ctx.fillStyle = g;
     ctx.fillRect(0, 0, W, H);
     const rnd = rng(88);
@@ -15,8 +20,8 @@ export const lymph: Organ = {
     for (let i = 0; i < 9; i++) for (let j = 0; j < 7; j++) p.push([x0 + (i + 0.2 + rnd() * 0.6) * ((W - x0) / 9), (j + 0.2 + rnd() * 0.6) * (H / 7)]);
     ctx.lineCap = 'round';
     for (const [w, st] of [
-      [26, 'rgba(120,230,175,0.16)'],
-      [9, 'rgba(190,255,220,0.34)'],
+      [16, jade(0.6, 0.07)],
+      [4, straw(0.78, 0.13)],
     ] as const) {
       ctx.strokeStyle = st;
       ctx.lineWidth = w;
@@ -43,24 +48,24 @@ export const lymph: Organ = {
       ctx.save();
       ctx.translate(x, y);
       ctx.rotate(rot);
-      ctx.shadowColor = 'rgba(0,20,15,0.7)';
+      ctx.shadowColor = `rgba(${DARK},0.7)`;
       ctx.shadowBlur = 26;
       blob(ctx, 0, 0, R, 2, 0.08, 1.2, 1.2, 0.85);
-      ctx.fillStyle = '#4aa37e';
+      ctx.fillStyle = jade(0.36);
       ctx.fill();
       ctx.shadowBlur = 0;
       blob(ctx, 0, 0, R * 0.87, 2, 0.08, 1.2, 1.2, 0.85);
-      ctx.fillStyle = '#2b7158';
+      ctx.fillStyle = jade(0.26);
       ctx.fill();
       for (let i = 0; i < 9; i++) {
         const a = (i / 9) * TAU;
         const px = Math.cos(a) * R * 0.8;
         const py = Math.sin(a) * R * 0.56;
-        ctx.fillStyle = '#7bd3a4';
+        ctx.fillStyle = jade(0.44);
         ctx.beginPath();
         ctx.arc(px, py, R * 0.15, 0, TAU);
         ctx.fill();
-        ctx.fillStyle = '#c8f5d8';
+        ctx.fillStyle = straw(0.64);
         ctx.beginPath();
         ctx.arc(px, py, R * 0.075, 0, TAU);
         ctx.fill();
@@ -78,23 +83,23 @@ export const lymph: Organ = {
       () => blob(ctx, x, y, s * 0.45, 9, 0.016, a),
       y,
       s,
-      'rgba(214,240,232,0.92)',
-      'rgba(150,200,192,0.92)',
-      'rgba(245,255,250,0.75)',
-      'rgba(0,18,14,0.6)',
+      pine(0.42, 0.94),
+      pine(0.32, 0.94),
+      straw(0.78, 0.42),
+      `rgba(${DARK},0.6)`,
     );
-    ctx.fillStyle = ramp(ctx, 0, ny - s * 0.34, 0, ny + s * 0.34, '#a08fd6', '#7560b4');
+    ctx.fillStyle = ramp(ctx, 0, ny - s * 0.34, 0, ny + s * 0.34, violet(0.43), violet(0.33));
     ctx.beginPath();
     ctx.arc(nx, ny, s * 0.345, 0, TAU);
     ctx.fill();
     for (let i = 0; i < 7; i++) {
       const b = a + (i / 7) * TAU;
       const q = s * (0.17 + rnd() * 0.08);
-      ctx.fillStyle = 'rgba(70,46,132,0.42)';
+      ctx.fillStyle = violet(0.22, 0.5);
       blob(ctx, nx + Math.cos(b) * q, ny + Math.sin(b) * q, s * (0.045 + rnd() * 0.035), 3, 0.2, b);
       ctx.fill();
     }
-    plus(ctx, x, y, 'rgba(238,232,255,0.7)');
+    plus(ctx, x, y, violet(0.93, 0.5));
   },
   road(ctx, pw) {
     const step = 128;
@@ -110,24 +115,24 @@ export const lymph: Organ = {
         ctx.restore();
       });
     };
-    roadShadow(ctx, pw + 20, '0,15,10', 0.85, 28, 8);
-    strokeAll(ctx, pw + 20, '#3a8a6c');
-    bead(27, '#3a8a6c');
-    strokeAll(ctx, pw + 12, '#e4ffe9');
-    bead(22, '#e4ffe9');
-    strokeAll(ctx, pw + 2, '#8fe0b4');
-    bead(13, '#8fe0b4');
-    strokeAll(ctx, pw - 8, '#12453a');
-    bead(3, '#12453a');
-    strokeAll(ctx, pw * 0.5, '#1a574a');
+    roadShadow(ctx, pw + 20, halo(98), 0.24, 34);
+    strokeAll(ctx, pw + 20, pine(0.15));
+    bead(27, pine(0.15));
+    strokeAll(ctx, pw + 12, jade(0.32));
+    bead(22, jade(0.32));
+    strokeAll(ctx, pw - 4, straw(0.78));
+    bead(6, straw(0.78));
+    strokeAll(ctx, pw - 8, pine(0.12));
+    bead(3, pine(0.12));
+    strokeAll(ctx, pw * 0.5, pine(0.165));
     // створки клапанов: показывают ход
     ctx.lineCap = 'round';
     along(step, 0, (x, y, a) => {
       ctx.save();
       ctx.translate(x, y);
       ctx.rotate(a);
-      ctx.strokeStyle = 'rgba(214,255,228,0.72)';
-      ctx.lineWidth = 6;
+      ctx.strokeStyle = straw(0.88, 0.42);
+      ctx.lineWidth = 5;
       for (const k of [-1, 1]) {
         ctx.beginPath();
         ctx.moveTo(-12, k * (pw / 2 - 5));

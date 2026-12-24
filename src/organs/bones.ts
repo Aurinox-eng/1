@@ -1,25 +1,28 @@
-import { along, arrows, blob, hex, labyrinth, pad, plus, relief, rng, roadShadow, strokeAll, TAU, type Organ } from './kit';
+import { along, arrows, blob, DARK, halo, ink, inkRgb, labyrinth, pad, plus, relief, rng, roadShadow, strokeAll, TAU, type Organ } from './kit';
 
-/** КОСТИ: светлая губчатая кость с порами; клетки — костные кольца вокруг канала, дорожка — трещина с рваными краями. */
+const slate = ink(250, 0.05);
+const ice = ink(225, 0.06);
+
+/** КОСТИ: холодная серая губчатая кость с порами; клетки — костные кольца вокруг канала, дорожка — трещина с рваными краями. */
 export const bones: Organ = {
-  wall: ['#6f5a3c', '#a68a5e', 'rgba(255,248,225,0.22)'],
-  shade: '104,62,32',
+  wall: [slate(0.16), slate(0.24), ice(0.78, 0.13)],
+  shade: DARK,
   ground(ctx, W, H) {
-    const cv = relief(labyrinth(8, 8, 27, 0.2), hex('#8f4a3a'), hex('#d8c398'), hex('#f5ecd2'), 46);
+    const cv = relief(labyrinth(8, 8, 27, 0.2), inkRgb(264, 0.09, 0.14), inkRgb(252, 0.06, 0.23), inkRgb(245, 0.05, 0.31), 18);
     ctx.drawImage(cv, 0, 0, W, H);
-    ctx.fillStyle = 'rgba(240,226,190,0.2)';
+    ctx.fillStyle = `rgba(${DARK},0.1)`;
     ctx.fillRect(0, 0, W, H);
   },
   cell(ctx, x, y, s, c, r) {
     const rnd = rng(c * 61 + r * 173 + 13);
-    pad(ctx, () => blob(ctx, x, y, s * 0.455, 5, 0.022, rnd() * TAU), y, s, '#fffaea', '#e6d6ae', 'rgba(122,92,50,0.55)', 'rgba(70,40,20,0.5)');
+    pad(ctx, () => blob(ctx, x, y, s * 0.455, 5, 0.022, rnd() * TAU), y, s, slate(0.46), slate(0.36), ice(0.8, 0.46), `rgba(${DARK},0.55)`);
     for (const k of [0.36, 0.27, 0.18]) {
-      ctx.strokeStyle = 'rgba(150,116,66,0.5)';
+      ctx.strokeStyle = ice(0.78, 0.2);
       ctx.lineWidth = 2.5;
       ctx.beginPath();
       ctx.arc(x, y, s * k, 0, TAU);
       ctx.stroke();
-      ctx.fillStyle = 'rgba(92,60,30,0.55)';
+      ctx.fillStyle = `rgba(${DARK},0.42)`;
       const n = Math.round(k * 26);
       const ph = rnd() * TAU;
       for (let i = 0; i < n; i++) {
@@ -31,11 +34,11 @@ export const bones: Organ = {
         ctx.restore();
       }
     }
-    ctx.fillStyle = 'rgba(166,64,48,0.55)';
+    ctx.fillStyle = `rgba(${DARK},0.5)`;
     ctx.beginPath();
     ctx.arc(x, y, s * 0.11, 0, TAU);
     ctx.fill();
-    plus(ctx, x, y, 'rgba(90,40,24,0.6)');
+    plus(ctx, x, y, ice(0.93, 0.5));
   },
   road(ctx, pw) {
     const rnd = rng(43);
@@ -67,7 +70,7 @@ export const bones: Organ = {
       let b = a + side * (Math.PI / 2 + (rnd() - 0.5) * 0.9);
       let px = x + Math.cos(b) * pw * 0.5;
       let py = y + Math.sin(b) * pw * 0.5;
-      ctx.strokeStyle = 'rgba(70,46,36,0.75)';
+      ctx.strokeStyle = `rgba(${DARK},0.7)`;
       for (let i = 0; i < 4; i++) {
         ctx.lineWidth = 9 - i * 2;
         ctx.beginPath();
@@ -79,14 +82,14 @@ export const bones: Organ = {
         ctx.stroke();
       }
     });
-    roadShadow(ctx, pw + 18, '60,35,20', 0.7, 20);
-    strokeAll(ctx, pw + 18, '#a58a5c');
-    teeth(pw / 2 + 9, 2, 17, '#a58a5c', 5);
-    strokeAll(ctx, pw + 2, '#5b4a48');
-    teeth(pw / 2 + 1, 1, 13, '#5b4a48', 6);
-    strokeAll(ctx, pw - 10, '#26242f');
-    teeth(pw / 2 - 5, 0, 9, '#26242f', 8);
-    strokeAll(ctx, pw * 0.5, '#312f3d');
-    arrows(ctx, 'rgba(238,228,205,0.5)');
+    roadShadow(ctx, pw + 18, halo(225), 0.26, 28);
+    strokeAll(ctx, pw + 18, slate(0.37));
+    teeth(pw / 2 + 9, 2, 17, slate(0.37), 5);
+    strokeAll(ctx, pw + 2, ice(0.76));
+    teeth(pw / 2 + 1, 1, 13, ice(0.76), 6);
+    strokeAll(ctx, pw - 4, slate(0.12));
+    teeth(pw / 2 - 2, 1, 13, slate(0.12), 6);
+    strokeAll(ctx, pw * 0.5, slate(0.17));
+    arrows(ctx, ice(0.93, 0.42));
   },
 };

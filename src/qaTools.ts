@@ -131,6 +131,7 @@ export function qaSnapshot(s: GameSceneInternals): DebugSnapshot {
     upgradesButton: s.upgradesButton ? { ...s.upgradesButton } : null,
     nextButton: s.nextButton ? { ...s.nextButton } : null,
     menuButton: s.menuButton ? { ...s.menuButton } : null,
+    endUnlockAt: (s.state === 'won' || s.state === 'lost') && s.restartAllowedAt !== Infinity ? s.restartAllowedAt : null,
     copyButton: s.copyButton ? { ...s.copyButton } : null,
     rewardButton: s.rewardButton ? { ...s.rewardButton } : null,
     ads: { available: adsAvailable(), reward: s.adReward, startCoins: s.adStartCoins, pendingCoins: pendingAdCoins(), held: gameHeld() },

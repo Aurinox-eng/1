@@ -73,13 +73,11 @@ function intoFrame(c: C2, t: { dist: number; angle: number; grow?: number }): vo
   c.transform(-side * uy * k, side * ux * k, ux * k, uy * k, x, y);
 }
 
-/** Астролябия за древом: обод с делениями, круги оболочек и три наклонные орбиты. */
-function paintAstrolabe(c: C2, p: AtomPicture): void {
-  const { layout: l, zoom } = p;
-  const px = 1 / zoom;
+/** Три наклонные орбиты комет с длинной полуосью `reach`. */
+export function paintTilts(c: C2, reach: number, px: number): void {
   for (const tilt of TILTS) {
     c.beginPath();
-    c.ellipse(0, 0, ellipseReach(l), ellipseReach(l) * ELLIPSE, (tilt * Math.PI) / 180, 0, TAU);
+    c.ellipse(0, 0, reach, reach * ELLIPSE, (tilt * Math.PI) / 180, 0, TAU);
     c.lineWidth = 5 * px;
     c.strokeStyle = 'rgba(120,165,255,0.045)';
     c.stroke();
@@ -87,12 +85,15 @@ function paintAstrolabe(c: C2, p: AtomPicture): void {
     c.strokeStyle = 'rgba(150,190,255,0.27)';
     c.stroke();
   }
+}
+
+/** Обод радиуса `r` с делениями. */
+export function paintRim(c: C2, r: number, px: number): void {
   c.strokeStyle = COLOR.bronze;
-  for (const [r, width, alpha] of [[l.rim, 1.4, 0.5], [l.rim - 9 * px, 0.8, 0.32], [l.shells[0], 1, 0.2], [l.shells[1], 1, 0.2]] as const) {
-    if (!r) continue;
+  for (const [at, width, alpha] of [[r, 1.4, 0.5], [r - 9 * px, 0.8, 0.32]] as const) {
     c.globalAlpha = alpha;
     c.lineWidth = width * px;
-    disc(c, 0, 0, r);
+    disc(c, 0, 0, at);
     c.stroke();
   }
   for (const long of [false, true]) {
@@ -102,13 +103,29 @@ function paintAstrolabe(c: C2, p: AtomPicture): void {
     for (let i = 0; i < 240; i++) {
       if ((i % 10 === 0) !== long) continue;
       const a = (i * TAU) / 240;
-      const [from, to] = [l.rim - (long ? 9 : 5) * px, l.rim + (long ? 5 : 0) * px];
+      const [from, to] = [r - (long ? 9 : 5) * px, r + (long ? 5 : 0) * px];
       c.moveTo(Math.cos(a) * from, Math.sin(a) * from);
       c.lineTo(Math.cos(a) * to, Math.sin(a) * to);
     }
     c.stroke();
   }
   c.globalAlpha = 1;
+}
+
+/** Астролябия за древом: обод с делениями, круги оболочек и три наклонные орбиты. */
+function paintAstrolabe(c: C2, p: AtomPicture): void {
+  const { layout: l, zoom } = p;
+  const px = 1 / zoom;
+  paintTilts(c, ellipseReach(l), px);
+  c.strokeStyle = COLOR.bronze;
+  c.lineWidth = px;
+  c.globalAlpha = 0.2;
+  for (const r of l.shells) {
+    if (!r) continue;
+    disc(c, 0, 0, r);
+    c.stroke();
+  }
+  paintRim(c, l.rim, px);
 }
 
 /** Созвездия, которые ещё не открыты: едва видный круг с точками звёзд, без узлов и имён. */
@@ -232,17 +249,19 @@ const LINKS: [parent: string, child: string][] = Object.entries(CONFIG.meta.upgr
   .filter(([, u]) => u.branch !== 'towers')
   .flatMap(([id, u]) => u.prices.map((_, i): [string, string] => [i ? nodeKey(id, i) : u.requires ? nodeKey(u.requires[0], u.requires[1]) : CORE, nodeKey(id, i + 1)]));
 
-interface Link {
-  /** Узел, к которому ведёт связь. */
-  to: string;
+export interface Road {
   points: Pt[];
   state: NodeState;
   /** Дорога между башнями толще связи внутри созвездия. */
   bond: boolean;
   alpha: number;
 }
+interface Link extends Road {
+  /** Узел, к которому ведёт связь. */
+  to: string;
+}
 
-const both = (a: NodeState | null, b: NodeState | null): NodeState => (a === 'bought' && b === 'bought' ? 'bought' : (a === 'bought' && b === 'ready') || (a === 'ready' && b === 'bought') ? 'ready' : 'idle');
+export const both = (a: NodeState | null, b: NodeState | null): NodeState => (a === 'bought' && b === 'bought' ? 'bought' : (a === 'bought' && b === 'ready') || (a === 'ready' && b === 'bought') ? 'ready' : 'idle');
 
 const arcAround = (r: number, from: number, turn: number): Pt[] => {
   const n = Math.max(2, Math.ceil((Math.abs(turn) * r) / 12));
@@ -324,9 +343,9 @@ const SOFT = 2;
 const SMALLER = 4;
 let halo: C2 | null = null;
 
-function paintLinks(c: C2, p: AtomPicture): void {
-  const px = 1 / p.zoom;
-  const links = collectLinks(p);
+/** Дороги: серые, зелёные к тому, что можно взять, золотые купленные. */
+export function paintRoads(c: C2, roads: Road[], zoom: number): void {
+  const px = 1 / zoom;
   halo ??= document.createElement('canvas').getContext('2d')!;
   halo.canvas.width = Math.ceil(c.canvas.width / SMALLER); // заодно очищает картинку
   halo.canvas.height = Math.ceil(c.canvas.height / SMALLER);
@@ -339,14 +358,14 @@ function paintLinks(c: C2, p: AtomPicture): void {
   for (const state of ['idle', 'ready', 'bought'] as const) {
     // связи одного вида — одним путём: свет не складывается в местах, где они сходятся
     const groups = new Map<string, { path: Path2D; bond: boolean; alpha: number }>();
-    for (const l of links) {
+    for (const l of roads) {
       if (l.state !== state || l.alpha <= 0.02) continue;
       const name = `${l.bond}|${l.alpha}`;
       const group = groups.get(name) ?? groups.set(name, { path: new Path2D(), bond: l.bond, alpha: l.alpha }).get(name)!;
       l.points.forEach(([x, y], i) => (i ? group.path.lineTo(x, y) : group.path.moveTo(x, y)));
     }
     STROKES[state].forEach(([world, screen, color], i) => {
-      if (p.zoom < 0.7 && screen === 0) return;
+      if (zoom < 0.7 && screen === 0) return;
       const to = state === 'bought' && i < SOFT ? halo! : c;
       to.strokeStyle = color;
       for (const { path, bond, alpha } of groups.values()) {
@@ -378,7 +397,7 @@ export function paintAtom(c: C2, p: AtomPicture): void {
   }
   for (const t of p.layout.towers) paintFigure(c, t, p.towerState(t.id), total.get(t.id)![0] / total.get(t.id)![1], p.zoom);
   paintCoreRings(c, p);
-  paintLinks(c, p);
+  paintRoads(c, collectLinks(p), p.zoom);
   paintNucleus(c, ATOM.core, px);
   if (p.coreLabel.length) {
     const size = LABEL.px * px;
@@ -396,17 +415,7 @@ export function paintAtom(c: C2, p: AtomPicture): void {
     const state = p.towerState(t.id);
     const { hue } = FIGURES[t.id];
     putGlow(c, x, y, r, 1, state === 'bought' ? hue[1] : state === 'ready' ? COLOR.ready : COLOR.dust, 1.9, state === 'idle' ? 0.25 : 0.6);
-    const source = p.medicine(t.id);
-    putMedallion(c, x, y, r * p.zoom, px, state, hue, t.id, (s, glass) => {
-      const [ix, iy, size] = ink(t.id, source);
-      const [turn, scale] = MEDICINE[t.id];
-      const k = (glass * 1.62 * scale) / size;
-      s.rotate((turn * Math.PI) / 180);
-      s.scale(k, k);
-      s.imageSmoothingQuality = 'high';
-      s.drawImage(source, -ix, -iy);
-      s.setTransform(1, 0, 0, 1, s.canvas.width / 2, s.canvas.height / 2);
-    });
+    putTower(c, x, y, r * p.zoom, px, state, t.id, p.medicine(t.id));
     if (p.selected === towerNodeKey(t.id)) ringAround(c, x, y, (ATOM.tower * p.zoom + 7) * px, px);
   }
 
@@ -473,6 +482,20 @@ function ringAround(c: C2, x: number, y: number, r: number, px: number): void {
   c.stroke();
 }
 
+/** Башня: медальон с лекарством под стеклом; `source` — готовая картинка лекарства. */
+export function putTower(c: C2, x: number, y: number, r: number, px: number, state: NodeState, id: AtomTower, source: HTMLCanvasElement): void {
+  putMedallion(c, x, y, r, px, state, FIGURES[id].hue, id, (s, glass) => {
+    const [ix, iy, size] = ink(id, source);
+    const [turn, scale] = MEDICINE[id];
+    const k = (glass * 1.62 * scale) / size;
+    s.rotate((turn * Math.PI) / 180);
+    s.scale(k, k);
+    s.imageSmoothingQuality = 'high';
+    s.drawImage(source, -ix, -iy);
+    s.setTransform(1, 0, 0, 1, s.canvas.width / 2, s.canvas.height / 2);
+  });
+}
+
 /** Где на картинке лекарства сам рисунок: середина и размер квадрата вокруг непрозрачных точек, доли сторон. Считается один раз. */
 const inkOf = new Map<string, [x: number, y: number, size: number]>();
 function ink(tower: AtomTower, source: HTMLCanvasElement): [number, number, number] {
@@ -524,10 +547,8 @@ function paintLabels(c: C2, p: AtomPicture): void {
     });
 }
 
-/** Эмблема выбранного улучшения в карточке: крупный узел или башня, вокруг — уровни улучшения. Начало координат — центр. */
-export function paintEmblem(c: C2, r: number, upgrade: string, levels: NodeState[], tower: { id: AtomTower; source: HTMLCanvasElement } | null, opens: boolean): void {
-  const hue = tower ? FIGURES[tower.id].hue : CORE_HUE;
-  paintHaze(c, r * 2.4, hue, 0.9, 1);
+/** Круг эмблемы: обод радиуса `r` и вторая линия с делениями за ним. */
+export function paintDial(c: C2, r: number): void {
   c.strokeStyle = COLOR.bronze;
   for (const [at, alpha] of [[r, 0.75], [r + 13, 0.3]] as const) {
     c.globalAlpha = alpha;
@@ -543,6 +564,13 @@ export function paintEmblem(c: C2, r: number, upgrade: string, levels: NodeState
   }
   c.stroke();
   c.globalAlpha = 1;
+}
+
+/** Эмблема выбранного улучшения в карточке: крупный узел или башня, вокруг — уровни улучшения. Начало координат — центр. */
+export function paintEmblem(c: C2, r: number, upgrade: string, levels: NodeState[], tower: { id: AtomTower; source: HTMLCanvasElement } | null, opens: boolean): void {
+  const hue = tower ? FIGURES[tower.id].hue : CORE_HUE;
+  paintHaze(c, r * 2.4, hue, 0.9, 1);
+  paintDial(c, r);
   const at = (i: number): number => -Math.PI / 2 + (i * TAU) / levels.length;
   const link = (i: number): NodeState => both(levels[i], levels[i + 1]);
   c.lineCap = 'round';
@@ -566,15 +594,7 @@ export function paintEmblem(c: C2, r: number, upgrade: string, levels: NodeState
   }
   const state = levels.includes('bought') ? 'bought' : levels.includes('ready') ? 'ready' : 'idle';
   if (opens && tower) {
-    putMedallion(c, 0, 0, r * 0.74, 1, state, hue, tower.id, (s, glass) => {
-      const [ix, iy, size] = ink(tower.id, tower.source);
-      const [turn, scale] = MEDICINE[tower.id];
-      const k = (glass * 1.62 * scale) / size;
-      s.rotate((turn * Math.PI) / 180);
-      s.scale(k, k);
-      s.drawImage(tower.source, -ix, -iy);
-      s.setTransform(1, 0, 0, 1, s.canvas.width / 2, s.canvas.height / 2);
-    });
+    putTower(c, 0, 0, r * 0.74, 1, state, tower.id, tower.source);
     return;
   }
   putGlow(c, 0, 0, r * 0.6, 1, state === 'ready' ? COLOR.ready : hue[1], 2, state === 'idle' ? 0.2 : 0.5);

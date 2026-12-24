@@ -1,5 +1,5 @@
 import Phaser from 'phaser';
-import { artImage, bakeCanvasArt, squareBox, type ArtBox } from '../art';
+import { artImage, bakeCanvasArt, dusky, squareBox, type ArtBox } from '../art';
 import { circle, css, darken, lighten, roundBody, type BodyColors } from './chapter2Art';
 
 /**
@@ -178,7 +178,7 @@ export function armorAuraImage(scene: Phaser.Scene, r: number): Phaser.GameObjec
 export function lymphNodeImage(scene: Phaser.Scene, size: number, stage: 0 | 1 | 2, capsule: boolean): Phaser.GameObjects.Image {
   const r = size / 2;
   const box = squareBox(r * 1.35 + 10);
-  const key = bakeCanvasArt(scene, `ch12-node-${Math.round(size)}-${stage}-${capsule ? 1 : 0}`, box, (ctx, d) => {
+  const key = bakeCanvasArt(scene, `ch12-node-${Math.round(size)}-${stage}-${capsule ? 1 : 0}`, box, dusky((ctx, d) => {
     const col = CH12_COLORS.node;
     ctx.lineCap = 'round';
     ctx.lineJoin = 'round';
@@ -247,6 +247,6 @@ export function lymphNodeImage(scene: Phaser.Scene, size: number, stage: 0 | 1 |
         ctx.stroke();
       }
     }
-  });
+  }));
   return artImage(scene, key, box);
 }
