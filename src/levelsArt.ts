@@ -91,7 +91,7 @@ function roadBetween(a: LevelSpot, b: LevelSpot): Pt[] {
 export function paintStar(c: C2, x: number, y: number, r: number, earned: boolean): void {
   c.lineJoin = 'round';
   starPath(c, x, y, r);
-  c.lineWidth = r * 0.55;
+  c.lineWidth = Math.min(r * 0.55, 10);
   c.strokeStyle = COLOR.night;
   c.stroke();
   const g = c.createLinearGradient(0, y - r, 0, y + r);
@@ -205,8 +205,8 @@ export interface LevelSeal {
   cleared: number;
 }
 
-/** Звёзды за победу: на сколько ниже середины эмблемы, радиус и шаг. */
-const CREST_STARS = { y: 102, r: 22, step: 60 };
+/** Звёзды за победу — дугой под эмблемой: расстояние от её середины, угол между соседними, градусы, радиус средней и крайних. */
+const CREST_STARS = { reach: 97, turn: 46, middle: 35, side: 29 };
 
 /** Рисует эмблему вокруг начала координат: медальон с органом, вокруг по кругу радиуса `r` — путь волн, пройденное золотом, каждая десятая волна — узел. */
 export function paintSeal(c: C2, r: number, d: LevelSeal): void {
@@ -244,5 +244,8 @@ export function paintCrest(c: C2, r: number, seal: LevelSeal, stars: number | nu
   c.stroke();
   paintSeal(c, r, seal);
   if (stars === null) return;
-  for (const i of [-1, 0, 1]) paintStar(c, i * CREST_STARS.step, CREST_STARS.y, CREST_STARS.r, i + 1 < stars);
+  for (const i of [-1, 1, 0]) {
+    const a = (i * CREST_STARS.turn * Math.PI) / 180;
+    paintStar(c, Math.sin(a) * CREST_STARS.reach, Math.cos(a) * CREST_STARS.reach, i === 0 ? CREST_STARS.middle : CREST_STARS.side, i + 1 < stars);
+  }
 }

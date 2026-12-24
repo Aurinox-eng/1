@@ -72,7 +72,7 @@ const WINDOW = {
   pause: { w: 800, bottom: 634 },
   end: { w: 1040, bottom: 708 },
   lines: [226, 286, 338, 384, 420, 456],
-  starLines: [268, 322, 364, 404, 438, 470],
+  starLines: [274, 326, 367, 406, 439, 471],
 };
 /** Самое сильное отдаление камеры: карта помещается целиком и по ширине, и по высоте (≈ 0,499). */
 const ZOOM_MIN = Math.min(VIEW.w / WORLD.w, VIEW.h / WORLD.h);
