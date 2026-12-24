@@ -1,12 +1,11 @@
-import { along, arrows, castShadow, DARK, halo, ink, plus, rng, roadShadow, strokeAll, TAU, type Organ } from './kit';
+import { blob, castShadow, DARK, ink, rng, TAU, type Organ } from './kit';
 
 const slate = ink(262, 0.12);
 const violet = ink(290, 0.15);
 const lilac = ink(284, 0.12);
 
-/** ЛЁГКИЕ: сиреневые доли в темноте, пузырьки-альвеолы; дорожка — трахея с хрящевыми кольцами. */
+/** ЛЁГКИЕ: доли с пузырьками-альвеолами; места под башни — альвеолы. */
 export const lungs: Organ = {
-  wall: [slate(0.15), slate(0.23), lilac(0.75, 0.13)],
   shade: DARK,
   ground(ctx, W, H, x0) {
     const g = ctx.createLinearGradient(0, 0, W, H);
@@ -67,80 +66,7 @@ export const lungs: Organ = {
     ] as const)
       twig(x0 + (W - x0) * u, H * v, a, 130, 13, 5);
   },
-  cell(ctx, x, y, s, c, r) {
-    const rnd = rng(c * 131 + r * 977 + 7);
-    const turn = rnd() * TAU;
-    const at = (i: number): [number, number] => [x + Math.cos(turn + (i / 6) * TAU) * s * 0.25, y + Math.sin(turn + (i / 6) * TAU) * s * 0.25];
-    ctx.fillStyle = `rgba(${DARK},0.45)`;
-    for (let i = 0; i < 6; i++) {
-      const [px, py] = at(i);
-      ctx.beginPath();
-      ctx.arc(px, py + 5, s * 0.215, 0, TAU);
-      ctx.fill();
-    }
-    for (let i = 0; i < 6; i++) {
-      const [px, py] = at(i);
-      ctx.fillStyle = violet(0.37);
-      ctx.beginPath();
-      ctx.arc(px, py, s * 0.215, 0, TAU);
-      ctx.fill();
-    }
-    ctx.lineWidth = 2.5;
-    for (let i = 0; i < 6; i++) {
-      const [px, py] = at(i);
-      ctx.strokeStyle = lilac(0.74, 0.4);
-      ctx.beginPath();
-      ctx.arc(px, py, s * 0.205, 0, TAU);
-      ctx.stroke();
-    }
-    ctx.fillStyle = violet(0.43);
-    ctx.beginPath();
-    ctx.arc(x, y, s * 0.27, 0, TAU);
-    ctx.fill();
-    ctx.strokeStyle = lilac(0.74, 0.34);
-    ctx.stroke();
-    plus(ctx, x, y, lilac(0.9, 0.42));
-  },
-  road(ctx, pw) {
-    roadShadow(ctx, pw + 44, halo(284), 0.28, 30);
-    strokeAll(ctx, pw + 44, violet(0.16));
-    strokeAll(ctx, pw + 38, violet(0.27));
-    // хрящевые кольца на стенках
-    along(42, 14, (x, y, a) => {
-      ctx.save();
-      ctx.translate(x, y);
-      ctx.rotate(a);
-      ctx.lineCap = 'round';
-      for (const [w, st] of [
-        [23, violet(0.18)],
-        [17, lilac(0.52)],
-      ] as const) {
-        ctx.strokeStyle = st;
-        ctx.lineWidth = w;
-        for (const k of [-1, 1]) {
-          ctx.beginPath();
-          ctx.moveTo(0, k * (pw / 2 + 10));
-          ctx.lineTo(0, k * (pw / 2));
-          ctx.stroke();
-        }
-      }
-      ctx.restore();
-    });
-    strokeAll(ctx, pw + 3, lilac(0.7));
-    strokeAll(ctx, pw - 3, slate(0.13));
-    strokeAll(ctx, pw * 0.62, slate(0.17));
-    along(42, 14, (x, y, a) => {
-      ctx.save();
-      ctx.translate(x, y);
-      ctx.rotate(a);
-      ctx.strokeStyle = lilac(0.7, 0.07);
-      ctx.lineWidth = 16;
-      ctx.beginPath();
-      ctx.moveTo(0, -pw / 2 + 6);
-      ctx.quadraticCurveTo(12, 0, 0, pw / 2 - 6);
-      ctx.stroke();
-      ctx.restore();
-    });
-    arrows(ctx, lilac(0.9, 0.4));
+  shape(ctx, x, y, s, c, r) {
+    blob(ctx, x, y, s * 0.42, 6, 0.1, (c * 7 + r * 5) % 6);
   },
 };

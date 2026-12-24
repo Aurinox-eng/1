@@ -1,12 +1,11 @@
-import { along, arrows, ball, DARK, halo, ink, pad, plus, rimFree, rng, roadShadow, strokeAll, TAU, type Organ } from './kit';
+import { DARK, disc, ink, TAU, type Organ } from './kit';
 
 const navy = ink(264, 0.16);
 const wave = ink(245, 0.13);
 const bronze = ink(78, 0.13);
 
-/** УХО: тёмно-синяя глубина, золотая улитка и полукружные каналы, звуковые волны от входа; клетки — волосковые с пучком буквой V, дорожка — ход в ушной сере. */
+/** УХО: золотая улитка и полукружные каналы, звуковые волны от входа; места под башни круглые. */
 export const ear: Organ = {
-  wall: [navy(0.14), navy(0.21), bronze(0.7, 0.14)],
   shade: DARK,
   ground(ctx, W, H, x0) {
     const g = ctx.createRadialGradient(W * 0.55, H * 0.5, 100, W * 0.55, H * 0.5, W * 0.65);
@@ -68,57 +67,7 @@ export const ear: Organ = {
     loop(x0 + 230, 240, 140, 66, 0.05);
     loop(W - 130, 170, 120, 100, 0.3);
   },
-  cell(ctx, x, y, s) {
-    pad(
-      ctx,
-      () => {
-        ctx.beginPath();
-        ctx.arc(x, y, s * 0.445, 0, TAU);
-      },
-      y,
-      s,
-      navy(0.42, 0.94),
-      navy(0.31, 0.94),
-      bronze(0.72, 0.6),
-      `rgba(${DARK},0.6)`,
-    );
-    ctx.strokeStyle = bronze(0.7, 0.16);
-    ctx.lineWidth = 3;
-    ctx.beginPath();
-    ctx.arc(x, y, s * 0.36, 0, TAU);
-    ctx.stroke();
-    for (const row of [0, 1])
-      for (let i = -4; i <= 4; i++) {
-        const px = x + i * s * 0.066;
-        const py = y + s * (0.27 - row * 0.085) - Math.abs(i) * s * 0.068;
-        ctx.fillStyle = `rgba(${DARK},0.5)`;
-        ctx.beginPath();
-        ctx.arc(px, py + 1.5, 4.2, 0, TAU);
-        ctx.fill();
-        ctx.fillStyle = row === 0 ? bronze(0.74, 0.8) : bronze(0.62, 0.7);
-        ctx.beginPath();
-        ctx.arc(px, py - 0.5, 2.9, 0, TAU);
-        ctx.fill();
-      }
-    plus(ctx, x, y - s * 0.09, bronze(0.88, 0.42));
-  },
-  road(ctx, pw) {
-    const rnd = rng(29);
-    roadShadow(ctx, pw + 30, halo(78), 0.3, 32);
-    strokeAll(ctx, pw + 30, bronze(0.15));
-    strokeAll(ctx, pw + 24, bronze(0.36));
-    strokeAll(ctx, pw + 12, bronze(0.27));
-    strokeAll(ctx, pw + 4, bronze(0.76));
-    strokeAll(ctx, pw - 2, navy(0.12));
-    strokeAll(ctx, pw * 0.56, navy(0.16));
-    // капли серы по краям
-    along(66, 25, (x, y, a, _s, e) => {
-      const side = rnd() < 0.5 ? -1 : 1;
-      const R = 6 + rnd() * 7;
-      const o = side * (pw / 2 + 9);
-      if (!rimFree(x - Math.sin(a) * o, y + Math.cos(a) * o, e, pw / 2 + 16)) return;
-      ball(ctx, x - Math.sin(a) * o, y + Math.cos(a) * o, R, bronze(0.78), bronze(0.5), bronze(0.28));
-    });
-    arrows(ctx, bronze(0.88, 0.42));
+  shape(ctx, x, y, s) {
+    disc(ctx, x, y, s * 0.445);
   },
 };
