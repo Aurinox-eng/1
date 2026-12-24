@@ -2,7 +2,7 @@
 
 Заменяют `docs/catalog-description-draft-2026-11-23.md`. Состав игры – на выкладку: 30 уровней, 15 глав, 16 башен.
 
-Состояние: черновик принят владельцем 22 декабря 2026. Сверен с игрой 24 декабря 2026 (`main` 8547778): 30 уровней, 15 глав, 16 башен, 50 волн, 4 мини-босса и босс на уровне, новый вид бактерий и новый босс в каждой главе со 2-й. «Мутации» заменены на «модификации» (решение 22 декабря 2026). Ждёт окончательного утверждения; порядок постройки в «Как играть» расходится с игрой, правка предложена владельцу.
+Состояние: черновик принят владельцем 22 декабря 2026. Сверен с игрой 24 декабря 2026 (`main` 8547778): 30 уровней, 15 глав, 16 башен, 50 волн, 4 мини-босса и босс на уровне, новый вид бактерий и новый босс в каждой главе со 2-й. «Мутации» заменены на «модификации» (решение 22 декабря 2026). Утверждены владельцем 24 декабря 2026 с правкой порядка постройки в «Как играть».
 
 ## Русский
 
@@ -32,7 +32,7 @@
 
 Цель – выдержать 50 волн и не дать бактериям отнять все жизни.
 
-Нажмите на клетку рядом с дорожкой и выберите башню: стреляет она сама. За уничтоженных бактерий вы получаете монеты на новые башни. Нажмите на построенную башню, чтобы слить её с такой же башней того же уровня поблизости или продать. После попытки откройте «Улучшения» и потратьте ДНК.
+Выберите башню на нижней панели и нажмите на клетку рядом с дорожкой: стреляет она сама. За уничтоженных бактерий вы получаете монеты на новые башни. Нажмите на построенную башню, чтобы слить её с такой же башней того же уровня поблизости или продать. После попытки откройте «Улучшения» и потратьте ДНК.
 
 На компьютере: Пробел – пауза, F – скорость, Esc – закрыть окно. На телефоне держите экран горизонтально.
 
@@ -68,7 +68,7 @@ A level is 50 waves with mini-bosses and a final boss. The game is hard: losing 
 
 Your goal is to survive 50 waves without losing all your lives.
 
-Tap a cell next to a path and choose a tower: it fires on its own. Destroyed bacteria give coins for new towers. Tap a tower to merge it with an identical tower of the same level nearby, or to sell it. After an attempt, open “Upgrades” and spend your DNA.
+Choose a tower on the bottom panel and tap a cell next to a path: it fires on its own. Destroyed bacteria give coins for new towers. Tap a tower to merge it with an identical tower of the same level nearby, or to sell it. After an attempt, open “Upgrades” and spend your DNA.
 
 On a computer: Space – pause, F – speed, Esc – close a window. On a phone, hold the screen horizontally.
 
