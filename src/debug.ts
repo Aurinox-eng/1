@@ -225,6 +225,8 @@ export interface DebugSnapshot {
   /** «Следующий уровень» (только после победы, не на последнем уровне) и «В меню» на экране конца уровня; «В меню» на паузе (или null). */
   nextButton: { x: number; y: number; w: number; h: number } | null;
   menuButton: { x: number; y: number; w: number; h: number } | null;
+  /** Когда кнопки экрана конца начнут принимать нажатия (часы страницы `performance.now()`, мс); null — экран ещё не показан или партия идёт. */
+  endUnlockAt: number | null;
   /** «Скопировать итог» на экране конца уровня (или null). */
   copyButton: { x: number; y: number; w: number; h: number } | null;
   /** Реклама с вознаграждением на экране конца попытки (этап 9): кнопка (null — нет SDK или попытка идёт). */

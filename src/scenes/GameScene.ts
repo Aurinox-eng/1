@@ -377,7 +377,7 @@ export class GameScene extends Phaser.Scene {
   private pausedByPlatform = false;
   /** Кадр, в котором пауза снята (кнопкой «Продолжить», кнопкой паузы или тапом по экрану): касание, начатое в этом кадре, принадлежит интерфейсу паузы, а не карте. */
   private resumeFrame = -1;
-  /** Кнопка «Заново» не срабатывает раньше этого момента (реальные часы, мс) — чтобы не нажать случайно, продолжая быстро тапать. */
+  /** Кнопки экрана конца не срабатывают раньше этого момента (реальные часы, мс) — чтобы не нажать случайно, продолжая тапать. Infinity — экран ещё не показан: отсчёт начнётся в `update`. */
   private restartAllowedAt = 0;
 
   private world!: Phaser.GameObjects.Container;
@@ -833,6 +833,7 @@ export class GameScene extends Phaser.Scene {
     this.rig.tickShake(Math.min(deltaMs, MAX_FRAME_MS));
     this.updateChip(time / 1000);
     if (this.state === 'playing' || this.state === 'paused') this.trackUnfinished();
+    if (this.restartAllowedAt === Infinity) this.restartAllowedAt = performance.now() + CONFIG.gameOver.restartLockMs;
     if (this.state !== 'playing' || isPortraitPhone()) return;
 
     const frameDt = (Math.min(deltaMs, MAX_FRAME_MS) / 1000) * TIME_SCALE * this.userSpeed;
@@ -3753,7 +3754,7 @@ export class GameScene extends Phaser.Scene {
     gameplay(false);
     const settled = takeSettled(); // часть попытки уже засчитала другая вкладка (src/unfinished.ts): ДНК — только сверх засчитанного, попытка не прибавляется
     endUnfinished(); // попытка закончилась: записи «не завершена» больше нет
-    this.restartAllowedAt = performance.now() + CONFIG.gameOver.restartLockMs;
+    this.restartAllowedAt = Infinity; // отсчёт — со следующего кадра, когда экран конца уже виден (`update`): на медленном телефоне его первый кадр длится долго
     this.ghost.setVisible(false);
     this.panel.clearToasts(); // уведомление (например, «Новая бактерия») гаснет, когда показывается экран победы или проигрыша
     // Снаряды в полёте не должны «зависать» под экраном конца уровня

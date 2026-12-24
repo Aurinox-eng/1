@@ -239,7 +239,6 @@ const CFG = {
   zoomMin: Math.min(1280 / (MAP.orgW + LEVEL.cols * MAP.tile), (720 - readConfigNumber('map', 'topH') - readConfigNumber('map', 'bottomH')) / (LEVEL.rows * MAP.tile)),
   zoomMax: readConfigNumber('camera', 'zoomMax'),
   pillPrice: readConfigNumber('pill', 'price'),
-  restartLockMs: readConfigNumber('gameOver', 'restartLockMs'),
   tapMaxMovePx: readConfigNumber('camera', 'tapMaxMovePx'),
 };
 const TITLES = { ru: readTitles()[0], en: readTitles()[1] };
@@ -439,8 +438,9 @@ async function waitFreshRun(page, label, { timeoutMs = 30000, level = null } = {
       { level, frames: FRESH_FRAMES },
       { polling: 'raf', timeout: timeoutMs },
     )
-    .catch(() => {
-      throw new Error(`Не дождались: ${label}`);
+    .catch(async () => {
+      const s = await getState(page).catch(() => null);
+      throw new Error(`Не дождались: ${label} (состояние ${s?.state}, уровень ${s?.level}, шагов партии ${s?.clock?.frames})`);
     });
   return handle.jsonValue();
 }
@@ -1716,6 +1716,15 @@ async function runDanger(browser, baseUrl) {
 
 // ================================================================== проигрыш и победа
 
+/**
+ * Ждёт, пока кнопки экрана конца начнут принимать нажатия. Блокировку (gameOver.restartLockMs) игра отсчитывает от первого кадра, в котором экран уже виден,
+ * поэтому срок берём из её состояния (`endUnlockAt`, часы страницы), а не из секунд проверки: на медленном сервере этот кадр приходит с большим опозданием.
+ */
+async function endUnlocked(page) {
+  const s = await waitFor(page, (x) => x.endUnlockAt !== null, WAIT_MS, 'экран конца уровня показан');
+  await page.waitForFunction((at) => performance.now() > at + 50, s.endUnlockAt, { polling: 50, timeout: WAIT_MS });
+}
+
 /** Перезапуск после конца уровня — только кнопкой «Заново» (тап мимо неё уровень не перезапускает). */
 async function tapToRestart(game) {
   const s = await game.state();
@@ -1784,9 +1793,9 @@ async function runLose(browser, baseUrl, lang, deviceKey, full) {
   const name = `${deviceKey}-${lang}`;
   const context = await newDeviceContext(browser, device, lang);
   const base = 250;
-  // Блокировка «Заново» считается игрой по реальным часам (performance.now), а страница на сервере отвечает с задержкой в сотни миллисекунд: окно 500 мс проверка не успевает использовать.
-  // В этом сценарии блокировка удлинена (LOCK_MS), смысл правила тот же: внутри окна нажатие не перезапускает, после окна — перезапускает; значение игры (500 мс) остаётся в src/config.ts.
-  const LOCK_MS = 3000;
+  // Блокировка «Заново» считается игрой по реальным часам (performance.now), а страница на сервере отвечает с задержкой в сотни миллисекунд: окно 500 мс проверка не успевала использовать.
+  // В этом сценарии блокировка удлинена (LOCK_MS), смысл правила тот же: внутри окна нажатие не перезапускает, после окна — перезапускает; значение игры (gameOver.restartLockMs) не меняется.
+  const LOCK_MS = 6000;
   const cfg = `waves.firstDelaySec:1,waves.intervalStartSec:2,waves.intervalEndSec:2,${FIXED_BALANCE.filter((x) => !x.startsWith('bacteria.baseSpeed')).join(',')},bacteria.baseSpeed:${base},gameOver.restartLockMs:${LOCK_MS}`;
   const game = await openGame(context, baseUrl, p, { speed: 4, cfg, isTouch: device.hasTouch });
   const { page } = game;
@@ -1815,7 +1824,6 @@ async function runLose(browser, baseUrl, lang, deviceKey, full) {
       if (s.state === 'lost') break;
       await sleep(40);
     }
-    const detectedAt = Date.now();
     if (cycle === 1) {
       check(`${p} без башен бактерии доходят до организма: жизни ${CFG.lives} → 0, состояние «проигрыш»`, s.state === 'lost' && s.lives === 0 && lives.join('→').startsWith(`${CFG.lives}`) && lives.every((v, i) => i === 0 || v < lives[i - 1]), `жизни по ходу: ${lives.join(' → ')}, состояние ${s.state}`);
       check(`${p} дошло до организма ≥ ${CFG.lives}, красная вспышка потери жизни сработала, убитых нет`, s.leaked >= CFG.lives && s.effects.lifeLosses >= 1 && s.effects.lifeLosses <= s.leaked && s.kills === 0, `дошло ${s.leaked}, вспышек ${s.effects.lifeLosses}, убито ${s.kills}`);
@@ -1831,16 +1839,15 @@ async function runLose(browser, baseUrl, lang, deviceKey, full) {
       const leakLine = (s.endDnaLines || []).find((line) => leakRe.test(line));
       check(`${p} на экране проигрыша есть строка «${leakTemplate}»: порода и число жизней`, Boolean(leakLine), `строки: ${JSON.stringify(s.endDnaLines)}`);
     }
-    // нажатие «Заново» сразу после проигрыша перезапуск не запускает (блокировка)
+    // нажатие «Заново» сразу после проигрыша перезапуск не запускает (блокировка). Попало ли нажатие в окно, решают часы страницы, а не проверки
     if (!lockChecked || !lockHeld) {
+      const { endUnlockAt } = await waitFor(page, (x) => x.endUnlockAt !== null, WAIT_MS, 'экран проигрыша показан');
       await tapToRestart(game);
-      const dt = Date.now() - detectedAt;
-      await frames(page, 6); // перезапуск сцены выполняется в следующем кадре: ждём несколько отрисованных кадров страницы (не секунды), если тап был принят — партия уже началась
-      const after = await game.state();
-      if (dt < LOCK_MS - 150) {
-        lockChecked = true;
-        lockHeld = after.state === 'lost';
-      }
+      const late = await page.evaluate((at) => performance.now() - at, endUnlockAt);
+      if (late >= 0) throw new Error(`${p} не успели нажать «Заново» внутри блокировки ${LOCK_MS} мс: опоздали на ${Math.round(late)} мс, страница отвечает слишком медленно`);
+      await frames(page, 6); // перезапуск сцены выполняется в следующем кадре: ждём несколько отрисованных кадров страницы (не секунды), если тап был принят
+      lockChecked = true;
+      lockHeld = (await game.state()).state === 'lost';
     }
     await sleep(300);
     if (cycle === 1) {
@@ -1851,7 +1858,7 @@ async function runLose(browser, baseUrl, lang, deviceKey, full) {
       check(`${p} бактерии проходят весь путь по графу от входа до выхода (дошли до выходного ребра: ${a.full}; цепочки рёбер не короче ${minChain})`, a.full >= 2 && exitChains.length >= 1 && exitChains.every((c) => c.length >= minChain), `до выхода ${a.full}, выходы: ${JSON.stringify(a.exits)}, цепочки с самого входа: ${a.entranceChains.map((c) => c.join('→')).join(' | ')}, все записанные: ${a.edgeChain.map((c) => c.join('→')).join(' | ')}`);
       check(`${p} на всём пути: на кривой ребра (≤ 0,5 px), вперёд, переходы только на следующие рёбра, скорость в норме`, a.maxDev <= 0.5 && a.outOfEdge === 0 && a.backwards === 0 && a.badTransition === 0 && a.badSpeed === 0, `отклонение ${f2(a.maxDev)} px, вне ребра ${a.outOfEdge}/${a.samples}, назад ${a.backwards}, неверных переходов ${a.badTransition}, скорость ${f1(a.speedSeen[0])}…${f1(a.speedSeen[1])}, вне нормы ${a.badSpeed}`);
     }
-    await sleep(Math.max(0, LOCK_MS + 200 - (Date.now() - detectedAt)));
+    await endUnlocked(page);
     await tapToRestart(game);
     const r = await waitFreshRun(page, 'перезапуск кнопкой «Заново»');
     const camOk = Math.abs(r.camera.zoom - CFG.zoomStart) < 0.001 && Math.abs(r.camera.cx - startCenterPx().x) < 3 && Math.abs(r.camera.cy - startCenterPx().y) < 3;
@@ -1897,7 +1904,6 @@ async function runWin(browser, baseUrl, lang, deviceKey, full) {
     if (s.spawned < 2 || s.bacteria.length > 0) midWin.push(s.state);
     await sleep(40);
   }
-  const detectedAt = Date.now();
   check(`${p} победа: все волны вышли и отбиты — состояние «победа»`, s.state === 'won' && s.spawned === 2 && s.kills === 2 && s.leaked === 0 && s.bacteria.length === 0 && s.wave === 1 && s.waveTotal === 1 && s.lives === 3, `состояние ${s.state}, вышло ${s.spawned}, убито ${s.kills}, дошло ${s.leaked}, волна ${s.wave}/${s.waveTotal}`);
   await sleep(300);
   const wonLater = await game.state();
@@ -1905,7 +1911,7 @@ async function runWin(browser, baseUrl, lang, deviceKey, full) {
   check(`${p} победа не засчитывается раньше времени (пока не вышли все или на карте кто-то есть)`, midWin.every((x) => x === 'playing'), `состояния по ходу: ${[...new Set(midWin)].join(',')}`);
   await sleep(350);
   await shot(page, `${name}-10-won`);
-  await sleep(Math.max(0, CFG.restartLockMs + 200 - (Date.now() - detectedAt)));
+  await endUnlocked(page);
   await tapToRestart(game);
   const r = await waitFreshRun(page, 'перезапуск после победы');
   check(`${p} кнопка «Заново» после победы перезапускает игру: монеты 500, волна 0, башен нет`, r.coins === 500 && r.lives === 3 && r.wave === 0 && r.towers.length === 0 && r.bacteria.length === 0, `монеты ${r.coins}, волна ${r.wave}, башен ${r.towers.length}`);
@@ -2576,7 +2582,7 @@ async function runSoundEvents(browser, baseUrl) {
   let s = await pollUntil(game, (st) => st.state === 'lost', 120000, 50);
   c = s.sound.calls ?? {};
   check(`${p} проигрыш с ДНК — звук начисления dnaGain (${n(c, 'dnaGain')})`, s.state === 'lost' && n(c, 'dnaGain') >= 1, JSON.stringify({ state: s.state, calls: c, dna: s.endDnaLines }));
-  await sleep(CFG.restartLockMs + 300);
+  await endUnlocked(game.page);
   s = await game.state();
   if (s.endButton) await game.input.tap(game.g(s.endButton.x, s.endButton.y));
   await sleep(500);
@@ -3069,7 +3075,7 @@ async function runSdkAds(browser, baseUrl) {
   };
   const loseRun = async (game, label) => {
     await waitFor(game.page, (x) => x.state === 'lost', WAIT_MS, label);
-    await sleep(700); // кнопки экрана конца принимают нажатие через gameOver.restartLockMs
+    await endUnlocked(game.page);
     return game.state();
   };
   // ---- реклама с вознаграждением и полноэкранная
@@ -10174,7 +10180,7 @@ async function cardGameOver(browser, baseUrl) {
   const end = await pollUntil(game, (st) => st.state === 'lost', WAIT_MS, 40);
   check(`${p} до проигрыша было: слияние (${merged}), у выбранной башни открыта карточка, жизней ${end.maxLives}; игра проиграна: состояние «${end.state}»`, merged && end.state === 'lost', `состояние ${end.state}, жизней ${end.lives}`);
   check(`${p} проигрыш закрывает карточку и снимает выбор башни: карточка ${end.ui.card.visible}, выбрана ${JSON.stringify(end.selectedTower)}, режим слияния ${end.mergeMode}`, !end.ui.card.visible && end.selectedTower === null && !end.mergeMode, `карточка ${end.ui.card.visible}, режим ${end.mergeMode}`);
-  await sleep(CFG.restartLockMs + 300);
+  await endUnlocked(game.page);
   await tapToRestart(game);
   s = await waitFor(game.page, (x) => x.state === 'playing' && x.towers.length === 0, 15000, 'перезапуск после проигрыша');
   check(`${p} после перезапуска: башен ${s.towers.length}, карточки нет, выбора нет, слияний ${s.merges}, продаж ${s.sells}, выборов мутаций ${s.mutationsPicked}, режим слияния ${s.mergeMode}`, s.towers.length === 0 && !s.ui.card.visible && s.selectedTower === null && s.merges === 0 && s.sells === 0 && s.mutationsPicked === 0 && !s.mergeMode, `башен ${s.towers.length}, слияний ${s.merges}`);
@@ -11081,7 +11087,7 @@ async function runRestartButton(browser, baseUrl) {
       if (outcome === 'won') for (const cell of [FREE.a, FREE.b]) await placeSure(game, 'pill', cell);
       let s = await waitFor(game.page, (x) => x.state === outcome, WAIT_MS, outcome);
       check(`${q} на экране конца уровня есть кнопка «Заново» (endButton)`, s.endButton !== null && s.endButton.w > 100 && s.endButton.h > 40, JSON.stringify(s.endButton));
-      await sleep(CFG.restartLockMs + 250);
+      await endUnlocked(game.page);
       await frames(game.page, 3);
       await shot(game.page, `restart-${deviceKey}-${lang}-${outcome}`);
       const b = s.endButton;
@@ -11680,7 +11686,7 @@ async function runStars(browser, baseUrl) {
   const g = await openGame(ctx2, baseUrl, p, { speed: 4, cfg: base });
   for (const cell of [FREE.a, FREE.b]) await placeSure(g, 'pill', cell);
   await waitFor(g.page, (x) => x.state === 'won', WAIT_MS, 'победа для снимка');
-  await sleep(CFG.restartLockMs + 250);
+  await endUnlocked(g.page);
   await shot(g.page, 'stars-win');
   await ctx2.close();
 }
@@ -11922,7 +11928,7 @@ async function runLevelsLock(browser, baseUrl) {
   const win = await openGame(context, baseUrl, p, { speed: 4, cfg: winCfg });
   for (const cell of [FREE.a, FREE.b]) await placeSure(win, 'pill', cell);
   let s = await waitFor(win.page, (x) => x.state === 'won', WAIT_MS, 'победа');
-  await sleep(CFG.restartLockMs + 250);
+  await endUnlocked(win.page);
   const btns = [s.endButton, s.upgradesButton, s.nextButton, s.menuButton];
   check(`${p} после победы на уровне 1 есть все четыре кнопки («Заново», «Улучшения», «Следующий уровень», «В меню»), внутри экрана и не налезают друг на друга`, btns.every((b) => b && insideScreen(b)) && btns.every((a, i) => btns.every((b, j) => i === j || !overlaps(a, b))), JSON.stringify(btns));
   await shot(win.page, 'levels-win-buttons');
@@ -11936,7 +11942,7 @@ async function runLevelsLock(browser, baseUrl) {
     const win2 = await openGame(context, baseUrl, p, { speed: 4, cfg: winCfg });
     for (const cell of [FREE.a, FREE.b]) await placeSure(win2, 'pill', cell);
     const st2 = await waitFor(win2.page, (x) => x.state === 'won', WAIT_MS, 'победа (путь через «Улучшения»)');
-    await sleep(CFG.restartLockMs + 250);
+    await endUnlocked(win2.page);
     await win2.input.tap(win2.g(st2.upgradesButton.x, st2.upgradesButton.y));
     await sleep(700);
     const uu = await win2.page.evaluate(() => window.__pvbUi?.get() ?? null);
@@ -11958,7 +11964,7 @@ async function runLevelsLock(browser, baseUrl) {
     // проигрыш: «Играть» — тот же уровень заново
     const lose2 = await openGame(context, baseUrl, p, { speed: 4, cfg: META_LOSE_CFG, query: '&level=2' });
     const sl2 = await waitFor(lose2.page, (x) => x.state === 'lost', WAIT_MS, 'проигрыш (путь через «Улучшения»)');
-    await sleep(CFG.restartLockMs + 250);
+    await endUnlocked(lose2.page);
     await lose2.input.tap(lose2.g(sl2.upgradesButton.x, sl2.upgradesButton.y));
     await sleep(700);
     const ul = await lose2.page.evaluate(() => window.__pvbUi?.get() ?? null);
@@ -11980,7 +11986,7 @@ async function runLevelsLock(browser, baseUrl) {
     const gate = await openGame(context, baseUrl, p, { speed: 4, cfg: winCfg, query: `&ready=${ready}` });
     for (const cell of [FREE.a, FREE.b]) await placeSure(gate, 'pill', cell);
     s = await waitFor(gate.page, (x) => x.state === 'won', WAIT_MS, `победа на уровне 1 при &ready=${ready}`);
-    await sleep(CFG.restartLockMs + 250);
+    await endUnlocked(gate.page);
     if (ready === 1) {
       check(`${p} &ready=1: после победы на уровне 1 кнопки «Следующий уровень» нет (уровень 2 не готов), «В меню» стоит по центру`, s.nextButton === null && s.menuButton !== null && Math.abs(s.menuButton.x - W / 2) < 1, JSON.stringify([s.nextButton, s.menuButton]));
     } else {
@@ -11995,7 +12001,7 @@ async function runLevelsLock(browser, baseUrl) {
   // ---- проигрыш: «Следующего уровня» нет; «В меню» ведёт в меню
   const lose = await openGame(context, baseUrl, p, { speed: 4, cfg: META_LOSE_CFG });
   s = await waitFor(lose.page, (x) => x.state === 'lost', WAIT_MS, 'проигрыш');
-  await sleep(CFG.restartLockMs + 250);
+  await endUnlocked(lose.page);
   check(`${p} после проигрыша «Следующего уровня» нет, есть «Заново», «Улучшения» и «В меню»`, s.nextButton === null && s.endButton && s.upgradesButton && s.menuButton && !overlaps(s.menuButton, s.endButton) && !overlaps(s.menuButton, s.upgradesButton), JSON.stringify([s.endButton, s.upgradesButton, s.menuButton]));
   await shot(lose.page, 'levels-lose-buttons');
   await lose.input.tap(lose.g(s.menuButton.x, s.menuButton.y));
@@ -12037,7 +12043,7 @@ async function runMetaDna(browser, baseUrl) {
   s = await waitForGame(win.page, (x) => x.state === 'won', 'победа');
   m = await metaOf(win.page);
   check(`${p} победа за 1 волну: 1 × 2 + 7 = 9 очков (начислено ${s.dnaGained}); к ${wantLose} прежним — ${wantLose + 9} на счёте`, s.dnaGained === 9 && m.dna === wantLose + 9, `начислено ${s.dnaGained}, на счёте ${m.dna}`);
-  await sleep(CFG.restartLockMs + 250);
+  await endUnlocked(win.page);
   await tapToRestart(win);
   s = await waitFreshRun(win.page, 'перезапуск после победы');
   m = await metaOf(win.page);
@@ -12200,7 +12206,7 @@ async function runMetaShop(browser, baseUrl) {
     const game = await openGame(context, baseUrl, p, { speed: 4, cfg: `${META_LOSE_CFG},meta.upgrades.reward.prices.0:99999`, isTouch: device.hasTouch, query: `&rings=6&meta=dna:${dnaStart},${metaQuery(pre)}` });
     let s = await waitFor(game.page, (x) => x.state === 'lost', WAIT_MS, 'проигрыш');
     check(`${p} на экране конца уровня есть кнопка «Улучшения» рядом с «Заново», не перекрывая её`, s.upgradesButton !== null && s.endButton !== null && s.upgradesButton.x - s.upgradesButton.w / 2 > s.endButton.x + s.endButton.w / 2, JSON.stringify([s.endButton, s.upgradesButton]));
-    await sleep(CFG.restartLockMs + 250);
+    await endUnlocked(game.page);
     await shot(game.page, `meta-end-${deviceKey}-${lang}`);
     await game.input.tap(game.g(s.upgradesButton.x, s.upgradesButton.y));
     let m = await waitMeta(game.page, (x) => x.screen.visible, 5000);
@@ -13004,7 +13010,7 @@ async function runAttemptLine(browser, baseUrl) {
   const b = s.copyButton;
   const others = [s.endButton, s.upgradesButton, s.nextButton, s.menuButton].filter(Boolean);
   check(`${p} кнопка «Скопировать итог» внутри экрана и не налезает на кнопки конца уровня`, Boolean(b) && insideScreen(b) && others.every((o) => !overlaps(b, o)), JSON.stringify({ b, others }));
-  await sleep(CFG.restartLockMs + 250);
+  await endUnlocked(game.page);
   if (b) {
     await game.input.tap(game.g(b.x, b.y));
     await sleep(500);
@@ -13335,7 +13341,7 @@ async function runAlmanac(browser, baseUrl) {
     const game = await openGame(context, baseUrl, `${p} первая попытка`, { speed: 4, cfg: 'lives.start:1,waves.firstDelaySec:1,bacteria.baseSpeed:250', isTouch: device.hasTouch });
     let s = await waitFor(game.page, (x) => x.state === 'lost', WAIT_MS, 'проигрыш первой попытки');
     const met = new Set(s.introduced);
-    await sleep(CFG.restartLockMs + 250);
+    await endUnlocked(game.page);
     await game.input.tap(game.g(s.menuButton.x, s.menuButton.y));
     u = await waitUiWhere(game.page, (x) => x && x.scene === 'menu', 15000, 'меню после проигрыша');
     await game.input.tap(game.g(u.buttons.almanac.x, u.buttons.almanac.y));
