@@ -342,8 +342,7 @@ function nextFirstBeam(rec, waveTotal = 50) {
   if (last.length < 2 || last.some((w) => w > waveTotal / 2)) return cur;
   const tried = new Set(beams);
   for (let k = 0; k < (rec.beamPlaces ?? 1); k++) if (!tried.has(k)) return k;
-  const mean = (k) => at(k).reduce((a, w) => a + w, 0) / at(k).length;
-  return [...tried].reduce((m, k) => (mean(k) > mean(m) ? k : m));
+  return 0; // проба: все места испробованы — возврат на первое, лучшее по карте
 }
 /**
  * Образец на других картах (вариант Б, решение владельца 5 ноября 2026, сообщение 1, п. 1; правило по графу карты — решение 6 ноября 2026, сообщение 1, п. 1.1): группы — те же, что на «Горле»
