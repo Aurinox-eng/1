@@ -8810,6 +8810,7 @@ async function towersFrost(browser, baseUrl) {
   const run = await entranceRun(context, baseUrl, p, {
     id: 'frost',
     counts: { coccus: 24, slick: 4, giant: 3 },
+    only: true, // вход один: при трёх случайных входах все слизни и гиганты иногда шли мимо башни, и замеров для проверки 3 не было (24 декабря 2026)
     cfg: [...['coccus', 'slick', 'giant'].map((k) => `types.${k}.hp:99999`), ...immune.map((k) => `types.${k}.speedFactor:0.8`)],
     stop: (st, log, tw) => {
       if (firstAt === null && st.freezes >= 1) firstAt = st.elapsed;
