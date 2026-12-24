@@ -2,7 +2,7 @@ import Phaser from 'phaser';
 import { ALMANAC_BEATEN_BY, ALMANAC_TOWERS } from '../almanac';
 import { artImage, bakeCanvasArt, squareBox } from '../art';
 import { putTower } from '../atomArt';
-import { COLOR, putGlow, putMedallion, type Hue } from '../atomParts';
+import { putGlow, putMedallion, type Hue } from '../atomParts';
 import { CONFIG, type BossId, type HardWalls } from '../config';
 import { t, type TextKey } from '../i18n';
 import type { BacteriumKind } from '../objects/Bacterium';
@@ -198,7 +198,6 @@ export class AlmanacScene extends Phaser.Scene {
   }
 
   create(): void {
-    this.cameras.main.setBackgroundColor(COLOR.night);
     // Небо закрывает весь экран: под ним может стоять приостановленная партия
     this.sky = new Sky(this);
     pageTitle(this, W / 2, 38, t('almanacTitle'), 42);

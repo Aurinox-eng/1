@@ -24,14 +24,14 @@ const STARS = 96;
 /** Токи в сосуде: сколько искр, скорость (пикселей мира в секунду, от и до), разброс от середины сосуда. */
 const FLOW = { count: 84, speed: [70, 150], spread: 25 };
 const SPORES = 22;
-/** Места под башни: яркость в покое, при выбранной башне и размах дыхания. */
-const SOCKET = { idle: 0.17, ready: 0.92, beat: 0.2, density: 2.25 };
+/** Места под башни: яркость в покое, при выбранной башне и размах дыхания; половина стороны картинки. */
+const SOCKET = { idle: 0.17, ready: 0.92, beat: 0.2, density: 2.25, half: 32 };
 /** Рана организма (дошла бактерия): сколько секунд светится. */
 const WOUND_SEC = 0.9;
 
 /** Место под башню: тонкое кольцо с четырьмя засечками и слабым светом внутри. */
 function socketArt(scene: Phaser.Scene): string {
-  return bakeCanvasArt(scene, 'look-socket', squareBox(36), (c) => {
+  return bakeCanvasArt(scene, 'look-socket', squareBox(SOCKET.half), (c) => {
     const g = c.createRadialGradient(0, 0, 0, 0, 0, 30);
     g.addColorStop(0, 'rgba(255,255,255,0.26)');
     g.addColorStop(0.55, 'rgba(255,255,255,0.07)');
@@ -141,7 +141,7 @@ export class BattleStage {
           const key = cellKey(c, r);
           if (PATH_TILES.has(key) || BLOCKED_TILES.has(key)) continue;
           const at = tileCenter(c, r);
-          blitter.create((at.x - 36) * SOCKET.density, (at.y - 36) * SOCKET.density).setTint(tint);
+          blitter.create((at.x - SOCKET.half) * SOCKET.density, (at.y - SOCKET.half) * SOCKET.density).setTint(tint);
         }
       rack.add(blitter);
       return blitter;

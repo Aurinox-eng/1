@@ -2157,6 +2157,8 @@ async function runProduction(browser, prodUrl, qaUrl) {
     for (let i = 0; i < 16; i++) for (let j = 0; j < 9; j++) pts.push([(band.x + ((i + 0.5) * band.w) / 16) * k, (band.y + ((j + 0.5) * band.h) / 9) * k]);
     return samplePixels(pg, await pg.screenshot(), pts);
   };
+  // пока картинки загружаются, полоса пустая и тёмная: на сервере загрузка бывает дольше паузы, поэтому ждём, когда в ней появится рисунок
+  const painted = (grid) => grid.filter((c) => c[0] + c[1] + c[2] > 60).length >= grid.length * 0.2;
   const same = (a, b) => a.filter((c, i) => Math.abs(c[0] - b[i][0]) + Math.abs(c[1] - b[i][1]) + Math.abs(c[2] - b[i][2]) <= 24).length;
   const shotAt = async (url, seed) => {
     const ctx = await newDeviceContext(browser, VIEWPORTS.desktop, 'ru');
@@ -2165,7 +2167,11 @@ async function runProduction(browser, prodUrl, qaUrl) {
     watchConsole(pg, p);
     await pg.goto(url, { waitUntil: 'load', timeout: 90000 });
     await sleep(2500);
-    const grid = await gridOf(pg);
+    let grid = await gridOf(pg);
+    for (const started = Date.now(); !painted(grid) && Date.now() - started < 60000; ) {
+      await sleep(500);
+      grid = await gridOf(pg);
+    }
     if (!seed && url.includes('level=10')) await shot(pg, 'production-level10-locked');
     await ctx.close();
     return grid;

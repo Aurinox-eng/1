@@ -621,7 +621,6 @@ export class GameScene extends Phaser.Scene {
     this.overlay = null;
 
     this.input.mouse?.disableContextMenu();
-    this.cameras.main.setBackgroundColor(COLOR.night); // вокруг карты при отдалении: темнее самой карты
 
     // Мир: карта и всё, что на ней. Камера двигает и масштабирует этот контейнер; панель лежит поверх и не двигается.
     // имя — для перечня надписей режима проверки (`src/qaFonts.ts`: надписи мира карты масштабируются вместе с камерой карты)

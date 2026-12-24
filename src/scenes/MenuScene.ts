@@ -53,7 +53,6 @@ export class MenuScene extends Phaser.Scene {
     // музыка меню (план звука 4 декабря 2026, п. 2)
     music.play('menu');
     music.duck(false);
-    this.cameras.main.setBackgroundColor(COLOR.night);
     this.stage = new MenuStage(this);
     this.warmUpBattle();
     // на пределе счёта ДНК — серый, без текста (сообщение 2 от 28 октября 2026, п. 3)

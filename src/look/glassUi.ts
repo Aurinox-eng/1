@@ -1,5 +1,6 @@
 import type Phaser from 'phaser';
 import { artImage, bakeCanvasArt, squareBox, type ArtBox } from '../art';
+import { fillRounded, strokeRounded } from '../ui/rounded';
 import type { Tone } from '../ui/skin';
 
 /** Кнопки, окна и плашки нового образа: тёмное стекло и гель в тонкой золотой оправе, углы скруглены, как у капсулы. Рисуются один раз; размеры — пиксели экрана игры. */
@@ -171,22 +172,22 @@ export function glassFlourish(scene: Phaser.Scene, x: number, y: number, side: n
 export function glassPlate(g: Phaser.GameObjects.Graphics, x: number, y: number, w: number, h: number, cut: number, look: { fill: number; alpha?: number; line?: number; width?: number }): void {
   const { fill, alpha = 1, line, width = 2 } = look;
   const r = Math.min(h / 2, cut * 1.35);
-  g.fillStyle(fill, alpha).fillRoundedRect(x, y, w, h, r);
-  g.fillStyle(0xffffff, 0.05 * alpha).fillRoundedRect(x + 2, y + 2, w - 4, h * 0.44, Math.min(r - 1, h * 0.22));
-  if (line !== undefined) g.lineStyle(Math.max(1.2, width * 0.7), line, 0.8).strokeRoundedRect(x + width / 2, y + width / 2, w - width, h - width, Math.max(1, r - width / 2));
+  fillRounded(g.fillStyle(fill, alpha), x, y, w, h, r);
+  fillRounded(g.fillStyle(0xffffff, 0.05 * alpha), x + 2, y + 2, w - 4, h * 0.44, Math.min(r - 1, h * 0.22));
+  if (line !== undefined) strokeRounded(g.lineStyle(Math.max(1.2, width * 0.7), line, 0.8), x + width / 2, y + width / 2, w - width, h - width, Math.max(1, r - width / 2));
 }
 
 /** Полоса прочности босса: светящийся гель в стеклянной трубке; `marks` — доли, на которых босс меняется. */
 export function drawBossBar(g: Phaser.GameObjects.Graphics, x: number, y: number, w: number, h: number, share: number, color: number, marks: number[]): void {
   const [left, top] = [x - w / 2, y - h / 2];
-  g.fillStyle(color, 0.1).fillRoundedRect(left - 10, top - 10, w + 20, h + 20, h / 2 + 10);
-  g.fillStyle(0x04060f, 0.86).fillRoundedRect(left - 4, top - 4, w + 8, h + 8, h / 2 + 4);
-  g.lineStyle(1.6, 0xffcf8a, 0.75).strokeRoundedRect(left - 4, top - 4, w + 8, h + 8, h / 2 + 4);
+  fillRounded(g.fillStyle(color, 0.1), left - 10, top - 10, w + 20, h + 20, h / 2 + 10);
+  fillRounded(g.fillStyle(0x04060f, 0.86), left - 4, top - 4, w + 8, h + 8, h / 2 + 4);
+  strokeRounded(g.lineStyle(1.6, 0xffcf8a, 0.75), left - 4, top - 4, w + 8, h + 8, h / 2 + 4);
   const fill = Math.max(h, w * share);
   if (share > 0) {
-    g.fillStyle(color, 1).fillRoundedRect(left, top, fill, h, h / 2);
-    g.fillStyle(0xffffff, 0.34).fillRoundedRect(left + 5, top + 2.5, Math.max(2, fill - 10), h * 0.26, h * 0.13);
-    g.fillStyle(0x000000, 0.22).fillRoundedRect(left + 3, top + h * 0.66, Math.max(2, fill - 6), h * 0.3, h * 0.15);
+    fillRounded(g.fillStyle(color, 1), left, top, fill, h, h / 2);
+    fillRounded(g.fillStyle(0xffffff, 0.34), left + 5, top + 2.5, Math.max(2, fill - 10), h * 0.26, h * 0.13);
+    fillRounded(g.fillStyle(0x000000, 0.22), left + 3, top + h * 0.66, Math.max(2, fill - 6), h * 0.3, h * 0.15);
   }
   for (const m of marks) {
     const mx = left + w * m;

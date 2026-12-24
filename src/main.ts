@@ -47,6 +47,7 @@ async function boot(): Promise<void> {
     parent: 'game',
     width: CONFIG.screen.width,
     height: CONFIG.screen.height,
+    // Цвет вокруг карты и под всеми экранами. Сценам свой фон камеры не задавать: это ещё один полный экран закраски каждый кадр
     backgroundColor: COLOR.night,
     scale: {
       // FIT: игровой экран целиком помещается на любом устройстве, пропорции 16:9 сохраняются

@@ -9,6 +9,7 @@ import { COLORS, TEXT_COLORS, BIG_TEXT, SMALL_FONT, fitText, fs } from '../theme
 import { fontOf, TITLE_FONT } from '../look/fonts';
 import { PanelLook, towerIcon } from '../look/panelLook';
 import { cutPlate, drawPlate, GLASS } from './panelArt';
+import { fillRounded, strokeRounded } from './rounded';
 import { buttonImage, roundImage } from './skin';
 import { TowerCard, type CardGeometry, type CardModel } from './TowerCard';
 
@@ -241,7 +242,7 @@ export class Panel {
     scene.add.zone(SPEED_BTN.x, CTRL_Y, SPEED_BTN.r * 2, SPEED_BTN.r * 2).setDepth(D.item + 4).setInteractive({ useHandCursor: true }).on('pointerdown', callbacks.onSpeed);
     round(PAUSE_BTN.x, PAUSE_BTN.r).setDepth(D.item + 1);
     const bars = scene.add.graphics().setDepth(D.item + 2).fillStyle(0xffffff, 1);
-    for (const dx of [-9, 9]) bars.fillRoundedRect(PAUSE_BTN.x + dx - 4, CTRL_Y - 15, 8, 30, this.look ? 4 : 0);
+    for (const dx of [-9, 9]) fillRounded(bars, PAUSE_BTN.x + dx - 4, CTRL_Y - 15, 8, 30, this.look ? 4 : 0);
     // Нажатие кнопки паузы до карты и до «тап по экрану продолжает игру» не доходит (решение владельца 20 октября 2026, сообщение 2, п. 1.3)
     scene.add
       .zone(PAUSE_BTN.x, CTRL_Y, PAUSE_BTN.r * 2, PAUSE_BTN.r * 2)
@@ -281,15 +282,15 @@ export class Panel {
     const by = TOP_H / 2 - 4;
     this.bar.clear();
     if (this.look) {
-      this.bar.fillStyle(0x8fa8ff, 0.2).fillRoundedRect(bx, by + 1, bw, 6, 3);
-      if (progress > 0) this.bar.fillStyle(0xffc862, 1).fillRoundedRect(bx, by + 1, Math.max(6, bw * Math.min(1, progress)), 6, 3);
+      fillRounded(this.bar.fillStyle(0x8fa8ff, 0.2), bx, by + 1, bw, 6, 3);
+      if (progress > 0) fillRounded(this.bar.fillStyle(0xffc862, 1), bx, by + 1, Math.max(6, bw * Math.min(1, progress)), 6, 3);
       return;
     }
-    this.bar.fillStyle(GLASS.well, 1).fillRoundedRect(bx, by, bw, 8, 4);
-    this.bar.lineStyle(1.5, GLASS.bronze, 1).strokeRoundedRect(bx, by, bw, 8, 4);
+    fillRounded(this.bar.fillStyle(GLASS.well, 1), bx, by, bw, 8, 4);
+    strokeRounded(this.bar.lineStyle(1.5, GLASS.bronze, 1), bx, by, bw, 8, 4);
     if (progress > 0) {
       const fw = Math.max(8, bw * Math.min(1, progress));
-      this.bar.fillStyle(GLASS.gold, 1).fillRoundedRect(bx, by, fw, 8, 4);
+      fillRounded(this.bar.fillStyle(GLASS.gold, 1), bx, by, fw, 8, 4);
     }
   }
 
@@ -575,8 +576,8 @@ export class Panel {
     if (max > 0) {
       const trackW = LIST.w;
       const thumb = Math.max(40, (trackW * LIST.w) / (LIST.w + max));
-      this.listTrack.fillStyle(GLASS.dim, 1).fillRoundedRect(LIST.x, H - 6, trackW, 4, 2);
-      this.listTrack.fillStyle(GLASS.gold, 1).fillRoundedRect(LIST.x + ((trackW - thumb) * this.scroll) / max, H - 6, thumb, 4, 2);
+      fillRounded(this.listTrack.fillStyle(GLASS.dim, 1), LIST.x, H - 6, trackW, 4, 2);
+      fillRounded(this.listTrack.fillStyle(GLASS.gold, 1), LIST.x + ((trackW - thumb) * this.scroll) / max, H - 6, thumb, 4, 2);
     }
   }
 
@@ -650,8 +651,8 @@ export class Panel {
       // в новом виде цена стоит ниже, поэтому полоска тоньше и у самого края карточки
       const [x, y, h] = this.look ? [18, CARD.h - 6.5, 3] : [10, CARD.h - 9, 4];
       const w = CARD.w - x * 2;
-      c.need.fillStyle(GLASS.dim, 1).fillRoundedRect(x, y, w, h, h / 2);
-      c.need.fillStyle(0xff6b6b, 1).fillRoundedRect(x, y, Math.max(4, w * share), h, h / 2);
+      fillRounded(c.need.fillStyle(GLASS.dim, 1), x, y, w, h, h / 2);
+      fillRounded(c.need.fillStyle(0xff6b6b, 1), x, y, Math.max(4, w * share), h, h / 2);
     }
   }
 
