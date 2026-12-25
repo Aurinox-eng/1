@@ -2503,11 +2503,12 @@ export class Tower {
     if (this.cfg.targeting === 'freeze') return b.freezable;
     if (this.cfg.targeting === 'trap') return !b.trapped && CONFIG.types[b.kind].trapImmune === 0;
     // «по радиусу», «снайпер» и «по площади» не выбирают цель, которую удар не ранит (жёсткое свойство уровня), вовсе — и когда других целей в зоне нет, выстрела нет; лужа Сиропа ложится и под бегуна, которого ещё не замедлили
-    if (WARD_AWARE.has(this.cfg.targeting)) return !wardBlocks(b, this.stats) && !(this.cfg.targeting === 'snipe' && this.capsuleOnArrival(b));
+    if (WARD_AWARE.has(this.cfg.targeting)) return !wardBlocks(b, this.stats) && !this.capsuleOnArrival(b);
     return true;
   }
 
-  /** Ампула: капсула Матки роя ещё будет держаться, когда снаряд долетит (время полёта — расстояние ÷ скорость снаряда) — цель неуязвима (решение владельца 28 октября 2026, сообщение 1, п. 7.1, находка аудита MASTER-0041). */
+  /** Капсула Матки роя или Каверны ещё будет держаться, когда снаряд долетит (время полёта — расстояние ÷ скорость снаряда): цель неуязвима, выстрел пропал бы впустую
+   *  (решение владельца 28 октября 2026, сообщение 1, п. 7.1, находка аудита MASTER-0041 — для Ампулы; Таблетка и Шипучка — поручение владельца 25 декабря 2026). */
   private capsuleOnArrival(b: Bacterium): boolean {
     if (b.capsuleSec <= 0) return false;
     const speed = this.stats.projectileSpeed;
