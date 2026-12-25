@@ -8,6 +8,9 @@ import type { TowerId } from './Tower';
 import { hasLook } from '../look/battleArt';
 import { ShotLook } from '../look/shots';
 
+/** Снаряд попал, когда до центра цели осталась эта доля её радиуса (по ней же башня считает время полёта, `Tower.flightSec`). */
+export const HIT_SHARE = 0.6;
+
 /** Рамка рисунка снаряда (капля сиропа тянется хвостом влево до −26). */
 const SHOT_BOX = squareBox(28);
 
@@ -90,7 +93,7 @@ export class Projectile {
     const distance = Math.hypot(dx, dy);
     const step = this.speed * dt;
     // «Попал» — когда до центра осталось меньше радиуса бактерии, иначе быстрый снаряд пролетал бы мимо
-    if (distance <= step || distance <= (alive ? this.target.radius * 0.6 : 4)) {
+    if (distance <= step || distance <= (alive ? this.target.radius * HIT_SHARE : 4)) {
       this.x = this.lastX;
       this.y = this.lastY;
       return alive ? 'hit' : 'gone';

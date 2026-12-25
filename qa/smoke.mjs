@@ -120,6 +120,8 @@
  *   resume-tap             «Продолжить» в режиме постройки над свободной клеткой (компьютер ru, телефон en): пауза снята, монеты и башни прежние; контроль — тот же тап без паузы ставит башню
  *   two-tabs               две вкладки одного браузера на экране «Улучшения»: покупка во второй, затем в первой — в сохранении обе, устаревшая вкладка чужое не стирает
  *   colors                 снимки для глаз: делящаяся, бегун, лекарь, спора и лужа Сиропа рядом на одном экране (компьютер ru, телефон en; на компьютере ещё крупно)
+ *   mech-<раздел>          проверка механик (qa/mechanics/): каждая механика проигрывается в живой партии, итог меряется и сверяется с правилом;
+ *                          разделы — таблица MECHANICS в qa/mechanics/run.mjs, все сразу — группа `mechanics` в checks.yml
  * Дополнительно: --only=combat (или любое другое имя из списка) запускает один сценарий; для production нужна свежая
  * `npm run build`, для остальных — `npm run build:qa`.
  *
@@ -166,6 +168,7 @@ import {
   startServer,
   VIEWPORTS,
 } from './lib.mjs';
+import { MECHANICS, runMechanics } from './mechanics/run.mjs';
 
 const args = parseArgs(process.argv.slice(2));
 const tag = args.tag === undefined ? 'latest' : args.tag;
@@ -179,7 +182,7 @@ if (['stage-1', 'stage-1b', 'stage-1b-qa', 'td-1-mockup', 'tmp'].includes(tag)) 
   process.exit(2);
 }
 
-const SCENARIOS = ['desktop-ru', 'phone-ru', 'desktop-en', 'phone-en', 'rules', 'graph', 'combat', 'dash', 'split', 'spore', 'armored', 'intro', 'lose-ru', 'lose-en', 'win-ru', 'win-en', 'towers', 'card', 'merge', 'mutations', 'sell', 'special', 'danger', 'rotate', 'production', 'fullgame', 'locked', 'strip', 'almanac', 'almanac-pause', 'damage-numbers', 'sell-gap', 'restart-button', 'deflation', 'camera-fit', 'colors', 'meta-save', 'meta-dna', 'meta-shop', 'meta-effects', 'tree-effects', 'tree-shop', 'tree-result', 'level-waves', 'progress-save', 'stars', 'menu-flow', 'menu-reset', 'levels-lock', 'step-dps', 'sound', 'sound-events', 'sdk', 'sdk-ads', 'sdk-cloud', 'lose-line', 'attempt-line', 'toast-queue', 'toast-boss', 'keys', 'settings', 'fonts', 'shake', 'bosses', 'level2', 'wards', 'spiral-cap', 'marks', 'menu-exit', 'resume-tap', 'two-tabs', 'treemock', 'faces', 'real-game', 'dna-cap', 'xp', 'names', 'ranks']
+const SCENARIOS = ['desktop-ru', 'phone-ru', 'desktop-en', 'phone-en', 'rules', 'graph', 'combat', 'dash', 'split', 'spore', 'armored', 'intro', 'lose-ru', 'lose-en', 'win-ru', 'win-en', 'towers', 'card', 'merge', 'mutations', 'sell', 'special', 'danger', 'rotate', 'production', 'fullgame', 'locked', 'strip', 'almanac', 'almanac-pause', 'damage-numbers', 'sell-gap', 'restart-button', 'deflation', 'camera-fit', 'colors', 'meta-save', 'meta-dna', 'meta-shop', 'meta-effects', 'tree-effects', 'tree-shop', 'tree-result', 'level-waves', 'progress-save', 'stars', 'menu-flow', 'menu-reset', 'levels-lock', 'step-dps', 'sound', 'sound-events', 'sdk', 'sdk-ads', 'sdk-cloud', 'lose-line', 'attempt-line', 'toast-queue', 'toast-boss', 'keys', 'settings', 'fonts', 'shake', 'bosses', 'level2', 'wards', 'spiral-cap', 'marks', 'menu-exit', 'resume-tap', 'two-tabs', 'treemock', 'faces', 'real-game', 'dna-cap', 'xp', 'names', 'ranks', ...Object.keys(MECHANICS).map((section) => `mech-${section}`)]
 const only = args.only === undefined ? null : String(args.only);
 if (only !== null && !SCENARIOS.includes(only)) {
   console.error(`Неизвестный сценарий --only=${only}. Есть: ${SCENARIOS.join(', ')}`);
@@ -1465,6 +1468,12 @@ function runNames() {
     const pending = [...seen].filter(([n, list]) => list.length > 1 && PLAN_NAMES_PENDING.has(n)).length;
     check(`${p} ${lang}: повторов нет (имён ${seen.size}${lang === 'RU' ? `, с планом глав; повторов плана, ждущих новых имён с листами глав: ${pending}` : ''})`, dups.length === 0, dups.map(([n, list]) => `«${n}»: ${list.join(' | ')}`).join('; '));
   }
+  // решение владельца 24 декабря 2026: в текстах игры нет ни длинных, ни коротких тире, фразы строятся без них; точек с запятой тоже нет
+  const dashed = [...src.matchAll(/^\s+(\w+): (?:'([^']*)'|"([^"]*)"),$/gm)].filter((m) => /[—–;]/.test(m[2] ?? m[3]));
+  check('[тексты игры] нет тире и точек с запятой', dashed.length === 0, dashed.map((m) => `${m[1]}: «${m[2] ?? m[3]}»`).join('; '));
+  // «каждые 20 с всех бактерий» читается как опечатка: внутри фразы секунды пишутся словом (`seconds` в i18n.ts), сокращение остаётся в строках чисел («Пауза 1,5 с»)
+  const cut = [...src.matchAll(/^\s+(\w+): (?:'([^']*)'|"([^"]*)"),$/gm)].filter((m) => /[\d}] [сs] [а-яёa-z]/.test(m[2] ?? m[3]));
+  check('[тексты игры] секунды внутри фразы написаны словом', cut.length === 0, cut.map((m) => `${m[1]}: «${m[2] ?? m[3]}»`).join('; '));
 }
 
 async function runRules(browser, baseUrl) {
@@ -1833,7 +1842,7 @@ async function runLose(browser, baseUrl, lang, deviceKey, full) {
       const flashCap = Math.floor(pageMs / flashGap) + 1;
       check(`${p} красных вспышек ${s.effects.lifeFlashes} из ${s.effects.lifeLosses} потерь жизни: не меньше одной, не больше потерь и не больше ${flashCap} за ${f1(pageMs / 1000)} с страницы (промежуток ${flashGap} мс ≥ 334 мс)`,
         flashGap >= 334 && s.effects.lifeFlashes >= 1 && s.effects.lifeFlashes <= s.effects.lifeLosses && s.effects.lifeFlashes <= flashCap, `вспышек ${s.effects.lifeFlashes}, потерь ${s.effects.lifeLosses}, промежуток ${flashGap}`);
-      // Строка проигрыша: «Больше всего жизней отнял вид: <порода> (<число>)» — без советов, чем бить (решение владельца 16 октября 2026)
+      // Строка проигрыша: «Главный виновник: <порода>. Отнято жизней: <число>» — без советов, чем бить (решение владельца 16 октября 2026)
       const leakTemplate = readI18n('loseLeakOnly')[lang === 'ru' ? 0 : 1];
       const leakRe = new RegExp(`^${leakTemplate.replace(/[.*+?^${}()|[\]\\]/g, '\\$&').replace(/\\\{kind\\\}/, '(.+)').replace(/\\\{n\\\}/, '([\\d.,]+)')}$`);
       const leakLine = (s.endDnaLines || []).find((line) => leakRe.test(line));
@@ -2266,7 +2275,7 @@ async function runProduction(browser, prodUrl, qaUrl) {
  */
 /** Таблица «какие башни бьют бактерию» из src/almanac.ts: { порода: [башни по порядку] }. */
 /**
- * Строка проигрыша «Больше всего жизней отнял вид: <порода> (<число>)» (решение владельца 16 октября 2026: без советов «Бьют: …», механики игрок изучает в альманахе): четыре партии без башен — кокк, палочка,
+ * Строка проигрыша «Главный виновник: <порода>. Отнято жизней: <число>» (слова — 24 декабря 2026; решение владельца 16 октября 2026: без советов «Бьют: …», механики игрок изучает в альманахе): четыре партии без башен — кокк, палочка,
  * бронированная на уровне 1 и бронированная на уровне 3; на обоих языках строка называет породу, число жизней и не содержит названий башен и слов «Бьют»/«Countered by».
  */
 async function runLoseLine(browser, baseUrl) {
@@ -8827,6 +8836,7 @@ async function towersFrost(browser, baseUrl) {
   const run = await entranceRun(context, baseUrl, p, {
     id: 'frost',
     counts: { coccus: 24, slick: 4, giant: 3 },
+    only: true, // вход один: при трёх случайных входах все слизни и гиганты иногда шли мимо башни, и замеров для проверки 3 не было (24 декабря 2026)
     cfg: [...['coccus', 'slick', 'giant'].map((k) => `types.${k}.hp:99999`), ...immune.map((k) => `types.${k}.speedFactor:0.8`)],
     stop: (st, log, tw) => {
       if (firstAt === null && st.freezes >= 1) firstAt = st.elapsed;
@@ -10430,6 +10440,7 @@ async function mutationPass(game, id, o0, o1, main, pool) {
   const [t0, t1] = [S4.mutations[id][0][o0].id, S4.mutations[id][1][o1].id];
   const top = Math.min(S4.levels.length, TEST_TOP); // слияние до высшего уровня проверяют до IV (до VIII — сценарий xp: перебор чисел и опыт)
   const [l0, l1] = S4.mutationLevels;
+  const useless = readI18n('chgNone')[0];
   const picks = []; // все мутации башни по порядку (свои и принесённые)
   let own = 0; // сколько порогов башня закрыла своим выбором
   await growTo(game, id, top, main, pool, async (level, st, carried) => {
@@ -10443,6 +10454,9 @@ async function mutationPass(game, id, o0, o1, main, pool) {
     let bad = statsDiff(tw.stats, expectedStats(id, level, picks));
     note1(`ур.${level} до выбора: числа`, bad.length === 0, bad.join(', '));
     if ((level === l0 || level === l1) && want !== null) {
+      // обоих вариантов у башни ещё нет, поэтому каждый что-то меняет (24 декабря 2026: у 16 мутаций карточка писала «без изменений»)
+      const { changes } = st.ui.card.lines;
+      note1(`ур.${level}: у нового варианта нет строки «${useless}»`, changes.length === 2 && !changes.includes(useless), JSON.stringify(changes));
       const index = want === 0 ? o0 : o1;
       const after = await tapCard(game, 'pick', index);
       picks.push(S4.mutations[id][want][index].id);
@@ -12577,7 +12591,7 @@ async function runTreeResult(browser, baseUrl) {
     ['pillRange', 'радиус Таблетки 200 → 206', 'Pill range 200 → 206'],
     ['pillCheap', 'цена Таблетки 70 → 68', 'Pill price 70 → 68'],
     ['syrupPower', 'лужа Сиропа 7 → 7,6 с', 'Syrup puddle 7 → 7.6 s'],
-    ['syringeRange', 'ширина луча Шприца 20 → 24 px', 'Syringe beam width 20 → 24 px'],
+    ['syringeRange', 'ширина луча Шприца 20 → 24', 'Syringe beam width 20 → 24'],
     ['syringeKey', '', ''],
     ['coins', '', ''],
     ['syringePower', 'урон Шприца 4,5 → 4,8', 'Syringe damage 4.5 → 4.8'],
@@ -12944,16 +12958,25 @@ function readKindTowerParts() {
   return Object.fromEntries([...block.matchAll(/^\s*(\w+): \[(.*)\],?$/gm)].map((m) => [m[1], [...m[2].matchAll(/\['(\w+)', '(\w+)'\]/g)].map((x) => [x[1], x[2]])]));
 }
 const KIND_TOWER_PARTS = readKindTowerParts();
+/** Башни, которые на вид не действуют (AlmanacScene.ts, KIND_IMMUNE): вид → башни. Купленные называются одной фразой: «Холод и Пластырь его не берут.» */
+function readKindImmune() {
+  const src = fs.readFileSync(path.join(ROOT, 'src/scenes/AlmanacScene.ts'), 'utf8');
+  const at = src.indexOf('const KIND_IMMUNE');
+  return Object.fromEntries([...src.slice(at, src.indexOf('};', at)).matchAll(/^\s*(\w+): \[(.*)\],?$/gm)].map((m) => [m[1], [...m[2].matchAll(/'(\w+)'/g)].map((x) => x[1])]));
+}
+const KIND_IMMUNE = readKindImmune();
+/** Перечень имён, как в игре (`joinNames`): «А», «А и Б», «А, Б и В». */
+const joinNames = (names, li) => (names.length <= 1 ? names.join('') : `${names.slice(0, -1).join(', ')} ${readI18n('listAnd')[li]} ${names.at(-1)}`);
 /** Строки жёстких свойств (AlmanacScene.ts, WARD_LINES): вид, ключ, башня, без которой строка не выводится (null — строка башню не называет); все свойства включены на уровне 1. */
 const WARD_NOTES = [['runner', 'almWardRunner', 'syrup'], ['armored', 'almWardArmored', null], ['slick', 'almWardSlick', 'syringe']];
 /** Строка свойства без имени башни, пока башня не куплена (решение владельца 4 ноября 2026, сообщение 2, п. 2.3): у Бегуна до покупки Сиропа — almWardRunnerAny. */
 const WARD_NOTES_NO_TOWER = { almWardRunner: 'almWardRunnerAny' };
-/** Примечание под строкой босса (там же, п. 2.2): Гигантская колония — только когда куплены Шипучка и Шприц. */
-const BOSS_NOTES = { giantColony: ['almBossAreaNote', ['fizz', 'syringe']] };
+/** Боссы последних волн (строка волны 50 каждого уровня в config.ts): под их строкой — примечание `almBossAreaNote`, только когда куплены Шипучка и Шприц. */
+const AREA_BOSS_IDS = new Set([...fs.readFileSync(path.join(ROOT, 'src/config.ts'), 'utf8').matchAll(/boss: '(\w+)'[^\n]*\/\/ 50 /g)].map((m) => m[1]));
 
 /**
  * Строки альманаха, которые должна показать игра (решения владельца 25 октября 2026, сообщение 5, п. 2, и 26 октября 2026, сообщение 1, п. 2): открытая башня — «Название: описание»,
- * открытая бактерия — «Название: особенность. части о купленных башнях» (у кокка — только название) и « | строка свойства», если её башня куплена; босс — «Имя: особенности»;
+ * открытая бактерия — «Название: описание» с предложениями о купленных башнях и « | строка свойства», если её башня куплена; босс — «Имя: описание»;
  * закрытая запись — только «Ещё не встречалось». `open(id)` — открыта ли запись, `owned(tower)` — куплена ли башня.
  */
 /** Башни, на которые аура Витамина не действует (`mutationCaps.auraExcluded` в config.ts, порядок — как в строке Альманаха). */
@@ -12964,20 +12987,21 @@ function almanacRows(tab, li, open = () => true, owned = () => true) {
   return ids.map((id) => {
     if (!open(id)) return closed;
     if (tab === 'bosses') {
-      const note = BOSS_NOTES[id] && BOSS_NOTES[id][1].every((tw) => owned(tw)) ? ` | ${readI18n(BOSS_NOTES[id][0])[li]}` : '';
+      const note = AREA_BOSS_IDS.has(id) && owned('fizz') && owned('syringe') ? ` | ${readI18n('almBossAreaNote')[li]}` : '';
       return `${readI18n(`boss${capId(id)}`)[li]}: ${readI18n(`almBoss${capId(id)}`)[li]}${note}`;
     }
     if (tab === 'towers' && id === 'vitamin') {
       // башни-исключения ауры — только купленные (решение владельца 28 октября 2026, сообщение 2, п. 5.3)
       const names = AURA_EXCLUDED.filter((tw) => tw !== 'vitamin' && owned(tw)).map((tw) => readI18n(`almExcept${capId(tw)}`)[li]);
-      const list = names.length <= 1 ? names.join('') : `${names.slice(0, -1).join(', ')} ${readI18n('listAnd')[li]} ${names.at(-1)}`;
-      return `${readI18n('towerVitamin')[li]}: ${names.length ? readI18n('almTowerVitaminExcept')[li].replace('{list}', list) : readI18n('almTowerVitamin')[li]}`;
+      return `${readI18n('towerVitamin')[li]}: ${names.length ? readI18n('almTowerVitaminExcept')[li].replace('{list}', joinNames(names, li)) : readI18n('almTowerVitamin')[li]}`;
     }
     if (tab === 'towers') return `${readI18n(`tower${capId(id)}`)[li]}: ${readI18n(`almTower${capId(id)}`)[li]}`;
     const name = readI18n(`bacName${capId(id)}`)[li];
-    const parts = [readI18n(`almBac${capId(id)}`)[li], ...(KIND_TOWER_PARTS[id] ?? []).filter(([tw]) => owned(tw)).map(([, key]) => readI18n(key)[li])].filter((x) => x.length > 0);
+    const immune = (KIND_IMMUNE[id] ?? []).filter((tw) => owned(tw)).map((tw) => readI18n(`tower${capId(tw)}`)[li]);
+    const immuneLine = immune.length === 0 ? '' : readI18n(immune.length === 1 ? 'almImmOne' : 'almImmMany')[li].replace('{list}', joinNames(immune, li));
+    const parts = [readI18n(`almBac${capId(id)}`)[li], ...(KIND_TOWER_PARTS[id] ?? []).filter(([tw]) => owned(tw)).map(([, key]) => readI18n(key)[li]), immuneLine].filter((x) => x.length > 0);
     const notes = WARD_NOTES.filter(([kind]) => kind === id).map(([, key, tw]) => (tw === null || owned(tw) ? key : WARD_NOTES_NO_TOWER[key])).filter(Boolean).map((key) => readI18n(key)[li]);
-    return `${parts.length ? `${name}: ${parts.join('. ')}` : name}${notes.map((n) => ` | ${n}`).join('')}`;
+    return `${parts.length ? `${name}: ${parts.join(' ')}` : name}${notes.map((n) => ` | ${n}`).join('')}`;
   });
 }
 /**
@@ -13004,7 +13028,7 @@ const rowsMatch = (texts, rows) => texts.length === rows.length && rows.every((r
 
 /**
  * Строка итога попытки (решение владельца 18 октября 2026, ответ 7; src/attempt.ts): после быстрого проигрыша на уровне 1 строка начинается с «ТПБ <версия> | У1 | п.1 | гибель N/30 | жизни 0/M»,
- * содержит поля скорости, времени, башен, решений, ДНК, улучшений на старте («вход damage 2») и покупок с прошлой попытки («—»); сохранение версии 3 читается и записывается версией 4
+ * содержит поля скорости, времени, башен, решений, ДНК, улучшений на старте («вход damage 2») и покупок с прошлой попытки («нет»); сохранение версии 3 читается и записывается версией 4
  * со счётчиком попыток 1 и строкой в журнале; «Скопировать итог» внутри экрана, не налезает на кнопки конца уровня, кладёт в буфер ту же строку; после «Заново» и второго проигрыша — «п.2», в журнале две строки.
  */
 async function runAttemptLine(browser, baseUrl) {
@@ -13024,7 +13048,7 @@ async function runAttemptLine(browser, baseUrl) {
   const head = /^ТПБ [0-9a-z]{3,12} \| У1 \| п\.1 \| гибель (\d+)\/(\d+) \| жизни 0\/1 \| /.exec(line);
   check(`${p} начало строки: версия, уровень 1, попытка 1, «гибель N/30», «жизни 0/1» — «${line.slice(0, 70)}…»`, Boolean(head) && Number(head[1]) === s.wave && Number(head[2]) === 30, line);
   const fields = line.split(' | ');
-  const want = [/^ск ×\d+ \d+ %/, /^\d+:\d\d$/, /^башни /, /^слияний \d+, модификаций \d+, постройки \d+, продажи \d+$/, /^ДНК \+\d+$/, /^вход damage 2$/, /^куплено после прошлой: —$/];
+  const want = [/^ск ×\d+ \d+ %/, /^\d+:\d\d$/, /^башни /, /^слияний \d+, модификаций \d+, постройки \d+, продажи \d+$/, /^ДНК \+\d+$/, /^вход damage 2$/, /^куплено после прошлой: нет$/];
   for (const re of want) check(`${p} есть поле ${re}`, fields.some((f) => re.test(f)), JSON.stringify(fields));
   check(`${p} строка — одна, поля через « | », без переводов строки (${fields.length} полей)`, !line.includes('\n') && fields.length >= 12, String(fields.length));
   let meta = await readMeta();
@@ -13299,18 +13323,16 @@ async function runAlmanac(browser, baseUrl) {
     const slickFlags = ['slowImmune', 'freezeImmune', 'trapImmune'].map((k) => new RegExp(`${k}: 1\\b`).test(slick));
     check(`${p} в config.ts Слизень не берут Сироп, Холод и Пластырь (slowImmune, freezeImmune, trapImmune = 1)`, slickFlags.every(Boolean), JSON.stringify(slickFlags));
     // (решение владельца 26 октября 2026, сообщение 1, п. 2.1) «на него не действует» — частями, каждая называет свою башню и выводится, только если башня куплена:
-    // в AlmanacScene.ts (KIND_TOWER_PARTS) у Слизня, Прыгуна и Гиганта есть часть на каждую башню, которой не даёт действовать флаг config.ts
+    // в AlmanacScene.ts (KIND_TOWER_PARTS и KIND_IMMUNE) у Слизня, Прыгуна и Гиганта названа каждая башня, которой не даёт действовать флаг config.ts
     const flagsOf = (kind) => {
       const row = new RegExp(`\\n\\s*${kind}: \\{[^}]*\\}`).exec(cfgSrc)?.[0] ?? '';
       return Object.fromEntries(['slowImmune', 'freezeImmune', 'trapImmune'].map((k) => [k, new RegExp(`${k}: 1\\b`).test(row)]));
     };
-    const almSrc2 = fs.readFileSync(path.join(ROOT, 'src/scenes/AlmanacScene.ts'), 'utf8');
     const towerOfFlag = { slowImmune: 'syrup', freezeImmune: 'frost', trapImmune: 'patch' };
     for (const kind of ['slick', 'leaper', 'giant']) {
-      const parts = new RegExp(`^\\s*${kind}: \\[(.*)\\],?$`, 'm').exec(almSrc2.slice(almSrc2.indexOf('KIND_TOWER_PARTS')))?.[1] ?? '';
-      const towers = [...parts.matchAll(/\['(\w+)', '\w+'\]/g)].map((m) => m[1]);
+      const towers = [...(KIND_TOWER_PARTS[kind] ?? []).map(([tw]) => tw), ...(KIND_IMMUNE[kind] ?? [])];
       const need = Object.entries(flagsOf(kind)).filter(([, on]) => on).map(([k]) => towerOfFlag[k]);
-      check(`${p} у ${kind} есть часть описания на каждую башню, которая на него не действует (${need.join(', ')}): ${towers.join(', ')}`, need.length > 0 && need.every((tw) => towers.includes(tw)), parts);
+      check(`${p} у ${kind} есть часть описания на каждую башню, которая на него не действует (${need.join(', ')}): ${towers.join(', ')}`, need.length > 0 && need.every((tw) => towers.includes(tw)), towers.join(', '));
     }
     // записи в обе стороны: если бактерия есть в «сильна против» башни, башня есть в «бьют» бактерии (по 2.3 предложений — для Гиганта и Выводка)
     for (const [tower, kind] of [['syrup', 'giant'], ['antibiotic', 'giant'], ['patch', 'brood']]) {
@@ -13859,6 +13881,9 @@ try {
   if (wants('menu-exit')) await safe('[выход в меню]', () => runMenuExit(browser, qaServer.url));
   if (wants('resume-tap')) await safe('[«Продолжить» в режиме постройки]', () => runResumeTap(browser, qaServer.url));
   if (wants('two-tabs')) await safe('[две вкладки]', () => runTwoTabs(browser, qaServer.url));
+  for (const section of Object.keys(MECHANICS)) {
+    if (wants(`mech-${section}`)) await safe(`[механики: ${MECHANICS[section]}]`, () => runMechanics(browser, qaServer.url, section, { check, watchConsole, shotsDir }));
+  }
 } catch (error) {
   crashed = error;
   check('Проверка дошла до конца', false, error.message);

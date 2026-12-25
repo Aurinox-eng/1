@@ -54,14 +54,14 @@ function clock(sec: number): string {
 
 export function attemptLine(r: AttemptRecord): string {
   const fields: string[] = [t('attemptBuild', { v: buildVersion() }), t('attemptLevel', { n: r.level }), t('attemptNo', { n: r.attempt })];
-  fields.push(r.won ? t('attemptWon', { stars: '★'.repeat(r.stars) || '—' }) : r.unfinished ? t('attemptUnfinished', { w: r.wave, total: r.waveTotal }) : t(r.exit ? 'attemptExit' : 'attemptLost', { w: r.wave, total: r.waveTotal }));
+  fields.push(r.won ? t('attemptWon', { stars: '★'.repeat(r.stars) || '0 ★' }) : r.unfinished ? t('attemptUnfinished', { w: r.wave, total: r.waveTotal }) : t(r.exit ? 'attemptExit' : 'attemptLost', { w: r.wave, total: r.waveTotal }));
   fields.push(t('attemptLives', { left: Math.max(0, Math.round(r.livesLeft)), max: r.livesMax }));
   const totalSec = Object.values(r.speedSec).reduce((a, b) => a + b, 0);
   const parts = Object.entries(r.speedSec)
     .filter(([, sec]) => sec > 0)
     .sort(([a], [b]) => Number(a) - Number(b))
     .map(([speed, sec]) => `×${speed} ${Math.round((sec / Math.max(1e-9, totalSec)) * 100)} %`);
-  fields.push(t('attemptSpeed', { parts: parts.join(' ') || '—' }));
+  fields.push(t('attemptSpeed', { parts: parts.join(' ') || t('attemptNone') }));
   fields.push(clock(r.elapsedSec));
   // башни: вид, число, сколько каждого уровня — «Таблетка 9 (ур. 1×3, 2×4, 3×2)»
   const byKind = new Map<TowerId, number[]>();
@@ -75,14 +75,14 @@ export function attemptLine(r: AttemptRecord): string {
     const lv = levels.map((k, i) => (k > 0 ? `${i + 1}×${k}` : '')).filter(Boolean).join(', ');
     return `${t(`tower${cap(id)}` as TextKey)} ${n} (${t('attemptTowerLevels', { list: lv })})`;
   });
-  fields.push(t('attemptTowers', { list: towers.join(' ') || '—' }));
+  fields.push(t('attemptTowers', { list: towers.join(' ') || t('attemptNone') }));
   fields.push(t('attemptActions', { m: r.merges, u: r.mutations, b: r.builds, s: r.sells }));
   if (r.coinsAtWave.length > 0) {
-    fields.push(t('attemptCoins', { waves: r.coinsAtWave.map(([w]) => w).join('/'), values: r.coinsAtWave.map(([, c]) => (c === null ? '—' : String(Math.floor(c)))).join('/') }));
+    fields.push(t('attemptCoins', { waves: r.coinsAtWave.map(([w]) => w).join('/'), values: r.coinsAtWave.map(([, c]) => (c === null ? t('attemptNone') : String(Math.floor(c)))).join('/') }));
   }
   fields.push(t('attemptDna', { n: r.dna }));
-  fields.push(t('attemptEntry', { list: r.entry.map(([id, n]) => `${id} ${n}`).join(', ') || '—' }));
-  fields.push(t('attemptBought', { list: r.bought.map(([id, n]) => `${id} +${n}`).join(', ') || '—' }));
+  fields.push(t('attemptEntry', { list: r.entry.map(([id, n]) => `${id} ${n}`).join(', ') || t('attemptNone') }));
+  fields.push(t('attemptBought', { list: r.bought.map(([id, n]) => `${id} +${n}`).join(', ') || t('attemptNone') }));
   return fields.join(SEP);
 }
 
