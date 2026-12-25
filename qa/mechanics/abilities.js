@@ -239,6 +239,35 @@
     const two = k.s.shots;
     k.run(4);
     k.same('две башни у одной бактерии: луж', k.s.shots - two, 1);
+    /** Одна башня пролила лужу, рядом поставили другую: какие лужи лежат через секунду после её броска. */
+    const after = (first, second) => {
+      k.clear();
+      k.tower('syrup', X, Y, first);
+      k.dummy(X + 100, Y);
+      k.until(() => k.s.puddles.length > 0, 5);
+      k.tower('syrup', X, Y + 40, second);
+      k.run(1);
+      return k.s.puddles.map((p) => Math.round(p.radius)).join(' ');
+    };
+    const wide = (level) => Math.round(c.towers.syrup.puddleRadius * c.towerLevels[level - 1].reachMul);
+    k.same('на лужу I уровня легла лужа IV: радиусы луж', after({}, { level: 4 }), `${wide(4)}`);
+    k.same('на лужу IV уровня I не льёт: радиусы луж', after({ level: 4 }, {}), `${wide(4)}`);
+  });
+
+  test(section, `${mut('syrupTwin')} и ${keyNode('syrup')}: место второй лужи`, (k) => {
+    /** Где лежат лужи одного броска по стоящей бактерии, пикселей впереди неё (меньше нуля — позади). */
+    const spots = (opts) => {
+      k.clear();
+      const b = k.dummy(X + 100, Y);
+      const t = k.tower('syrup', X, Y, opts);
+      k.until(() => k.s.puddles.length >= t.stats.puddleCount, 3);
+      return { ahead: k.s.puddles.map((p) => b.x - p.x).sort((p, q) => q - p), radius: t.stats.puddleRadius };
+    };
+    const rows = (what, { ahead, radius }) => k.all(what, { луж: [ahead.length, 2], 'первая впереди бактерии на': [ahead[0], c.towers.syrup.puddleLeadPx, 0, 1], 'вторая за первой на': [ahead[0] - ahead[1], radius * 1.6, 0, 1] });
+    k.start({ level: 15 });
+    rows(`IV уровень, ${mut('syrupTwin')}`, spots({ level: 4, picks: ['syrupTwin'] }));
+    k.start({ level: 15, tree: own('syrup') });
+    rows(`I уровень, ${keyNode('syrup')}`, spots({}));
   });
 
   test(section, `${mut('syrupCaustic')} лужа и ${keyNode('syrup')}`, (k) => {
@@ -925,18 +954,19 @@
     for (const [who, gaps] of [['одна', [1]], ['группа из 10', uneven(10, 0.5)], ['поток из 120', uneven(120, 1.2)]]) {
       for (const level of [1, 4, 8]) {
         k.start({ level: 15 });
-        const row = [`без покупок ${k.show(pass({ level }, gaps))}`];
-        if (level > 1) row.push(`${mut('syrupTwin')} ${k.show(pass({ level, picks: ['syrupTwin'] }, gaps))}`);
+        const plain = pass({ level }, gaps);
+        const row = [];
+        if (level > 1) row.push([mut('syrupTwin'), pass({ level, picks: ['syrupTwin'] }, gaps)]);
         k.start({ level: 15, tree: { syrupKey: 1 } });
-        row.push(`${k.name('upg', 'syrupKey')} ${k.show(pass({ level }, gaps))}`);
-        k.open(`${who}, уровень ${level}`, row.join('; '));
+        row.push([`«${k.name('upg', 'syrupKey')}»`, pass({ level }, gaps)]);
+        k.yes(`${who}, уровень ${level}: со второй каплей дольше`, row.every(([, sec]) => sec > plain), [['без неё', plain], ...row].map(([name, sec]) => `${name} ${k.show(sec)}`).join('; '));
       }
     }
   });
 
   test(section, 'Слияние, модификация, ранг и покупка в древе не ухудшают башню', (k) => {
     const SEC = 60;
-    const HALF = 600; // поток идёт от X + HALF до X − HALF: внутри умещаются и обе лужи Сиропа впереди первой бактерии, и взрыв у края радиуса
+    const HALF = 600; // поток идёт от X + HALF до X − HALF: внутри умещаются и лужи Сиропа, и взрыв у края радиуса
     const GAPS = [0.9, 1.5, 1.1, 1.3]; // секунд между бактериями: неровно, чтобы поток не попадал в такт паузе башни
     const LESS = 0.95; // выстрелы не поспевают ровно к каждой бактерии: до 5 % — не потеря
     /** Польза башни в потоке: полученный бактериями урон × сколько их в среднем не пропущено дальше. Рядом стоит Таблетка IV, поэтому видны и прибавки соседям. */
@@ -965,15 +995,8 @@
     };
     const steps = [1, 2, 3, 4, 5, 6, 7, 8];
     const some = [1, 4, 6, 8];
-    /** Находка, о которой решает владелец (опыт выше): вторая капля Сиропа не ложится. */
-    const WAITING = new Set(['syrupTwin', 'syrupKey']);
-    /** Строка: во сколько раз изменилась польза на каждом шаге; меньше LESS — башня стала хуже; `source` — модификация или узел. */
-    const compare = (id, what, ratios, source) => {
-      const text = ratios.map((r) => k.show(r)).join('; ');
-      const ok = ratios.every((r) => r >= LESS);
-      if (WAITING.has(source)) k.open(`${tower(id)}: ${what}`, text);
-      else k.yes(`${tower(id)}: ${what}`, ok, text);
-    };
+    /** Строка: во сколько раз изменилась польза на каждом шаге; меньше LESS — башня стала хуже. */
+    const compare = (id, what, ratios) => k.yes(`${tower(id)}: ${what}`, ratios.every((r) => r >= LESS), ratios.map((r) => k.show(r)).join('; '));
     for (const id of Object.keys(c.towers)) {
       if (c.towers[id].targeting === 'income') continue; // доход Пробиотика — раздел «монеты»
       k.start({ level: 15 });
@@ -981,11 +1004,11 @@
       compare(id, 'слияние, уровни II–VIII к прошлому', plain.slice(1).map((w, i) => w / plain[i]));
       const ranks = steps.map((rank) => worth(id, { level: 4, rank }));
       compare(id, 'на IV уровне ранги ★1–★8 к прошлому', ranks.map((w, i) => w / (i ? ranks[i - 1] : plain[3])));
-      for (const { id: m } of c.mutations[id].flat()) compare(id, `на IV уровне ${mut(m)} к башне без модификаций`, [worth(id, { level: 4, picks: [m] }) / plain[3]], m);
+      for (const { id: m } of c.mutations[id].flat()) compare(id, `на IV уровне ${mut(m)} к башне без модификаций`, [worth(id, { level: 4, picks: [m] }) / plain[3]]);
       for (const [node, u] of Object.entries(c.meta.upgrades)) {
         if (u.branch !== id || u.effect === 'price' || u.effect === 'link') continue;
         k.start({ level: 15, tree: { [node]: u.prices.length } });
-        compare(id, `узел «${k.name('upg', node)}» куплен весь, уровни I, IV, VI, VIII`, some.map((level) => worth(id, { level }) / plain[level - 1]), node);
+        compare(id, `узел «${k.name('upg', node)}» куплен весь, уровни I, IV, VI, VIII`, some.map((level) => worth(id, { level }) / plain[level - 1]));
       }
     }
   });

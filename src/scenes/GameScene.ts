@@ -1441,15 +1441,9 @@ export class GameScene extends Phaser.Scene {
       }
     } else if (st.targeting === 'puddle') {
       const puddle = { radius: st.puddleRadius, seconds: st.puddleSec, slowFactor: st.slowFactor, slowSec: st.slowSec, poison: st.poisonPerSec };
-      let launched = 0;
-      for (let k = 0; k < st.puddleCount; k++) {
-        const spot = this.puddleSpot(tower, target, st.puddleLeadPx + k * st.puddleRadius * 1.6);
-        const taken = (x: number, y: number): boolean => Math.hypot(x - spot.x, y - spot.y) < st.puddleRadius * 0.8;
-        if (this.puddles.some((p) => taken(p.x, p.y)) || this.groundShots.some((shot) => taken(shot.tx, shot.ty))) continue;
-        this.groundShots.push(new GroundShot(this, this.projectileLayer, muzzleX, muzzleY, spot.x, spot.y, st.projectileSpeed, puddle));
-        launched++;
-      }
-      if (launched === 0) return false;
+      const spots = this.puddleSpots(tower, target, puddle);
+      if (spots.length === 0) return false;
+      for (const { x, y } of spots) this.groundShots.push(new GroundShot(this, this.projectileLayer, muzzleX, muzzleY, x, y, st.projectileSpeed, puddle));
     } else if (st.targeting === 'beam') {
       this.bursts.push({ tower, left: st.beamPulses, timer: 0, index: 0 });
     } else {
@@ -1478,14 +1472,25 @@ export class GameScene extends Phaser.Scene {
     return Math.min(CONFIG.mutationCaps.refreezeSec, Math.max(st.cooldownMs / 1000 / conditionTowerSpeedMul() - ice, ice));
   }
 
-  /** Куда класть лужу: на дорожке впереди бактерии на `lead` пикселей, но так, чтобы место было в радиусе башни (если дальше — ближе к бактерии). */
-  private puddleSpot(tower: Tower, target: Bacterium, lead: number): { x: number; y: number } {
-    const { range, puddleRadius } = tower.stats;
-    for (let d = lead; d > 0; d -= 20) {
-      const p = target.pointAhead(d);
-      if (Math.hypot(p.x - tower.x, p.y - tower.y) <= range + puddleRadius * 0.5) return p;
+  /**
+   * Куда ложатся лужи одного броска. Первая — на дорожке впереди бактерии на `puddleLeadPx` пикселей, но в радиусе башни (если дальше — ближе к бактерии), остальные — встык за ней,
+   * навстречу идущим следом: впереди первой они высыхали бы раньше, чем до них дойдут. Место, где лужа уже лежит или летит, пропускается, если новая не сильнее.
+   */
+  private puddleSpots(tower: Tower, target: Bacterium, puddle: GroundShot['puddle']): { x: number; y: number }[] {
+    const { range, puddleRadius, puddleLeadPx, puddleCount } = tower.stats;
+    type Spot = { x: number; y: number };
+    const near = (a: Spot, b: Spot): boolean => Math.hypot(a.x - b.x, a.y - b.y) < puddleRadius * 0.8;
+    const reached = (p: Spot): boolean => Math.hypot(p.x - tower.x, p.y - tower.y) <= range + puddleRadius * 0.5;
+    let lead = puddleLeadPx;
+    while (lead > 0 && !reached(target.pointAhead(lead))) lead = Math.max(0, lead - 20);
+    const lying: Spot[] = [...this.puddles.filter((p) => !p.weakerThan(puddle)), ...this.groundShots.map((shot) => ({ x: shot.tx, y: shot.ty }))];
+    const spots: Spot[] = [];
+    for (let k = 0; k < puddleCount; k++) {
+      const spot = target.pointAhead(lead - k * puddleRadius * 1.6);
+      if ((k > 0 && !reached(spot)) || [...lying, ...spots].some((p) => near(p, spot))) continue;
+      spots.push(spot);
     }
-    return { x: target.x, y: target.y };
+    return spots;
   }
 
   private updateProjectiles(dt: number): void {
@@ -1523,7 +1528,13 @@ export class GameScene extends Phaser.Scene {
       const cell = ACID_TILES.size > 0 ? worldToCell(shot.tx, shot.ty) : null;
       const acidMul = cell && ACID_TILES.has(cellKey(cell[0], cell[1])) ? CONFIG.acid.puddleSecMul : 1;
       const seconds = shot.puddle.seconds * conditionPuddleSecMul() * acidMul;
-      this.puddles.push(new Puddle(this, this.puddleLayer, shot.tx, shot.ty, radius, seconds, slowFactor, slowSec, poison));
+      // сильная лужа ложится вместо слабой
+      this.puddles = this.puddles.filter((p) => {
+        if (Math.hypot(p.x - shot.tx, p.y - shot.ty) >= radius * 0.8 || !p.weakerThan(shot.puddle)) return true;
+        p.destroy();
+        return false;
+      });
+      this.puddles.push(new Puddle(this, this.puddleLayer, shot.tx, shot.ty, radius, seconds, slowFactor, slowSec, poison, shot.puddle.seconds));
       this.effects.splat(shot.tx, shot.ty, radius);
       sfx.splash();
       shot.destroy();
