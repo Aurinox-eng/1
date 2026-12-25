@@ -523,18 +523,35 @@
 
   test(section, `${tower('frost')}: лёд`, (k) => {
     k.start({ level: 15 });
-    const { refreezeSec } = c.mutationCaps;
     k.clear();
     k.tower('frost');
     const foes = [k.dummy(X + 100, Y), k.dummy(X - 100, Y), k.dummy(X, Y + 100), k.dummy(X + 300, Y)];
     k.run(0.1);
     k.same('замёрзли все в радиусе, дальняя нет', foes.map((b) => (b.frozen ? 'да' : 'нет')).join(' '), 'да да да нет');
-    // VI уровень с «Частым холодом»: пауза 4,2 с, лёд 3 с — но та же бактерия снова замерзает только через 3 с после оттаивания
+    // VI уровень с «Частым холодом»: пауза 4,2 с, лёд — её половина, столько же после него бактерия не замерзает: каждый удар снова её берёт
     k.clear();
     k.tower('frost', X, Y, { level: 6, picks: ['frostFrequent'] });
-    k.dummy(X + 100, Y);
-    const ice = c.mutationCaps.freezeShareOfCooldown * (c.towers.frost.cooldownMs / 1000) * c.towers.frost.minCooldownMul;
-    k.same('между заморозками одной бактерии, с', k.pause(() => k.s.freezes, { n: 3 }), ice + refreezeSec, 0, 0.05);
+    const b = k.dummy(X + 100, Y);
+    const pause = (c.towers.frost.cooldownMs / 1000) * c.towers.frost.minCooldownMul * spec('frost', 'frostFrequent').cooldownMul;
+    k.same('между заморозками одной бактерии, с', k.pause(() => k.s.freezes, { n: 3 }), pause, 0, 0.05);
+    k.until(() => !b.frozen, pause);
+    k.until(() => b.frozen, pause);
+    k.same('лёд, с', lasts(k, () => b.frozen), pause * c.mutationCaps.freezeShareOfCooldown, 0, 0.05);
+    /** Одна заморозка: сколько секунд бактерия стоит (ice) и сколько после этого не замерзает (gap). */
+    const once = (opts) => {
+      k.clear();
+      const t = k.tower('frost', X, Y, opts);
+      const foe = k.dummy(X + 100, Y);
+      k.until(() => foe.frozen, 1);
+      t.disable(1e3);
+      return { ice: lasts(k, () => foe.frozen), gap: lasts(k, () => !foe.freezable) };
+    };
+    const { refreezeSec } = c.mutationCaps;
+    const short = once({});
+    k.same('после короткого льда не замерзает столько же, с', short.gap, short.ice, 0, 0.1);
+    const long = once({ level: 5, picks: ['frostDeep'] });
+    k.yes(`лёд V уровня с ${mut('frostDeep')} длиннее ${refreezeSec} с`, long.ice > refreezeSec, k.show(long.ice));
+    k.same('после длинного льда не замерзает, с', long.gap, refreezeSec, 0, 0.1);
   });
 
   test(section, `${mut('frostLong')}, ${keyNode('frost')}, ★8 ${tower('frost')}`, (k) => {
@@ -861,12 +878,17 @@
       });
       return done.reduce((a, b) => a + b, 0) / done.length;
     };
-    const list = (levels, picks = []) => levels.map((level) => k.show(ice({ level, picks }))).join('; ');
+    const steps = [1, 2, 3, 4, 5, 6, 7, 8];
+    const list = (levels, picks = []) => levels.map((level) => ice({ level, picks }));
+    /** Ни один шаг не отнимает лёд: `got` не меньше `base` (5 % — удар не всегда приходится на самый вход в круг). */
+    const keeps = (what, got, base) => k.yes(what, got.every((sec, i) => sec >= base[i] * 0.95), got.map((sec) => k.show(sec)).join('; '));
     k.start({ level: 15 });
-    k.open('уровни I–VIII без покупок', list([1, 2, 3, 4, 5, 6, 7, 8]));
-    k.open(`уровни IV–VIII, модификация ${mut('frostFrequent')}`, list([4, 5, 6, 7, 8], ['frostFrequent']));
+    const plain = list(steps);
+    keeps('слияние, уровни I–VIII без покупок: не меньше прошлого', plain, [0, ...plain]);
+    const high = steps.slice(3);
+    keeps(`уровни IV–VIII, модификация ${mut('frostFrequent')}: не меньше, чем без неё`, list(high, ['frostFrequent']), plain.slice(3));
     k.start({ level: 15, tree: { frostRate: c.meta.upgrades.frostRate.prices.length } });
-    k.open(`уровни I–VIII, узел «${k.name('upg', 'frostRate')}» куплен весь`, list([1, 2, 3, 4, 5, 6, 7, 8]));
+    keeps(`уровни I–VIII, узел «${k.name('upg', 'frostRate')}» куплен весь: не меньше, чем без него`, list(steps), plain);
   });
 
   test(section, 'Вторая капля Сиропа: сколько секунд бактерия идёт мимо башни', (k) => {
@@ -934,13 +956,13 @@
     };
     const steps = [1, 2, 3, 4, 5, 6, 7, 8];
     const some = [1, 4, 6, 8];
-    /** Находки, о которых решает владелец (опыты выше): Холод бьёт через раз, вторая капля Сиропа не ложится. */
-    const WAITING = new Set(['frost', 'syrupTwin', 'syrupKey']);
-    /** Строка: во сколько раз изменилась польза на каждом шаге; меньше LESS — башня стала хуже. `what` — башня, модификация или узел, которые сравниваем. */
-    const compare = (id, what, ratios, source = id) => {
+    /** Находка, о которой решает владелец (опыт выше): вторая капля Сиропа не ложится. */
+    const WAITING = new Set(['syrupTwin', 'syrupKey']);
+    /** Строка: во сколько раз изменилась польза на каждом шаге; меньше LESS — башня стала хуже; `source` — модификация или узел. */
+    const compare = (id, what, ratios, source) => {
       const text = ratios.map((r) => k.show(r)).join('; ');
       const ok = ratios.every((r) => r >= LESS);
-      if (WAITING.has(source) || WAITING.has(id)) k.open(`${tower(id)}: ${what}`, text);
+      if (WAITING.has(source)) k.open(`${tower(id)}: ${what}`, text);
       else k.yes(`${tower(id)}: ${what}`, ok, text);
     };
     for (const id of Object.keys(c.towers)) {

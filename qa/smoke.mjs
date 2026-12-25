@@ -9807,8 +9807,8 @@ function expectedStats(id, level, picks) {
   const mutTrapDps = mutTrap * mutRate * (1 + extraTargets);
   if (mutTrapDps > CAPS.dpsMul) s.trapDps *= CAPS.dpsMul / mutTrapDps;
   if (s.slowFactor < 1) s.slowFactor = Math.max(MIN_SLOW_FACTOR, s.slowFactor);
-  // предел заморозки — от паузы уровня без мутаций (MASTER-0009)
-  if (s.freezeSec > 0) s.freezeSec = Math.min(s.freezeSec, ((b.cooldownMs * Math.max(lv.cooldownMul, base.minCooldownMul ?? 0)) / 1000) * CAPS.freezeShareOfCooldown);
+  // предел заморозки — доля действующей паузы башни
+  if (s.freezeSec > 0) s.freezeSec = Math.min(s.freezeSec, (s.cooldownMs / 1000) * CAPS.freezeShareOfCooldown);
   if ((base.auraMul ?? 1) < 1) {
     const raw = base.auraMul - base.auraStep * (level - 1); // 1-й уровень — auraMul, дальше на auraStep меньше (улучшений вне партии в этих проверках нет)
     s.auraMul = Math.min(1, Math.max(MIN_AURA_MUL, 1 - (1 - raw) * auraBonus));
