@@ -42,7 +42,9 @@ function paintRound(c: Pen, d: number, r: number): void {
 }
 
 /** Белые концы кнопки волны, пикселей: между ними надпись. */
-export const WAVE_CAP = 13;
+const WAVE_CAP = 8;
+/** На столько картинка кнопки шире места нажатия, пикселей: строки «Начать волну» и «Монеты +905» стоят без сжатия (не мельче 21 px). */
+export const WAVE_EXTRA = 6;
 
 /** Кнопка волны — капсула меню плоским рисунком: белые концы, золотые пояски, цветная середина. */
 function paintCapsule(c: Pen, d: number, w: number, h: number): void {

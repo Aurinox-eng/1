@@ -7,7 +7,7 @@ import { settings } from '../settings';
 import { towerPrice } from '../towerStats';
 import { COLORS, TEXT_COLORS, BIG_TEXT, SMALL_FONT, fitText, fs } from '../theme';
 import { fontOf, TITLE_FONT } from '../look/fonts';
-import { PanelLook, towerIcon, WAVE_CAP } from '../look/panelLook';
+import { PanelLook, towerIcon, WAVE_EXTRA } from '../look/panelLook';
 import { cutPlate, drawPlate, GLASS } from './panelArt';
 import { fillRounded, strokeRounded } from './rounded';
 import { buttonImage, roundImage } from './skin';
@@ -220,10 +220,9 @@ export class Panel {
 
     // ---- «Начать волну» (видна, пока идёт отсчёт до волны), скорость и пауза — правая часть панели, на месте всегда
     const wy = CTRL_Y;
-    const wavePlate = this.look?.wave(WAVE_BTN.x + WAVE_BTN.w / 2, wy, WAVE_BTN.w, WAVE_BTN.h - 22) ?? [buttonImage(scene, { x: WAVE_BTN.x + WAVE_BTN.w / 2, y: wy, w: WAVE_BTN.w, h: WAVE_BTN.h }, 'wave', false)];
+    const wavePlate = this.look?.wave(WAVE_BTN.x + WAVE_BTN.w / 2, wy, WAVE_BTN.w + WAVE_EXTRA, WAVE_BTN.h - 22) ?? [buttonImage(scene, { x: WAVE_BTN.x + WAVE_BTN.w / 2, y: wy, w: WAVE_BTN.w, h: WAVE_BTN.h }, 'wave', false)];
     for (const plate of wavePlate) this.waveBtnItems.push(plate.setDepth(D.item + 1));
-    this.waveBtnLabel = this.text(WAVE_BTN.x + WAVE_BTN.w / 2, wy - 12, t('startWave'), fs(19, 22));
-    if (this.look) this.waveBtnLabel.setScale(Math.min(1, (WAVE_BTN.w - WAVE_CAP * 2 - 10) / this.waveBtnLabel.width));
+    this.waveBtnLabel = this.text(WAVE_BTN.x + WAVE_BTN.w / 2, wy - 12, t('startWave'), this.look ? SMALL_FONT : fs(19, 22));
     this.waveBtnBonus = this.text(WAVE_BTN.x + WAVE_BTN.w / 2, wy + 16, '', SMALL_FONT, TEXT_COLORS.accent);
     this.waveBtnItems.push(this.waveBtnLabel, this.waveBtnBonus);
     this.waveBtnItems.push(
@@ -236,7 +235,7 @@ export class Panel {
         }),
     );
     this.setWaveButton(false, 0);
-    const round = (x: number, r: number): Phaser.GameObjects.Image => this.look?.round(x, CTRL_Y, r * 2 + 6) ?? roundImage(scene, r).setPosition(x, CTRL_Y);
+    const round = (x: number, r: number): Phaser.GameObjects.Image => this.look?.round(x, CTRL_Y, r * 2 + 2) ?? roundImage(scene, r).setPosition(x, CTRL_Y);
     round(SPEED_BTN.x, SPEED_BTN.r).setDepth(D.item + 1);
     this.speedText = this.text(SPEED_BTN.x, CTRL_Y, '×1', 28);
     if (this.look) this.speedText.setFontFamily(TITLE_FONT).setFontSize(26);

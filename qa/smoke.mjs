@@ -13626,11 +13626,11 @@ async function runAlmanacPause(browser, baseUrl) {
     const menuOthers = [pausedResume.pauseAlmanacButton, pausedResume.pauseSettingsButton, pausedResume.pauseRestartButton, pausedResume.pauseMenuButton];
     check(`${p} на паузе есть кнопка «Продолжить» по центру над остальными четырьмя, внутри экрана, не налезает на них`,
       resumeBtn !== null && insideScreen(resumeBtn) && menuOthers.every((b) => b !== null && !overlaps(resumeBtn, b) && resumeBtn.y < b.y) && Math.abs(resumeBtn.x - W / 2) < 2, JSON.stringify({ resumeBtn, menuOthers }));
-    // цвета: зелёной остаётся только «Продолжить», «Заново» — того же цвета, что «В меню» (заливка у левого края кнопки, вне надписи)
+    // цвета: выделена только «Продолжить» (в новом виде красная, как «Играть» на заставке), «Заново» — того же цвета, что «В меню» (заливка у левого края кнопки, вне надписи)
     const pausePng = await shot(page, `pause-colors-${deviceKey}-${lang}`);
     const pauseEdge = (r) => game.g(r.x - r.w / 2 + 14, r.y);
     const [resumeFill, restartFill, menuFill] = await samplePixels(page, pausePng, [resumeBtn, pausedResume.pauseRestartButton, pausedResume.pauseMenuButton].map((r) => [pauseEdge(r).x, pauseEdge(r).y]));
-    check(`${p} на паузе зелёная только «Продолжить»: «Заново» того же цвета, что «В меню»`, restartFill.every((v, i) => Math.abs(v - menuFill[i]) <= 6) && resumeFill[1] > resumeFill[0] + 40 && resumeFill[1] > restartFill[1] + 40, `продолжить ${resumeFill.slice(0, 3)}, заново ${restartFill.slice(0, 3)}, в меню ${menuFill.slice(0, 3)}`);
+    check(`${p} на паузе выделена цветом только «Продолжить»: «Заново» того же цвета, что «В меню»`, restartFill.every((v, i) => Math.abs(v - menuFill[i]) <= 6) && Math.max(...[0, 1, 2].map((i) => Math.abs(resumeFill[i] - restartFill[i]))) > 60, `продолжить ${resumeFill.slice(0, 3)}, заново ${restartFill.slice(0, 3)}, в меню ${menuFill.slice(0, 3)}`);
     const elapsedResume = pausedResume.elapsed;
     await game.input.tap(game.g(resumeBtn.x, resumeBtn.y));
     await waitFor(page, (x) => x.state === 'playing', 5000, 'игра продолжилась кнопкой «Продолжить»');
