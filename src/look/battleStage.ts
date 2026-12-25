@@ -3,7 +3,7 @@ import { bakeCanvasArt, squareBox, type ArtBox } from '../art';
 import { CONFIG } from '../config';
 import { t } from '../i18n';
 import { getLang } from '../lang';
-import { EDGES_FROM, ENTRANCE_EDGES, MAP_ID, WORLD } from '../level';
+import { EDGES_FROM, ENTRANCE_EDGES, FLOW_EDGES, MAP_ID, WORLD } from '../level';
 import { pointAt, type Edge } from '../pathing';
 import { settings } from '../settings';
 import { ADD } from './battleArt';
@@ -16,14 +16,14 @@ import { rgba } from './pen';
 
 /** Картинка поля: плотность (как у холста, но не больше), на сколько кусков разрезана, запас на стыках (пикселей мира). За краем `near` — боковые куски для дальнего вида, они реже. */
 const FIELD = { density: 2, cols: 3, rows: 2, overlap: 2, near: 120, farDensity: 0.75 };
-/** Места под башни. `far` — яркость мест, до которых от дорожки дальше `reach[1]` пикселей мира (ближе `reach[0]` — полная). */
-const SPOT = { half: 32, density: 2.25, far: 0.45, reach: [95, 285] };
+/** Места под башни. `far` — яркость мест, до которых от дорожки дальше `reach[1]` пикселей мира (ближе `reach[0]` — полная); `freshSec` — как часто проверяется, какие места свободны. */
+const SPOT = { half: 32, density: 2.25, far: 0.45, reach: [95, 285], freshSec: 0.25 };
 const SPOT_LOOK = { open: { color: 0xa9bfff, alpha: 0.85 }, pick: { color: 0xffd48a, alpha: 1 } } as const;
 type SpotLook = keyof typeof SPOT_LOOK;
 /** Когда места видны: `open` — в начале боя, пока не поставлена первая башня; `pick` — башня выбрана на панели; `hidden` — в остальное время. */
 export type SpotMode = SpotLook | 'hidden';
-/** Огоньки на дорожке: летят к организму и показывают ход. Сколько их, скорость (пикселей мира в секунду), отклонение от середины. */
-const FLOW = { count: 26, speed: [70, 120], side: 24, color: 0x9db8ff };
+/** Огоньки на дорожке: летят к организму и показывают ход. Сколько их, скорость (пикселей мира в секунду), отклонение от середины, во сколько раз быстрее на течении. */
+const FLOW = { count: 26, speed: [70, 120], side: 24, color: 0x9db8ff, rush: 2.4 };
 /** Свет мембраны: плотность картинки, яркость в покое и размах дыхания. */
 const AURA = { density: 0.25, idle: 0.55, beat: 0.25, color: 0xffa947, wound: 0xff3a3a };
 /** Рана организма (дошла бактерия): сколько секунд светится. */
@@ -65,6 +65,7 @@ export class BattleStage {
   private readonly wounds: { ring: Phaser.GameObjects.Image; glow: Phaser.GameObjects.Image; left: number }[] = [];
   private time = Math.random() * 100;
   private mode: SpotMode = 'hidden';
+  private freshIn = 0;
   /** Рисунки бактерий ещё готовятся. */
   private warming = true;
 
@@ -139,10 +140,8 @@ export class BattleStage {
       if (!scene.textures.exists(key)) {
         const texture = scene.textures.createCanvas(key, Math.ceil((cut.w + overlap) * cut.density), Math.ceil((cut.h + overlap) * cut.density));
         if (!texture) continue;
-        const c = texture.getContext();
-        c.setTransform(cut.density, 0, 0, cut.density, -cut.x * cut.density, -cut.y * cut.density);
         paint ??= fieldPainter(t('organism').toUpperCase(), TITLE_FONT);
-        paint(c);
+        paint(texture.getContext(), cut);
         texture.refresh();
         texture.customData = { density: cut.density };
       }
@@ -162,9 +161,12 @@ export class BattleStage {
 
   /** Места под башни проступают и гаснут плавно; занятые клетки не показываются. */
   private showSpots(dt: number, mode: SpotMode): void {
-    if (mode !== this.mode) {
+    this.freshIn -= dt;
+    if (mode !== this.mode || this.freshIn <= 0) {
+      // места открываются и в бою: разбит налёт или пробка
       for (const row of this.spots) if (row.mode === mode) for (const { key, bob } of row.bobs) bob.setVisible(this.isFree(key));
       this.mode = mode;
+      this.freshIn = SPOT.freshSec;
     }
     for (const row of this.spots) {
       const goal = row.mode === mode ? 1 : 0;
@@ -203,7 +205,7 @@ export class BattleStage {
     this.aura.setAlpha(AURA.idle + AURA.beat * Math.sin(now * 1.3));
     this.showSpots(dt, mode);
     for (const spark of this.sparks) {
-      this.move(spark, spark.speed * dt);
+      this.move(spark, spark.speed * dt * (FLOW_EDGES.has(spark.edge.id) ? FLOW.rush : 1));
       const p = pointAt(spark.edge, spark.s);
       spark.image.setPosition(p.x - Math.sin(p.angle) * spark.side, p.y + Math.cos(p.angle) * spark.side).setRotation(p.angle).setAlpha(0.42 + 0.22 * Math.sin(now * 1.7 + spark.phase));
     }

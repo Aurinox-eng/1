@@ -1,6 +1,8 @@
 import Phaser from 'phaser';
 import { CONFIG } from '../config';
 import { cellKey, EDGES, LEVEL, PLUG_EDGES, PLUG_LOCKED } from '../level';
+import { hasLook } from '../look/battleArt';
+import { blockImage } from '../look/blockArt';
 import { organShade } from '../organs';
 import { pointAt, tileCenter } from '../pathing';
 import { lockedCellImage, plugImage } from './chapter3Art';
@@ -57,7 +59,7 @@ export class Plug {
     const { tile } = CONFIG.map;
     this.locks = cells.map(([c, r]) => {
       const p = tileCenter(c, r);
-      const img = lockedCellImage(scene, tile - 6, organShade()).setPosition(p.x, p.y);
+      const img = (hasLook(scene) ? blockImage(scene, 'lock') : lockedCellImage(scene, tile - 6, organShade())).setPosition(p.x, p.y);
       layer.add(img);
       return img;
     });
@@ -109,7 +111,8 @@ export class Plug {
 
   private draw(): Phaser.GameObjects.Image {
     // тромб — комок красных клеток по рисунку Сгустка главы 11
-    const img = (this.thrombus ? ch11BodyImage(this.scene, 'clot', this.radius * 0.8).setTint(THROMBUS_TINT) : this.lymph ? lymphNodeImage(this.scene, this.radius * 2, this.stage, this.capsule) : plugImage(this.scene, this.radius * 2, this.stage, this.capsule)).setPosition(this.x, this.y);
+    const flat = (): Phaser.GameObjects.Image => (this.thrombus ? blockImage(this.scene, 'clot', this.radius * 0.8) : blockImage(this.scene, this.lymph ? 'node' : 'plug', this.radius, this.stage, Number(this.capsule)));
+    const img = (hasLook(this.scene) ? flat() : this.thrombus ? ch11BodyImage(this.scene, 'clot', this.radius * 0.8).setTint(THROMBUS_TINT) : this.lymph ? lymphNodeImage(this.scene, this.radius * 2, this.stage, this.capsule) : plugImage(this.scene, this.radius * 2, this.stage, this.capsule)).setPosition(this.x, this.y);
     this.layer.add(img);
     return img;
   }

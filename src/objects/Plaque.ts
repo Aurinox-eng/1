@@ -1,6 +1,8 @@
 import Phaser from 'phaser';
 import { CONFIG } from '../config';
 import { cellKey } from '../level';
+import { hasLook } from '../look/battleArt';
+import { blockImage } from '../look/blockArt';
 import { hasOrganArt } from '../organs';
 import { tileCenter } from '../pathing';
 import { plaqueObstacleImage } from './chapter2Art';
@@ -73,7 +75,7 @@ export class Plaque {
   private draw(): Phaser.GameObjects.Image {
     const { tile } = CONFIG.map;
     const vertical = this.halfH > this.halfW;
-    const img = (this.stone ? stoneImage(this.scene, this.cells.length, tile - 6, tile, this.stage) : plaqueObstacleImage(this.scene, this.cells.length, tile - 6, tile, this.stage, !hasOrganArt())).setPosition(this.x, this.y);
+    const img = (hasLook(this.scene) ? blockImage(this.scene, this.stone ? 'stone' : 'plaque', this.cells.length, this.stage) : this.stone ? stoneImage(this.scene, this.cells.length, tile - 6, tile, this.stage) : plaqueObstacleImage(this.scene, this.cells.length, tile - 6, tile, this.stage, !hasOrganArt())).setPosition(this.x, this.y);
     if (vertical) img.setRotation(Math.PI / 2);
     this.layer.add(img);
     return img;

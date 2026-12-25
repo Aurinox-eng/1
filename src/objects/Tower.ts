@@ -18,6 +18,7 @@ import { HIT_SHARE } from './Projectile';
 import { conditionRangeMul } from '../conditions';
 import { slimeMarkImage } from './chapter3Art';
 import { hasLook } from '../look/battleArt';
+import { blockImage } from '../look/blockArt';
 import { TowerLook } from '../look/towerLook';
 
 export type TowerId = TowerKey;
@@ -2160,7 +2161,7 @@ export class Tower {
     this.slimeLeft = Math.max(this.slimeLeft, seconds);
     if (!fresh) return;
     if (!this.slimeMark) {
-      this.slimeMark = slimeMarkImage(this.scene, 30);
+      this.slimeMark = hasLook(this.scene) ? blockImage(this.scene, 'slime', 31) : slimeMarkImage(this.scene, 30);
       this.container.add(this.slimeMark);
     }
     this.slimeMark.setVisible(true);

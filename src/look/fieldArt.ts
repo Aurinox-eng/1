@@ -1,11 +1,14 @@
 import { CONFIG } from '../config';
 import { VIEW } from '../ui/Panel';
-import { BLOCKED_TILES, EDGES, ENTRANCE_EDGES, LEVEL, PATH_TILES, WORLD, cellKey } from '../level';
+import { ACID_EDGES, BLOCKED_TILES, CARTILAGE_TILES, DARK_TILES, EDGES, FLOW_EDGES, LEVEL, PATH_TILES, PLAQUES, TOOTH_TILES, WORLD, cellKey } from '../level';
+import { currentOrganId } from '../organs';
 import { pointAt, tileCenter, type Edge } from '../pathing';
-import { INK, disc, line, polar, rgba, ring, type Pen, type Point } from './pen';
+import { STEP, doors, mapLanes, read, wayOf } from './fieldGrid';
+import { ORGAN_LOOKS, THROAT } from './organLines';
+import { INK, TAU, disc, line, mix, polar, rgba, ring, type Pen, type Point } from './pen';
 import { PLATE_R } from './towerSigns';
 
-/** Поле боя плоским рисунком: тёмная ночь, тонкие линии ткани вокруг дорожек, сама дорожка — ровная лента, у левого края мембрана организма. */
+/** Поле боя плоским рисунком: тёмная ночь, узор ткани органа тонкими линиями, дорожка — ровная лента от зелени заразы к золоту организма, у левого края его мембрана. */
 
 /** Сколько поля видно за краями мира при самом дальнем виде (и запас на тряску карты): по бокам и сверху. */
 export function spare(): { x: number; y: number } {
@@ -14,122 +17,38 @@ export function spare(): { x: number; y: number } {
 }
 /** Половина ширины дорожки до её края. */
 const LANE = CONFIG.map.pathWidth / 2 + 2;
-/** Линии ткани: расстояние от середины дорожки и яркость. */
-const FOLDS: readonly (readonly [at: number, alpha: number])[] = [[60, 0.4], [79, 0.3], [102, 0.23], [130, 0.18], [164, 0.14], [205, 0.105], [255, 0.08], [315, 0.06]];
-/** Цвета слева направо: у организма, переход, посередине, у входа заразы. */
+/** Цвета по ходу пути: у организма, переход, посередине (цвет органа), у входа заразы. */
 type Tones = readonly [ours: number, turn: number, mid: number, theirs: number];
-const FOLD_INK: Tones = [0xdca25e, 0x9b7fb4, 0x6f8df0, 0x4fcf94];
+/** Доли пути: до `germs` зелень заразы, от `stir` до `calm` цвет органа, у `turn` переход, от `body` тепло организма. */
+const WAY = { germs: 0.05, stir: 0.32, calm: 0.62, turn: 0.75, body: 0.88 };
+/** Ночь внутри организма: x мира и цвет. */
+const NIGHT = [[-470, 0x070a1a], [-222, 0x0c0914], [-61, 0x170e17], [76, 0x2b1a1c], [150, 0x47291f]] as const;
 /** Дуги внутри организма: отступ от мембраны, яркость, толщина. */
 const INNER: readonly (readonly [back: number, alpha: number, width: number])[] = [[44, 0.42, 1.4], [62, 0.24, 1], [118, 0.2, 1.4], [170, 0.15, 1.4], [236, 0.1, 1.4], [316, 0.07, 1.4], [410, 0.05, 1.4], [520, 0.035, 1.4]];
-/** Зелёный свет у входов заразы: насколько за краем мира его середина, радиус, яркость; `far` — где за краем гаснет дорожка. */
-const FOG = { shift: 90, r: 640, alpha: 0.42, far: 420 };
-/** Где по ширине мира поле меняет цвет: до `body` тепло организма, от `calm` до `stir` спокойная синева, от `germs` зелень заразы. */
-const tone = (): { body: number; calm: number; stir: number; germs: number } => ({ body: WORLD.w * 0.2, calm: WORLD.w * 0.42, stir: WORLD.w * 0.56, germs: WORLD.w * 0.88 });
-/** Цвет самого поля рядом с дорожкой: у организма, посередине, у входа заразы (0–255). */
+/** Зелёный свет у входов заразы: насколько за краем мира его середина, радиус, яркость при двух входах; `far` — где за краем гаснет дорожка. */
+const FOG = { shift: 90, r: 640, alpha: 0.42, far: 300 };
+/** Свет поля рядом с дорожкой: у организма, посередине у «Горла», у входа заразы (0–255). У других органов середина подкрашена их цветом. */
 const GLOW = [[30, 18, 40], [9, 13, 36], [2, 25, 36]] as const;
 /** Дорожка: край, тень у края, середина. */
 const LANE_INK: Readonly<Record<'edge' | 'shade' | 'floor', Tones>> = { edge: [0xf2bd68, 0xb193cf, 0x7c97ea, 0x55e08a], shade: [0x2c2030, 0x201d3a, 0x141c42, 0x122e30], floor: [0x392838, 0x292648, 0x1a2452, 0x16393a] };
+const FOLD_INK: Tones = [0xdca25e, 0x9b7fb4, 0x6f8df0, 0x4fcf94];
+/** Кислота и желчь: край дорожки, тень, середина, пузырьки. */
+const SOUR = { acid: [0xb4dc46, 0x1f2b10, 0x33451a, 0xd6f47c], bile: [0xe0b040, 0x30240e, 0x4a3818, 0xffdc82] } as const;
+/** На скольких пикселях дорожки кислота набирает цвет. */
+const SOUR_IN = 130;
+/** Узор вдали от дорожек: яркость на краю поля и прибавка у самой дорожки. */
+const FADE = { least: 0.09, near: 0.42, from: 50, reach: 300 };
+/** Тёмная зона: цвет заливки, ширина мягкого края, цвет точек по краю и полумесяцев, радиус полумесяца. */
+const DARK = { fill: 0x03040e, soft: 26, ink: 0x9a90d0, moon: 10 };
 
-/** Шаг сетки расстояний, пикселей мира. */
-const STEP = 8;
-/** Расстояния по сетке: `x`, `y` — где в мире её первый узел. */
-interface Distance {
-  cols: number;
-  rows: number;
-  x: number;
-  y: number;
-  at: Float32Array;
-}
-
-/** Расстояние до середины ближайшей дорожки: от точек дорожек расходится по сетке в два прохода. */
-function pathDistance(): Distance {
-  const pad = spare();
-  const cols = Math.ceil((WORLD.w + pad.x * 2) / STEP) + 1;
-  const rows = Math.ceil((WORLD.h + pad.y * 2) / STEP) + 1;
-  const at = new Float32Array(cols * rows).fill(1e6);
-  const [fromX, fromY] = [new Float32Array(cols * rows), new Float32Array(cols * rows)];
-  const offer = (i: number, c: number, r: number, x: number, y: number): void => {
-    const d = Math.hypot(c * STEP - pad.x - x, r * STEP - pad.y - y);
-    if (d >= at[i]) return;
-    at[i] = d;
-    fromX[i] = x;
-    fromY[i] = y;
-  };
-  const put = (x: number, y: number): void => {
-    const [c, r] = [Math.round((x + pad.x) / STEP), Math.round((y + pad.y) / STEP)];
-    if (c >= 0 && r >= 0 && c < cols && r < rows) offer(r * cols + c, c, r, x, y);
-  };
-  for (const edge of EDGES)
-    for (let s = 0; s <= edge.length; s += 3) {
-      const p = pointAt(edge, s);
-      put(p.x, p.y);
-    }
-  // у входов дорожка продолжается за край карты
-  for (const { pts } of ENTRANCE_EDGES) for (let x = pts[0].x; x < WORLD.w + pad.x; x += 4) put(x, pts[0].y);
-  for (let pass = 0; pass < 2; pass++)
-    for (const dir of [1, -1])
-      for (let a = 0; a < rows; a++) {
-        const r = dir > 0 ? a : rows - 1 - a;
-        for (let b = 0; b < cols; b++) {
-          const c = dir > 0 ? b : cols - 1 - b;
-          const i = r * cols + c;
-          for (let dr = -1; dr <= 1; dr++)
-            for (let dc = -1; dc <= 1; dc++) {
-              const [q, w] = [c + dc, r + dr];
-              if (q < 0 || w < 0 || q >= cols || w >= rows) continue;
-              const j = w * cols + q;
-              if (at[j] < 1e5) offer(i, c, r, fromX[j], fromY[j]);
-            }
-        }
-      }
-  return { cols, rows, x: -pad.x, y: -pad.y, at };
-}
-
-/** Сглаживание сетки: складки между дорожками становятся плавными, как у живой ткани. */
-function soften(grid: Distance, reach: number): Distance {
-  const { cols, rows } = grid;
-  let from = grid.at;
-  for (let pass = 0; pass < 2; pass++)
-    for (const [step, count, lines, jump] of [[1, cols, rows, cols], [cols, rows, cols, 1]]) {
-      const to = new Float32Array(from.length);
-      for (let l = 0; l < lines; l++) {
-        const base = l * jump;
-        const get = (i: number): number => from[base + Math.max(0, Math.min(count - 1, i)) * step];
-        let sum = 0;
-        for (let i = -reach; i <= reach; i++) sum += get(i);
-        for (let i = 0; i < count; i++) {
-          to[base + i * step] = sum / (reach * 2 + 1);
-          sum += get(i + reach + 1) - get(i - reach);
-        }
-      }
-      from = to;
-    }
-  return { ...grid, at: from };
-}
-
-/** Линия равного расстояния: отрезки по клеткам сетки. */
-function trace({ cols, rows, x: x0, y: y0, at }: Distance, level: number): Path2D {
-  const path = new Path2D();
-  for (let r = 0; r < rows - 1; r++)
-    for (let q = 0; q < cols - 1; q++) {
-      const i = r * cols + q;
-      const above = at[i] > level;
-      if (at[i + 1] > level === above && at[i + cols + 1] > level === above && at[i + cols] > level === above) continue;
-      const v = [at[i], at[i + 1], at[i + cols + 1], at[i + cols]];
-      const [x, y] = [q * STEP + x0, r * STEP + y0];
-      const ends: Point[] = [];
-      for (let k = 0; k < 4; k++) {
-        const [a, b] = [v[k], v[(k + 1) % 4]];
-        if (a > level === b > level) continue;
-        const u = ((level - a) / (b - a)) * STEP;
-        ends.push(k === 0 ? [x + u, y] : k === 1 ? [x + STEP, y + u] : k === 2 ? [x + STEP - u, y + STEP] : [x, y + STEP - u]);
-      }
-      for (let k = 0; k + 1 < ends.length; k += 2) {
-        path.moveTo(...ends[k]);
-        path.lineTo(...ends[k + 1]);
-      }
-    }
-  return path;
+const ease = (k: number): number => {
+  const q = Math.max(0, Math.min(1, k));
+  return q * q * (3 - 2 * q);
+};
+/** Цвет места пути `way` (0 — вход заразы, 1 — организм). */
+function tone([ours, turn, mid, theirs]: Tones, way: number): number {
+  if (way < WAY.calm) return mix(theirs, mid, ease((way - WAY.germs) / (WAY.stir - WAY.germs)));
+  return way < WAY.turn ? mix(mid, turn, (way - WAY.calm) / (WAY.turn - WAY.calm)) : mix(turn, ours, Math.min(1, (way - WAY.turn) / (WAY.body - WAY.turn)));
 }
 
 /** Мембрана организма — слегка выпуклая дуга: её x на высоте y. */
@@ -139,23 +58,12 @@ export const membraneX = (y: number): number => CONFIG.map.orgW - 6 - (y - WORLD
 const ends = (): Edge[] => EDGES.filter((e) => e.pts[e.pts.length - 1].x <= CONFIG.map.orgW + 4);
 const gates = (): number[] => [...new Set(ends().map((e) => Math.round(e.pts[e.pts.length - 1].y)))];
 
-/** Все дорожки одним путём; у входов и в организме — с продолжением. */
-function lanes(): Path2D {
-  const path = new Path2D();
-  for (const edge of EDGES) edge.pts.forEach((p, i) => (i ? path.lineTo(p.x, p.y) : path.moveTo(p.x, p.y)));
-  for (const { pts } of ENTRANCE_EDGES) {
-    path.moveTo(pts[0].x, pts[0].y);
-    path.lineTo(WORLD.w + FOG.far + 100, pts[0].y);
-  }
-  // в организме дорожка плавно выпрямляется и уходит влево
-  for (const edge of ends()) {
-    const { x, y, angle } = pointAt(edge, edge.length);
-    const level = y + Math.sin(angle) * 40;
-    path.moveTo(x, y);
-    path.quadraticCurveTo(x + Math.cos(angle) * 40, level, x - 90, level);
-    path.lineTo(-200, level);
-  }
-  return path;
+/** Заливка внутри организма слева направо; `paint` меняет цвет ночи в точке x. */
+function nightward(c: Pen, paint: (x: number, night: number) => number): CanvasGradient {
+  const [from, to] = [NIGHT[0][0], NIGHT[NIGHT.length - 1][0]];
+  const g = c.createLinearGradient(from, 0, to, 0);
+  for (const [x, color] of NIGHT) g.addColorStop((x - from) / (to - from), rgba(paint(x, color), 1));
+  return g;
 }
 
 /** Внутри организма: тёплая ночь, у мембраны светлее; дуги повторяют её изгиб, как кольца на древе. */
@@ -169,9 +77,7 @@ function paintInside(c: Pen, left: number, top: number, bottom: number): void {
   c.closePath();
   c.save();
   c.clip();
-  const fill = c.createLinearGradient(edge - 620, 0, edge, 0);
-  for (const [at, color] of [[0, '#070a1a'], [0.4, '#0c0914'], [0.66, '#170e17'], [0.88, '#2b1a1c'], [1, '#47291f']] as const) fill.addColorStop(at, color);
-  c.fillStyle = fill;
+  c.fillStyle = nightward(c, (_, color) => color);
   c.fillRect(left, top, edge - left, bottom - top);
   for (const [back, alpha, width] of INNER) {
     c.lineWidth = width;
@@ -220,75 +126,252 @@ function paintMembrane(c: Pen, top: number, bottom: number): void {
     }
 }
 
-/** Рисунок поля для карты текущей партии: расчёты — один раз, затем его можно рисовать по кускам. */
-export function fieldPainter(word: string, font: string): (c: Pen) => void {
-  const field = soften(pathDistance(), 3);
-  const { cols, rows, x: left, y: top, at } = field;
-  const [right, bottom] = [WORLD.w - left, WORLD.h - top];
-  const folds = FOLDS.map(([level, alpha]) => [trace(field, level), alpha] as const);
-  const road = lanes();
-  // отсвет дорожек на поле: маленькая картинка, растягивается на всё поле; зерно прячет ступени тёмных цветов
-  const light = document.createElement('canvas');
-  light.width = cols;
-  light.height = rows;
-  const lc = light.getContext('2d')!;
-  const image = lc.createImageData(cols, rows);
-  const { body, calm, stir, germs } = tone();
-  const ease = (k: number): number => {
-    const q = Math.max(0, Math.min(1, k));
-    return q * q * (3 - 2 * q);
+/** Кусок дорожки одного цвета: путь и цвета края, тени и середины. */
+interface Ribbon {
+  path: Path2D;
+  inks: readonly [edge: number, shade: number, floor: number];
+}
+/** Дорожки кусками: цвет идёт по ходу пути, на кислоте плавно переходит в её цвет; куски с кислотой — последними, чтобы другая дорожка их не перекрыла. */
+function ribbons(inks: readonly [Tones, Tones, Tones], sour: readonly number[]): Ribbon[] {
+  const list = new Map<string, Ribbon>();
+  const order = [...wayOf()].sort(([a], [b]) => Number(ACID_EDGES.has(a.id)) - Number(ACID_EDGES.has(b.id)));
+  for (const [edge, [a, b]] of order) {
+    const acid = ACID_EDGES.has(edge.id);
+    // соседнее ребро тоже с кислотой: на стыке цвет не меняется
+    const [before, after] = [EDGES.some((e) => e.to === edge.from && ACID_EDGES.has(e.id)), EDGES.some((e) => e.from === edge.to && ACID_EDGES.has(e.id))];
+    const steps = Math.max(2, Math.ceil(edge.length / 12));
+    for (let i = 0; i < steps; i++) {
+      const s = ((i + 0.5) * edge.length) / steps;
+      const way = Math.round((a + ((b - a) * s) / edge.length) * 90) / 90;
+      const tart = acid ? Math.round(Math.min(before ? 1 : ease(s / SOUR_IN), after ? 1 : ease((edge.length - s) / SOUR_IN)) * 12) / 12 : 0;
+      const key = `${way.toFixed(3)}/${tart}`;
+      let ribbon = list.get(key);
+      if (!ribbon) list.set(key, (ribbon = { path: new Path2D(), inks: [0, 1, 2].map((k) => mix(tone(inks[k], way), sour[k], tart)) as [number, number, number] }));
+      const [p, q] = [pointAt(edge, (i * edge.length) / steps), pointAt(edge, ((i + 1) * edge.length) / steps)];
+      ribbon.path.moveTo(p.x, p.y);
+      ribbon.path.lineTo(q.x, q.y);
+    }
+  }
+  return [...list.values()];
+}
+
+/** Течение: стрелки по ходу дорожки. */
+function paintFlow(c: Pen, edge: Edge, ink: (s: number) => number): void {
+  const [gap, tip] = [46, 11];
+  const count = Math.floor((edge.length - 40) / gap);
+  c.lineJoin = c.lineCap = 'round';
+  for (let i = 0; i <= count; i++) {
+    const s = (edge.length - count * gap) / 2 + i * gap;
+    const p = pointAt(edge, s);
+    const at = (a: number, b: number): Point => [p.x + Math.cos(p.angle) * a - Math.sin(p.angle) * b, p.y + Math.sin(p.angle) * a + Math.cos(p.angle) * b];
+    line(c, 4, rgba(ink(s), 0.62), at(-tip / 2, -17), at(tip / 2, 0), at(-tip / 2, 17));
+  }
+}
+/** Кислота: пузырьки в дорожке. */
+function paintBubbles(c: Pen, edge: Edge, color: number, roll: () => number): void {
+  const inner = (side: 'from' | 'to'): boolean => EDGES.some((e) => ACID_EDGES.has(e.id) && e[side === 'from' ? 'to' : 'from'] === edge[side]);
+  const end = edge.length - (inner('to') ? 0 : 80);
+  for (let s = inner('from') ? 8 : 80; s < end; s += 13 + roll() * 15) {
+    const p = pointAt(edge, s);
+    const [x, y] = polar(p.angle + Math.PI / 2, (roll() - 0.5) * 60, p.x, p.y);
+    const r = 2.2 + 6.2 * roll() ** 2;
+    if (r < 3.4) disc(c, x, y, r, rgba(color, 0.55));
+    else {
+      disc(c, x, y, r, rgba(color, 0.12));
+      ring(c, x, y, r, 1.5, rgba(color, 0.7));
+      disc(c, x - r * 0.35, y - r * 0.35, r * 0.2, rgba(0xffffff, 0.7));
+    }
+  }
+}
+
+/** Прямоугольники темноты в мире; у края карты — до края поля. */
+const darkness = (top: number, bottom: number): (readonly [x0: number, y0: number, x1: number, y1: number])[] =>
+  (LEVEL.dark ?? []).map(([c0, r0, c1, r1]) => {
+    const { orgW, tile } = CONFIG.map;
+    return [orgW + c0 * tile, r0 === 0 ? top : r0 * tile, orgW + (c1 + 1) * tile, r1 === LEVEL.rows - 1 ? bottom : (r1 + 1) * tile] as const;
+  });
+/** Темнота: тёмная заливка с мягким краем и точками по границе. */
+function paintDarkness(c: Pen, [x0, y0, x1, y1]: readonly [number, number, number, number]): void {
+  const plate = (out: number, r: number): void => {
+    c.beginPath();
+    c.roundRect(x0 - out, y0 - out, x1 - x0 + out * 2, y1 - y0 + out * 2, r);
   };
+  // мягкий край: несколько вложенных прямоугольников вместо размытия
+  c.fillStyle = rgba(DARK.fill, 0.15);
+  for (let i = 0; i < 6; i++) {
+    plate(DARK.soft * (1 - i / 3), 64);
+    c.fill();
+  }
+  plate(0, 48);
+  c.fillStyle = rgba(DARK.fill, 0.3);
+  c.fill();
+  c.lineWidth = 2.4;
+  c.lineCap = 'round';
+  c.strokeStyle = rgba(DARK.ink, 0.6);
+  c.setLineDash([0.1, 11]);
+  c.stroke();
+  c.setLineDash([]);
+}
+/** Полумесяц: знак темноты в клетке. */
+function paintMoon(c: Pen, x: number, y: number): void {
+  const r = DARK.moon;
+  c.save();
+  c.translate(x, y);
+  c.rotate(-0.6);
+  c.beginPath();
+  c.arc(-r * 0.2, 0, r, 0.914, TAU - 0.914);
+  c.arc(r * 0.3, 0, r * 0.8, TAU - 1.433, 1.433, true);
+  c.closePath();
+  c.fillStyle = rgba(DARK.ink, 0.45);
+  c.fill();
+  c.restore();
+}
+
+/** Рисунок поля для карты текущей партии: расчёты — один раз, затем его можно рисовать по кускам. `cut` — кусок мира и его плотность. */
+export function fieldPainter(word: string, font: string): (c: Pen, cut: { x: number; y: number; density: number }) => void {
+  const organ = currentOrganId();
+  const look = organ ? ORGAN_LOOKS[organ] : THROAT;
+  const { far, way, sour } = mapLanes(spare());
+  const { cols, rows, x: left, y: top, at } = far;
+  const [right, bottom] = [WORLD.w - left, WORLD.h - top];
   let seed = 7;
   const roll = (): number => ((seed = (seed * 16807) % 2147483647) / 2147483647);
-  for (let i = 0; i < at.length; i++) {
+  const plain = look.mid === THROAT.mid;
+  const mid = (tones: Tones, own: number): Tones => (plain ? tones : [tones[0], mix(tones[0], own, 0.5), own, tones[3]]);
+  const inks = {
+    edge: mid(LANE_INK.edge, mix(look.mid, 0xffffff, 0.08)),
+    shade: mid(LANE_INK.shade, mix(0x101738, look.mid, 0.07)),
+    floor: mid(LANE_INK.floor, mix(0x151d46, look.mid, 0.13)),
+    fold: mid(FOLD_INK, look.mid),
+  };
+  const tart = SOUR[LEVEL.bile ? 'bile' : 'acid'];
+  const roads = ribbons([inks.edge, inks.shade, inks.floor], tart);
+
+  // свет дорожек на поле и цвет линий узора — маленькие картинки, растягиваются на всё поле; зерно прячет ступени тёмных цветов
+  const small = (paint: (i: number, put: (r: number, g: number, b: number, a: number) => void) => void): HTMLCanvasElement => {
+    const canvas = document.createElement('canvas');
+    canvas.width = cols;
+    canvas.height = rows;
+    const c = canvas.getContext('2d')!;
+    const image = c.createImageData(cols, rows);
+    for (let i = 0; i < at.length; i++) paint(i, (r, g, b, a) => image.data.set([r, g, b, a], i * 4));
+    c.putImageData(image, 0, 0);
+    return canvas;
+  };
+  const middle = plain ? GLOW[1] : ([16, 8, 0] as const).map((shift, k) => [9, 13, 30][k] * 0.55 + (((look.mid >> shift) & 255) / 255) * 15);
+  const light = small((i, put) => {
     // за краями мира поле уходит в темноту
     const x = left + (i % cols) * STEP;
     const out = Math.max(0, -x, x - WORLD.w) / 420;
     const k = Math.max(0, 1 - at[i] / 340) ** 1.5 * Math.max(0, 1 - out);
     const n = (roll() - 0.5) * 1.6;
-    const warm = ease((calm - x) / (calm - body));
-    const sick = ease((x - stir) / (germs - stir));
-    const mix = (ch: 0 | 1 | 2): number => (GLOW[1][ch] + (GLOW[0][ch] - GLOW[1][ch]) * warm + (GLOW[2][ch] - GLOW[1][ch]) * sick) * k + n;
-    image.data.set([7 + mix(0), 10 + mix(1), 26 + mix(2), 255], i * 4);
-  }
-  lc.putImageData(image, 0, 0);
+    const warm = ease((way.at[i] - WAY.calm) / (WAY.body + 0.04 - WAY.calm));
+    const sick = ease((WAY.stir - way.at[i]) / (WAY.stir - WAY.germs));
+    const tint = (ch: 0 | 1 | 2): number => middle[ch] + (GLOW[0][ch] - middle[ch]) * warm + (GLOW[2][ch] - middle[ch]) * sick + [18, 22, -6][ch] * sour.at[i];
+    put(7 + tint(0) * k + n, 10 + tint(1) * k + n, 26 + tint(2) * k + n, 255);
+  });
+  const blocks = [...TOOTH_TILES, ...CARTILAGE_TILES, ...PLAQUES.flatMap((p) => p.cells.map(([c, r]) => cellKey(c, r)))].map((key) => {
+    const [c, r] = key.split(',').map(Number);
+    return tileCenter(c, r);
+  });
+  /** Вокруг препятствия узор расступается. */
+  const clear = (i: number): number => {
+    const [x, y] = [left + (i % cols) * STEP, top + Math.floor(i / cols) * STEP];
+    return blocks.reduce((k, b) => (Math.abs(b.x - x) < 90 && Math.abs(b.y - y) < 90 ? Math.min(k, ease((Math.hypot(b.x - x, b.y - y) - 34) / 40)) : k), 1);
+  };
+  const veil = small((i, put) => {
+    const color = mix(tone(inks.fold, way.at[i]), tart[0], sour.at[i] * 0.8);
+    const near = look.own ? 1 : (FADE.least + FADE.near * ease(1 - (at[i] - FADE.from) / FADE.reach) ** 1.1) * ease((at[i] - 46) / 14);
+    put(color >> 16, (color >> 8) & 255, color & 255, 255 * near * clear(i));
+  });
+  const lines = look.lines({ far, roll });
   const stars = Array.from({ length: 90 }, () => ({ x: CONFIG.map.orgW + 30 + roll() * (right - CONFIG.map.orgW), y: top + roll() * (bottom - top), r: 0.5 + 0.8 * roll() ** 2, a: 0.12 + 0.36 * roll() }));
+  const gatesIn = doors();
+  // полумесяцы темноты: в большой зоне — через клетку, в маленькой — в каждой свободной
+  const night = [...DARK_TILES].map((key) => key.split(',').map(Number)).map(([col, row]) => ({ ...tileCenter(col, row), odd: (col + row) % 2 === 1 })).filter(({ x, y }) => read(far, x, y) > 84);
+  const moons = night.filter(({ odd }) => odd || night.length < 8).map(({ x, y }): Point => [x, y]);
+  const start = seed;
 
-  return (c) => {
-    /** Цвет поперёк мира: у организма, посередине, у входов; к `end` и внутри организма гаснет. */
-    const across = ([ours, turn, mid, theirs]: Tones, end: number, alpha: number): CanvasGradient => {
-      const from = -70;
-      const g = c.createLinearGradient(from, 0, end, 0);
-      const stops = [[from, ours, 0], [CONFIG.map.orgW, ours, 1], [body, ours, 1], [(body + calm) / 2, turn, 1], [calm, mid, 1], [stir, mid, 1], [germs, theirs, 1], [WORLD.w + 40, theirs, 0.6], [end, theirs, 0]] as const;
-      for (const [x, color, a] of stops) g.addColorStop((x - from) / (end - from), rgba(color, a * alpha));
-      return g;
+  return (c, cut) => {
+    const place = (p: Pen): void => p.setTransform(cut.density, 0, 0, cut.density, -cut.x * cut.density, -cut.y * cut.density);
+    const stretch = (p: Pen, picture: HTMLCanvasElement): void => {
+      p.imageSmoothingQuality = 'high';
+      p.drawImage(picture, left - STEP / 2, top - STEP / 2, cols * STEP, rows * STEP);
     };
-    c.imageSmoothingQuality = 'high';
-    c.drawImage(light, left - STEP / 2, top - STEP / 2, cols * STEP, rows * STEP);
+    place(c);
+    stretch(c, light);
     // зелёный свет заразы: пятно у каждого входа, а не ровная полоса
     c.globalCompositeOperation = 'lighter';
-    for (const { pts } of ENTRANCE_EDGES) {
-      const [x, y] = [WORLD.w + FOG.shift, pts[0].y];
+    for (const door of gatesIn) {
+      const [x, y] = [door.x + door.ux * FOG.shift, door.y + door.uy * FOG.shift];
       const glow = c.createRadialGradient(x, y, 0, x, y, FOG.r);
-      for (let q = 0; q <= 8; q++) glow.addColorStop(q / 8, rgba(0x1f9d5c, FOG.alpha * (0.5 + 0.5 * Math.cos((q / 8) * Math.PI)) ** 1.6));
+      for (let q = 0; q <= 8; q++) glow.addColorStop(q / 8, rgba(0x1f9d5c, (FOG.alpha / Math.sqrt(gatesIn.length / 2)) * (0.5 + 0.5 * Math.cos((q / 8) * Math.PI)) ** 1.6));
       c.fillStyle = glow;
       c.fillRect(x - FOG.r, y - FOG.r, FOG.r * 2, FOG.r * 2);
     }
     c.globalCompositeOperation = 'source-over';
     for (const s of stars) disc(c, s.x, s.y, s.r, rgba(0xc9d8ff, s.a));
-    c.lineCap = 'round';
-    c.lineJoin = 'round';
-    c.lineWidth = 1.3;
-    for (const [path, alpha] of folds) {
-      c.strokeStyle = across(FOLD_INK, right, alpha);
-      c.stroke(path);
+
+    // узор: белые линии на отдельном холсте, затем цвет и яркость по месту
+    const layer = document.createElement('canvas');
+    layer.width = c.canvas.width;
+    layer.height = c.canvas.height;
+    const l = layer.getContext('2d')!;
+    place(l);
+    l.lineCap = l.lineJoin = 'round';
+    for (const [path, width, alpha] of lines) {
+      l.lineWidth = width;
+      l.strokeStyle = rgba(0xffffff, alpha);
+      l.stroke(path);
     }
+    l.globalCompositeOperation = 'source-in';
+    stretch(l, veil);
+    c.setTransform(1, 0, 0, 1, 0, 0);
+    c.drawImage(layer, 0, 0);
+    layer.width = layer.height = 0; // память холста — сразу назад
+    place(c);
+
+    for (const zone of darkness(top, bottom)) paintDarkness(c, zone);
     paintInside(c, left, top, bottom);
-    for (const [width, inks] of [[LANE * 2 + 2.2, LANE_INK.edge], [LANE * 2 - 2.2, LANE_INK.shade], [LANE * 2 - 26, LANE_INK.floor]] as const) {
+    c.lineJoin = 'round';
+    const widths = [LANE * 2 + 2.2, LANE * 2 - 2.2, LANE * 2 - 26] as const;
+    const colors = [inks.edge, inks.shade, inks.floor] as const;
+    widths.forEach((width, k) => {
       c.lineWidth = width;
-      c.strokeStyle = across(inks, WORLD.w + FOG.far - 120, 1);
-      c.stroke(road);
+      c.lineCap = 'butt';
+      // за краем карты дорожка гаснет (края — двумя тонкими линиями, иначе они просвечивают сквозь середину), в организме плавно выпрямляется и уходит влево
+      for (const { x, y, ux, uy } of gatesIn) {
+        const g = c.createLinearGradient(x, y, x + ux * FOG.far, y + uy * FOG.far);
+        for (const [q, alpha] of [[0, 1], [0.18, 1], [0.45, 0.5], [1, 0]] as const) g.addColorStop(q, rgba(colors[k][3], alpha));
+        const ink = ux > 0.5 ? g : rgba(colors[k][3], 1);
+        const lane = (off: number, wide: number): void => line(c, wide, ink, [x - uy * off, y + ux * off], [x - uy * off + ux * FOG.far, y + ux * off + uy * FOG.far]);
+        if (k) lane(0, width);
+        else for (const s of [-1, 1]) lane(s * LANE, width - widths[1] + 0.2);
+      }
+      for (const edge of ends()) {
+        const { x, y, angle } = pointAt(edge, edge.length);
+        const level = y + Math.sin(angle) * 40;
+        c.strokeStyle = nightward(c, (at, night) => mix(night, colors[k][0], ease((at + 70) / (CONFIG.map.orgW + 70))));
+        c.beginPath();
+        c.moveTo(x, y);
+        c.quadraticCurveTo(x + Math.cos(angle) * 40, level, x - 90, level);
+        c.lineTo(-200, level);
+        c.stroke();
+      }
+      c.lineCap = 'round';
+      for (const { path, inks: own } of roads) {
+        c.strokeStyle = rgba(own[k], 1);
+        c.stroke(path);
+      }
+    });
+    seed = start;
+    for (const edge of EDGES) {
+      if (ACID_EDGES.has(edge.id)) paintBubbles(c, edge, tart[3], roll);
+      if (!FLOW_EDGES.has(edge.id)) continue;
+      const [a, b] = wayOf().get(edge)!;
+      paintFlow(c, edge, (s) => mix(tone(inks.edge, a + ((b - a) * s) / edge.length), 0xffffff, 0.25));
     }
+    for (const [x, y] of moons) paintMoon(c, x, y);
     paintMembrane(c, top, bottom);
     c.save();
     c.translate(38, WORLD.h / 2);
@@ -310,7 +393,7 @@ export interface Spot {
   far: number;
 }
 
-/** Все места, где можно поставить башню. */
+/** Все места, где башня может стоять, в том числе под налётом и у закрытых веток: их открывают в бою. */
 export function freeCells(): Spot[] {
   const lane: Point[] = [];
   for (const e of EDGES)
@@ -322,7 +405,7 @@ export function freeCells(): Spot[] {
   for (let col = 0; col < LEVEL.cols; col++)
     for (let row = 0; row < LEVEL.rows; row++) {
       const key = cellKey(col, row);
-      if (PATH_TILES.has(key) || BLOCKED_TILES.has(key)) continue;
+      if (PATH_TILES.has(key) || BLOCKED_TILES.has(key) || TOOTH_TILES.has(key) || CARTILAGE_TILES.has(key)) continue;
       const { x, y } = tileCenter(col, row);
       list.push({ key, x, y, far: Math.min(...lane.map(([px, py]) => Math.hypot(px - x, py - y))) });
     }

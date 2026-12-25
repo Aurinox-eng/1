@@ -22,6 +22,7 @@ import { isPortraitPhone } from '../orientation';
 import { organOf } from '../organSigns';
 import { currentLevel, isTowerOpen, levelParams, setCurrentLevel, setLastBuilt, type LevelParams } from '../progress';
 import { BattleStage, type SpotMode } from '../look/battleStage';
+import { addBlocks, blockImage } from '../look/blockArt';
 import { hasLook } from '../look/battleArt';
 import { bugGlow, castOf } from '../look/bugs';
 import { LookEffects } from '../look/effects';
@@ -48,7 +49,7 @@ import { Trap } from '../objects/Trap';
 import { Antibody } from '../objects/Antibody';
 import { Puddle } from '../objects/Puddle';
 import { beamReach, createTowerArt, defaultAim, drawAimLine, Tower, type TowerId } from '../objects/Tower';
-import { artStats } from '../art';
+import { artStats, ringImage } from '../art';
 import { hasOrganArt, hasOwnBlocks } from '../organs';
 import { pointAt, tileCenter, unitCenter, type Edge } from '../pathing';
 import { adsAvailable, gameplay, showFullscreenAd, showRewardedAd } from '../sdk';
@@ -648,10 +649,11 @@ export class GameScene extends Phaser.Scene {
       this.world.add([mapLayer, this.puddleLayer, this.ghostLayer, this.towerLayer, this.bacteriaLayer, this.projectileLayer, this.fxLayer]);
       addMap(this, mapLayer);
     }
-    const own = hasOrganArt(); // карта со своим рисунком: зоны (темнота, течение, кислота) уже на ней
+    if (this.stage) addBlocks(this, mapLayer);
+    const own = this.stage !== null || hasOrganArt(); // карта со своим рисунком: зоны (темнота, течение, кислота) уже на ней
     // Препятствия главы 2: зубы (рисунок один на размер) и налёт; на карте главы 7 те же клетки — ворсинки
     for (const key of TOOTH_TILES) {
-      if (BONE_TILES.has(key) || hasOwnBlocks()) continue;
+      if (this.stage || BONE_TILES.has(key) || hasOwnBlocks()) continue;
       const [c, r] = key.split(',').map(Number);
       const at = tileCenter(c, r);
       mapLayer.add((LEVEL.villi ? villiImage(this, CONFIG.map.tile) : toothImage(this, CONFIG.map.tile - 6)).setPosition(at.x, at.y));
@@ -663,28 +665,28 @@ export class GameScene extends Phaser.Scene {
     }
     // Препятствия главы 3: хрящ и пробки на коротких ветках (клетки у закрытой ветки — под постройку после того, как пробка разбита)
     for (const key of CARTILAGE_TILES) {
-      if (SEPTUM_TILES.has(key)) continue;
+      if (this.stage || SEPTUM_TILES.has(key)) continue;
       const [c, r] = key.split(',').map(Number);
       const at = tileCenter(c, r);
       // рубец (глава 4) — тоже непроходимая клетка, но свой рисунок
       mapLayer.add((SCAR_TILES.has(key) ? scarImage : cartilageImage)(this, CONFIG.map.tile - 6, !own).setPosition(at.x, at.y));
     }
     // Кости (глава 13): одна кость — на все свои клетки
-    for (const bone of LEVEL.bones ?? []) {
+    for (const bone of (this.stage ? null : LEVEL.bones) ?? []) {
       const first = tileCenter(bone.cells[0][0], bone.cells[0][1]);
       const last = tileCenter(bone.cells[bone.cells.length - 1][0], bone.cells[bone.cells.length - 1][1]);
       const vertical = bone.cells.length > 1 && bone.cells[0][0] === bone.cells[1][0];
       mapLayer.add(boneImage(this, bone.cells.length, CONFIG.map.tile - 8, CONFIG.map.tile, vertical).setPosition((first.x + last.x) / 2, (first.y + last.y) / 2));
     }
     // Извилины (глава 15): одна складка — на все свои клетки
-    for (const gyrus of LEVEL.gyri ?? []) {
+    for (const gyrus of (this.stage ? null : LEVEL.gyri) ?? []) {
       const first = tileCenter(gyrus.cells[0][0], gyrus.cells[0][1]);
       const last = tileCenter(gyrus.cells[gyrus.cells.length - 1][0], gyrus.cells[gyrus.cells.length - 1][1]);
       const vertical = gyrus.cells.length > 1 && gyrus.cells[0][0] === gyrus.cells[1][0];
       mapLayer.add(gyrusImage(this, gyrus.cells.length, CONFIG.map.tile - 6, CONFIG.map.tile, vertical).setPosition((first.x + last.x) / 2, (first.y + last.y) / 2));
     }
     // Перегородки (глава 9): одна перегородка — полоса через свои клетки (в ряд или в столбец)
-    for (const septum of LEVEL.septa ?? []) {
+    for (const septum of (this.stage ? null : LEVEL.septa) ?? []) {
       const first = tileCenter(septum.cells[0][0], septum.cells[0][1]);
       const last = tileCenter(septum.cells[septum.cells.length - 1][0], septum.cells[septum.cells.length - 1][1]);
       const vertical = septum.cells[0][0] === septum.cells[septum.cells.length - 1][0] && septum.cells.length > 1;
@@ -712,7 +714,7 @@ export class GameScene extends Phaser.Scene {
     this.valveArt = [];
     VALVE_EDGES.forEach((id, i) => {
       const p = pointAt(EDGES[id], Math.min(EDGES[id].length * 0.3, CONFIG.map.tile * 1.4));
-      const pair = [false, true].map((closed) => valveImage(this, CONFIG.map.pathWidth, closed).setPosition(p.x, p.y).setRotation(p.angle - Math.PI));
+      const pair = [false, true].map((closed) => (this.stage ? blockImage(this, 'valve', CONFIG.map.pathWidth, Number(closed)) : valveImage(this, CONFIG.map.pathWidth, closed)).setPosition(p.x, p.y).setRotation(p.angle - Math.PI));
       for (const art of pair) mapLayer.add(art);
       this.valveArt.push(pair);
       this.showValve(i);
@@ -1670,7 +1672,7 @@ export class GameScene extends Phaser.Scene {
           front.mergeWith(back);
           gone.add(back);
           this.mergesMade++;
-          this.effects.flash(front.x, front.y, front.radius, CH7_COLORS.merger.sign);
+          this.effects.flash(front.x, front.y, front.radius, bugGlow(this, 'merger') ?? CH7_COLORS.merger.sign);
           if (QA_MODE) qaLog(this, 'merge', { id: front.id, gone: back.id, merges: front.merges, hp: Math.round(front.hp), wave: this.waveIdx });
         } else if (d <= seekPx) back.mergeSeek = seekMul;
       }
@@ -1689,7 +1691,7 @@ export class GameScene extends Phaser.Scene {
         if (Math.hypot(other.x - boss.x, other.y - boss.y) > boss.radius + other.radius) continue;
         boss.engulf(other);
         this.engulfsMade++;
-        this.effects.flash(other.x, other.y, other.radius, CH7_COLORS.lumpRing);
+        this.effects.flash(other.x, other.y, other.radius, bugGlow(this, 'merger') ?? CH7_COLORS.lumpRing);
         if (QA_MODE) qaLog(this, 'engulf', { id: boss.id, boss: boss.bossId, gone: other.id, kind: other.kind, hp: Math.round(boss.hp), wave: this.waveIdx });
         this.removeBacterium(other);
       }
@@ -1753,7 +1755,7 @@ export class GameScene extends Phaser.Scene {
     if (this.bolusClock < everySec || this.towers.length === 0) return;
     this.bolusClock = 0;
     const tower = this.towers[Math.floor(Math.random() * this.towers.length)];
-    const img = (LEVEL.rbc ? rbcSchoolImage : bolusImage)(this, radiusPx).setPosition(tower.x, tower.y).setAlpha(0.2);
+    const img = (this.stage ? blockImage(this, LEVEL.rbc ? 'redCells' : 'bolus', radiusPx) : (LEVEL.rbc ? rbcSchoolImage : bolusImage)(this, radiusPx)).setPosition(tower.x, tower.y).setAlpha(0.2);
     this.fxLayer.add(img);
     this.bolus = { img, x: tower.x, y: tower.y, x0: tower.x, dx: -driftPx, left: sec };
     this.bolusesMade++;
@@ -2192,9 +2194,10 @@ export class GameScene extends Phaser.Scene {
     const to = pointAt(exit.edge, exit.s);
     const art = this.add.container(0, 0);
     const n = Math.max(2, Math.round(Math.hypot(to.x - from.x, to.y - from.y) / 30));
-    for (let i = 1; i < n; i++) art.add(tunnelMoundImage(this, 11).setPosition(from.x + ((to.x - from.x) * i) / n, from.y + ((to.y - from.y) * i) / n));
-    art.add(tunnelMouthImage(this, 22).setPosition(from.x, from.y));
-    art.add(tunnelMouthImage(this, 22).setPosition(to.x, to.y));
+    const [mound, mouth] = this.stage ? [() => blockImage(this, 'mound', 11), () => blockImage(this, 'burrow', 22)] : [() => tunnelMoundImage(this, 11), () => tunnelMouthImage(this, 22)];
+    for (let i = 1; i < n; i++) art.add(mound().setPosition(from.x + ((to.x - from.x) * i) / n, from.y + ((to.y - from.y) * i) / n));
+    art.add(mouth().setPosition(from.x, from.y));
+    art.add(mouth().setPosition(to.x, to.y));
     this.puddleLayer.add(art);
     this.tunnels.push({ owner: b, art, left: CONFIG.drillRules.showSec });
     if (QA_MODE) qaLog(this, 'tunnel', { id: b.id, kind: b.kind, boss: b.bossId ?? null, node, edge: exit.edge.id });
@@ -2391,7 +2394,7 @@ export class GameScene extends Phaser.Scene {
       }
       b.spitClock = 0;
       for (const { tower } of near) {
-        const img = spitBlobImage(this, 9).setPosition(b.x, b.y);
+        const img = (this.stage ? blockImage(this, 'spit', 9) : spitBlobImage(this, 9)).setPosition(b.x, b.y);
         this.projectileLayer.add(img);
         this.spits.push({ img, tower, x: b.x, y: b.y });
         this.spitsMade++;
@@ -2485,9 +2488,10 @@ export class GameScene extends Phaser.Scene {
 
   /** Кольцо, расходящееся от босса (сотрясение Колосса, удар Мотора). */
   private pulseRing(x: number, y: number, radius: number, color: number): void {
-    const ring = pulseRingImage(this, radius, color).setPosition(x, y).setScale(0.3);
-    this.fxLayer.add(ring);
-    this.tweens.add({ targets: ring, scale: 1, alpha: 0, duration: 450, ease: 'Quad.easeOut', onComplete: () => ring.destroy() });
+    const ring = this.stage ? ringImage(this, x, y, radius, 6, color) : pulseRingImage(this, radius, color).setPosition(x, y);
+    const full = this.stage ? ring.scale : 1;
+    this.fxLayer.add(ring.setScale(full * 0.3));
+    this.tweens.add({ targets: ring, scale: full, alpha: 0, duration: 450, ease: 'Quad.easeOut', onComplete: () => ring.destroy() });
   }
 
   /** Главы 14–15: сотрясение Колосса и разряды Разума глушат башни рядом, удар Мотора ненадолго ускоряет всех бактерий на поле. */
@@ -2829,7 +2833,7 @@ export class GameScene extends Phaser.Scene {
     }
     this.pushesMade++;
     this.pushedTotal += n;
-    this.effects.flash(dead.x, dead.y, plan.radius, CH8_COLORS.blast);
+    this.effects.flash(dead.x, dead.y, plan.radius, bugGlow(this, 'popper') ?? CH8_COLORS.blast);
     if (QA_MODE) qaLog(this, 'push', { id: dead.id, boss: dead.bossId ?? null, pushed: n, px: plan.px });
   }
 

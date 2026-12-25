@@ -1,0 +1,10 @@
+<!doctype html><meta charset="utf8"><body style="margin:0;background:#050818"><canvas id="c"></canvas><script type="module">
+// Лист полей: ?qa&levelwaves&l=1,2,3&k=0.3&cols=4&v=x,y,w,h (кусок мира)
+import { useLevelMap } from '/src/level.ts'; import { fieldPainter } from '/src/look/fieldArt.ts';
+const q = new URLSearchParams(location.search), K = +(q.get('k') ?? 0.3), COLS = +(q.get('cols') ?? 4);
+const list = (q.get('l') ?? '1,2,3,5,7,9,11,13,15,17,19,21,23,25,27,29').split(',').map(Number), view = (q.get('v') ?? '-40,-40,2084,1547').split(',').map(Number);
+const w = Math.round(view[2] * K), h = Math.round(view[3] * K), G = 14, cv = document.getElementById('c'); cv.width = COLS * (w + G) - G; cv.height = Math.ceil(list.length / COLS) * (h + G) - G; const c = cv.getContext('2d'); c.fillStyle = '#050818'; c.fillRect(0, 0, cv.width, cv.height);
+const times = [];
+list.forEach((l, i) => { const t0 = performance.now(); useLevelMap(l); const t = document.createElement('canvas'); t.width = w; t.height = h; const paint = fieldPainter('ОРГАНИЗМ', 'sans-serif'); const t1 = performance.now(); paint(t.getContext('2d'), { x: view[0], y: view[1], density: K }); c.drawImage(t, (i % COLS) * (w + G), Math.floor(i / COLS) * (h + G)); times.push(`${l}: ${(t1 - t0).toFixed(0)} + ${(performance.now() - t1).toFixed(0)}`); });
+console.log(times.join('; ')); window.done = 1;
+</script>
