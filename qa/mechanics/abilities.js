@@ -832,6 +832,40 @@
     }
   });
 
+  test(section, 'Покупка в древе не ухудшает свою башню', (k) => {
+    const SEC = 60;
+    const LOOP = 240; // толпа ходит по кругу: от X + LOOP до X − LOOP и снова к началу
+    const CROWD = 8;
+    /** Польза башни: сколько урона толпа получает на пиксель своего пути. Рядом стоит Таблетка IV, поэтому видны и задержка, и прибавки соседям. */
+    const worth = (id, level) => {
+      k.clear();
+      k.tower(id, X, Y, { level });
+      k.tower('pill', X, Y + 90, { level: 4 });
+      const crowd = Array.from({ length: CROWD }, (_, i) => k.spawn('splitter', { x: X - LOOP + (i * 2 * LOOP) / CROWD, hp: 1e9, speed: 60, ward: null }));
+      const at = crowd.map((b) => b.s);
+      let path = 0;
+      k.run(SEC, () => {
+        crowd.forEach((b, i) => {
+          path += b.s - at[i];
+          if (b.x < X - LOOP) k.move(b, b.x + 2 * LOOP);
+          at[i] = b.s;
+        });
+      });
+      return crowd.reduce((sum, b) => sum + b.maxHp - b.hp, 0) / Math.max(1, path);
+    };
+    const levels = [1, 4, 6, 8];
+    for (const id of Object.keys(c.towers)) {
+      if (c.towers[id].targeting === 'income') continue; // доход Пробиотика — раздел «монеты»
+      k.start({ level: 15 });
+      const plain = levels.map((level) => worth(id, level));
+      for (const [node, u] of Object.entries(c.meta.upgrades)) {
+        if (u.branch !== id || u.effect === 'price' || u.effect === 'link') continue;
+        k.start({ level: 15, tree: { [node]: u.prices.length } });
+        k.open(`${tower(id)}: «${kit.name('upg', node)}», все ${u.prices.length}: польза на уровнях I, IV, VI, VIII ×`, levels.map((level, i) => k.show(worth(id, level) / plain[i])).join('; '));
+      }
+    }
+  });
+
   // ---------------------------------------------------------------- всё вместе
 
   test(section, 'Прибавки к удару перемножаются', (k) => {
