@@ -1434,15 +1434,9 @@ export class GameScene extends Phaser.Scene {
       }
     } else if (st.targeting === 'puddle') {
       const puddle = { radius: st.puddleRadius, seconds: st.puddleSec, slowFactor: st.slowFactor, slowSec: st.slowSec, poison: st.poisonPerSec };
-      let launched = 0;
-      for (let k = 0; k < st.puddleCount; k++) {
-        const spot = this.puddleSpot(tower, target, st.puddleLeadPx + k * st.puddleRadius * 1.6);
-        const taken = (x: number, y: number): boolean => Math.hypot(x - spot.x, y - spot.y) < st.puddleRadius * 0.8;
-        if (this.puddles.some((p) => taken(p.x, p.y)) || this.groundShots.some((shot) => taken(shot.tx, shot.ty))) continue;
-        this.groundShots.push(new GroundShot(this, this.projectileLayer, muzzleX, muzzleY, spot.x, spot.y, st.projectileSpeed, puddle));
-        launched++;
-      }
-      if (launched === 0) return false;
+      const spots = this.puddleSpots(tower, target);
+      if (spots.length === 0) return false;
+      for (const spot of spots) this.groundShots.push(new GroundShot(this, this.projectileLayer, muzzleX, muzzleY, spot.x, spot.y, st.projectileSpeed, puddle));
     } else if (st.targeting === 'beam') {
       this.bursts.push({ tower, left: st.beamPulses, timer: 0, index: 0 });
     } else {
@@ -1461,14 +1455,25 @@ export class GameScene extends Phaser.Scene {
     return true;
   }
 
-  /** Куда класть лужу: на дорожке впереди бактерии на `lead` пикселей, но так, чтобы место было в радиусе башни (если дальше — ближе к бактерии). */
-  private puddleSpot(tower: Tower, target: Bacterium, lead: number): { x: number; y: number } {
-    const { range, puddleRadius } = tower.stats;
-    for (let d = lead; d > 0; d -= 20) {
-      const p = target.pointAhead(d);
-      if (Math.hypot(p.x - tower.x, p.y - tower.y) <= range + puddleRadius * 0.5) return p;
+  /**
+   * Куда ложатся лужи одного броска. Первая — на дорожке впереди бактерии на `puddleLeadPx` пикселей, но в радиусе башни (если дальше — ближе к бактерии).
+   * Остальные — встык к ней: дальше по ходу, а куда башня не достаёт или дорожка кончилась — навстречу идущим следом. Место, где лужа уже лежит или летит, пропускается.
+   */
+  private puddleSpots(tower: Tower, target: Bacterium): { x: number; y: number }[] {
+    const { range, puddleRadius, puddleLeadPx, puddleCount } = tower.stats;
+    const near = (a: { x: number; y: number }, b: { x: number; y: number }): boolean => Math.hypot(a.x - b.x, a.y - b.y) < puddleRadius * 0.8;
+    const reached = (p: { x: number; y: number }): boolean => Math.hypot(p.x - tower.x, p.y - tower.y) <= range + puddleRadius * 0.5;
+    let lead = puddleLeadPx;
+    while (lead > 0 && !reached(target.pointAhead(lead))) lead = Math.max(0, lead - 20);
+    const places = [target.pointAhead(lead)];
+    for (const side of [1, -1]) {
+      for (let k = 1; places.length < puddleCount; k++) {
+        const place = target.pointAhead(lead + side * k * puddleRadius * 1.6);
+        if (!reached(place) || places.some((p) => near(p, place))) break;
+        places.push(place);
+      }
     }
-    return { x: target.x, y: target.y };
+    return places.filter((place) => !this.puddles.some((p) => near(p, place)) && !this.groundShots.some((shot) => near({ x: shot.tx, y: shot.ty }, place)));
   }
 
   private updateProjectiles(dt: number): void {
