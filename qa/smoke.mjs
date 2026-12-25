@@ -3744,11 +3744,9 @@ async function runXp(browser, baseUrl) {
       for (const [k, v] of Object.entries(tw.stats)) if (typeof v === 'number' && (!Number.isFinite(v) || v < 0)) problems.push(`${id} ур.${level}: ${k} = ${v}`);
       if (level > 1) {
         const prev = byLevel[level - 1][id].stats;
-        // не порча уровня: заморозка, упёршаяся в потолок «не дольше доли паузы» (пауза с уровнем короче — заморозка тоже; VI–VIII — отдельная проверка ниже),
-        // и меньший конус Лампы на уровне, где выбрана мутация (placeTower берёт первый вариант: «Узкий луч» — обмен ширины на урон)
-        const capped = (st) => st.freezeSec > 0 && Math.abs(st.freezeSec - (st.cooldownMs / 1000) * CAPS.freezeShareOfCooldown) < 1e-6;
+        // не порча уровня: меньший конус Лампы на уровне, где выбрана мутация (placeTower берёт первый вариант: «Узкий луч» — обмен ширины на урон)
         const newPick = (tw.picks ?? []).length > (byLevel[level - 1][id].picks ?? []).length;
-        const tradeOff = (k) => (k === 'freezeSec' && capped(tw.stats) && capped(prev)) || (k === 'coneDeg' && newPick);
+        const tradeOff = (k) => k === 'coneDeg' && newPick;
         let better = 0;
         for (const k of higher) {
           if (tw.stats[k] < prev[k] - 1e-9 && !tradeOff(k)) problems.push(`${id} ур.${level}: ${k} ${prev[k]} → ${tw.stats[k]} (хуже)`);
@@ -3768,7 +3766,8 @@ async function runXp(browser, baseUrl) {
   }
   check(`${p} башни на уровнях 1–${maxLv} (${TOWER_IDS.length} башен): числа конечны, на каждом шаге ни одно число не хуже и хотя бы одно лучше, положительные не обнуляются: проблем ${problems.length}`, problems.length === 0, problems.slice(0, 5).join(' | '));
   const frost = [6, 7, 8].map((l) => byLevel[l].frost.stats);
-  check(`${p} Холод на VI–VIII: пауза ${frost.map((x) => x.cooldownMs / 1000).join(', ')} с (ждали 6,0), заморозка ${frost.map((x) => x.freezeSec).join(', ')} с (ждали 3,0), радиус растёт: ${frost.map((x) => x.range.toFixed(1)).join(' < ')}`, frost.every((x) => Math.abs(x.cooldownMs - 6000) < 1e-6 && Math.abs(x.freezeSec - 3) < 1e-6) && frost[0].range < frost[1].range && frost[1].range < frost[2].range);
+  const halfPause = (x) => (x.cooldownMs / 1000) * CAPS.freezeShareOfCooldown;
+  check(`${p} Холод на VI–VIII: пауза ${frost.map((x) => x.cooldownMs / 1000).join(', ')} с, заморозка ${frost.map((x) => x.freezeSec).join(', ')} с (ждали одинаковые, заморозка — доля ${CAPS.freezeShareOfCooldown} паузы), радиус растёт: ${frost.map((x) => x.range.toFixed(1)).join(' < ')}`, frost.every((x) => Math.abs(x.cooldownMs - frost[0].cooldownMs) < 1e-6 && Math.abs(x.freezeSec - halfPause(x)) < 1e-6) && frost[0].range < frost[1].range && frost[1].range < frost[2].range);
 
   // ---- 2) опыт
   const cfgXp = `${wavesOnlyCfg({ coccus: 1 })},waves.firstDelaySec:1,towers.pill.damage:50,economy.startCoins:2000,lives.start:3,types.coccus.lifeDamage:1,waves.total:2,waves.pauseSec:9999`; // вторая волна не начнётся: партия идёт и после гибели кокка, слияние возможно
@@ -9874,8 +9873,13 @@ function expectedStats(id, level, picks) {
   const mutTrapDps = mutTrap * mutRate * (1 + extraTargets);
   if (mutTrapDps > CAPS.dpsMul) s.trapDps *= CAPS.dpsMul / mutTrapDps;
   if (s.slowFactor < 1) s.slowFactor = Math.max(MIN_SLOW_FACTOR, s.slowFactor);
-  // предел заморозки — от паузы уровня без мутаций (MASTER-0009)
-  if (s.freezeSec > 0) s.freezeSec = Math.min(s.freezeSec, ((b.cooldownMs * Math.max(lv.cooldownMul, base.minCooldownMul ?? 0)) / 1000) * CAPS.freezeShareOfCooldown);
+  // Холод: лёд не дольше доли паузы; дойдя до этого предела, слияние не меняет ни лёд, ни паузу (как в src/towerStats.ts, MASTER-0009)
+  if (s.freezeSec > 0) {
+    const cool = (row) => Math.max(row.cooldownMul, base.minCooldownMul ?? 0);
+    const { freezeSec: full, cooldownMs: pause } = s;
+    s.freezeSec = Math.max(...S4.levels.slice(0, level).map((row) => Math.min(full * (row.damageMul / lv.damageMul) ** FREEZE_LEVEL_POWER, ((pause * cool(row)) / cool(lv) / 1000) * CAPS.freezeShareOfCooldown)));
+    s.cooldownMs = Math.max(pause, (s.freezeSec / CAPS.freezeShareOfCooldown) * 1000);
+  }
   if ((base.auraMul ?? 1) < 1) {
     const raw = base.auraMul - base.auraStep * (level - 1); // 1-й уровень — auraMul, дальше на auraStep меньше (улучшений вне партии в этих проверках нет)
     s.auraMul = Math.min(1, Math.max(MIN_AURA_MUL, 1 - (1 - raw) * auraBonus));

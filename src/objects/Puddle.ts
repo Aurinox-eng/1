@@ -26,6 +26,8 @@ export class Puddle {
     readonly slowSec: number,
     /** Яд (мутация «Едкая»): сколько HP в секунду теряют все в луже; 0 — лужа не жжёт. */
     readonly poison = 0,
+    /** Сколько секунд она жила бы без условий уровня и кислоты: по этому числу сравнивают, какая лужа сильнее. */
+    readonly fullSec = seconds,
   ) {
     this.left = seconds;
     // Рисунок — одна картинка на радиус и вид лужи (обычная или едкая)
@@ -46,6 +48,12 @@ export class Puddle {
     this.container = scene.add.container(x, y, [image]).setScale(0.3);
     layer.add(this.container);
     scene.tweens.add({ targets: this.container, scale: 1, duration: 220, ease: 'Back.easeOut' });
+  }
+
+  /** Лужа `next` сильнее этой: хотя бы одно её число лучше (замедление, радиус, время, яд) и ни одно не хуже. */
+  weakerThan(next: { radius: number; seconds: number; slowFactor: number; poison: number }): boolean {
+    const gains = [next.radius - this.radius, next.seconds - this.fullSec, this.slowFactor - next.slowFactor, next.poison - this.poison];
+    return gains.every((gain) => gain > -1e-9) && gains.some((gain) => gain > 1e-9);
   }
 
   /** Бактерия стоит в луже (её центр не дальше радиуса лужи плюс треть радиуса бактерии). */
