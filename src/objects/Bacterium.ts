@@ -128,6 +128,9 @@ export function setTunnelPicker(picker: TunnelPicker | null): void {
   tunnelPicker = picker;
 }
 
+/** Запас окна после льда, секунд: следующий удар приходит ровно к концу окна, а удар, оттаивание и конец окна опаздывают каждый на шаг расчёта (до 1/30 с). */
+const REFREEZE_SLACK_SEC = 0.1;
+
 /**
  * Бактерия: идёт по дорожкам от входа к организму; на каждой развилке выбирает путь случайно. Тип задаётся таблицей `types`
  * в config.ts: кокк — без особенностей; палочка делает рывки; делящаяся при гибели распадается на кокков (это делает сцена);
@@ -226,8 +229,10 @@ export class Bacterium {
   private spotMul = 1;
   /** Ключ «Сквозной разряд» Шприца: сколько секунд бактерия ещё без брони. */
   private armorBreakLeft = 0;
-  /** Сколько секунд прошло с оттаивания (повторная заморозка — не раньше `mutationCaps.refreezeSec`). */
+  /** Сколько секунд прошло с оттаивания: повторная заморозка — не раньше чем через `thawGap`. */
   private sinceThaw = Infinity;
+  /** Окно после льда: сколько секунд бактерия не замерзает снова (задаёт заморозившая башня). */
+  private thawGap = 0;
   /** Множитель брони вида (рост с волной или уровнем); дети делящейся и босса берут его у родителя. */
   readonly armorMul: number;
   /** Капсула Матки роя: сколько секунд ещё неуязвима, часы до следующей капсулы, картинка пузыря. */
@@ -460,15 +465,16 @@ export class Bacterium {
     return died;
   }
 
-  /** Можно ли заморозить сейчас: вид замерзает, бактерия не заморожена и с оттаивания прошло не меньше `mutationCaps.refreezeSec` (окно неуязвимости, документ дизайна, п. 4.2). */
+  /** Можно ли заморозить сейчас: вид замерзает, бактерия не заморожена и окно после прошлого льда (`thawGap`) прошло. */
   get freezable(): boolean {
-    return this.hp > 0 && !this.tunnel && this.freezeLeft <= 0 && CONFIG.types[this.kind].freezeImmune === 0 && this.sinceThaw >= CONFIG.mutationCaps.refreezeSec;
+    return this.hp > 0 && !this.tunnel && this.freezeLeft <= 0 && CONFIG.types[this.kind].freezeImmune === 0 && this.sinceThaw >= this.thawGap - REFREEZE_SLACK_SEC;
   }
 
-  /** Заморозка: бактерия стоит на месте `seconds` секунд (только если `freezable`); `brittle` — во сколько раз сильнее удары по ней, пока заморожена (ключ «Хрупкость»). */
-  freeze(seconds: number, brittle = 1, thawSlowSec = 0, thawSlowFactor = 1, noHeal = false): void {
+  /** Заморозка: бактерия стоит на месте `seconds` секунд (только если `freezable`), потом `gapSec` секунд не замерзает; `brittle` — во сколько раз сильнее удары по ней, пока заморожена (ключ «Хрупкость»). */
+  freeze(seconds: number, gapSec: number, brittle = 1, thawSlowSec = 0, thawSlowFactor = 1, noHeal = false): void {
     if (seconds <= 0 || !this.freezable) return;
     this.freezeLeft = seconds;
+    this.thawGap = gapSec;
     this.noHealFrozen = noHeal;
     this.brittleMul = brittle;
     this.thawSlowSec = thawSlowSec;
