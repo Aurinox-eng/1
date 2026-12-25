@@ -13,7 +13,8 @@ export interface TowerEntry {
 
 export const ALMANAC_TOWERS: Record<TowerId, TowerEntry> = {
   pill: { strong: ['coccus', 'rod', 'slick'], weak: [] },
-  syrup: { strong: ['rod', 'runner', 'swarm', 'giant'], weak: ['slick'] },
+  // «Слаба против» у Сиропа, Холода и Пластыря: все, на кого башня не действует (slowImmune, freezeImmune, trapImmune в config.ts), и Таран, который стирает лужу (список расхождений от 25 декабря 2026, п. 35)
+  syrup: { strong: ['rod', 'runner', 'swarm', 'giant'], weak: ['slick', 'leaper', 'carrier', 'ram'] },
   fizz: { strong: ['swarm', 'splitter', 'brood'], weak: ['giant'] },
   syringe: { strong: ['armored', 'healer', 'giant'], weak: ['swarm'] },
   ampule: { strong: ['giant', 'armored', 'brood', 'regen'], weak: ['swarm', 'runner'] },
@@ -21,8 +22,8 @@ export const ALMANAC_TOWERS: Record<TowerId, TowerEntry> = {
   lamp: { strong: ['swarm', 'splitter', 'brood', 'stealth'], weak: ['armored', 'giant'] },
   // Витамин сам никого не бьёт: списки пустые, в альманахе у него только строка «Усиливает соседние башни» (пустые подписи не рисуются)
   vitamin: { strong: [], weak: [] },
-  frost: { strong: ['swarm', 'runner', 'brood'], weak: ['slick', 'giant'] },
-  patch: { strong: ['giant', 'armored', 'brood'], weak: ['leaper', 'slick', 'swarm'] },
+  frost: { strong: ['swarm', 'runner', 'brood'], weak: ['slick', 'giant', 'carrier'] },
+  patch: { strong: ['giant', 'armored', 'brood'], weak: ['leaper', 'slick', 'swarm', 'carrier', 'ram'] },
   // Сыворотка: мелких (рой, споры, кокки) поглощает, крупных держит; Спрей отбрасывает назад — против быстрых
   serum: { strong: ['swarm', 'spore', 'coccus'], weak: [] },
   spray: { strong: ['runner', 'leaper', 'swarm'], weak: [] },
@@ -32,7 +33,7 @@ export const ALMANAC_TOWERS: Record<TowerId, TowerEntry> = {
   sorbent: { strong: ['runner', 'leaper', 'toxin'], weak: [] },
 };
 
-/** Какие башни бьют бактерию лучше всего (значки в строке бактерии). */
+/** Каких башен бактерия боится: лучше всех бьют её или помогают против неё (значки в строке бактерии). */
 export const ALMANAC_BEATEN_BY: Record<BacteriumKind, TowerId[]> = {
   coccus: ['pill', 'fizz'],
   rod: ['pill', 'syrup'],
@@ -51,7 +52,8 @@ export const ALMANAC_BEATEN_BY: Record<BacteriumKind, TowerId[]> = {
   phago: ['fizz', 'syringe', 'antibiotic'],
   stealth: ['lamp', 'syringe', 'ampule'],
   toxin: ['ampule', 'syringe'],
-  mutant: ['ampule', 'lamp', 'syringe'],
+  // Лампы нет: она бьёт много раз подряд, и почти все её удары Привыкшая принимает вполсилы (тот же список, п. 34)
+  mutant: ['ampule', 'syringe'],
   parasite: ['pill', 'lamp', 'frost'],
   film: ['fizz', 'syringe', 'lamp'],
   spitter: ['ampule', 'serum', 'syringe'],
