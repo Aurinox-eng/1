@@ -1801,23 +1801,30 @@ export class GameScene extends Phaser.Scene {
   }
 
   /**
-   * Пробиотики в начале волны: каждый работающий приносит монеты — доход башни (+ «Сообщество» за каждого соседа-Пробиотика в радиусе) × (1 + «Закваска» × прошлые выплаты)
-   * × кривая наград волны (`economy.rewardCurve`, поправка 3.2 решения 28 октября 2026) × множители наград древа и условия уровня; дробная часть копится.
-   * «Микрофлора»: каждые `lifeEvery` выплат — +1 жизнь (не выше начального запаса).
+   * Сколько монет принесёт Пробиотик `p` в начале ближайшей волны, до округления: доход башни (+ «Сообщество» за каждого работающего соседа-Пробиотика в радиусе) × (1 + «Закваска» × прошлые
+   * выплаты) × кривая наград волны (`economy.rewardCurve`, поправка 3.2 решения 28 октября 2026) × множители наград древа и условия уровня («Флора», уровень 13: Пробиотик приносит больше).
+   * `waveIdx` — номер идущей волны (выплата идёт до того, как `startWave` его увеличит), поэтому кривая берётся для следующей.
+   */
+  private probioticIncome(p: Tower): number {
+    const st = p.stats;
+    const near = (o: Tower): boolean => o !== p && o.isIncome && o.isWorking && Math.hypot(o.x - p.x, o.y - p.y) <= st.range;
+    const neighbours = st.community > 0 ? this.towers.filter(near).length : 0;
+    const factor = this.rewardFactor(this.waveIdx + 1) * rewardMul() * conditionRewardMul() * conditionIncomeMul();
+    return (st.income + st.community * neighbours) * (1 + st.growPerWave * p.payouts) * factor;
+  }
+
+  /**
+   * Пробиотики в начале волны: каждый работающий приносит монеты (`probioticIncome`), дробная часть копится. «Микрофлора»: каждые `lifeEvery` выплат — +1 жизнь (не выше начального запаса).
    */
   private payProbiotics(): void {
     const probiotics = this.towers.filter((tower) => tower.isIncome && tower.isWorking);
     if (probiotics.length === 0) return;
-    // Выплата идёт до того, как `startWave` увеличит `waveIdx`, поэтому кривая берётся для начинающейся волны; «Флора» (уровень 13): Пробиотик приносит больше
-    const factor = this.rewardFactor(this.waveIdx + 1) * rewardMul() * conditionRewardMul() * conditionIncomeMul();
     let total = 0;
     for (const p of probiotics) {
       const st = p.stats;
-      const neighbours = st.community > 0 ? probiotics.filter((o) => o !== p && Math.hypot(o.x - p.x, o.y - p.y) <= st.range).length : 0;
-      const amount = (st.income + st.community * neighbours) * (1 + st.growPerWave * p.payouts) * factor;
+      this.incomePool += this.probioticIncome(p);
       p.payouts++;
       this.incomePayouts++;
-      this.incomePool += amount;
       const gain = Math.floor(this.incomePool + 1e-9);
       this.incomePool -= gain;
       total += gain;
