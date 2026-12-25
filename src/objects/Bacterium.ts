@@ -240,8 +240,6 @@ export class Bacterium {
   private readonly shape: Phaser.GameObjects.Container;
 
   private baseSpeed: number;
-  /** Скорость в последнем шаге со всеми множителями, пикселей в секунду; 0 — стоит. */
-  pace = 0;
   /** Замедление от «Сиропа»: сколько секунд ещё действует и во сколько раз медленнее идёт (1 — не замедлена). */
   private slowLeft = 0;
   private slowBy = 1;
@@ -836,11 +834,6 @@ export class Bacterium {
     return this.capsuleLeft;
   }
 
-  /** Неуязвима сейчас: капсула, ныряние (глава 11) или ход (глава 13) — не проходят ни удар, ни постепенный урон. Невидимая Тень не ныряет, её ранить можно. */
-  get invulnerable(): boolean {
-    return this.capsuleLeft > 0 || (this.hidden && this.dives) || this.tunnel !== null;
-  }
-
   /** Капсула босса сейчас (с учётом фазы: у Каверны — только во второй фазе): как часто и на сколько секунд; null — капсулы нет. */
   private capsulePlan(): { everySec: number; sec: number } | null {
     if (!this.boss) return null;
@@ -1015,8 +1008,7 @@ export class Bacterium {
     this.sinceHit += dt;
     const calm = this.boss?.calmRegenShare ?? 0;
     if (calm > 0 && this.sinceHit >= (this.boss?.calmSec ?? 0)) this.heal(calm * this.maxHp * dt);
-    this.pace = held ? 0 : this.baseSpeed * factor * this.haste;
-    if (!held) this.advance(this.pace * dt);
+    if (!held) this.advance(this.baseSpeed * factor * this.haste * dt);
     this.idle(dt, held);
   }
 
@@ -1127,7 +1119,8 @@ export class Bacterium {
     const armor = this.armor;
     this.sinceHit = 0;
     this.justAbsorbed = false;
-    if (this.invulnerable) {
+    if (this.capsuleLeft > 0 || (this.hidden && this.dives) || this.tunnel) {
+      // Капсула, ныряние (глава 11) и ход (глава 13): удар не проходит
       this.lastDealt = 0;
       return false;
     }
@@ -1151,11 +1144,10 @@ export class Bacterium {
     return this.hp <= 0;
   }
 
-  /** Постепенный урон (яд, «Едкая» лужа, ловушка, «Лизис»): броню и кислоту не учитывает; тело перерисовывается, когда HP изменилось заметно. Возвращает true, если бактерия погибла. */
+  /** Постепенный урон (яд лужи): броню и кислоту не учитывает; тело перерисовывается, когда HP изменилось заметно. Возвращает true, если бактерия погибла. */
   drain(amount: number): boolean {
     if (this.hp <= 0) return true;
-    // под дорожкой яд и лужа не ранят, как и под капсулой; время яда при этом идёт
-    if (this.invulnerable) return false;
+    if (this.capsuleLeft > 0) return false;
     // жёсткое свойство: бронированного яд не берёт (пока есть броня), босса в последней фазе — тоже, бегуна — вне лужи и окна после неё
     // бегуна яд и ловушка ранят только в луже и в окне после неё (как прямой удар, `ward` 'slow'); тот же смысл — `guarded`
     if ((this.ward === 'pierce' && this.armor > 0) || (this.ward === 'area' && this.inFinalPhase) || (this.ward === 'slow' && !this.puddleSlowed)) return false;
