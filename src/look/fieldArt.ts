@@ -15,13 +15,19 @@ export function spare(): { x: number; y: number } {
 const LANE = CONFIG.map.pathWidth / 2 + 2;
 /** Линии ткани: расстояние от середины дорожки и яркость. */
 const FOLDS: readonly (readonly [at: number, alpha: number])[] = [[60, 0.4], [79, 0.3], [102, 0.23], [130, 0.18], [164, 0.14], [205, 0.105], [255, 0.08], [315, 0.06]];
-const FOLD = 0x6f8df0;
+/** Цвета слева направо: у организма, переход, посередине, у входа заразы. */
+type Tones = readonly [ours: number, turn: number, mid: number, theirs: number];
+const FOLD_INK: Tones = [0xdca25e, 0x9b7fb4, 0x6f8df0, 0x4fcf94];
 /** Дуги внутри организма: отступ от мембраны, яркость, толщина. */
 const INNER: readonly (readonly [back: number, alpha: number, width: number])[] = [[44, 0.42, 1.4], [62, 0.24, 1], [118, 0.2, 1.4], [170, 0.15, 1.4], [236, 0.1, 1.4], [316, 0.07, 1.4], [410, 0.05, 1.4], [520, 0.035, 1.4]];
 /** Зелёный свет у входов заразы: насколько за краем мира его середина, радиус, яркость; `far` — где за краем гаснет дорожка. */
 const FOG = { shift: 90, r: 640, alpha: 0.42, far: 420 };
-/** Дорожка слева направо: у организма, посередине, у входа заразы. */
-const LANE_INK = { edge: [0xf2bd68, 0x7c97ea, 0x55e08a], shade: [0x2a2033, 0x141c42, 0x122e30], floor: [0x34263c, 0x1a2452, 0x16393a] } as const;
+/** Где по ширине мира поле меняет цвет: до `body` тепло организма, от `calm` до `stir` спокойная синева, от `germs` зелень заразы. */
+const tone = (): { body: number; calm: number; stir: number; germs: number } => ({ body: WORLD.w * 0.2, calm: WORLD.w * 0.42, stir: WORLD.w * 0.56, germs: WORLD.w * 0.88 });
+/** Цвет самого поля рядом с дорожкой: у организма, посередине, у входа заразы (0–255). */
+const GLOW = [[30, 18, 40], [9, 13, 36], [2, 25, 36]] as const;
+/** Дорожка: край, тень у края, середина. */
+const LANE_INK: Readonly<Record<'edge' | 'shade' | 'floor', Tones>> = { edge: [0xf2bd68, 0xb193cf, 0x7c97ea, 0x55e08a], shade: [0x2c2030, 0x201d3a, 0x141c42, 0x122e30], floor: [0x392838, 0x292648, 0x1a2452, 0x16393a] };
 
 /** Шаг сетки расстояний, пикселей мира. */
 const STEP = 8;
@@ -226,6 +232,11 @@ export function fieldPainter(word: string, font: string): (c: Pen) => void {
   light.height = rows;
   const lc = light.getContext('2d')!;
   const image = lc.createImageData(cols, rows);
+  const { body, calm, stir, germs } = tone();
+  const ease = (k: number): number => {
+    const q = Math.max(0, Math.min(1, k));
+    return q * q * (3 - 2 * q);
+  };
   let seed = 7;
   const roll = (): number => ((seed = (seed * 16807) % 2147483647) / 2147483647);
   for (let i = 0; i < at.length; i++) {
@@ -234,12 +245,23 @@ export function fieldPainter(word: string, font: string): (c: Pen) => void {
     const out = Math.max(0, -x, x - WORLD.w) / 420;
     const k = Math.max(0, 1 - at[i] / 340) ** 1.5 * Math.max(0, 1 - out);
     const n = (roll() - 0.5) * 1.6;
-    image.data.set([7 + 9 * k + n, 10 + 13 * k + n, 26 + 36 * k + n, 255], i * 4);
+    const warm = ease((calm - x) / (calm - body));
+    const sick = ease((x - stir) / (germs - stir));
+    const mix = (ch: 0 | 1 | 2): number => (GLOW[1][ch] + (GLOW[0][ch] - GLOW[1][ch]) * warm + (GLOW[2][ch] - GLOW[1][ch]) * sick) * k + n;
+    image.data.set([7 + mix(0), 10 + mix(1), 26 + mix(2), 255], i * 4);
   }
   lc.putImageData(image, 0, 0);
   const stars = Array.from({ length: 90 }, () => ({ x: CONFIG.map.orgW + 30 + roll() * (right - CONFIG.map.orgW), y: top + roll() * (bottom - top), r: 0.5 + 0.8 * roll() ** 2, a: 0.12 + 0.36 * roll() }));
 
   return (c) => {
+    /** Цвет поперёк мира: у организма, посередине, у входов; к `end` и внутри организма гаснет. */
+    const across = ([ours, turn, mid, theirs]: Tones, end: number, alpha: number): CanvasGradient => {
+      const from = -70;
+      const g = c.createLinearGradient(from, 0, end, 0);
+      const stops = [[from, ours, 0], [CONFIG.map.orgW, ours, 1], [body, ours, 1], [(body + calm) / 2, turn, 1], [calm, mid, 1], [stir, mid, 1], [germs, theirs, 1], [WORLD.w + 40, theirs, 0.6], [end, theirs, 0]] as const;
+      for (const [x, color, a] of stops) g.addColorStop((x - from) / (end - from), rgba(color, a * alpha));
+      return g;
+    };
     c.imageSmoothingQuality = 'high';
     c.drawImage(light, left - STEP / 2, top - STEP / 2, cols * STEP, rows * STEP);
     // зелёный свет заразы: пятно у каждого входа, а не ровная полоса
@@ -257,23 +279,13 @@ export function fieldPainter(word: string, font: string): (c: Pen) => void {
     c.lineJoin = 'round';
     c.lineWidth = 1.3;
     for (const [path, alpha] of folds) {
-      const fade = c.createLinearGradient(WORLD.w - 200, 0, right, 0);
-      fade.addColorStop(0, rgba(FOLD, alpha));
-      fade.addColorStop(1, rgba(0x55e08a, 0));
-      c.strokeStyle = fade;
+      c.strokeStyle = across(FOLD_INK, right, alpha);
       c.stroke(path);
     }
     paintInside(c, left, top, bottom);
-    const across = ([body, mid, germs]: readonly [number, number, number]): CanvasGradient => {
-      const [from, to] = [-70, WORLD.w + FOG.far];
-      const g = c.createLinearGradient(from, 0, to, 0);
-      const q = (x: number): number => (x - from) / (to - from);
-      for (const [x, color, alpha] of [[from, body, 0], [CONFIG.map.orgW, body, 1], [CONFIG.map.orgW + 310, mid, 1], [WORLD.w - 420, mid, 1], [WORLD.w - 90, germs, 1], [WORLD.w + 40, germs, 0.6], [to - 120, germs, 0]]) g.addColorStop(q(x), rgba(color, alpha));
-      return g;
-    };
-    for (const [width, style] of [[LANE * 2 + 2.2, across(LANE_INK.edge)], [LANE * 2 - 2.2, across(LANE_INK.shade)], [LANE * 2 - 26, across(LANE_INK.floor)]] as const) {
+    for (const [width, inks] of [[LANE * 2 + 2.2, LANE_INK.edge], [LANE * 2 - 2.2, LANE_INK.shade], [LANE * 2 - 26, LANE_INK.floor]] as const) {
       c.lineWidth = width;
-      c.strokeStyle = style;
+      c.strokeStyle = across(inks, WORLD.w + FOG.far - 120, 1);
       c.stroke(road);
     }
     paintMembrane(c, top, bottom);
