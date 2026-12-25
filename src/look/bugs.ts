@@ -204,6 +204,11 @@ export class BugBar {
     if (share === null) return;
     this.fill.setScale((this.width * Math.max(share, 0.06)) / 96, BAR.thick / 12).setTint(share > BAR.low ? this.color : BAR.red);
   }
+
+  /** Какая доля закрашена сейчас; null — полоски не видно (для режима проверки). */
+  get shown(): number | null {
+    return this.fill.visible ? (this.fill.scaleX * 96) / this.width : null;
+  }
 }
 
 /** Плоская бактерия: кадры движения, ореол своего цвета и вспышка от попаданий. Лежит в `shape` бактерии (он задаёт размер босса и смену при делении). */
@@ -272,7 +277,9 @@ export class BugView {
   }
 
   /** Сколько слоёв привыкания на Устойчивой. */
+  layers = 0;
   setCrust(n: number, shape: Phaser.GameObjects.Container): void {
+    this.layers = n;
     this.crust?.destroy();
     this.crust = n > 0 ? crustImage(this.scene, n) : null;
     if (this.crust) shape.add(this.crust);

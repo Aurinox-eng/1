@@ -744,6 +744,14 @@ export class Bacterium {
     return kinds >= 2 && this.memory2 === towerId;
   }
 
+  /** Что нарисовано сейчас (режим проверки читает в снимке): доля прочности на полоске под телом (null — полоски нет) и слои привыкания на Резистентной. */
+  get barShare(): number | null {
+    return this.lookBar?.shown ?? null;
+  }
+  get crustLayers(): number {
+    return this.look?.layers ?? 0;
+  }
+
   /** Глава 10: слои оболочки Резистентной (рисунок меняется сразу). */
   setResistLayers(n: number): void {
     if (n === this.resistLayers) return;
