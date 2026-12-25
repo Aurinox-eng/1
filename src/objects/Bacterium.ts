@@ -128,8 +128,8 @@ export function setTunnelPicker(picker: TunnelPicker | null): void {
   tunnelPicker = picker;
 }
 
-/** Удар Холода приходит ровно к концу окна после льда: шаг игры не должен отнимать у него бактерию, секунд. */
-const REFREEZE_SLACK_SEC = 0.05;
+/** Запас окна после льда, секунд: следующий удар приходит ровно к концу окна, а удар, оттаивание и конец окна опаздывают каждый на шаг расчёта (до 1/30 с). */
+const REFREEZE_SLACK_SEC = 0.1;
 
 /**
  * Бактерия: идёт по дорожкам от входа к организму; на каждой развилке выбирает путь случайно. Тип задаётся таблицей `types`
@@ -231,7 +231,7 @@ export class Bacterium {
   private armorBreakLeft = 0;
   /** Сколько секунд прошло с оттаивания (повторная заморозка — не раньше `mutationCaps.refreezeSec`). */
   private sinceThaw = Infinity;
-  /** Окно после льда: бактерия не замерзает столько же секунд, сколько простояла во льду, но не дольше `mutationCaps.refreezeSec` — стоит не больше половины времени. */
+  /** Окно после льда: сколько секунд бактерия не замерзает снова (задаёт заморозившая башня). */
   private thawGap = 0;
   /** Множитель брони вида (рост с волной или уровнем); дети делящейся и босса берут его у родителя. */
   readonly armorMul: number;
@@ -470,11 +470,11 @@ export class Bacterium {
     return this.hp > 0 && !this.tunnel && this.freezeLeft <= 0 && CONFIG.types[this.kind].freezeImmune === 0 && this.sinceThaw >= this.thawGap - REFREEZE_SLACK_SEC;
   }
 
-  /** Заморозка: бактерия стоит на месте `seconds` секунд (только если `freezable`); `brittle` — во сколько раз сильнее удары по ней, пока заморожена (ключ «Хрупкость»). */
-  freeze(seconds: number, brittle = 1, thawSlowSec = 0, thawSlowFactor = 1, noHeal = false): void {
+  /** Заморозка: бактерия стоит на месте `seconds` секунд (только если `freezable`), потом `gapSec` секунд не замерзает; `brittle` — во сколько раз сильнее удары по ней, пока заморожена (ключ «Хрупкость»). */
+  freeze(seconds: number, gapSec: number, brittle = 1, thawSlowSec = 0, thawSlowFactor = 1, noHeal = false): void {
     if (seconds <= 0 || !this.freezable) return;
     this.freezeLeft = seconds;
-    this.thawGap = Math.min(seconds, CONFIG.mutationCaps.refreezeSec);
+    this.thawGap = gapSec;
     this.noHealFrozen = noHeal;
     this.brittleMul = brittle;
     this.thawSlowSec = thawSlowSec;

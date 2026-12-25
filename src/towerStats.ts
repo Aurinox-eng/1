@@ -458,10 +458,19 @@ export function computeStats(id: TowerKey, level: number, picks: readonly string
   // яд лужи Сиропа — тоже «урон всех башен» (находка аудита MASTER-0028, решение владельца 28 октября 2026, сообщение 2, п. 5)
   s.poisonPerSec *= damageMul();
   s.freezeSec *= 1 + bonus('freezeTime') + link;
-  // Заморозка Холода — не дольше доли его паузы, какой её сделали уровень, модификации и древо: после льда бактерия столько же не замерзает, поэтому каждый удар берёт всех оттаявших
-  const freezeCap = (s.cooldownMs / 1000) * caps.freezeShareOfCooldown;
-  if (s.freezeSec > freezeCap + 1e-9) hit.add('freeze');
-  if (s.freezeSec > 0) s.freezeSec = Math.min(s.freezeSec, freezeCap);
+  // Холод: лёд не дольше доли паузы башни, какой её сделали уровень, модификации и древо. Дойдя до этого предела, слияние прибавляет только радиус: лёд не короче,
+  // а пауза не длиннее, чем были уровнем ниже (находка аудита MASTER-0009, решение владельца 28 октября 2026, сообщение 2, п. 5)
+  if (s.freezeSec > 0) {
+    const share = caps.freezeShareOfCooldown;
+    const { freezeSec: full, cooldownMs: pause } = s;
+    const cool = (row: { cooldownMul: number }): number => Math.max(row.cooldownMul, base.minCooldownMul ?? 0);
+    const allowed = CONFIG.towerLevels
+      .slice(0, CONFIG.towerLevels.indexOf(lv) + 1)
+      .map((row) => Math.min(full * Math.pow(row.damageMul / lv.damageMul, CONFIG.freezeLevelPower), ((pause * cool(row)) / cool(lv) / 1000) * share));
+    s.freezeSec = Math.max(...allowed);
+    s.cooldownMs = Math.max(pause, (s.freezeSec / share) * 1000);
+    if (full > s.freezeSec + 1e-9) hit.add('freeze');
+  }
   // Ключевой узел ветки этой башни (документ дизайна, раздел 5.2)
   if (keyOwned(id)) {
     const k = CONFIG.keyNodes;

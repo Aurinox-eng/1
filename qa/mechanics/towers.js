@@ -108,7 +108,14 @@
       aura: Math.max(c.meta.minAuraMul, 1 - (1 - (n.T.auraMul - n.T.auraStep * (n.level - 1) + n.g.node('auraBoost'))) * (1 + n.g.link) * n.g.mod('auraBonusMul')),
       boost: n.g.mod('auraDamageMul'),
     }),
-    frost: (n) => ({ pause: n.pause, range: n.range, ice: Math.min(c.mutationCaps.freezeShareOfCooldown * n.pause, n.T.freezeSec * n.soft * n.g.mod('freezeMul') * (1 + n.g.node('freezeTime') + n.g.link)) }),
+    // лёд не дольше половины паузы; дойдя до этого предела, слияние не меняет ни лёд, ни паузу
+    frost: (n) => {
+      const share = c.mutationCaps.freezeShareOfCooldown;
+      const cool = (row) => Math.max(row.cooldownMul, n.T.minCooldownMul);
+      const long = n.T.freezeSec * n.g.mod('freezeMul') * (1 + n.g.node('freezeTime') + n.g.link);
+      const ice = Math.max(...c.towerLevels.slice(0, n.level).map((row) => Math.min(long * row.damageMul ** c.freezeLevelPower, (n.pause * cool(row) * share) / cool(n.L))));
+      return { pause: Math.max(n.pause, ice / share), range: n.range, ice };
+    },
     patch: (n) => ({
       pause: n.pause,
       range: n.range,

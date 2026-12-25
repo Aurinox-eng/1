@@ -528,11 +528,11 @@
     const foes = [k.dummy(X + 100, Y), k.dummy(X - 100, Y), k.dummy(X, Y + 100), k.dummy(X + 300, Y)];
     k.run(0.1);
     k.same('замёрзли все в радиусе, дальняя нет', foes.map((b) => (b.frozen ? 'да' : 'нет')).join(' '), 'да да да нет');
-    // VI уровень с «Частым холодом»: пауза 4,2 с, лёд — её половина, столько же после него бактерия не замерзает: каждый удар снова её берёт
+    // VI уровень с «Частым холодом»: лёд дошёл до половины паузы ещё на IV, дальше слияние их не меняет. Столько же после льда бактерия не замерзает: каждый удар снова её берёт
     k.clear();
     k.tower('frost', X, Y, { level: 6, picks: ['frostFrequent'] });
     const b = k.dummy(X + 100, Y);
-    const pause = (c.towers.frost.cooldownMs / 1000) * c.towers.frost.minCooldownMul * spec('frost', 'frostFrequent').cooldownMul;
+    const pause = (c.towers.frost.cooldownMs / 1000) * c.towerLevels[3].cooldownMul * spec('frost', 'frostFrequent').cooldownMul;
     k.same('между заморозками одной бактерии, с', k.pause(() => k.s.freezes, { n: 3 }), pause, 0, 0.05);
     k.until(() => !b.frozen, pause);
     k.until(() => b.frozen, pause);
@@ -547,11 +547,12 @@
       return { ice: lasts(k, () => foe.frozen), gap: lasts(k, () => !foe.freezable) };
     };
     const { refreezeSec } = c.mutationCaps;
-    const short = once({});
-    k.same('после короткого льда не замерзает столько же, с', short.gap, short.ice, 0, 0.1);
-    const long = once({ level: 5, picks: ['frostDeep'] });
-    k.yes(`лёд V уровня с ${mut('frostDeep')} длиннее ${refreezeSec} с`, long.ice > refreezeSec, k.show(long.ice));
-    k.same('после длинного льда не замерзает, с', long.gap, refreezeSec, 0, 0.1);
+    k.same('I уровень: после льда не замерзает, с', once({}).gap, refreezeSec, 0, 0.15);
+    const often = once({ level: 6, picks: ['frostFrequent'] });
+    k.same(`VI уровень, ${mut('frostFrequent')}: после льда не замерзает до следующего удара, с`, often.gap, pause - often.ice, 0, 0.15);
+    const deep = once({ level: 6, picks: ['frostDeep'] });
+    k.yes(`VI уровень, ${mut('frostDeep')}: лёд длиннее ${refreezeSec} с`, deep.ice > refreezeSec, k.show(deep.ice));
+    k.same('и после него не замерзает, с', deep.gap, refreezeSec, 0, 0.15);
   });
 
   test(section, `${mut('frostLong')}, ${keyNode('frost')}, ★8 ${tower('frost')}`, (k) => {
