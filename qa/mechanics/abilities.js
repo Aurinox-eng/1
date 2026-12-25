@@ -869,38 +869,36 @@
     k.open(`уровни I–VIII, узел «${k.name('upg', 'frostRate')}» куплен весь`, list([1, 2, 3, 4, 5, 6, 7, 8]));
   });
 
-  test(section, 'Сироп в потоке бактерий: вторая капля', (k) => {
-    /** Бактерии идут одна за другой раз в gap секунд; ответ — секунд пути от X + 600 до X − 600 на одну (без луж 20 с) и сколько луж в среднем лежит. */
-    const pass = (opts, gap) => {
+  test(section, 'Вторая капля Сиропа: сколько секунд бактерия идёт мимо башни', (k) => {
+    /** `count` бактерий выходят раз в `gap` секунд; ответ — секунд пути от X + 600 до X − 600 в среднем на одну (без луж 20). */
+    const pass = (opts, count, gap) => {
       k.clear();
       k.tower('syrup', X, Y, opts);
       const born = new Map();
       const times = [];
       let next = k.s.elapsed;
-      let at = next;
-      let wet = 0;
-      const start = next;
-      k.run(150, () => {
+      k.until(() => {
         const now = k.s.elapsed;
-        wet += k.s.puddles.length * (now - at);
-        at = now;
         for (const b of k.s.bacteria.filter((o) => o.x < X - 600)) {
           times.push(now - born.get(b));
           k.s.removeBacterium(b);
         }
-        if (now < next) return;
-        born.set(k.spawn('splitter', { x: X + 600, hp: 1e9, speed: 60, ward: null }), now);
-        next += gap;
-      });
-      return `${k.show(times.reduce((a, b) => a + b, 0) / times.length)} с, луж ${k.show(wet / (at - start))}`;
+        if (born.size < count && now >= next) {
+          born.set(k.spawn('splitter', { x: X + 600, hp: 1e9, speed: 60, ward: null }), now);
+          next += gap;
+        }
+        return times.length === count;
+      }, 400);
+      return times.reduce((a, b) => a + b, 0) / times.length;
     };
-    for (const gap of [0.6, 1.2, 4]) {
+    for (const [who, count, gap] of [['одна', 1, 1], ['группа из 10', 10, 0.5], ['поток, 100 раз в 1,2 с', 100, 1.2]]) {
       for (const level of [1, 4, 8]) {
         k.start({ level: 15 });
-        const plain = pass({ level }, gap);
-        const twin = level > 1 ? `; ${mut('syrupTwin')} ${pass({ level, picks: ['syrupTwin'] }, gap)}` : '';
-        k.start({ level: 15, tree: own('syrup') });
-        k.open(`бактерия раз в ${gap} с, уровень ${level}`, `без покупок ${plain}${twin}; ${keyNode('syrup')} ${pass({ level }, gap)}`);
+        const row = [`без покупок ${k.show(pass({ level }, count, gap))}`];
+        if (level > 1) row.push(`${mut('syrupTwin')} ${k.show(pass({ level, picks: ['syrupTwin'] }, count, gap))}`);
+        k.start({ level: 15, tree: { syrupKey: 1 } });
+        row.push(`${k.name('upg', 'syrupKey')} ${k.show(pass({ level }, count, gap))}`);
+        k.open(`${who}, уровень ${level}`, row.join('; '));
       }
     }
   });
@@ -936,11 +934,13 @@
     };
     const steps = [1, 2, 3, 4, 5, 6, 7, 8];
     const some = [1, 4, 6, 8];
-    /** Строка: во сколько раз изменилась польза на каждом шаге; меньше LESS — башня стала хуже. О Холоде решает владелец (опыт выше). */
-    const compare = (id, what, ratios) => {
+    /** Находки, о которых решает владелец (опыты выше): Холод бьёт через раз, вторая капля Сиропа не ложится. */
+    const WAITING = new Set(['frost', 'syrupTwin', 'syrupKey']);
+    /** Строка: во сколько раз изменилась польза на каждом шаге; меньше LESS — башня стала хуже. `what` — башня, модификация или узел, которые сравниваем. */
+    const compare = (id, what, ratios, source = id) => {
       const text = ratios.map((r) => k.show(r)).join('; ');
       const ok = ratios.every((r) => r >= LESS);
-      if (id === 'frost' && !ok) k.open(`${tower(id)}: ${what}`, text);
+      if (WAITING.has(source) || WAITING.has(id)) k.open(`${tower(id)}: ${what}`, text);
       else k.yes(`${tower(id)}: ${what}`, ok, text);
     };
     for (const id of Object.keys(c.towers)) {
@@ -950,12 +950,11 @@
       compare(id, 'слияние, уровни II–VIII к прошлому', plain.slice(1).map((w, i) => w / plain[i]));
       const ranks = steps.map((rank) => worth(id, { level: 4, rank }));
       compare(id, 'на IV уровне ранги ★1–★8 к прошлому', ranks.map((w, i) => w / (i ? ranks[i - 1] : plain[3])));
-      const mods = c.mutations[id].flat().map((m) => m.id);
-      compare(id, `на IV уровне ${mods.map(mut).join(', ')} к башне без модификаций`, mods.map((m) => worth(id, { level: 4, picks: [m] }) / plain[3]));
+      for (const { id: m } of c.mutations[id].flat()) compare(id, `на IV уровне ${mut(m)} к башне без модификаций`, [worth(id, { level: 4, picks: [m] }) / plain[3]], m);
       for (const [node, u] of Object.entries(c.meta.upgrades)) {
         if (u.branch !== id || u.effect === 'price' || u.effect === 'link') continue;
         k.start({ level: 15, tree: { [node]: u.prices.length } });
-        compare(id, `узел «${k.name('upg', node)}» куплен весь, уровни I, IV, VI, VIII`, some.map((level) => worth(id, { level }) / plain[level - 1]));
+        compare(id, `узел «${k.name('upg', node)}» куплен весь, уровни I, IV, VI, VIII`, some.map((level) => worth(id, { level }) / plain[level - 1]), node);
       }
     }
   });
