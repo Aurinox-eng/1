@@ -1,0 +1,10 @@
+<!doctype html><meta charset="utf8"><body style="margin:0;background:#0a0f26"><canvas id="c"></canvas><script type="module">
+import { paintBug, BUGS } from '/src/look/bugArt.ts';
+const q = new URLSearchParams(location.search), K = +(q.get('k') ?? 2), cv = document.getElementById('c'); cv.width = 1000 * K; cv.height = 620 * K; const c = cv.getContext('2d'); c.scale(K, K);
+c.fillStyle = '#10183a'; c.fillRect(0, 0, 9999, 9999);
+const row = (ids, y, gap, k = 1) => { let x = 20; for (const id of ids) { const s = BUGS[id]; for (const t of (gap === 1 ? [0, 0.35] : [0])) { const w = s.w * s.r * k; c.save(); c.translate(x + w / 2, y); c.scale(k, k); paintBug(c, id, t, K * k); c.restore(); x += w; } } };
+row(['coccus', 'rod', 'swarm', 'runner', 'splitter', 'armored', 'slick'], 90, 1);
+row(['colony', 'leader', 'armadillo'], 290, 0); { c.save(); c.translate(700, 290); paintBug(c, 'queen', 0, K); c.restore(); }
+row(['coccus', 'rod', 'swarm', 'runner', 'splitter', 'slick'], 520, 0, 1.6); { c.save(); c.translate(860, 460); paintBug(c, 'giant', 0, K); c.restore(); }
+window.done = 1;
+</script>
