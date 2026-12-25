@@ -458,8 +458,9 @@ export function computeStats(id: TowerKey, level: number, picks: readonly string
   // яд лужи Сиропа — тоже «урон всех башен» (находка аудита MASTER-0028, решение владельца 28 октября 2026, сообщение 2, п. 5)
   s.poisonPerSec *= damageMul();
   s.freezeSec *= 1 + bonus('freezeTime') + link;
-  // Заморозка Холода — не дольше доли его паузы, какой её сделали уровень, модификации и древо: после льда бактерия столько же не замерзает, поэтому каждый удар берёт всех оттаявших
-  const freezeCap = (s.cooldownMs / 1000) * caps.freezeShareOfCooldown;
+  // Заморозка Холода — не дольше доли паузы уровня без мутаций (иначе бактерия в радиусе не оттаивала бы); от паузы без мутаций — слияние не укорачивает заморозку
+  // (находка аудита MASTER-0009, решение владельца 28 октября 2026, сообщение 2, п. 5)
+  const freezeCap = ((base.cooldownMs * Math.max(lv.cooldownMul, base.minCooldownMul ?? 0) * (1 + bonus('cooldown'))) / 1000) * caps.freezeShareOfCooldown;
   if (s.freezeSec > freezeCap + 1e-9) hit.add('freeze');
   if (s.freezeSec > 0) s.freezeSec = Math.min(s.freezeSec, freezeCap);
   // Ключевой узел ветки этой башни (документ дизайна, раздел 5.2)
