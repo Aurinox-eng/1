@@ -12,7 +12,7 @@ export class GroundShot {
   x: number;
   y: number;
   private readonly container: Phaser.GameObjects.Container;
-  /** Объёмная капля нового образа (null — рисунок кодом). */
+  /** Капля нового вида (null — прежний рисунок). */
   private readonly look: ShotLook | null;
   private way = 0;
 

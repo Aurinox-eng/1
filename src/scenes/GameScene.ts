@@ -401,9 +401,9 @@ export class GameScene extends Phaser.Scene {
   private puddleLayer!: Phaser.GameObjects.Container;
   private towerLayer!: Phaser.GameObjects.Container;
   private bacteriaLayer!: Phaser.GameObjects.Container;
-  /** Слой боссов: в новом образе — над стеклом сосуда, иначе тот же, что у остальных бактерий. */
+  /** Слой боссов: в новом виде — над остальными бактериями, иначе тот же, что у них. */
   private bossLayer!: Phaser.GameObjects.Container;
-  /** Поле нового образа (null — прежний рисунок карты). */
+  /** Поле нового вида (null — прежний рисунок карты). */
   private stage: BattleStage | null = null;
   private projectileLayer!: Phaser.GameObjects.Container;
   private ghostLayer!: Phaser.GameObjects.Container;
@@ -734,7 +734,7 @@ export class GameScene extends Phaser.Scene {
     this.rig = new CameraRig(this.world, VIEW, WORLD, { min: ZOOM_MIN, max: CONFIG.camera.zoomMax });
     const start = unitCenter(LEVEL.startCenter[0], LEVEL.startCenter[1]);
     this.rig.set(CONFIG.camera.zoomStart, start.x, start.y);
-    // первый вход на карту: сначала видно её всю — организм, сосуд и туман заразы, — затем камера подлетает к рабочему виду
+    // первый вход на карту: сначала видно её всю, затем камера подлетает к рабочему виду
     if (this.stage && (!QA_MODE || QA_FLIGHT) && !settings.calm && !shownMaps.has(MAP_ID)) {
       this.rig.set(ZOOM_MIN, WORLD.w / 2, WORLD.h / 2);
       this.rig.flyTo(CONFIG.camera.zoomStart, start.x, start.y, FLIGHT.waitMs, FLIGHT.ms);

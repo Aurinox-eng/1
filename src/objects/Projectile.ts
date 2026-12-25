@@ -51,7 +51,7 @@ export class Projectile {
   private lastX: number;
   private lastY: number;
   private readonly container: Phaser.GameObjects.Container;
-  /** Объёмный снаряд нового образа (null — рисунок кодом). */
+  /** Снаряд нового вида (null — прежний рисунок). */
   private readonly look: ShotLook | null;
   private way = 0;
 

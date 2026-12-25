@@ -1745,7 +1745,7 @@ interface TowerArt {
   barrelGlow: Phaser.GameObjects.Image;
   /** Ореол уровней VII–VIII: готовая картинка под основанием, вращается целиком (без перерисовки); null — у остальных уровней и башен. */
   halo: Phaser.GameObjects.Image | null;
-  /** Объёмная башня нового образа (null — рисунок кодом). */
+  /** Башня нового вида: знак лекарства на круглой плашке (null — прежний рисунок). */
   look: TowerLook | null;
 }
 
