@@ -20,6 +20,7 @@ const HERE = path.dirname(fileURLToPath(import.meta.url));
 export const MECHANICS = {
   fixes: 'исправленные ошибки',
   towers: 'числа 16 башен',
+  abilities: 'свойства башен',
 };
 
 /** Русские имена из src/i18n.ts (русский раздел в файле первый): в отчёте башни, модификации, бактерии, боссы, узлы и условия названы так же, как в игре. */
@@ -60,7 +61,10 @@ export async function runMechanics(browser, baseUrl, section, { check, watchCons
       const result = await page.evaluate((n) => window.__mech.run(n), i);
       done.push(result);
       const label = `[${result.section}] ${result.name}`;
-      for (const row of result.rows) check(`${label}: ${row.what}`, row.ok, row.ok || !row.want ? row.got : `получилось ${row.got}, должно быть ${row.want}`);
+      for (const row of result.rows) {
+        if (row.open) console.log(`❓ ${label}: ${row.what} — ${row.got}`);
+        else check(`${label}: ${row.what}`, row.ok, row.ok || !row.want ? row.got : `получилось ${row.got}, должно быть ${row.want}`);
+      }
       if (result.error) check(`${label}: опыт дошёл до конца`, false, result.error);
       else if (result.rows.length === 0) check(`${label}: опыт что-то измерил`, false);
       console.log(`⏱  ${label}: ${((Date.now() - started) / 1000).toFixed(1)} с`);
@@ -72,14 +76,15 @@ export async function runMechanics(browser, baseUrl, section, { check, watchCons
   }
 }
 
-/** Таблица раздела в сводке запуска GitHub: сколько измерений у каждой механики и что не сошлось. */
+/** Таблица раздела в сводке запуска GitHub: сколько измерений у каждой механики, что не сошлось и о каких правилах решает владелец. */
 function summarize(section, done) {
   if (!process.env.GITHUB_STEP_SUMMARY) return;
-  const lines = [`#### Механики: ${MECHANICS[section]}`, '', '| Механика | Измерений | Не сошлось |', '|---|---|---|'];
+  const lines = [`#### Механики: ${MECHANICS[section]}`, '', '| Механика | Измерений | Не сошлось | Решает владелец |', '|---|---|---|---|'];
   for (const { name, rows, error } of done) {
     const bad = rows.filter((r) => !r.ok).map((r) => `${r.what}: ${r.got}${r.want ? ` вместо ${r.want}` : ''}`);
     if (error) bad.push(`опыт сорвался: ${error}`);
-    lines.push(`| ${name} | ${rows.length} | ${bad.length ? `❌ ${bad.join('; ')}` : '✅ нет'} |`.replace(/\n/g, ' '));
+    const open = rows.filter((r) => r.open).map((r) => `${r.what}: ${r.got}`);
+    lines.push(`| ${name} | ${rows.length - open.length} | ${bad.length ? `❌ ${bad.join('; ')}` : '✅ нет'} | ${open.length ? `❓ ${open.join('; ')}` : ''} |`.replace(/\n/g, ' '));
   }
   fs.appendFileSync(process.env.GITHUB_STEP_SUMMARY, `${lines.join('\n')}\n\n`);
 }

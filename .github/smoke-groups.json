@@ -128,7 +128,7 @@
   {
     "group": "Механики: каждая механика меряется в игре и сверяется с правилом (mech-fixes, mech-towers)",
     "key": "mechanics",
-    "scenarios": "mech-fixes mech-towers",
+    "scenarios": "mech-fixes mech-towers mech-abilities",
     "towers_only": ""
   }
 ]

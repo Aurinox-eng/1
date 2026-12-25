@@ -60,6 +60,10 @@
       rows.push({ what, ok: Boolean(ok), got: String(got), want: '' });
       return Boolean(ok);
     },
+    /** Правило, о котором решает владелец: опыт записывает, как игра работает сейчас, и проверку не роняет. */
+    open(what, got) {
+      rows.push({ what, open: true, ok: true, got: show(got), want: '' });
+    },
     /** Несколько величин одним итогом: { имя: [измерено, ожидается, допуск, допуск в единицах] }. */
     all(what, values) {
       const parts = Object.entries(values).map(([name, [got, want, tol = 0.01, abs = 1e-6]]) => {
@@ -221,7 +225,9 @@
      * Берётся место перед срабатыванием: Спрей сдвигает бактерию в тот же миг.
      */
     reach(make, { count = () => kit.s.shots, edge = 1, from = 1000, kind = 'coccus' } = {}) {
+      /** Один подход с места start: где был центр бактерии перед срабатыванием. */
       const pass = (start, speed) => {
+        if (!Number.isFinite(start)) return NaN;
         kit.clear();
         const t = make();
         const b = kit.spawn(kind, { x: t.x + start, y: t.y, hp: 1e7, speed });
@@ -232,10 +238,11 @@
           place = b.x - t.x;
           return true;
         });
-        return count(b) !== before ? place - b.radius * edge : NaN;
+        return count(b) !== before ? place : NaN;
       };
+      // издалека быстро, у границы медленно: Лампа бьёт раз в 0,1 с, на последнем подходе бактерия делает за это время полпикселя
       const rough = pass(from, 600);
-      return Number.isFinite(rough) ? pass(rough + 60, 40) : NaN;
+      return pass(pass(rough + 90, 40) + 8, 5) - h.config.types[kind].radius * edge;
     },
     /** Пауза между срабатываниями: среднее по n промежуткам; event — счётчик, after вызывается каждый кадр (убрать лужу, подставить новую цель). */
     pause(event, { n = 3, max = 40, after } = {}) {

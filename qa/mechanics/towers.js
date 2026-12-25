@@ -232,7 +232,7 @@
       return { ...shots, targets: shots.first.length, range: k.reach(make) };
     },
     fizz(k, make, want) {
-      return { ...shooting(k, make, want, 1), range: k.reach(make), blast: circle(k, make, want.blast, { core: 1, at: (i) => (i % 2 ? 1 : -1) * Math.PI / 2 }) };
+      return { ...shooting(k, make, want, 1, 0.4), range: k.reach(make), blast: circle(k, make, want.blast, { core: 1, at: (i) => (i % 2 ? 1 : -1) * Math.PI / 2 }) };
     },
     drip(k, make, want) {
       const shots = shooting(k, make, want, 1, 1.2);
@@ -287,6 +287,7 @@
       const at = edge.map((p) => p.b.travel);
       const slow = step(b);
       const wet = edge.filter((p, i) => p.b.travel - at[i] < 60 * 0.016 * 0.9);
+      k.sweep('bacteria');
       const target = k.dummy(puddle.x, Y);
       k.run(1);
       const burn = k.lost(target);
@@ -390,13 +391,14 @@
       make();
       k.dummy(X + 100, Y, { kind: 'armored' });
       const pause = k.pause(() => s.shots, { n: 2, after: () => k.sweep('antibodies') });
-      // держит одно антитело: остальные убраны, чтобы не подхватили бактерию следом
+      // держит одно антитело: остальные убраны, новых башня не пускает, чтобы не подхватили бактерию следом
       k.clear();
-      make();
+      const t = make();
       const made = s.antibodiesMade;
       const big = k.spawn('armored', { x: X + 100, y: Y, hp: 1e7, speed: 40 });
       k.until(() => big.held, 3);
       const antibodies = s.antibodiesMade - made;
+      t.disable(1e3);
       k.sweep('antibodies');
       const hold = k.still(big);
       // без бактерии на пути антитело проходит весь свой путь
@@ -469,9 +471,13 @@
       make();
       k.dummy(X + 80, Y);
       const pause = k.pause(() => s.pullsMade, { n: 2 });
+      // одно стягивание: на высоких уровнях башня тянет чаще, чем отпускает
       k.clear();
-      make();
-      return { pause, hold: k.still(k.spawn('coccus', { x: X + 80, y: Y, speed: 40 })), range: k.reach(make, { count: () => s.pullsMade }) };
+      const t = make();
+      const b = k.spawn('coccus', { x: X + 80, y: Y, speed: 40 });
+      k.until(() => b.held, 1);
+      t.disable(1e3);
+      return { pause, hold: k.still(b), range: k.reach(make, { count: () => s.pullsMade }) };
     },
   };
 
