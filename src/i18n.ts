@@ -1103,7 +1103,7 @@ const en: Record<TextKey, string> = {
   almBacNester: 'Lays eggs right on the lane. Leave one whole and it hatches into cocci. Doris has handed in her notice.',
   almBacEgg: 'The best-behaved thing on this list: lies there and keeps quiet. Break it in time or cocci will hatch.',
   almBacScavenger: "Grows tougher when someone dies nearby. Goes to strangers' funerals for the buffet.",
-  almBacDriller: 'At a fork digs a tunnel to the next branch and cuts the way short. Out of reach in there. Cannot dig while frozen or stuck. Likes to start at 7 a.m. on Saturdays.',
+  almBacDriller: 'At a fork digs a tunnel to the next branch and cuts the way short. Out of reach in there. Cannot dig while frozen or stuck. Likes to start at seven in the morning on Saturdays.',
   almBacShielder: 'While it lives, everyone nearby wears armor. Ordered a set for itself too, still waiting for delivery.',
   almBacDiver: "Dives into the tissue now and then, out of reach. Cannot dive while frozen or stuck. The pool pass is paid through May, can't let it go to waste.",
   almBacResistant: 'Every wave it gets used to the tower that killed most of its kin, and that tower hurts it less. Thanks to everyone who quit their pills as soon as they felt better.',
