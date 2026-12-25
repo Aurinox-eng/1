@@ -1,13 +1,10 @@
 import Phaser from 'phaser';
 import { ALMANAC_BEATEN_BY, ALMANAC_TOWERS } from '../almanac';
-import { artImage, bakeCanvasArt, squareBox } from '../art';
-import { putTower } from '../atomArt';
-import { putGlow, putMedallion, type Hue } from '../atomParts';
 import { CONFIG, type BossId, type HardWalls } from '../config';
 import { t, type TextKey } from '../i18n';
+import { Book } from '../look/book';
 import type { BacteriumKind } from '../objects/Bacterium';
-import { styleIcon } from '../objects/styleArt';
-import { createTowerArt, medicineArt, type TowerId } from '../objects/Tower';
+import type { TowerId } from '../objects/Tower';
 import { isLevelOpen, wasMet } from '../meta';
 import { isTowerOpen, levelKinds } from '../progress';
 import { addButton, setScreenInfo, textStyle, type Rect, type ScreenInfo } from '../screens';
@@ -20,10 +17,9 @@ const { width: W, height: H } = CONFIG.screen;
 /** Область списка: слева направо на всю ширину, сверху вниз от полосы вкладок до низа экрана, пикселей. */
 const LIST = { x: 40, y: 138, w: W - 80, h: H - 138 - 16 };
 const ROW_H = 100;
-const ICON_X = 62;
-/** Медальон под рисунком записи: радиус и радиус бактерии в нём. */
-const MEDAL_R = 30;
-const MEDAL_ICON_R = 19;
+const ICON_X = 66;
+/** Радиус рисунка записи: башня, бактерия, босс. */
+const ICON_R = { towers: 35, bacteria: 33, bosses: 32 };
 const NAME_X = 124;
 const LINE_X = 330;
 const LINE_W = 470;
@@ -41,17 +37,6 @@ type Tab = 'towers' | 'bacteria' | 'bosses';
 const TOWERS = Object.keys(CONFIG.towers) as TowerId[];
 const KINDS = Object.keys(CONFIG.types) as BacteriumKind[];
 const BOSSES = Object.keys(CONFIG.bosses) as BossId[];
-
-/** Стекло медальона под бактерией — цвет ночного неба: тело любого цвета на нём видно. */
-const NIGHT_GLASS: Hue = ['#cfe0ff', '#33497a', '#0a1128'];
-/** Стекло медальона босса — оттенки его цвета. */
-const glassOf = (color: number): Hue => {
-  const mix = (to: number, k: number): string => {
-    const { r, g, b } = Phaser.Display.Color.Interpolate.ColorWithColor(Phaser.Display.Color.IntegerToColor(color), Phaser.Display.Color.IntegerToColor(to), 1, k);
-    return Phaser.Display.Color.RGBToString(Math.round(r), Math.round(g), Math.round(b));
-  };
-  return [mix(0xffffff, 0.6), mix(0xffffff, 0.1), mix(0x04060c, 0.4)];
-};
 
 const cap = (id: string): string => id.charAt(0).toUpperCase() + id.slice(1);
 
@@ -183,6 +168,7 @@ function vitaminLine(): string {
 export class AlmanacScene extends Phaser.Scene {
   private from: 'menu' | 'game' = 'menu';
   private sky!: Sky;
+  private book!: Book;
   private tab: Tab = 'towers';
   private list!: Phaser.GameObjects.Container;
   private scrollY = 0;
@@ -209,6 +195,7 @@ export class AlmanacScene extends Phaser.Scene {
   create(): void {
     // Небо закрывает весь экран: под ним может стоять приостановленная партия
     this.sky = new Sky(this);
+    this.book = new Book(this);
     pageTitle(this, W / 2, 38, t('almanacTitle'), 42);
     this.backRect = addButton(this, { x: 122, y: 40, w: 164, h: 58, label: t('almBack'), fontSize: 28, tone: 'calm', onTap: () => this.leave() });
 
@@ -240,6 +227,7 @@ export class AlmanacScene extends Phaser.Scene {
 
   update(): void {
     this.sky.move({ x: 0, y: 0 }, 1);
+    this.book.update();
   }
 
   private addTab(x: number, y: number, tab: Tab, label: string): Rect {
@@ -298,7 +286,7 @@ export class AlmanacScene extends Phaser.Scene {
     if (!open) {
       this.addPlate(y, ROW_H, false);
       const closed = t('almBacClosed');
-      this.list.add(this.emptyMedal(y + ROW_H / 2));
+      this.list.add(this.book.empty(ICON_R[tab]).setPosition(ICON_X, y + ROW_H / 2));
       this.rowTexts.push(closed);
       this.list.add(this.add.text(NAME_X, y + ROW_H / 2, closed, { ...textStyle(24, TEXT_COLORS.soft, false), fontStyle: 'normal' }).setOrigin(0, 0.5));
       return ROW_H;
@@ -337,26 +325,22 @@ export class AlmanacScene extends Phaser.Scene {
     fitText(nameText, LINE_X - NAME_X - 12, false);
     this.list.add(nameText);
 
-    if (tab === 'bosses') {
-      // Значок босса — вид-основа под стеклом своего цвета
-      const boss = CONFIG.bosses[id as BossId];
-      this.list.add([this.medal(cy, id, glassOf(boss.color)), this.bacteriumIcon(boss.base as BacteriumKind, ICON_X, cy, MEDAL_ICON_R)]);
-      return rowH;
-    }
+    // Рисунок записи — такой же, как в бою
+    const picture = tab === 'towers' ? this.book.tower(id as TowerId, ICON_R.towers) : this.book.bug(id as BacteriumKind | BossId, ICON_R[tab]);
+    this.list.add(picture.setPosition(ICON_X, cy));
+    if (tab === 'bosses') return rowH;
     if (tab === 'towers') {
-      this.list.add(this.towerMedal(cy, id as TowerId));
       this.addMarks(cy, [
-        { label: t('almStrong'), color: COLORS.merge, icons: strongAgainst(id as TowerId).map((k) => this.bacteriumIcon(k)) },
-        { label: t('almWeak'), color: COLORS.loseLine, icons: weakAgainst(id as TowerId).map((k) => this.bacteriumIcon(k)) },
+        { label: t('almStrong'), color: COLORS.merge, icons: strongAgainst(id as TowerId).map((k) => this.mark(this.book.bug(k, MARK / 2 - 2))) },
+        { label: t('almWeak'), color: COLORS.loseLine, icons: weakAgainst(id as TowerId).map((k) => this.mark(this.book.bug(k, MARK / 2 - 2))) },
       ]);
     } else {
-      this.list.add([this.medal(cy, 'bacteria', NIGHT_GLASS), this.bacteriumIcon(id as BacteriumKind, ICON_X, cy, MEDAL_ICON_R)]);
       const kind = id as BacteriumKind;
       // Бронированную ранит только бронебойный удар: вместо значков — слова «всех остальных»
       const allOthers = kind === 'armored' && wardedOnOpenLevels('armoredPierce', kind);
       const good = beatenBy(kind);
       const bad = allOthers ? [] : resistedBy(kind);
-      const icons = (towers: TowerId[]): Phaser.GameObjects.Container[] => towers.map((tower) => this.towerIcon(0, 0, tower, 0.5));
+      const icons = (towers: TowerId[]): Phaser.GameObjects.Container[] => towers.map((tower) => this.mark(this.book.tower(tower, MARK / 2 - 2)));
       this.addMarks(cy, [
         { label: t('almBeatenBy'), color: COLORS.merge, icons: icons(good) },
         { label: t('almResists'), color: COLORS.loseLine, icons: icons(bad), ...(allOthers ? { text: t('almAllOthers') } : {}) },
@@ -383,28 +367,6 @@ export class AlmanacScene extends Phaser.Scene {
     this.list.addAt(rowImage(this, LIST.w - 14, h - 8, open).setPosition(LIST.w / 2, y + h / 2), 0);
   }
 
-  /** Медальон башни — тот же, что в древе. */
-  private towerMedal(cy: number, id: TowerId): Phaser.GameObjects.Image {
-    const box = squareBox(MEDAL_R * 1.5);
-    return artImage(this, bakeCanvasArt(this, `alm-medal-${id}`, box, (c) => putTower(c, 0, 0, MEDAL_R, 1, 'bought', id, medicineArt(this, id)), 1), box).setPosition(ICON_X, cy);
-  }
-
-  /** Тусклый медальон без рисунка — у закрытой записи. */
-  private emptyMedal(cy: number): Phaser.GameObjects.Image {
-    const box = squareBox(MEDAL_R * 1.5);
-    return artImage(this, bakeCanvasArt(this, 'alm-medal-closed', box, (c) => putMedallion(c, 0, 0, MEDAL_R, 1, 'idle', NIGHT_GLASS, 'alm-closed', () => undefined), 1), box).setPosition(ICON_X, cy).setAlpha(0.5);
-  }
-
-  /** Медальон в свете своего цвета: бактерия ставится поверх стекла. */
-  private medal(cy: number, id: string, glass: Hue): Phaser.GameObjects.Image {
-    const box = squareBox(MEDAL_R * 1.5);
-    const key = bakeCanvasArt(this, `alm-medal-${id}`, box, (c) => {
-      putGlow(c, 0, 0, MEDAL_R, 1, glass[1], 1.5, 0.9);
-      putMedallion(c, 0, 0, MEDAL_R, 1, 'bought', glass, `alm-${id}`, () => undefined);
-    }, 1);
-    return artImage(this, key, box).setPosition(ICON_X, cy);
-  }
-
   /**
    * Строки «подпись и значки» справа в ряду: две — одна под другой, единственная — по середине; пустая (у Витамина) не выводится.
    * Значки обеих строк начинаются с одной вертикали. Они создаются без позиции и расставляются здесь.
@@ -426,16 +388,9 @@ export class AlmanacScene extends Phaser.Scene {
     }
   }
 
-  private towerIcon(x: number, y: number, id: TowerId, scale: number): Phaser.GameObjects.Container {
-    const holder = this.add.container(x, y).setScale(scale);
-    createTowerArt(this, holder, id);
-    return holder;
-  }
-
-  /** Значок бактерии: тело нужного вида, вписанное в круг радиуса `radius` (по умолчанию — значок для ряда справа). */
-  private bacteriumIcon(kind: BacteriumKind, x = 0, y = 0, radius = MARK / 2 - 2): Phaser.GameObjects.Container {
-    // Значок — картинка нового рисунка (первый кадр: полное HP, глаза открыты)
-    return this.add.container(x, y, [styleIcon(this, kind, radius)]);
+  /** Значок ряда справа: рисунок может появиться позже, поэтому место и размер ряда задаёт обёртка. */
+  private mark(picture: Phaser.GameObjects.Image): Phaser.GameObjects.Container {
+    return this.add.container(0, 0, [picture]);
   }
 
   private leave(): void {
