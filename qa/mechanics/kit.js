@@ -15,7 +15,7 @@
 
   const tests = [];
   let rows = [];
-  let h = null;
+  let h = window.__pvb.lab();
   /** Что вернуть на место после опыта (слежка `watch`). */
   let undo = [];
 
@@ -44,6 +44,8 @@
     get c() { return h.config; },
     get h() { return h; },
     show,
+    /** Название, как в игре: name('tower', 'pill') — «Таблетка» (приставка ключа и id из src/i18n.ts). */
+    name: (prefix, id) => window.__mechNames[`${prefix}${id[0].toUpperCase()}${id.slice(1)}`] ?? id,
 
     // ---------------------------------------------------------------- итог
 
@@ -204,7 +206,7 @@
     },
     /**
      * Дальность: бактерия подходит к башне по прямой через её центр; ответ — сколько пикселей от башни до края бактерии в миг события (по умолчанию первый выстрел).
-     * edge — какая доля радиуса бактерии засчитывается (у конусов половина).
+     * edge — какая доля радиуса бактерии засчитывается (у конусов половина). Берётся место перед срабатыванием: Спрей и Сорбент сдвигают бактерию в тот же миг.
      */
     reach(make, { event, edge = 1, from = 1000, kind = 'coccus', fine = 40 } = {}) {
       const s = kit.s;
@@ -214,26 +216,72 @@
         const b = kit.spawn(kind, { x: t.x + start, y: t.y, hp: 1e7, speed });
         const shots = s.shots;
         const hit = event ? () => event(t, b) : () => s.shots > shots;
-        const took = kit.until(hit, start / speed);
-        return Number.isFinite(took) ? Math.hypot(b.x - t.x, b.y - t.y) - b.radius * edge : NaN;
+        let place = start;
+        const took = kit.until(() => {
+          if (hit()) return true;
+          place = b.x - t.x;
+          return false;
+        }, start / speed);
+        return Number.isFinite(took) ? place - b.radius * edge : NaN;
       };
       const rough = pass(from, 600);
       return Number.isFinite(rough) ? pass(rough + 60, fine) : NaN;
     },
-    /** Пауза между выстрелами: среднее по n промежуткам; after вызывается каждый кадр (убрать лужу, подставить новую цель). */
-    pause(event, { n = 6, max = 40, after } = {}) {
-      const s = kit.s;
+    /** Пауза между срабатываниями: среднее по n промежуткам; event — счётчик, after вызывается каждый кадр (убрать лужу, подставить новую цель). */
+    pause(event, { n = 3, max = 40, after } = {}) {
       const at = [];
       let last = event();
       kit.run(max * (n + 1), () => {
         const now = event();
-        if (now !== last) at.push(s.elapsed);
+        if (now !== last) at.push(kit.s.elapsed);
         last = now;
         after?.();
         return at.length <= n;
       });
       return at.length > n ? (at[n] - at[0]) / n : NaN;
     },
+    /** Первые n залпов по мишеням: когда начался (at) и кончился (end) и сколько прочности снял каждый удар; удары ближе gap секунд — один залп. */
+    volleys(foes, n, { gap = 0.1, max = 40 } = {}) {
+      const out = [];
+      const hp = foes.map((b) => b.hp);
+      kit.run(max * n, () => {
+        const now = kit.s.elapsed;
+        const losses = [];
+        foes.forEach((b, i) => {
+          if (b.hp < hp[i] - 1e-9) losses.push(hp[i] - b.hp);
+          hp[i] = b.hp;
+        });
+        const last = out[out.length - 1];
+        if (last && losses.length > 0 && now - last.end < gap) {
+          last.losses.push(...losses);
+          last.end = now;
+        } else if (losses.length > 0) {
+          if (out.length === n) return false;
+          out.push({ at: now, end: now, losses });
+        } else if (out.length === n && now - last.end >= gap) return false;
+        return true;
+      });
+      return out;
+    },
+    /** Средняя пауза между залпами. */
+    between: (volleys) => (volleys.length > 1 ? (volleys[volleys.length - 1].at - volleys[0].at) / (volleys.length - 1) : NaN),
+    /** Сколько секунд бактерия простоит на месте: ждёт остановки не дольше wait секунд. */
+    still(b, wait = 20) {
+      const s = kit.s;
+      let sum = 0;
+      let travel = b.travel;
+      let at = s.elapsed;
+      kit.run(wait + 60, () => {
+        if (b.travel === travel) sum += s.elapsed - at;
+        else if (sum > 0) return false;
+        travel = b.travel;
+        at = s.elapsed;
+        return sum > 0 || s.elapsed < at + wait;
+      });
+      return sum;
+    },
+    /** Самая дальняя из мишеней, которую задело: ответ — её расстояние от (x, y). */
+    farthest: (foes, x, y) => Math.max(...foes.filter((b) => b.hp < b.maxHp).map((b) => Math.hypot(b.x - x, b.y - y))),
     /** Удар по броне: из урона вычитается броня, но не меньше доли `combat.armorMinShare` от удара. */
     throughArmor(damage, armor) {
       return armor > 0 ? Math.max(damage * h.config.combat.armorMinShare, damage - armor) : damage;

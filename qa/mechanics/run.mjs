@@ -11,7 +11,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { sleep } from '../lib.mjs';
+import { ROOT, sleep } from '../lib.mjs';
 import { installStepClock } from '../step-clock.mjs';
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
@@ -20,6 +20,13 @@ const HERE = path.dirname(fileURLToPath(import.meta.url));
 export const MECHANICS = {
   fixes: 'исправленные ошибки',
 };
+
+/** Русские имена из src/i18n.ts (русский раздел в файле первый): в отчёте башни, модификации, бактерии, боссы, узлы и условия названы так же, как в игре. */
+function gameNames() {
+  const text = fs.readFileSync(path.join(ROOT, 'src', 'i18n.ts'), 'utf8');
+  const found = [...text.matchAll(/^\s+((?:tower|mut|bacName|boss|upg|cond)[A-Z]\w*): '([^']*)'/gm)];
+  return Object.fromEntries(found.reverse().map(([, key, value]) => [key, value]));
+}
 
 /** Открывает уровень 1 в тестовой сборке: все башни доступны, покупок нет, время идёт только по команде. */
 async function openLab(context, baseUrl, watchConsole) {
@@ -43,6 +50,7 @@ export async function runMechanics(browser, baseUrl, section, { check, watchCons
   const context = await browser.newContext({ viewport: { width: 1280, height: 720 }, locale: 'ru-RU' });
   try {
     const page = await openLab(context, baseUrl, watchConsole);
+    await page.evaluate((names) => void (window.__mechNames = names), gameNames());
     for (const file of ['kit.js', `${section}.js`]) await page.evaluate(fs.readFileSync(path.join(HERE, file), 'utf8'));
     const count = await page.evaluate(() => window.__mech.list().length);
     const done = [];
