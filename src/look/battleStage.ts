@@ -15,8 +15,12 @@ import { rgba } from './pen';
 
 /** Картинка поля: плотность (как у холста, но не больше), на сколько кусков разрезана, запас на стыках (пикселей мира). За краем `near` — боковые куски для дальнего вида, они реже. */
 const FIELD = { density: 2, cols: 3, rows: 2, overlap: 2, near: 120, farDensity: 0.75 };
-/** Места под башни: яркость точек в покое, кругов при выбранной башне и размах их дыхания; цвета. */
-const SPOT = { half: 30, density: 2.25, idle: 0.42, ready: 0.85, beat: 0.2, color: 0xa9bfff, readyColor: 0xffd48a };
+/** Места под башни. `far` — яркость мест, до которых от дорожки дальше `reach[1]` пикселей мира (ближе `reach[0]` — полная). */
+const SPOT = { half: 32, density: 2.25, far: 0.45, reach: [95, 285] };
+const SPOT_LOOK = { open: { color: 0xa9bfff, alpha: 0.85 }, pick: { color: 0xffd48a, alpha: 1 } } as const;
+type SpotLook = keyof typeof SPOT_LOOK;
+/** Когда места видны: `open` — в начале боя, пока не поставлена первая башня; `pick` — башня выбрана на панели; `hidden` — в остальное время. */
+export type SpotMode = SpotLook | 'hidden';
 /** Огоньки на дорожке: летят к организму и показывают ход. Сколько их, скорость (пикселей мира в секунду), отклонение от середины. */
 const FLOW = { count: 26, speed: [70, 120], side: 24, color: 0x9db8ff };
 /** Свет мембраны: плотность картинки, яркость в покое и размах дыхания. */
@@ -54,13 +58,12 @@ function cometArt(scene: Phaser.Scene): string {
 /** Поле боя плоским рисунком: поле с дорожкой и организмом (одна картинка кусками), места под башни, огоньки хода и свет мембраны. */
 export class BattleStage {
   private readonly sparks: Spark[] = [];
-  private readonly spots: Phaser.GameObjects.Blitter;
-  private readonly readySpots: Phaser.GameObjects.Blitter;
+  private readonly spots: { mode: SpotLook; blitter: Phaser.GameObjects.Blitter; bobs: { key: string; bob: Phaser.GameObjects.Bob }[]; shown: number }[];
   private readonly aura: Phaser.GameObjects.Image;
   private readonly alarm: Phaser.GameObjects.Image;
   private readonly wounds: { ring: Phaser.GameObjects.Image; glow: Phaser.GameObjects.Image; left: number }[] = [];
   private time = Math.random() * 100;
-  private ready = 0;
+  private mode: SpotMode = 'hidden';
   /** Рисунки бактерий ещё готовятся. */
   private warming = true;
 
@@ -68,6 +71,8 @@ export class BattleStage {
   constructor(
     private readonly scene: Phaser.Scene,
     private readonly layer: Phaser.GameObjects.Container,
+    /** Свободна ли клетка. */
+    private readonly isFree: (key: string) => boolean,
   ) {
     this.addField();
     const pad = spare();
@@ -86,18 +91,20 @@ export class BattleStage {
     this.alarm = shine(AURA.wound).setVisible(false);
     layer.add([this.aura, this.alarm]);
 
-    // свободные клетки: одна картинка на все (Blitter); при выбранной башне точки становятся кругами
+    // места под башни: на каждый вид одна картинка на все клетки (Blitter)
     const cells = freeCells();
     const rack = scene.add.container(0, 0).setScale(1 / SPOT.density);
-    const row = (ready: boolean): Phaser.GameObjects.Blitter => {
-      const key = bakeCanvasArt(scene, `look-spot-${ready}`, squareBox(SPOT.half), (c) => paintSpot(c, ready), SPOT.density);
-      const blitter = scene.add.blitter(0, 0, key);
-      for (const p of cells) blitter.create((p.x - SPOT.half) * SPOT.density, (p.y - SPOT.half) * SPOT.density).setTint(ready ? SPOT.readyColor : SPOT.color);
+    this.spots = (Object.keys(SPOT_LOOK) as SpotLook[]).map((mode) => {
+      const art = bakeCanvasArt(scene, `look-spot-${mode}`, squareBox(SPOT.half), (c) => paintSpot(c, mode === 'pick'), SPOT.density);
+      const blitter = scene.add.blitter(0, 0, art).setVisible(false);
+      const bobs = cells.map(({ key, x, y, far }) => {
+        const bob = blitter.create((x - SPOT.half) * SPOT.density, (y - SPOT.half) * SPOT.density);
+        bob.setTint(SPOT_LOOK[mode].color).setAlpha(1 - (1 - SPOT.far) * Phaser.Math.Clamp((far - SPOT.reach[0]) / (SPOT.reach[1] - SPOT.reach[0]), 0, 1));
+        return { key, bob };
+      });
       rack.add(blitter);
-      return blitter;
-    };
-    this.spots = row(false).setAlpha(SPOT.idle);
-    this.readySpots = row(true).setVisible(false);
+      return { mode, blitter, bobs, shown: 0 };
+    });
     layer.add(rack);
 
     const comet = cometArt(scene);
@@ -149,6 +156,20 @@ export class BattleStage {
     }
   }
 
+  /** Места под башни проступают и гаснут плавно; занятые клетки не показываются. */
+  private showSpots(dt: number, mode: SpotMode): void {
+    if (mode !== this.mode) {
+      for (const row of this.spots) if (row.mode === mode) for (const { key, bob } of row.bobs) bob.setVisible(this.isFree(key));
+      this.mode = mode;
+    }
+    for (const row of this.spots) {
+      const goal = row.mode === mode ? 1 : 0;
+      if (row.shown === goal) continue;
+      row.shown = Math.abs(goal - row.shown) < 0.01 ? goal : row.shown + (goal - row.shown) * Math.min(1, dt * 10);
+      row.blitter.setVisible(row.shown > 0).setAlpha(row.shown * SPOT_LOOK[row.mode].alpha);
+    }
+  }
+
   /** Бактерия вошла в организм: мембрана вспыхивает красным, от места входа расходится кольцо. */
   wound(y: number): void {
     if (settings.calm) return;
@@ -165,15 +186,18 @@ export class BattleStage {
     wound.glow.setPosition(x, y).setVisible(true);
   }
 
-  /** Каждый кадр, реальное время; `placing` — выбрана башня для постановки. */
-  update(dt: number, placing: boolean): void {
+  /** Какие места под башни видны сейчас. */
+  get spotMode(): SpotMode {
+    return this.mode;
+  }
+
+  /** Каждый кадр, реальное время. */
+  update(dt: number, mode: SpotMode): void {
     if (this.warming) this.warming = warmBugs(this.scene);
     this.time += dt;
     const now = this.time;
     this.aura.setAlpha(AURA.idle + AURA.beat * Math.sin(now * 1.3));
-    this.ready += ((placing ? 1 : 0) - this.ready) * Math.min(1, dt * 10);
-    this.spots.setAlpha(SPOT.idle * (1 - this.ready));
-    this.readySpots.setVisible(this.ready > 0.01).setAlpha(this.ready * (SPOT.ready - (settings.calm ? 0 : SPOT.beat * (0.5 + 0.5 * Math.sin(now * 5)))));
+    this.showSpots(dt, mode);
     for (const spark of this.sparks) {
       this.move(spark, spark.speed * dt);
       const p = pointAt(spark.edge, spark.s);

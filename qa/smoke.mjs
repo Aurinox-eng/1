@@ -102,6 +102,7 @@
  *   real-game              настоящая игра без подмен конфигурации (`cfg` нет; решение владельца 28 октября 2026, сообщение 1, п. 7.4, находка аудита MASTER-0079): `&levelwaves&level=1` — первые волны с числами из config.ts
  *                          (жизни, прочность бактерий), выход в меню с паузы — ДНК по настоящей формуле, покупка узла на экране «Улучшения»; босс 10-й волны выходит на своей волне
  *   level2                 уровень 2 «Нос» (план docs/level2-plan-2026-10-23.md): карта (9 рёбер, 2 входа, 1 выход), 5 боссов в плане на 10/20/30/40/50-й волнах, мини-босс 10-й волны выходит на своей волне, финальный босс — поражение сразу
+ *   spots                  новый вид боя (уровень 1): места под башни видны в начале боя и при выбранной башне, после постановки гаснут, выбор на панели снят
  *   wards                  жёсткое свойство «бегуна ранят только в луже» (решение владельца 24 октября 2026, сообщение 2, пп. 2.2–2.3): ловушка Пластыря вне лужи — 0 урона, яд «Едкой» в луже ранит; Таблетка не стреляет по незамедленному бегуну, при других целях бьёт их; Сироп кладёт лужу и под незамедленного бегуна
  *   spiral-cap             ключ `mutationCaps.spiralInCap` (решение владельца 25 октября 2026, сообщение 1, п. 2.3): выключен — Шприц IV с «Бронебойный» ×2, «Больше ударов» ×2 и «Спиралью» бьёт ×4,7 к башне без мутаций (числа прежние); включён — не выше ×2,5, прибавка «Спирали» ужата
  *   marks                  макет знаков уровня и ранга на настоящих башнях (решение владельца 25 октября 2026, сообщение 1, п. 6.7): снимки плотной сцены `marks-desktop` и `marks-phone`, проверок значений нет
@@ -182,7 +183,7 @@ if (['stage-1', 'stage-1b', 'stage-1b-qa', 'td-1-mockup', 'tmp'].includes(tag)) 
   process.exit(2);
 }
 
-const SCENARIOS = ['desktop-ru', 'phone-ru', 'desktop-en', 'phone-en', 'rules', 'graph', 'combat', 'dash', 'split', 'spore', 'armored', 'intro', 'lose-ru', 'lose-en', 'win-ru', 'win-en', 'towers', 'card', 'merge', 'mutations', 'sell', 'special', 'danger', 'rotate', 'production', 'fullgame', 'locked', 'strip', 'almanac', 'almanac-pause', 'damage-numbers', 'sell-gap', 'restart-button', 'deflation', 'camera-fit', 'colors', 'meta-save', 'meta-dna', 'meta-shop', 'meta-effects', 'tree-effects', 'tree-shop', 'tree-result', 'level-waves', 'progress-save', 'stars', 'menu-flow', 'menu-reset', 'levels-lock', 'step-dps', 'sound', 'sound-events', 'sdk', 'sdk-ads', 'sdk-cloud', 'lose-line', 'attempt-line', 'toast-queue', 'toast-boss', 'keys', 'settings', 'fonts', 'shake', 'bosses', 'level2', 'wards', 'spiral-cap', 'marks', 'menu-exit', 'resume-tap', 'two-tabs', 'treemock', 'faces', 'real-game', 'dna-cap', 'xp', 'names', 'ranks', ...Object.keys(MECHANICS).map((section) => `mech-${section}`)]
+const SCENARIOS = ['desktop-ru', 'phone-ru', 'desktop-en', 'phone-en', 'rules', 'graph', 'combat', 'dash', 'split', 'spore', 'armored', 'intro', 'lose-ru', 'lose-en', 'win-ru', 'win-en', 'towers', 'card', 'merge', 'mutations', 'sell', 'special', 'danger', 'rotate', 'production', 'fullgame', 'locked', 'strip', 'almanac', 'almanac-pause', 'damage-numbers', 'sell-gap', 'restart-button', 'deflation', 'camera-fit', 'colors', 'meta-save', 'meta-dna', 'meta-shop', 'meta-effects', 'tree-effects', 'tree-shop', 'tree-result', 'level-waves', 'progress-save', 'stars', 'menu-flow', 'menu-reset', 'levels-lock', 'step-dps', 'sound', 'sound-events', 'sdk', 'sdk-ads', 'sdk-cloud', 'lose-line', 'attempt-line', 'toast-queue', 'toast-boss', 'keys', 'settings', 'fonts', 'shake', 'bosses', 'level2', 'wards', 'spots', 'spiral-cap', 'marks', 'menu-exit', 'resume-tap', 'two-tabs', 'treemock', 'faces', 'real-game', 'dna-cap', 'xp', 'names', 'ranks', ...Object.keys(MECHANICS).map((section) => `mech-${section}`)]
 const only = args.only === undefined ? null : String(args.only);
 if (only !== null && !SCENARIOS.includes(only)) {
   console.error(`Неизвестный сценарий --only=${only}. Есть: ${SCENARIOS.join(', ')}`);
@@ -3382,6 +3383,41 @@ async function runLevel2(browser, baseUrl) {
   check(`${p} финальный босс «${bossWaves.at(-1)[1]}» дошёл до организма — поражение сразу (жизней было ${final?.damage ?? '?'} из 5000, стало ${s.lives})`, s.state === 'lost' && s.lives === 0 && Boolean(final), `состояние ${s.state}, жизней ${s.lives}, утечек боссов ${leaks.length}`);
   await game.page.close();
   await context.close();
+}
+
+/** Новый вид боя (уровень 1): места под башни видны в начале и при выбранной башне; после постановки гаснут, выбор на панели снимается, вторая башня ставится новым нажатием карточки. */
+async function runSpots(browser, baseUrl) {
+  for (const [deviceKey, lang] of [['desktop', 'ru'], ['phone', 'en']]) {
+    const p = `[места под башни, ${deviceKey}]`;
+    const context = await newDeviceContext(browser, VIEWPORTS[deviceKey], lang);
+    const game = await openGame(context, baseUrl, p, { isTouch: deviceKey === 'phone', cfg: 'waves.firstDelaySec:600', query: '&levelwaves&level=1' });
+    const saved = { graph: GRAPH, geo: GEO, free: FREE, path: PATH, start: [...LEVEL.startCenter] };
+    LEVEL.startCenter = readMapStart('throat');
+    setupWorld(await game.page.evaluate(() => window.__pvb.getGraph()), await game.state());
+    try {
+      const seen = [(await game.state()).spots];
+      await game.tapCell(...FREE.a);
+      const early = await game.state();
+      check(`${p} место нажато раньше карточки: башня не поставлена (башен ${early.towers.length}), места по-прежнему видны (${early.spots})`, early.towers.length === 0 && early.spots === 'open');
+      for (const cell of [FREE.a, FREE.b]) {
+        await game.selectTower('pill');
+        seen.push((await game.state()).spots);
+        await game.tapCellUntilPlaced(...cell);
+        const s = await game.state();
+        seen.push(s.spots, s.selected);
+      }
+      const s = await game.state();
+      check(`${p} видны в начале, при выбранной башне ярче, после постановки скрыты и выбор снят: ${seen.map((x) => x ?? 'выбора нет').join(' → ')}`, seen.join() === ['open', 'pick', 'hidden', null, 'pick', 'hidden', null].join());
+      check(`${p} две Таблетки стоят в своих клетках (башен ${s.towers.length})`, s.towers.length === 2 && [FREE.a, FREE.b].every((cell) => towerIn(s, cell)?.id === 'pill'));
+    } finally {
+      GRAPH = saved.graph;
+      GEO = saved.geo;
+      FREE = saved.free;
+      PATH = saved.path;
+      LEVEL.startCenter = saved.start;
+      await context.close();
+    }
+  }
 }
 
 /**
@@ -13852,6 +13888,7 @@ try {
   if (wants('level2')) await safe('[уровень 2 «Нос»]', () => runLevel2(browser, qaServer.url));
   if (wants('xp')) await safe('[опыт башен и уровни V–VIII]', () => runXp(browser, qaServer.url));
   if (wants('wards')) await safe('[жёсткие свойства: бегун]', () => runWards(browser, qaServer.url));
+  if (wants('spots')) await safe('[места под башни]', () => runSpots(browser, qaServer.url));
   if (wants('spiral-cap')) await safe('[«Спираль» и потолок мутаций]', () => runSpiralCap(browser, qaServer.url));
   if (wants('marks')) await safe('[макет знаков]', () => runMarks(browser, qaServer.url));
   if (wants('progress-save')) await safe('[прогресс: сохранение]', () => runProgressSave(browser, qaServer.url));

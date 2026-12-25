@@ -158,6 +158,7 @@ export function qaSnapshot(s: GameSceneInternals): DebugSnapshot {
     toast: s.panel.toastInfo(),
     bossBar: s.bossBarRect(),
     selected: s.selected,
+    spots: s.stage?.spotMode ?? null,
     towers: s.towers.map((tw: any) => ({
       id: tw.id,
       col: tw.col,

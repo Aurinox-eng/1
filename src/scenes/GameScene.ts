@@ -21,7 +21,7 @@ import { ACID_TILES, aimAngle, BLOCKED_TILES, CARTILAGE_TILES, DARK_TILES, SEPTU
 import { isPortraitPhone } from '../orientation';
 import { organOf } from '../organSigns';
 import { currentLevel, isTowerOpen, levelParams, setCurrentLevel, setLastBuilt, type LevelParams } from '../progress';
-import { BattleStage } from '../look/battleStage';
+import { BattleStage, type SpotMode } from '../look/battleStage';
 import { hasLook } from '../look/battleArt';
 import { bugGlow } from '../look/bugs';
 import { LookEffects } from '../look/effects';
@@ -642,7 +642,7 @@ export class GameScene extends Phaser.Scene {
       // новый вид: боссы — над обычными бактериями, башни — поверх всех
       this.bossLayer = this.add.container(0, 0);
       this.world.add([mapLayer, this.puddleLayer, this.ghostLayer, this.bacteriaLayer, this.bossLayer, this.towerLayer, this.projectileLayer, this.fxLayer]);
-      this.stage = new BattleStage(this, mapLayer);
+      this.stage = new BattleStage(this, mapLayer, (key) => this.cellFree(key));
     } else {
       this.world.add([mapLayer, this.puddleLayer, this.ghostLayer, this.towerLayer, this.bacteriaLayer, this.projectileLayer, this.fxLayer]);
       addMap(this, mapLayer);
@@ -874,7 +874,7 @@ export class GameScene extends Phaser.Scene {
   update(time: number, deltaMs: number): void {
     this.rig.tickFlight(deltaMs); // по настоящему времени: на медленном устройстве пролёт не затягивается
     this.rig.tickShake(Math.min(deltaMs, MAX_FRAME_MS));
-    this.stage?.update(Math.min(deltaMs, MAX_FRAME_MS) / 1000, this.selected !== null);
+    this.stage?.update(Math.min(deltaMs, MAX_FRAME_MS) / 1000, this.spotMode());
     this.updateChip(time / 1000);
     if (this.state === 'playing' || this.state === 'paused') this.trackUnfinished();
     if (this.restartAllowedAt === Infinity) this.restartAllowedAt = performance.now() + CONFIG.gameOver.restartLockMs;
@@ -3058,6 +3058,8 @@ export class GameScene extends Phaser.Scene {
     }
     if (!this.selected) {
       if (this.selectedTower) this.deselectTower();
+      // место нажато раньше карточки: карточки, на которые хватает монет, подпрыгивают
+      else if (cell && this.stage?.spotMode === 'open' && this.cellFree(cellKey(cell[0], cell[1]))) this.panel.beckon();
       return;
     }
     if (!cell) {
@@ -3071,11 +3073,7 @@ export class GameScene extends Phaser.Scene {
 
   /** Выбрать поставленную башню: золотое кольцо, карточка в панели; выбор башни для постройки на панели снимается. */
   private selectTower(tower: Tower): void {
-    if (this.selected) {
-      this.selected = null;
-      this.panel.setSelected(null);
-      this.ghost.setVisible(false);
-    }
+    if (this.selected) this.clearPick();
     if (this.selectedTower && this.selectedTower !== tower) this.selectedTower.setSelected(false);
     this.cancelMerge(false);
     this.selectedTower = tower;
@@ -3087,6 +3085,20 @@ export class GameScene extends Phaser.Scene {
     const onScreen = this.rig.worldToScreen(tower.x, tower.y);
     const limit = this.panel.cardTop() - 46;
     if (onScreen.y > limit) this.rig.panBy(0, limit - onScreen.y);
+  }
+
+  /** Снять выбор башни на панели. */
+  private clearPick(): void {
+    this.selected = null;
+    this.panel.setSelected(null);
+    this.ghost.setVisible(false);
+  }
+
+  /** Места под башни в новом виде: видны в начале боя и пока выбрана башня, после постановки поле чистое. */
+  private spotMode(): SpotMode {
+    if (this.state !== 'playing' && this.state !== 'paused') return 'hidden';
+    if (this.selected) return 'pick';
+    return this.builds === 0 && this.towers.length === 0 ? 'open' : 'hidden';
   }
 
   private deselectTower(): void {
@@ -3388,6 +3400,7 @@ export class GameScene extends Phaser.Scene {
     this.panel.setCoins(this.coins);
     this.updateHint();
     this.ghost.setVisible(false);
+    if (this.stage) this.clearPick();
     this.refreshCard();
   }
 

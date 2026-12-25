@@ -2,7 +2,8 @@ import { CONFIG } from '../config';
 import { VIEW } from '../ui/Panel';
 import { BLOCKED_TILES, EDGES, ENTRANCE_EDGES, LEVEL, PATH_TILES, WORLD, cellKey } from '../level';
 import { pointAt, tileCenter, type Edge } from '../pathing';
-import { INK, circle, disc, line, polar, rgba, ring, type Pen, type Point } from './pen';
+import { INK, disc, line, polar, rgba, ring, type Pen, type Point } from './pen';
+import { PLATE_R } from './towerSigns';
 
 /** Поле боя плоским рисунком: тёмная ночь, тонкие линии ткани вокруг дорожек, сама дорожка — ровная лента, у левого края мембрана организма. */
 
@@ -301,22 +302,39 @@ export function fieldPainter(word: string, font: string): (c: Pen) => void {
   };
 }
 
-/** Клетки, где можно поставить башню. */
-export function freeCells(): { x: number; y: number }[] {
-  const list: { x: number; y: number }[] = [];
+/** Место под башню: клетка, её середина в мире и расстояние от неё до середины ближайшей дорожки. */
+export interface Spot {
+  key: string;
+  x: number;
+  y: number;
+  far: number;
+}
+
+/** Все места, где можно поставить башню. */
+export function freeCells(): Spot[] {
+  const lane: Point[] = [];
+  for (const e of EDGES)
+    for (let s = 0; s < e.length; s += 20) {
+      const p = pointAt(e, s);
+      lane.push([p.x, p.y]);
+    }
+  const list: Spot[] = [];
   for (let col = 0; col < LEVEL.cols; col++)
     for (let row = 0; row < LEVEL.rows; row++) {
       const key = cellKey(col, row);
-      if (!PATH_TILES.has(key) && !BLOCKED_TILES.has(key)) list.push(tileCenter(col, row));
+      if (PATH_TILES.has(key) || BLOCKED_TILES.has(key)) continue;
+      const { x, y } = tileCenter(col, row);
+      list.push({ key, x, y, far: Math.min(...lane.map(([px, py]) => Math.hypot(px - x, py - y))) });
     }
   return list;
 }
 
-/** Место под башню: в покое — точка с четырьмя засечками, при выбранной башне — тонкий круг. */
-export function paintSpot(c: Pen, ready: boolean): void {
-  if (!ready) return disc(c, 0, 0, 2, 'rgba(255,255,255,1)');
-  disc(c, 0, 0, 27, 'rgba(255,255,255,0.09)');
-  ring(c, 0, 0, 27, 1.8, 'rgba(255,255,255,1)');
-  disc(c, 0, 0, 2.4, 'rgba(255,255,255,1)');
-  circle(c, 0, 0, 0);
+/** Место под башню: прозрачный кружок размером с её основание; при выбранной башне в нём плюс. */
+export function paintSpot(c: Pen, plus: boolean): void {
+  disc(c, 0, 0, PLATE_R, 'rgba(255,255,255,0.13)');
+  ring(c, 0, 0, PLATE_R, 1.7, 'rgba(255,255,255,0.7)');
+  if (!plus) return;
+  c.lineCap = 'round';
+  line(c, 2.6, 'rgba(255,255,255,0.85)', [-7.5, 0], [7.5, 0]);
+  line(c, 2.6, 'rgba(255,255,255,0.85)', [0, -7.5], [0, 7.5]);
 }

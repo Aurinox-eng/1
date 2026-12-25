@@ -332,6 +332,14 @@ export class Panel {
     if (id) this.revealTower(id);
   }
 
+  /** Карточки, на которые хватает монет, один раз подпрыгивают: сначала выбирают башню, потом место. */
+  beckon(): void {
+    for (const c of this.cards) {
+      if (!c.open || this.coins < towerPrice(c.id) || this.scene.tweens.isTweening(c.box)) continue;
+      this.scene.tweens.add({ targets: c.box, y: CARD.top - 14, duration: 130, ease: 'Sine.easeOut', yoyo: true, onComplete: () => c.box.setY(CARD.top + (this.selected === c.id ? -8 : 0)) });
+    }
+  }
+
   /** Показать карточку выбранной стоящей башни (или обновить её) над нижней панелью. */
   showCard(model: CardModel): void {
     this.card.show(model);
