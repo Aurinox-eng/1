@@ -1,6 +1,7 @@
 import { execSync } from 'node:child_process';
+import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
-import { defineConfig } from 'vite';
+import { defineConfig, type Plugin } from 'vite';
 
 /** Короткий хеш коммита сборки — первое поле строки итога попытки («ТПБ a1b2c3d»): по нему видно, на какой версии сыграна попытка. Нет git — «dev». */
 function buildId(): string {
@@ -13,7 +14,17 @@ function buildId(): string {
   }
 }
 
+/** Шрифты игры — под SIL OFL 1.1, п. 2: текст лицензии идёт с каждой копией игры. Он лежит в docs/licenses-look.md и при сборке кладётся рядом с licenses.md. */
+const fontLicenses: Plugin = {
+  name: 'font-licenses',
+  apply: 'build',
+  generateBundle() {
+    this.emitFile({ type: 'asset', fileName: 'licenses-fonts.md', source: readFileSync(new URL('./docs/licenses-look.md', import.meta.url), 'utf8') });
+  },
+};
+
 export default defineConfig({
+  plugins: [fontLicenses],
   define: { 'import.meta.env.VITE_BUILD': JSON.stringify(buildId()) },
   resolve: {
     // Игра не использует физику Phaser (`this.physics` в коде нет): подключается сборка с одной аркадной физикой без физического движка Matter (меньше примерно на 110 КБ; типы остаются из пакета phaser).
