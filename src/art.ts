@@ -130,25 +130,27 @@ export function ringArt(scene: Phaser.Scene, radius: number, width: number): { k
   return { key, box };
 }
 
-/** Кольцо нового образа: тонкая яркая нить в мягком свечении; складывается со светом под ним. */
-function glowRingImage(scene: Phaser.Scene, radius: number, width: number): Phaser.GameObjects.Image {
+/** Кольцо плоского боя: ровная тонкая линия (вдвое тоньше прежней) с лёгкой заливкой внутрь. */
+function thinRingImage(scene: Phaser.Scene, radius: number, width: number): Phaser.GameObjects.Image {
   const r = Math.round(radius);
-  const box = squareBox(r + width * 3 + 4);
-  const key = bakeCanvasArt(scene, `ring-glow-${r}-${width}`, box, (ctx) => {
-    for (const [w, alpha] of [[5.5, 0.05], [4, 0.07], [2.6, 0.12], [1.5, 0.26], [0.5, 0.95]]) {
-      ctx.lineWidth = width * w;
-      ctx.strokeStyle = `rgba(255,255,255,${alpha})`;
-      ctx.beginPath();
-      ctx.arc(0, 0, r, 0, Math.PI * 2);
-      ctx.stroke();
-    }
+  const box = squareBox(r + width + 2);
+  const key = bakeCanvasArt(scene, `ring-thin-${r}-${width}`, box, (ctx) => {
+    const g = ctx.createRadialGradient(0, 0, 0, 0, 0, r);
+    for (const [at, alpha] of [[0, 0], [0.7, 0.03], [1, 0.16]]) g.addColorStop(at, `rgba(255,255,255,${alpha})`);
+    ctx.fillStyle = g;
+    ctx.strokeStyle = '#ffffff';
+    ctx.lineWidth = Math.max(1.5, width / 2);
+    ctx.beginPath();
+    ctx.arc(0, 0, r, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.stroke();
   });
-  return artImage(scene, key, box).setBlendMode(Phaser.BlendModes.ADD);
+  return artImage(scene, key, box);
 }
 
 /** Кольцо-картинка вместо фигуры Arc со штрихом: тот же радиус, толщина, цвет и прозрачность; центр картинки — в (x, y). */
 export function ringImage(scene: Phaser.Scene, x: number, y: number, radius: number, width: number, color: number, alpha = 1): Phaser.GameObjects.Image {
-  if (hasLook(scene)) return glowRingImage(scene, radius, width).setPosition(x, y).setTint(color).setAlpha(alpha);
+  if (hasLook(scene)) return thinRingImage(scene, radius, width).setPosition(x, y).setTint(color).setAlpha(alpha * 0.8);
   const { key, box } = ringArt(scene, radius, width);
   return artImage(scene, key, box).setPosition(x, y).setTint(color).setAlpha(alpha);
 }

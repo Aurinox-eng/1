@@ -2,98 +2,80 @@ import type Phaser from 'phaser';
 import { bakeCanvasArt, squareBox } from '../art';
 import type { TowerKey } from '../towerStats';
 import { ADD, LOOK_DENSITY } from './battleArt';
-import { cutFrames } from './files';
-import { softDot } from './glow';
+import { ring } from './pen';
+import { DRUG, paintPlate, paintSign, PLATE_R, SPIN } from './towerSigns';
 
-/** Кадр основания и кадр оружия на листах, точек; середина башни в кадре оружия. Уровни I–V лежат на листе слева направо. */
-const BASE = { w: 250, h: 250 };
-const WEAPON = { w: 333, h: 225, x: 112.5 / 333, y: 0.5 };
-const LEVELS = 5;
-/** Тень оружия на основании: сдвиг, пикселей. Свет падает сверху слева. */
-const SHADE = { x: 3, y: 6, alpha: 0.42 };
-/** Свет под оружием: яркость в покое и в миг выстрела, сколько секунд гаснет. */
-const GLOW = { idle: 0.34, shot: 0.95, sec: 0.22, radius: 62 };
-/** Ореол цвета лекарства вокруг основания: по нему башня видна на тёмном поле. */
-const AURA = { radius: 104, alpha: 0.42 };
+/** Рамки картинок: основание с лучами, знак (длинные выходят за основание), тень. */
+const BOX = { plate: squareBox(42), sign: squareBox(40), shadow: squareBox(46), flash: squareBox(44) };
+/** Вспышка оправы от выстрела: яркость и сколько секунд гаснет. */
+const FLASH = { alpha: 0.9, sec: 0.26 };
 
-/** Цвет лекарства: свет под башней, след снаряда, вспышка. */
-export const DRUG: Record<TowerKey, number> = {
-  pill: 0x5fb4ff,
-  syrup: 0xff8f24,
-  fizz: 0xff3f98,
-  syringe: 0x2ff0cc,
-  ampule: 0xff7a3c,
-  antibiotic: 0x7dff3a,
-  lamp: 0xffe9a0,
-  vitamin: 0xffa22e,
-  frost: 0x7fe4ff,
-  patch: 0xffc79a,
-  serum: 0xa45cff,
-  spray: 0x66ff4a,
-  probiotic: 0xff6fc0,
-  drip: 0x4a9cff,
-  vaccine: 0x2fe0a8,
-  sorbent: 0xc9a0ff,
-};
-/** Башни без ствола: оружие медленно вращается само, радиан в секунду, и не поворачивается за целью. */
-const SPIN: Partial<Record<TowerKey, number>> = { vitamin: 0.22, frost: 0.3, probiotic: 0.26, sorbent: 0.55 };
+export const signKey = (scene: Phaser.Scene, id: TowerKey, level: number, density = LOOK_DENSITY): string =>
+  bakeCanvasArt(scene, `flat-sign-${id}-${level >= 5 ? 5 : level >= 3 ? 3 : 1}-${density}`, BOX.sign, (c) => paintSign(c, id, level), density);
 
-function shadowArt(scene: Phaser.Scene): string {
-  return bakeCanvasArt(scene, 'look-tower-shadow', squareBox(64), (c) => {
-    const g = c.createRadialGradient(0, 0, 0, 0, 0, 62);
-    g.addColorStop(0, 'rgba(2,3,10,0.8)');
-    g.addColorStop(0.66, 'rgba(2,3,10,0.72)');
-    g.addColorStop(1, 'rgba(2,3,10,0)');
+const plateKey = (scene: Phaser.Scene, level: number): string => bakeCanvasArt(scene, `flat-plate-${level}`, BOX.plate, (c) => paintPlate(c, level), LOOK_DENSITY);
+
+function shadowKey(scene: Phaser.Scene): string {
+  return bakeCanvasArt(scene, 'flat-tower-shadow', BOX.shadow, (c) => {
+    const g = c.createRadialGradient(0, 0, 0, 0, 0, 45);
+    for (const [at, alpha] of [[0, 0.75], [0.62, 0.7], [1, 0]]) g.addColorStop(at, `rgba(2,3,10,${alpha})`);
     c.fillStyle = g;
-    c.fillRect(-64, -64, 128, 128);
+    c.fillRect(-46, -46, 92, 92);
   }, 1);
 }
 
-/** Объёмная башня: тень, основание с огнями уровня, свет лекарства и оружие, которое поворачивается на цель. */
+function flashKey(scene: Phaser.Scene): string {
+  return bakeCanvasArt(scene, 'flat-tower-flash', BOX.flash, (c) => {
+    for (const [w, alpha] of [[13, 0.08], [8.5, 0.14], [5, 0.3], [2.6, 0.9]]) ring(c, 0, 0, PLATE_R, w, `rgba(255,255,255,${alpha})`);
+  }, 2);
+}
+
+/** Плоская башня: тень, круглое основание с точками уровня, знак лекарства; знак со стволом поворачивается на цель. */
 export class TowerLook {
   readonly base: Phaser.GameObjects.Image;
+  /** Вспышка оправы. */
   readonly glow: Phaser.GameObjects.Image;
-  /** Тень оружия на основании. */
   readonly shade: Phaser.GameObjects.Image;
   readonly weapon: Phaser.GameObjects.Image;
   readonly barrel: Phaser.GameObjects.Container;
-  private readonly spin: number;
+  private readonly spin: number | undefined;
   private clock = Math.random() * 10;
   private flash = 0;
 
-  constructor(scene: Phaser.Scene, parent: Phaser.GameObjects.Container, id: TowerKey, level: number) {
-    const baseKey = cutFrames(scene, 'tower-base', BASE.w, BASE.h, LEVELS);
-    const weaponKey = cutFrames(scene, `tower-${id}`, WEAPON.w, WEAPON.h, LEVELS);
-    const weapon = (): Phaser.GameObjects.Image => scene.add.image(0, 0, weaponKey, 'f0').setOrigin(WEAPON.x, WEAPON.y).setScale(1 / LOOK_DENSITY);
-    this.spin = SPIN[id] ?? 0;
-    this.base = scene.add.image(0, 0, baseKey, 'f0').setScale(1 / LOOK_DENSITY);
-    this.glow = scene.add.image(0, 0, softDot(scene)).setTint(DRUG[id]).setBlendMode(ADD).setScale(GLOW.radius / 64).setAlpha(GLOW.idle);
-    this.shade = weapon().setPosition(SHADE.x, SHADE.y).setTint(0).setAlpha(SHADE.alpha);
-    this.weapon = weapon();
+  constructor(
+    private readonly scene: Phaser.Scene,
+    parent: Phaser.GameObjects.Container,
+    private readonly id: TowerKey,
+    level: number,
+  ) {
+    this.spin = SPIN[id];
+    this.shade = scene.add.image(2, 5, shadowKey(scene));
+    this.base = scene.add.image(0, 0, plateKey(scene, level)).setScale(1 / LOOK_DENSITY);
+    this.glow = scene.add.image(0, 0, flashKey(scene)).setScale(0.5).setTint(DRUG[id]).setBlendMode(ADD).setVisible(false);
+    this.weapon = scene.add.image(0, 0, signKey(scene, id, level)).setScale(1 / LOOK_DENSITY);
     this.barrel = scene.add.container(0, 0, [this.weapon]);
-    const aura = scene.add.image(0, 0, softDot(scene)).setTint(DRUG[id]).setBlendMode(ADD).setScale(AURA.radius / 64).setAlpha(AURA.alpha);
-    parent.add([aura, scene.add.image(5, 9, shadowArt(scene)), this.base, this.glow, this.shade, this.barrel]);
-    this.setLevel(level);
+    parent.add([this.shade, this.base, this.glow, this.barrel]);
   }
 
   setLevel(level: number): void {
-    const frame = `f${Math.min(level, LEVELS) - 1}`;
-    this.base.setFrame(frame, false, false);
-    this.weapon.setFrame(frame, false, false);
-    this.shade.setFrame(frame, false, false);
+    this.base.setTexture(plateKey(this.scene, level));
+    this.weapon.setTexture(signKey(this.scene, this.id, level));
   }
 
-  /** Выстрел: свет под оружием вспыхивает. */
+  /** Выстрел: оправа вспыхивает цветом лекарства. */
   kick(): void {
-    this.flash = GLOW.sec;
+    this.flash = FLASH.sec;
+    this.glow.setVisible(true);
   }
 
   step(dt: number): void {
-    this.clock += dt;
-    if (this.spin) this.weapon.rotation = this.clock * this.spin - this.barrel.rotation;
-    this.shade.rotation = this.barrel.rotation + this.weapon.rotation;
-    if (this.flash > 0) this.flash = Math.max(0, this.flash - dt);
-    const k = this.flash / GLOW.sec;
-    this.glow.setAlpha(GLOW.idle + 0.07 * Math.sin(this.clock * 2.2) + (GLOW.shot - GLOW.idle) * k);
+    if (this.spin !== undefined) {
+      this.clock += dt;
+      this.weapon.rotation = this.clock * this.spin - this.barrel.rotation;
+    }
+    if (this.flash <= 0) return;
+    this.flash = Math.max(0, this.flash - dt);
+    const k = this.flash / FLASH.sec;
+    this.glow.setAlpha(FLASH.alpha * k).setScale(0.5 * (1 + 0.16 * (1 - k))).setVisible(k > 0);
   }
 }

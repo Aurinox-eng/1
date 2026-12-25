@@ -6,9 +6,11 @@ import { ACID_EDGES, EDGES_FROM, EDGES_TO, FLOW_EDGES } from '../level';
 import { pointAt, type Edge } from '../pathing';
 import { NO_BREATH, NO_FACE } from '../debug';
 import { COLORS, TOWER_MARK } from '../theme';
-import { artDensity, artImage, bakeArt, discImage, ringImage, setArt, squareBox, type ArtBox } from '../art';
+import { artDensity, artImage, bakeArt, bakeCanvasArt, discImage, ringImage, setArt, squareBox, type ArtBox } from '../art';
 import type { FxFrame } from '../effects';
-import { BugView } from '../look/bugs';
+import { hasLook } from '../look/battleArt';
+import { BugBar, BugView } from '../look/bugs';
+import { paintIce } from '../look/propArt';
 import type { Tower } from './Tower';
 import { bodyHalfSize, crackCount, drawCracks, drawShape, hasRadialCracks, shellWidth, SPLITTER_LOBE_OFFSET } from './bacteriumArt';
 import { eggImage } from './chapter14Art';
@@ -47,6 +49,7 @@ const DIVE_ALPHA = 0.35;
 function iceImage(scene: Phaser.Scene, radius: number): Phaser.GameObjects.Image {
   const r = Math.round(radius * 2) / 2 + 7;
   const box = squareBox(r + 4);
+  if (hasLook(scene)) return artImage(scene, bakeCanvasArt(scene, `flat-ice-${r}`, box, (c) => paintIce(c, r)), box);
   const key = bakeArt(scene, `ice-${r}`, box, (g) => {
     const pts: { x: number; y: number }[] = [];
     for (let i = 0; i < 12; i++) {
@@ -294,6 +297,8 @@ export class Bacterium {
   /** Полоска прочности под телом: появляется, когда бактерию задели (две картинки: подложка и заливка). */
   private barBack: Phaser.GameObjects.Image | null = null;
   private barFill: Phaser.GameObjects.Image | null = null;
+  /** Полоска прочности плоского боя. */
+  private lookBar: BugBar | null = null;
   private bodyKey = '';
   private cracksKey = '';
   private readonly seed = Math.random() * Math.PI * 2;
@@ -1463,8 +1468,9 @@ export class Bacterium {
     this.y = p.y;
     this.container.setPosition(p.x, p.y);
     if (this.look) {
-      // поворачивается только тело: полоска прочности остаётся ровной
+      // поворачивается только тело: полоска прочности остаётся ровной, сразу под ним
       if (this.look.along) this.shape.setRotation(p.angle + Math.PI / 2);
+      this.lookBar?.place(this.look.below(this.shape.rotation) * this.shape.scaleY);
       return;
     }
     // Палочка вытянута вдоль движения
@@ -1479,6 +1485,16 @@ export class Bacterium {
     if (this.hp >= this.maxHp || this.hp <= 0 || this.boss) {
       this.barBack?.setVisible(false);
       this.barFill?.setVisible(false);
+      this.lookBar?.show(null);
+      return;
+    }
+    if (this.look) {
+      if (!this.lookBar) {
+        this.lookBar = new BugBar(this.scene, Phaser.Math.Clamp(this.radius * 1.25, 26, 60), this.look.color);
+        this.lookBar.place(this.look.below(this.shape.rotation) * this.shape.scaleY);
+        this.container.add(this.lookBar.parts);
+      }
+      this.lookBar.show(this.hp / this.maxHp);
       return;
     }
     if (!this.barBack || !this.barFill) {

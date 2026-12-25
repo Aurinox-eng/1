@@ -2,18 +2,16 @@ import Phaser from 'phaser';
 import { COLOR } from '../atomParts';
 import { copyText } from '../attempt';
 import { CONFIG } from '../config';
-import { COPY_ENABLED, QA_MODE } from '../debug';
+import { COPY_ENABLED } from '../debug';
 import { t } from '../i18n';
-import { mapOfLevel } from '../level';
-import { mapLook } from '../look/battleArt';
-import { loadBattleArt, loadMenuArt, lookKey } from '../look/files';
+import { loadMenuArt, lookKey } from '../look/files';
 import { TITLE_FONT, UI_FONT } from '../look/fonts';
 import { softDot } from '../look/glow';
 import { loadingPill } from '../look/loading';
 import { MenuStage, SUN } from '../look/menuStage';
 import { attemptLog, dnaAtCap, hasProgress, metaDna, resetProgress } from '../meta';
 import { music } from '../music';
-import { currentLevel, setCurrentLevel } from '../progress';
+import { setCurrentLevel } from '../progress';
 import { addButton, setScreenInfo, textStyle, type Rect } from '../screens';
 import { sfx } from '../sound';
 import { MIN_FONT, TEXT_COLORS } from '../theme';
@@ -30,8 +28,6 @@ const DNA_Y = 674;
 const FOOT_Y = 700;
 /** Отступ мелких кнопок от краёв экрана. */
 const FOOT_X = 28;
-/** Через сколько после открытия меню начинать загрузку картинок боя, мс. */
-const WARM_UP_MS = 2600;
 
 /**
  * Главное меню в образе «Микрокосмос» (docs/cosmos-look-2026-12-24.md): исполинская бактерия закрыла солнце, две эскадры капсул её обстреливают (`look/menuStage.ts`), сверху логотип,
@@ -54,7 +50,6 @@ export class MenuScene extends Phaser.Scene {
     music.play('menu');
     music.duck(false);
     this.stage = new MenuStage(this);
-    this.warmUpBattle();
     // на пределе счёта ДНК — серый, без текста (сообщение 2 от 28 октября 2026, п. 3)
     const balance = this.add.text(SUN.x, DNA_Y, t('dnaBalance', { n: metaDna() }), { fontFamily: UI_FONT, fontSize: '24px', fontStyle: '700', color: dnaAtCap() ? TEXT_COLORS.dim : '#ffd58a', resolution: 2 }).setOrigin(0.5);
     balance.setShadow(0, 1, '#02040c', 6, false, true);
@@ -97,17 +92,6 @@ export class MenuScene extends Phaser.Scene {
 
   update(_time: number, delta: number): void {
     this.stage.move(delta);
-  }
-
-  /** Картинки боя подгружаются, пока игрок в меню: по одной, после заставки, чтобы она шла ровно. Чего не успели — загрузит сам бой. */
-  private warmUpBattle(): void {
-    const look = mapLook(mapOfLevel(currentLevel()));
-    if (QA_MODE || !look) return;
-    this.time.delayedCall(WARM_UP_MS, () => {
-      this.load.maxParallelDownloads = 1;
-      loadBattleArt(this, look.files);
-      this.load.start();
-    });
   }
 
   /** Кнопка-пилюля: под мышью чуть крупнее, при нажатии проседает и вспыхивает, затем открывается экран. */

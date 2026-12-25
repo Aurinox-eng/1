@@ -1,15 +1,12 @@
 import Phaser from 'phaser';
-import { artImage, bakeArt, shCirc, shRR, type ArtBox } from '../art';
+import { artImage, bakeArt, bakeCanvasArt, shCirc, shRR, type ArtBox } from '../art';
 import { hasLook } from '../look/battleArt';
-import { lookKey } from '../look/files';
+import { paintPlaster } from '../look/propArt';
 import { COLORS, TOWER_ART } from '../theme';
 import type { Bacterium } from './Bacterium';
 
 /** Сколько секунд в конце пластырь бледнеет. */
 const FADE_SEC = 0.4;
-
-/** Готовая картинка пластыря: длина в точках; на ней он лежит наискось. */
-const LOOK = { len: 240, tilt: Math.PI / 4 };
 
 /** Длина пластыря по размеру бактерии: чуть больше тела, но не меньше и не больше предела, пикселей. */
 function plasterLength(radius: number): number {
@@ -34,8 +31,8 @@ export class Trap {
     const len = plasterLength(target.radius);
     const th = Math.round(len * 0.46);
     const box: ArtBox = { x: -len / 2 - 3, y: -th / 2 - 3, w: len + 6, h: th + 6 };
-    const look = hasLook(scene);
-    const key = look ? '' : bakeArt(scene, `trap-${len}`, box, (g) => {
+    const look = hasLook(scene) ? bakeCanvasArt(scene, `flat-plaster-${len}`, box, (c) => paintPlaster(c, len)) : null;
+    const key = look ?? bakeArt(scene, `trap-${len}`, box, (g) => {
       // липкая полоса
       shRR(g, -len / 2, -th / 2, len, th, th / 2.4, COLORS.patch, COLORS.patchEdge, 3);
       // дырочки для воздуха по краям
@@ -52,7 +49,7 @@ export class Trap {
       g.lineBetween(-pad * 0.22, 0, pad * 0.22, 0);
       g.lineBetween(0, -pad * 0.22, 0, pad * 0.22);
     });
-    this.container = scene.add.container(x, y, [look ? scene.add.image(0, 0, lookKey('trap')).setScale(len / LOOK.len).setRotation(-LOOK.tilt) : artImage(scene, key, box)]).setRotation(angle).setScale(0.5).setAlpha(0.95);
+    this.container = scene.add.container(x, y, [artImage(scene, key, box)]).setRotation(angle).setScale(0.5).setAlpha(0.95);
     layer.add(this.container);
     scene.tweens.add({ targets: this.container, scale: 1, duration: 160, ease: 'Back.easeOut' });
   }

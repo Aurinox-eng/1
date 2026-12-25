@@ -7,7 +7,7 @@ import { settings } from '../settings';
 import { towerPrice } from '../towerStats';
 import { COLORS, TEXT_COLORS, BIG_TEXT, SMALL_FONT, fitText, fs } from '../theme';
 import { fontOf, TITLE_FONT } from '../look/fonts';
-import { PanelLook, towerIcon } from '../look/panelLook';
+import { PanelLook, towerIcon, WAVE_CAP } from '../look/panelLook';
 import { cutPlate, drawPlate, GLASS } from './panelArt';
 import { fillRounded, strokeRounded } from './rounded';
 import { buttonImage, roundImage } from './skin';
@@ -49,8 +49,8 @@ const CARD_AREA = BIG_TEXT ? { x: 10, y: BOTTOM_Y - 128, w: W - 20, h: 124 } : {
 /** Сколько пикселей нужно сдвинуть палец, чтобы касание списка стало прокруткой, а не нажатием на башню. */
 const DRAG_PX = CONFIG.camera.tapMaxMovePx; // как у карты (находка аудита MASTER-0088)
 
-/** Карточка нового образа: высота середины значка и его масштаб, высота строки цены. */
-const LOOK_ICON = { y: 45, scale: 0.35, price: 77 };
+/** Карточка нового вида: высота середины значка и масштаб его картинки (она втрое плотнее поля), высота строки цены. */
+const LOOK_ICON = { y: 44, scale: 0.37, price: 76 };
 
 /** Сердце по точкам классической кривой; центр — (cx, cy), k — размер. */
 function heartPoints(cx: number, cy: number, k: number): Phaser.Types.Math.Vector2Like[] {
@@ -220,9 +220,10 @@ export class Panel {
 
     // ---- «Начать волну» (видна, пока идёт отсчёт до волны), скорость и пауза — правая часть панели, на месте всегда
     const wy = CTRL_Y;
-    const wavePlate = this.look?.wave(WAVE_BTN.x + WAVE_BTN.w / 2, wy, WAVE_BTN.w) ?? [buttonImage(scene, { x: WAVE_BTN.x + WAVE_BTN.w / 2, y: wy, w: WAVE_BTN.w, h: WAVE_BTN.h }, 'wave', false)];
+    const wavePlate = this.look?.wave(WAVE_BTN.x + WAVE_BTN.w / 2, wy, WAVE_BTN.w, WAVE_BTN.h - 22) ?? [buttonImage(scene, { x: WAVE_BTN.x + WAVE_BTN.w / 2, y: wy, w: WAVE_BTN.w, h: WAVE_BTN.h }, 'wave', false)];
     for (const plate of wavePlate) this.waveBtnItems.push(plate.setDepth(D.item + 1));
     this.waveBtnLabel = this.text(WAVE_BTN.x + WAVE_BTN.w / 2, wy - 12, t('startWave'), fs(19, 22));
+    if (this.look) this.waveBtnLabel.setScale(Math.min(1, (WAVE_BTN.w - WAVE_CAP * 2 - 10) / this.waveBtnLabel.width));
     this.waveBtnBonus = this.text(WAVE_BTN.x + WAVE_BTN.w / 2, wy + 16, '', SMALL_FONT, TEXT_COLORS.accent);
     this.waveBtnItems.push(this.waveBtnLabel, this.waveBtnBonus);
     this.waveBtnItems.push(

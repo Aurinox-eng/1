@@ -22,14 +22,12 @@ import { isPortraitPhone } from '../orientation';
 import { organOf } from '../organSigns';
 import { currentLevel, isTowerOpen, levelParams, setCurrentLevel, setLastBuilt, type LevelParams } from '../progress';
 import { BattleStage } from '../look/battleStage';
-import { hasLook, mapLook } from '../look/battleArt';
+import { hasLook } from '../look/battleArt';
 import { bugGlow } from '../look/bugs';
 import { LookEffects } from '../look/effects';
 import { drawBossBar } from '../look/glassUi';
-import { loadBattleArt } from '../look/files';
-import { loadingPill } from '../look/loading';
 import { fontOf, TITLE_FONT } from '../look/fonts';
-import { DRUG } from '../look/towerLook';
+import { DRUG } from '../look/towerSigns';
 import { addMap } from '../mapArt';
 import { MapGestures } from '../mapGestures';
 import { Bacterium, setBranchPicker, setTunnelPicker, type BacteriumExtra, type BacteriumKind } from '../objects/Bacterium';
@@ -635,11 +633,10 @@ export class GameScene extends Phaser.Scene {
     this.bossLayer = this.bacteriaLayer;
     this.stage = null;
     if (hasLook(this)) {
-      // новый образ: обычные бактерии идут внутри стеклянного сосуда, боссы — над ним, башни и край организма — поверх
-      const front = this.add.container(0, 0);
+      // новый вид: боссы — над обычными бактериями, башни — поверх всех
       this.bossLayer = this.add.container(0, 0);
-      this.world.add([mapLayer, this.puddleLayer, this.ghostLayer, this.bacteriaLayer, front, this.bossLayer, this.towerLayer, this.projectileLayer, this.fxLayer]);
-      this.stage = new BattleStage(this, mapLayer, front);
+      this.world.add([mapLayer, this.puddleLayer, this.ghostLayer, this.bacteriaLayer, this.bossLayer, this.towerLayer, this.projectileLayer, this.fxLayer]);
+      this.stage = new BattleStage(this, mapLayer);
     } else {
       this.world.add([mapLayer, this.puddleLayer, this.ghostLayer, this.towerLayer, this.bacteriaLayer, this.projectileLayer, this.fxLayer]);
       addMap(this, mapLayer);
@@ -867,18 +864,10 @@ export class GameScene extends Phaser.Scene {
     });
   }
 
-  /** Картинки нового образа: только для карт, у которых он есть; уже загруженные второй раз не берутся. */
-  preload(): void {
-    const look = mapLook();
-    if (!look) return;
-    loadBattleArt(this, look.files);
-    loadingPill(this);
-  }
-
   update(time: number, deltaMs: number): void {
     this.rig.tickFlight(deltaMs); // по настоящему времени: на медленном устройстве пролёт не затягивается
     this.rig.tickShake(Math.min(deltaMs, MAX_FRAME_MS));
-    this.stage?.update(Math.min(deltaMs, MAX_FRAME_MS) / 1000, this.rig, this.selected !== null);
+    this.stage?.update(Math.min(deltaMs, MAX_FRAME_MS) / 1000, this.selected !== null);
     this.updateChip(time / 1000);
     if (this.state === 'playing' || this.state === 'paused') this.trackUnfinished();
     if (this.restartAllowedAt === Infinity) this.restartAllowedAt = performance.now() + CONFIG.gameOver.restartLockMs;
@@ -3408,6 +3397,10 @@ export class GameScene extends Phaser.Scene {
       this.ghostRange.lineStyle(2.5, COLORS.ghostEdge, 1).strokeCircle(0, 0, cfg.range);
     }
     this.ghostCell.clear();
+    if (hasLook(this)) {
+      this.ghostCell.lineStyle(8, COLORS.ghostEdge, 0.2).strokeCircle(0, 0, 36).lineStyle(2.5, COLORS.ghostEdge, 1).strokeCircle(0, 0, 36);
+      return;
+    }
     this.ghostCell.fillStyle(COLORS.ghost, 0.25).fillRoundedRect(-half, -half, half * 2, half * 2, 10);
     this.ghostCell.lineStyle(3, COLORS.ghostEdge, 1).strokeRoundedRect(-half, -half, half * 2, half * 2, 10);
   }

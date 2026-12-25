@@ -1851,24 +1851,30 @@ export function createTowerArtSample(scene: Phaser.Scene, parent: Phaser.GameObj
   return buildTowerArt(scene, parent, id, level, legacy, eyes, rivet).barrel;
 }
 
-/** Конус света нового образа: у лампы ярче, к дальнему краю и к бокам свет сходит на нет. */
+/** Свет Лампы в плоском бою: ровный клин, к концу гаснет, по краям две тонкие нити. */
 function lightConeArt(scene: Phaser.Scene, len: number, deg: number, box: ArtBox): string {
   return bakeCanvasArt(scene, `cone-light-${len}-${deg}`, box, (ctx) => {
     const half = (deg * Math.PI) / 360;
-    ctx.globalCompositeOperation = 'lighter';
-    const layers = 14;
-    for (let i = 1; i <= layers; i++) {
+    const fade = (alpha: number): CanvasGradient => {
       const g = ctx.createRadialGradient(0, 0, 0, 0, 0, len);
-      const k = 1.5 / layers;
-      for (const [at, alpha] of [[0, 0.9], [0.12, 0.62], [0.45, 0.3], [0.85, 0.1], [1, 0]]) g.addColorStop(at, `rgba(255,236,170,${alpha * k})`);
-      ctx.fillStyle = g;
-      ctx.beginPath();
+      for (const [at, k] of [[0, 1], [0.45, 0.62], [1, 0]]) g.addColorStop(at, `rgba(255,226,140,${alpha * k})`);
+      return g;
+    };
+    ctx.beginPath();
+    ctx.moveTo(0, 0);
+    ctx.arc(0, 0, len, -half, half);
+    ctx.closePath();
+    ctx.fillStyle = fade(0.42);
+    ctx.fill();
+    ctx.strokeStyle = fade(0.95);
+    ctx.lineWidth = 1.6;
+    ctx.beginPath();
+    for (const s of [-1, 1]) {
       ctx.moveTo(0, 0);
-      ctx.arc(0, 0, len, (-half * i) / layers, (half * i) / layers);
-      ctx.closePath();
-      ctx.fill();
+      ctx.lineTo(Math.cos(half) * len, s * Math.sin(half) * len);
     }
-  }, 1);
+    ctx.stroke();
+  }, 1.5);
 }
 
 /** Конус света Лампы: готовая картинка (одна на длину и угол); вершина — в центре башни, смотрит вправо. */
@@ -2200,7 +2206,8 @@ export class Tower {
   private drawSelectRing(): void {
     this.selectRing.clear();
     // только золотое кольцо: голубой радиус стрельбы виден лишь пока башня ставится (решение владельца 25 октября 2026, сообщение 5, п. 3.4)
-    this.selectRing.lineStyle(5, COLORS.gold, 1).strokeCircle(0, 0, 46);
+    if (this.art.look) this.selectRing.lineStyle(7, COLORS.gold, 0.22).strokeCircle(0, 0, 41).lineStyle(2.5, COLORS.gold, 1).strokeCircle(0, 0, 41);
+    else this.selectRing.lineStyle(5, COLORS.gold, 1).strokeCircle(0, 0, 46);
   }
 
   /** Башня выбрана игроком: золотое кольцо. */

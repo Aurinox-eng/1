@@ -85,3 +85,17 @@ export function trail(scene: Phaser.Scene): string {
     }
   }, 1);
 }
+
+/** Тонкое кольцо с лёгким отсветом внутрь: радиус линии — 112 из 128. */
+export const THIN_R = 112;
+export function thinRing(scene: Phaser.Scene): string {
+  return bakeCanvasArt(scene, 'look-ring-thin', squareBox(128), (c) => {
+    c.fillStyle = stops(c, 128, [[0, 0], [0.6, 0], [0.86, 0.13], [0.875, 0]]);
+    c.fillRect(-128, -128, 256, 256);
+    c.lineWidth = 5;
+    c.strokeStyle = '#ffffff';
+    c.beginPath();
+    c.arc(0, 0, THIN_R, 0, Math.PI * 2);
+    c.stroke();
+  }, 1);
+}

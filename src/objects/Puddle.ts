@@ -1,7 +1,7 @@
 import Phaser from 'phaser';
-import { artImage, bakeArt, squareBox } from '../art';
+import { artImage, bakeArt, bakeCanvasArt, squareBox } from '../art';
 import { hasLook } from '../look/battleArt';
-import { lookKey } from '../look/files';
+import { paintPuddle } from '../look/propArt';
 import { COLORS } from '../theme';
 import type { Bacterium } from './Bacterium';
 
@@ -10,8 +10,6 @@ import type { Bacterium } from './Bacterium';
  * Рисунок — тёмно-карамельное полупрозрачное пятно с пузырьками (не оранжевое: оранжевая делящаяся на нём терялась); перед исчезновением бледнеет.
  */
 export class Puddle {
-  /** Видимый радиус лужи на готовой картинке, точек. */
-  private static readonly LOOK_R = 162;
   /** Сколько секунд лужа ещё живёт. */
   left: number;
   private readonly container: Phaser.GameObjects.Container;
@@ -32,8 +30,9 @@ export class Puddle {
     this.left = seconds;
     // Рисунок — одна картинка на радиус и вид лужи (обычная или едкая)
     const box = squareBox(radius + 3);
-    const look = hasLook(scene);
-    const key = look ? '' : bakeArt(scene, `puddle-${Math.round(radius * 10) / 10}-${poison > 0 ? 'acid' : 'syrup'}`, box, (g) => {
+    const name = `puddle-${Math.round(radius * 10) / 10}-${poison > 0 ? 'acid' : 'syrup'}`;
+    const look = hasLook(scene) ? bakeCanvasArt(scene, `flat-${name}`, box, (c) => paintPuddle(c, radius, poison > 0)) : null;
+    const key = look ?? bakeArt(scene, name, box, (g) => {
       g.fillStyle(poison > 0 ? COLORS.acid : COLORS.puddle, 0.42).fillCircle(0, 0, radius);
       g.fillStyle(0xd9902f, 0.24).fillCircle(-radius * 0.15, -radius * 0.1, radius * 0.7);
       g.lineStyle(3, 0xb8782a, 0.95).strokeCircle(0, 0, radius);
@@ -42,7 +41,8 @@ export class Puddle {
         g.lineStyle(2, 0xffffff, 0.45).strokeCircle(bx * radius, by * radius, br * radius);
       }
     });
-    const image = look ? scene.add.image(0, 0, lookKey(poison > 0 ? 'puddle-acid' : 'puddle')).setScale(radius / Puddle.LOOK_R).setRotation(Math.random() * Math.PI * 2).setAlpha(0.86) : artImage(scene, key, box);
+    const image = artImage(scene, key, box);
+    if (look) image.setRotation(Math.random() * Math.PI * 2);
     this.container = scene.add.container(x, y, [image]).setScale(0.3);
     layer.add(this.container);
     scene.tweens.add({ targets: this.container, scale: 1, duration: 220, ease: 'Back.easeOut' });

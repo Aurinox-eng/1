@@ -49,12 +49,18 @@ type BurstParticle = Phaser.GameObjects.Particles.Particle & { sx: number; sy: n
 
 /** Двигает частицы разлёта по «Cubic.easeOut» от места гибели к своей точке, уменьшает и гасит (как прежняя анимация каждой частицы). */
 class BurstMotion extends Phaser.GameObjects.Particles.ParticleProcessor {
+  /** @param round частица остаётся круглой (в прежнем рисунке она сужается по ширине) */
+  constructor(private readonly round: boolean) {
+    super();
+  }
+
   update(particle: Phaser.GameObjects.Particles.Particle, _delta: number, _step: number, t: number): void {
     const p = particle as BurstParticle;
     const e = cubicOut(t);
     p.x = p.sx + (p.ex - p.sx) * e;
     p.y = p.sy + (p.ey - p.sy) * e;
     p.scaleX = p.s0 * (1 - 0.8 * e);
+    if (this.round) p.scaleY = p.scaleX;
     p.alpha = 1 - e;
   }
 }
@@ -64,7 +70,7 @@ interface FxPicture {
   key: string;
   unit: number;
 }
-/** Набор картинок и шрифт чисел: прежний рисунок (`plainArt`) или свет нового образа (`look/effects.ts`). */
+/** Набор картинок и шрифт чисел: прежний рисунок (`plainArt`) или плоский вид (`look/effects.ts`). */
 export interface FxArt {
   dot: FxPicture;
   disc: FxPicture;
@@ -74,7 +80,7 @@ export interface FxArt {
   /** Шрифт надписей «+монеты» и чисел урона. */
   font: string;
   digits: string;
-  /** Частицы складываются со светом под ними. */
+  /** Частицы — круглые огоньки: складываются со светом под ними. */
   glow: boolean;
 }
 
@@ -204,7 +210,7 @@ export class Effects {
     protected readonly art: FxArt = plainArt(scene),
   ) {
     this.emitter = scene.add.particles(0, 0, art.dot.key, { emitting: false, speed: 0, lifespan: CONFIG.feedback.particleLifeMs, blendMode: art.glow ? 'ADD' : 'NORMAL' });
-    this.emitter.addParticleProcessor(new BurstMotion());
+    this.emitter.addParticleProcessor(new BurstMotion(art.glow));
     layer.add(this.emitter);
     scene.events.on(Phaser.Scenes.Events.UPDATE, this.tick, this);
     scene.events.once(Phaser.Scenes.Events.SHUTDOWN, () => scene.events.off(Phaser.Scenes.Events.UPDATE, this.tick, this));
