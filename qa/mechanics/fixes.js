@@ -17,7 +17,7 @@
     kill(range + radius + 2);
     k.same('бактерия погибла за краем радиуса: очков опыта всё ещё', p.xp, points);
     const need = k.c.ranks.thresholds[1];
-    while (p.xp < need) kill(0);
+    for (let i = 0; i < need && p.xp < need; i++) kill(0);
     k.same(`набрано ${need} очков: ранг`, p.rank, 2);
     k.same('доход с двумя рангами больше, чем без рангов, во столько раз', p.stats.income / k.c.towers.probiotic.incomeBase, k.c.ranks.byTower.probiotic[1].incomeMul);
   });
