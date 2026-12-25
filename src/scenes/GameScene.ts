@@ -50,7 +50,7 @@ import { beginUnfinished, endUnfinished, keepUnfinishedAlive, takeSettled, write
 import { sfx } from '../sound';
 import { chapterOfLevel, music } from '../music';
 import { wardBlocks } from '../ward';
-import { computeStats, MAX_TOWER_LEVEL, mergeCap, rankCap, mutationById, mutationOptions, mutationStacks, towerPrice, type TowerStats } from '../towerStats';
+import { computeStats, copiesWork, MAX_TOWER_LEVEL, mergeCap, rankCap, mutationById, mutationOptions, towerPrice, type TowerStats } from '../towerStats';
 import { COLORS, FONT, TEXT_COLORS, fitText, fs } from '../theme';
 import { FPS_ENABLED, FpsMeter, frameReport, installFrameStats } from '../perf';
 import { CONDITION_ICON, Panel, TOP_H, VIEW } from '../ui/Panel';
@@ -60,6 +60,9 @@ import { SettingsWindow } from '../ui/SettingsWindow';
 import { buttonImage, flourish, panelImage, SHADE, type Tone } from '../ui/skin';
 
 const NO_TOWERS: ReadonlySet<string> = new Set();
+/** Шутка на экране конца попытки, после числа убитых: идут по очереди, от попытки к попытке. */
+const LOSE_JOKES: TextKey[] = ['loseJoke1', 'loseJoke2', 'loseJoke3', 'loseJoke4', 'loseJoke5', 'loseJoke6', 'loseJoke7', 'loseJoke8'];
+const WIN_JOKES: TextKey[] = ['winJoke1', 'winJoke2', 'winJoke3', 'winJoke4', 'winJoke5', 'winJoke6'];
 const { width: W, height: H } = CONFIG.screen;
 /**
  * Окно паузы и конца попытки, пикселей экрана: верхний край (над ним угловые кнопки конца попытки), радиус круга волн эмблемы и половина её картинки, ширина и низ окна,
@@ -288,6 +291,8 @@ export class GameScene extends Phaser.Scene {
   private cardLatch = 1;
   /** Множитель паузы от ауры Витамина, с которым нарисована карточка (чтобы перерисовать её, когда он изменился). */
   private cardAura = 1;
+  /** На какой волне нарисована карточка: доход Пробиотика меняется от волны к волне. */
+  private cardWave = 0;
   private bursts: BeamBurst[] = [];
   private chains: ChainBlast[] = [];
   /** Занятые клетки (ключ «колонка,ряд»). */
@@ -475,6 +480,7 @@ export class GameScene extends Phaser.Scene {
     this.filmsCleared = 0;
     this.cardLatch = 1;
     this.cardAura = 1;
+    this.cardWave = 0;
     this.spawned = 0;
     this.lifePool = 0;
     this.shieldLeft = shieldCharges();
@@ -1782,8 +1788,9 @@ export class GameScene extends Phaser.Scene {
         g.fillStyle(COLORS.thread, 1).fillCircle(host.x, host.y, 7);
       }
     }
-    // Карточка выбранной башни показывает паузу с множителем паразита: перерисовать, когда он изменился
-    if (this.selectedTower && this.selectedTower.latchMul !== this.cardLatch) this.refreshCard();
+    // Карточка выбранной башни показывает паузу с множителем паразита, а у Пробиотика доход ближайшей волны: перерисовать, когда они изменились
+    const tower = this.selectedTower;
+    if (tower && (tower.latchMul !== this.cardLatch || (tower.isIncome && this.waveIdx !== this.cardWave))) this.refreshCard();
   }
 
   /** Ловушки Пластыря: приклеенные бактерии теряют HP (погибшая в ловушке — обычное убийство); пластырь без бактерии (погибла или время вышло) убирается. */
@@ -1802,12 +1809,12 @@ export class GameScene extends Phaser.Scene {
   }
 
   /**
-   * Сколько монет принесёт Пробиотик `p` в начале ближайшей волны, до округления: доход башни (+ «Сообщество» за каждого работающего соседа-Пробиотика в радиусе) × (1 + «Закваска» × прошлые
-   * выплаты) × кривая наград волны (`economy.rewardCurve`, поправка 3.2 решения 28 октября 2026) × множители наград древа и условия уровня («Флора», уровень 13: Пробиотик приносит больше).
-   * `waveIdx` — номер идущей волны (выплата идёт до того, как `startWave` его увеличит), поэтому кривая берётся для следующей.
+   * Сколько монет принесёт Пробиотик `p` в начале ближайшей волны, до округления: по этому числу идёт выплата, его же показывает карточка. Доход башни (+ «Сообщество» за каждого работающего
+   * соседа-Пробиотика в радиусе) × (1 + «Закваска» × прошлые выплаты) × кривая наград волны (`economy.rewardCurve`, поправка 3.2 решения 28 октября 2026) × множители наград древа и условия уровня
+   * («Флора», уровень 13: Пробиотик приносит больше). `waveIdx` — номер идущей волны (выплата идёт до того, как `startWave` его увеличит), поэтому кривая берётся для следующей.
+   * `st` — числа башни, если нужны не нынешние (карточка выбора модификации).
    */
-  private probioticIncome(p: Tower): number {
-    const st = p.stats;
+  private probioticIncome(p: Tower, st: TowerStats = p.stats): number {
     const near = (o: Tower): boolean => o !== p && o.isIncome && o.isWorking && Math.hypot(o.x - p.x, o.y - p.y) <= st.range;
     const neighbours = st.community > 0 ? this.towers.filter(near).length : 0;
     const factor = this.rewardFactor(this.waveIdx + 1) * rewardMul() * conditionRewardMul() * conditionIncomeMul();
@@ -3162,14 +3169,13 @@ export class GameScene extends Phaser.Scene {
 
   /**
    * Вариант мутации на карточке выбора (решение владельца 20 октября 2026, сообщение 2, п. 3.1): что изменится — «было → станет» по `computeStats` (числа без ауры, паразита и «Лихорадки»),
-   * и потолок, в который числа упрутся после выбора (документ дизайна, п. 4.2). Ничего не меняется (копия с долей 0, второй «включатель») — «без изменений».
+   * и потолок, в который числа упрутся после выбора (документ дизайна, п. 4.2). Ничего не меняется (копия с долей 0, второй «включатель») — «такая уже есть».
    */
   private mutationChange(tower: Tower, pickId: string): string {
     const a = computeStats(tower.id, tower.level, tower.picks);
     const b = computeStats(tower.id, tower.level, [...tower.picks, pickId]);
     const n = (x: number): string => num(Math.round(x * 10) / 10);
     const n2 = (x: number): string => num(Math.round(x * 100) / 100);
-    const yesNo = (x: number): string => t(x > 0 ? 'chgYes' : 'chgNo');
     const spiralMul = CONFIG.towerLevels[Math.min(Math.max(1, tower.level), MAX_TOWER_LEVEL) - 1].damageMul;
     const rows: [TextKey, number, number, (x: number) => string][] = [
       ['chgHit', a.damage, b.damage, hitNum],
@@ -3179,7 +3185,7 @@ export class GameScene extends Phaser.Scene {
       ['chgSpiral', a.spiral * spiralMul, b.spiral * spiralMul, hitNum],
       ['chgBeams', a.secondBeam ? 2 : 1, b.secondBeam ? 2 : 1, String],
       ['chgPause', a.cooldownMs / 1000, b.cooldownMs / 1000, n2],
-      ['chgBlast', a.blastRadius, b.blastRadius, (x) => String(Math.round(x))],
+      [tower.id === 'drip' ? 'chgDrop' : 'chgBlast', a.blastRadius, b.blastRadius, (x) => String(Math.round(x))],
       ['chgPuddle', a.puddleRadius, b.puddleRadius, (x) => String(Math.round(x))],
       ['chgPuddles', a.puddleCount, b.puddleCount, String],
       ['chgPuddleSec', a.puddleSec, b.puddleSec, n],
@@ -3194,16 +3200,23 @@ export class GameScene extends Phaser.Scene {
       ['chgFreeze', a.freezeSec, b.freezeSec, n],
       ['chgThawSlow', a.thawSlowSec, b.thawSlowSec, n],
       ['chgAuraDamage', a.auraDamageMul, b.auraDamageMul, n2],
-      ['chgTrap', a.trapSec, b.trapSec, n],
+      [tower.id === 'serum' ? 'chgHold' : 'chgTrap', a.trapSec, b.trapSec, n],
       ['chgTrapHp', a.trapDps * a.trapSec, b.trapDps * b.trapSec, n],
-      // «Включатели» (бронебойность, самая прочная цель, цепной взрыв) числами не видны — «нет → да»
-      ['chgPierce', Number(a.armorPierce), Number(b.armorPierce), yesNo],
-      ['chgToughest', Number(a.toughest), Number(b.toughest), yesNo],
-      ['chgChain', Number(a.chain), Number(b.chain), yesNo],
+      ['chgAntibodies', a.antibodies, b.antibodies, String],
+      ['chgIncome', this.probioticIncome(tower, a), this.probioticIncome(tower, b), n],
+      ['chgMark', a.markMul, b.markMul, n2],
+      ['chgMarkSec', a.markSec, b.markSec, n],
+      ['chgAuraDamage', a.symbiosisMul, b.symbiosisMul, n2],
+      ['chgGrow', a.growPerWave * 100, b.growPerWave * 100, n],
+      ['chgWet', a.wetSec + a.spongeSec, b.wetSec + b.spongeSec, n],
+      ['chgFreeze', a.knockFreezeSec, b.knockFreezeSec, n],
     ];
     const parts = rows.filter(([, x, y, f]) => f(x) !== f(y)).map(([key, x, y, f]) => t(key, { a: f(x), b: f(y) }));
     // потолка в строке нет (решение владельца 25 октября 2026, сообщение 5, п. 3.1: знак «потолок» убран)
-    return parts.length > 0 ? parts.join(', ') : t('chgNone');
+    if (parts.length > 0) return parts.join(', ');
+    // «Включатели» (бронебойность, второй взрыв, «Очистка») числами не видны, о них всё сказано в описании: строки нет. «Уже есть» — только когда у башни и правда ничего не меняется
+    const same = (Object.keys(b) as (keyof TowerStats)[]).every((key) => key === 'caps' || a[key] === b[key]);
+    return same ? t('chgNone') : '';
   }
 
   /**
@@ -3247,8 +3260,8 @@ export class GameScene extends Phaser.Scene {
     if (st.targeting === 'trap') return [t('statTrap', { s: n(st.trapSec), n: n(st.trapDps * st.trapSec) }), pause, t('statRange', { n: Math.round(st.range) })];
     if (st.targeting === 'antibody') return [t('statAntibody', { n: st.antibodies, s: n(st.trapSec) }), pause, t('statRange', { n: Math.round(st.range) })];
     if (st.targeting === 'knockback') return [t('statKnock', { n: Math.round(st.knockPx) }), t('statCone', { a: Math.round(st.coneDeg), r: Math.round(st.range) }), pause];
-    if (st.targeting === 'income') return [t('statIncome', { n: n(st.income) }), t('statRange', { n: Math.round(st.range) })];
-    if (st.targeting === 'drip') return [hit, t('statBlast', { r: Math.round(st.blastRadius) }), pause];
+    if (st.targeting === 'income') return [t('statIncome', { n: n(this.probioticIncome(tower)) }), t('statRange', { n: Math.round(st.range) })];
+    if (st.targeting === 'drip') return [hit, t('statDrop', { r: Math.round(st.blastRadius) }), pause];
     if (st.targeting === 'mark') return [t('statMark', { n: num(Math.round(st.markMul * 100) / 100), s: n(st.markSec) }), pause, t('statRange', { n: Math.round(st.range) })];
     if (st.targeting === 'pull') return [t('statPull', { s: n(st.trapSec) }), pause, t('statRange', { n: Math.round(st.range) })];
     if (st.targeting === 'poison') return [t('statPoison', { n: n(st.dotPerSec * st.dotSec), s: n(st.dotSec) }), pause, t('statRange', { n: Math.round(st.range) })];
@@ -3278,6 +3291,7 @@ export class GameScene extends Phaser.Scene {
     };
     this.cardLatch = tower.latchMul;
     this.cardAura = tower.auraMul;
+    this.cardWave = this.waveIdx;
     const tier = tower.pendingTier;
     const merge = tower.level >= MAX_TOWER_LEVEL ? 'max' : tower.level >= mergeCap(currentLevel()) ? 'cap' : this.mergeMode ? 'active' : this.mergeCandidates(tower).length > 0 ? 'ready' : 'none';
     this.panel.showCard({
@@ -3289,7 +3303,7 @@ export class GameScene extends Phaser.Scene {
       pending: tier === null ? null : mutationOptions(tower.id, tier).map((m) => ({ ...label(m.id), change: this.mutationChange(tower, m.id) })),
       picked: [...new Map(tower.picks.map((id) => [id, tower.picks.filter((p) => p === id).length] as const))].map(([id, n]) => {
         const l = label(id);
-        return n > 1 && mutationStacks(tower.id, id) ? { ...l, name: `${l.name} ×${n}` } : l;
+        return n > 1 && copiesWork(tower.id, tower.level, tower.picks, id) ? { ...l, name: `${l.name} ×${n}` } : l;
       }),
       beam: tower.isBeam,
       merge,
@@ -3836,7 +3850,9 @@ export class GameScene extends Phaser.Scene {
     if (total > 0) sfx.dnaGain(won ? 650 : 700);
     music.duck(true);
     music.setBoss(false);
-    this.showOverlay(won ? t('victory') : t('gameOver'), t('killed', { n: this.kills }), rows, won ? this.stars : null);
+    const jokes = won ? WIN_JOKES : LOSE_JOKES;
+    const joke = t(jokes[(currentLevel() + attemptNumber(currentLevel())) % jokes.length]);
+    this.showOverlay(won ? t('victory') : t('gameOver'), t('killed', { n: this.kills, joke }), rows, won ? this.stars : null);
     this.addEndButtons(won);
   }
 
@@ -3980,13 +3996,15 @@ export class GameScene extends Phaser.Scene {
     crest.refresh();
     const [titleY, line2Y, ...rowY] = stars === null ? WINDOW.lines : WINDOW.starLines;
     const head = this.add.text(W / 2, titleY, title, this.textStyle(58, COLOR.gold)).setOrigin(0.5);
+    const line2Text = this.add.text(W / 2, line2Y, line2, this.textStyle(paused ? 26 : 30, paused ? TEXT_COLORS.soft : TEXT_COLORS.main)).setOrigin(0.5);
+    fitText(line2Text, w - 70);
     const items: Phaser.GameObjects.GameObject[] = [
       this.add.rectangle(W / 2, H / 2, W, H, SHADE.color, SHADE.alpha),
       panelImage(this, (W - w) / 2, WINDOW.top, w, edge - WINDOW.top),
       this.add.image(W / 2, WINDOW.top, key),
       ...[-1, 1].map((side) => flourish(this, W / 2 + side * (head.width / 2 + 18), titleY, side)),
       head,
-      this.add.text(W / 2, line2Y, line2, this.textStyle(paused ? 26 : 32, paused ? TEXT_COLORS.soft : TEXT_COLORS.main)).setOrigin(0.5),
+      line2Text,
     ];
     const rows = [
       { size: 30, color: COLOR.gold },

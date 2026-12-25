@@ -14,7 +14,7 @@
 | `td-plan.md` | этапы работ |
 | `redesign-2026-10-19.md` | документ дизайна |
 | `levels-plan-2026-10-25.md`, `levels30-enemies-plan-2026-10-26.md`, `content-plan-2026-10-26.md` | планы 30 уровней, врагов, башен и препятствий; два последних читает `qa/smoke.mjs`, не переносить |
-| `stage-9-plan-2026-10-23.md`, `stage-9-decisions-2026-11-22.md`, `catalog-description-draft-2026-11-23.md` | публикация на Яндекс Играх |
+| `stage-9-plan-2026-10-23.md`, `stage-9-decisions-2026-11-22.md`, `catalog-description-2026-12-24.md` (тексты каталога, прежний черновик — `catalog-description-draft-2026-11-23.md`) | публикация на Яндекс Играх |
 | `balance-recalc-questions.md` | вопросы к общему пересчёту баланса |
 | `art-style.md` | стиль графики |
 | `organ-maps-2026-12-22.md` | карты 16 органов: рисунок, пути, числа, требования к новой карте |
