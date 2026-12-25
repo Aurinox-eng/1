@@ -1,6 +1,6 @@
 # Тексты для каталога Яндекс Игр (24 декабря 2026)
 
-Заменяют `docs/catalog-description-2026-12-21.md` (ветка `claude/pvb-work-promo`) после «да» владельца. Причина: сообщение владельца от 24 декабря 2026, 21:06 UTC, о длинных тире и тексте, похожем на машинный. Переписаны «Описание» и «Как играть». 25 декабря 2026 «Описание» переписано ещё раз по сообщению владельца от 06:49 UTC (`docs/owner-messages-2026-12-25.md`): убраны перечисление пяти башен подряд и тройка «одна, другая, третья», это признаки машинного текста, добавлены шутки из Альманаха. Название, короткое описание, описание для поисковиков и ключевые слова прежние: короткое описание написал сам владелец (25 ноября 2026, п. 7.2), остальное он утвердил 24 декабря 2026, тире в них нет. Факты те же: 30 уровней, 15 глав, 16 башен, 50 волн, 4 мини-босса и босс на уровне.
+Заменяют `docs/catalog-description-2026-12-21.md` (ветка `claude/pvb-work-promo`) после «да» владельца. Причина: сообщение владельца от 24 декабря 2026, 21:06 UTC, о длинных тире и тексте, похожем на машинный. Переписаны «Описание» и «Как играть». 25 декабря 2026 «Описание» переписано ещё раз по сообщению владельца от 06:49 UTC (`docs/owner-messages-2026-12-25.md`): убраны перечисление пяти башен подряд и тройка «одна, другая, третья», это признаки машинного текста, добавлены шутки из Альманаха. В тот же день после сообщения от 07:51 UTC шутки заменены: владелец назвал явку с повинной слабой, поликлиника и санитарка тётя Валя того же рода. Название, короткое описание, описание для поисковиков и ключевые слова прежние: короткое описание написал сам владелец (25 ноября 2026, п. 7.2), остальное он утвердил 24 декабря 2026, тире в них нет. Факты те же: 30 уровней, 15 глав, 16 башен, 50 волн, 4 мини-босса и босс на уровне.
 
 ## Русский
 
@@ -16,15 +16,15 @@
 
 Защита башнями от бактерий: стройте и сливайте лекарства, копите ДНК на улучшения и пройдите 30 уровней от горла до мозга!
 
-**Описание** (100–1000 знаков, здесь 895):
+**Описание** (100–1000 знаков, здесь 965):
 
-Бактерии идут в организм по дорожкам, как в поликлинику к открытию. Ваша задача простая: чтобы на приём не попала ни одна.
+Антибиотики не действуют на вирусы, поэтому эта игра про бактерий. Бактерии идут в организм по дорожкам. Вы ставите вдоль дорожек лекарства, а стреляют они сами.
 
-В аптечке 16 башен. Таблетка бьёт по одной бактерии, Шипучка взрывается и ранит всех вокруг. Сироп разливает липкую лужу, и санитарка тётя Валя с ним больше не разговаривает. Пробиотик вообще не стреляет, зато приносит монеты.
+В аптечке 16 башен. Таблетка бьёт по одной бактерии, Шипучка взрывается и ранит всех вокруг. Сироп разливает липкую лужу, в которой бактерии еле идут. Пробиотик вообще не стреляет, зато приносит монеты. Это единственные бактерии, которые платят за жильё.
 
 Две одинаковые башни сливаются в одну, сильнее прежней. По пути она получает модификацию, и какую из двух, решаете вы.
 
-Впереди 30 уровней в 15 главах, от горла до мозга. В каждой новой главе новая бактерия и новый босс. Воришка уносит монеты и узнаёт, дают ли награду за явку с повинной. Отиту предлагали сдаться, но он не расслышал.
+Впереди 30 уровней в 15 главах, от горла до мозга. В каждой новой главе новая бактерия и новый босс. Поглотитель съедает каждый третий удар: первые два ему не понравились. Отиту предлагали сдаться, но он не расслышал.
 
 На уровне 50 волн, четыре мини-босса и один большой босс. С первой попытки уровень обычно не проходят, так и задумано. Каждая попытка приносит ДНК, а на неё в древе улучшений покупают новые башни и усиления.
 
@@ -57,15 +57,15 @@ Defend the body from bacteria: place and merge pill towers
 
 Tower defense against bacteria: build and merge medicine towers, earn DNA for upgrades and clear 30 levels from the throat to the brain!
 
-**Description** (100–1000 знаков, здесь 966):
+**Description** (100–1000 знаков, здесь 992):
 
-Bacteria are marching into the body like patients at opening time. Your job is to make sure none of them gets an appointment.
+Antibiotics don't work on viruses, which is why this game is about bacteria. They march into the body along lanes. You place medicine next to the lanes, and it fires on its own.
 
-Your medicine cabinet holds 16 towers. The Pill hits one bacterium at a time, the Fizz explodes and hurts everyone around. The Syrup spills a sticky puddle, and Doris, who mops the floors, refuses to speak to it. The Probiotic does not shoot at all, but it brings coins.
+Your medicine cabinet holds 16 towers. The Pill hits one bacterium at a time, the Fizz explodes and hurts everyone around. The Syrup spills a sticky puddle that slows bacteria to a crawl. The Probiotic does not shoot, it brings coins: the only bacteria that pay rent.
 
 Two identical towers merge into a stronger one. Along the way it gets a modification, and you choose which of the two.
 
-There are 30 levels in 15 chapters, from the throat to the brain. Every new chapter brings a new kind of bacteria and a new boss. The Thief runs off with your coins and asks if it can turn itself in and collect the reward. We told Otitis to surrender, but it didn't hear.
+There are 30 levels in 15 chapters, from the throat to the brain. Every new chapter brings a new kind of bacteria and a new boss. The Absorber eats every third hit: it did not care for the first two. We told Otitis to surrender, but it didn't hear.
 
 A level is 50 waves, four mini-bosses and one big boss. Few win on the first try, and that is the plan. Every attempt earns DNA for new towers and boosts in the upgrade tree.
 

@@ -9,7 +9,7 @@ import { exposeMetaDebug, buyNode, canBuy, dnaAtCap, isBranchOpen, isLevelBeaten
 import { medicineArt } from '../objects/Tower';
 import { NET, nodeKey } from '../treeNet';
 import { num, seconds, t, type TextKey } from '../i18n';
-import { purchaseResult, strengthenedBy } from '../purchaseEffect';
+import { firstWaveIncome, purchaseResult, strengthenedBy } from '../purchaseEffect';
 import { maxLevel, UPGRADE_IDS, type UpgradeId } from '../save';
 import { sfx } from '../sound';
 import { music } from '../music';
@@ -72,6 +72,7 @@ const INFO_VARS: Partial<Record<UpgradeId, () => Record<string, string | number>
   fever: () => ({ sec: seconds(CONFIG.abilities.fever.durationSec), every: seconds(CONFIG.abilities.fever.rechargeSec) }),
   fizzKey: () => ({ n: CONFIG.keyNodes.fizz.shards, pct: Math.round(CONFIG.keyNodes.fizz.damageShare * 100) }),
   syringeKey: () => ({ sec: seconds(CONFIG.keyNodes.syringe.armorBreakSec) }),
+  probioticKey: () => ({ n: num(Math.round(CONFIG.keyNodes.probiotic.perNeighbor * firstWaveIncome() * 10) / 10) }),
   vaccineKey: () => ({ kills: CONFIG.keyNodes.vaccine.kills, was: CONFIG.vaccine.memoryKills, mul: num(CONFIG.vaccine.memoryMul) }),
 };
 
@@ -118,8 +119,17 @@ function effectText(id: UpgradeId, level: number): string {
       // «стреляет чаще: в k раза» (таблица п. 3.3, принята владельцем 26 октября 2026): пауза ×(1 + total) — стрельба чаще в 1 / (1 + total) раза, с двумя знаками
       value = Math.round(100 / (1 + total)) / 100;
       break;
-    case 'damage': case 'towerDamage': case 'reward': case 'price': case 'range': case 'puddleSec': case 'auraBoost': case 'freezeTime': case 'link':
+    case 'damage': case 'towerDamage': case 'reward': case 'price': case 'range': case 'puddleSec': case 'freezeTime': case 'link':
       value = Math.round(Math.abs(total) * 100);
+      break;
+    case 'auraBoost': {
+      // на сколько чаще стреляют соседи: узел укорачивает паузу на пункты (×0,8 → ×0,78), а «чаще» считается от частоты (список расхождений надписей от 25 декабря 2026, п. 32)
+      const base = CONFIG.towers.vitamin.auraMul;
+      value = Math.round((base / (base + total) - 1) * 100);
+      break;
+    }
+    case 'harvest':
+      value = Math.round(total * firstWaveIncome() * 10) / 10;
       break;
     case 'beamWidth':
       // в таблице — прибавка к половине ширины, на карточке — вся ширина, как в строке «ширина луча было → станет»
@@ -133,7 +143,7 @@ function effectText(id: UpgradeId, level: number): string {
     const [a, b] = strengthenedBy(spec.branch).map(ofTower);
     return b ? t('upgDescLink', { a, b, n }) : t('upgDescLinkOne', { a, n });
   }
-  return t(descFor(spec.branch, spec.effect), spec.branch in CONFIG.towers ? { n, name: towerName(spec.branch), tower: ofTower(spec.branch) } : { n });
+  return t(descFor(spec.branch, spec.effect), spec.branch in CONFIG.towers ? { n, name: towerName(spec.branch), tower: ofTower(spec.branch), min: num(CONFIG.meta.minAuraMul) } : { n });
 }
 
 /** Ветки башен, которые не стреляют снарядом или лучом: у них «достаёт дальше» и «срабатывает чаще». */

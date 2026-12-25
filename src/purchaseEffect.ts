@@ -1,6 +1,6 @@
 import { CONFIG, type UpgradeEffect } from './config';
 import { num, t, type TextKey } from './i18n';
-import { linkedTowers, upgradeBonus, withLevel } from './meta';
+import { linkedTowers, rewardMul, upgradeBonus, withLevel } from './meta';
 import type { UpgradeId } from './save';
 import { computeStats, type TowerKey, type TowerStats } from './towerStats';
 
@@ -20,13 +20,19 @@ const HIT: Row = { key: 'buyHit', value: (st) => st.damage, digits: 1 };
 const PAUSE: Row = { key: 'buyPause', value: (st) => st.cooldownMs / 1000, digits: 1 };
 const RANGE: Row = { key: 'buyRange', value: (st) => st.range, digits: 0 };
 
+/**
+ * Сколько монет от одной монеты дохода Пробиотика приходит на первой волне: начало кривой наград и «Быстрый обмен веществ». К поздним волнам меньше, поэтому в древе у чисел стоит «за первую волну»
+ * (список расхождений надписей от 25 декабря 2026, п. 30).
+ */
+export const firstWaveIncome = (): number => CONFIG.economy.rewardCurve[0][1] * rewardMul();
+
 /** «Сила» ветки у башен, которые бьют не прямым уроном. */
 const POWER: Partial<Record<TowerKey, Row>> = {
   antibiotic: { key: 'buyPoison', value: (st) => st.dotPerSec * st.dotSec, digits: 1 },
   patch: { key: 'buyTrap', value: (st) => st.trapDps * st.trapSec, digits: 1 },
   serum: { key: 'buyHold', value: (st) => st.trapSec, digits: 1 },
   spray: { key: 'buyKnock', value: (st) => st.knockPx, digits: 0 },
-  probiotic: { key: 'buyIncome', value: (st) => st.income, digits: 1 },
+  probiotic: { key: 'buyIncome', value: (st) => st.income * firstWaveIncome(), digits: 1 },
   vaccine: { key: 'buyMark', value: (st) => st.markMul, digits: 2 },
   sorbent: { key: 'buyPull', value: (st) => st.trapSec, digits: 1 },
   vitamin: { key: 'buyAura', value: (st) => st.auraMul, digits: 2 },

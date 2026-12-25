@@ -30,7 +30,7 @@ const LINE_W = 470;
 /** Ширина строки босса: справа у него нет значков, поэтому строка идёт до края ряда. */
 const BOSS_LINE_W = 820;
 const MARKS_X = 830;
-/** Место значка в ряду «Сильна против», «Бьют», пикселей; две строки значков — на столько выше и ниже середины ряда (вниз меньше: у значков есть свисающие части). */
+/** Место значка в ряду «Сильна против», «Боится», пикселей; две строки значков — на столько выше и ниже середины ряда (вниз меньше: у значков есть свисающие части). */
 const MARK = 40;
 const MARK_LINES = [-23, 19];
 /** Высота строки о сером кольце над списком бактерий. */
@@ -103,7 +103,7 @@ function kindLine(kind: BacteriumKind): string {
 
 /**
  * Башня, которую жёсткое свойство вида делает бесполезной против него (решение владельца 22 октября 2026, сообщение 4, п. 2.1): луч Шприца проходит слизня насквозь.
- * Пока на открытых уровнях этот вид выходит только со свойством, башни нет в «Бьют» у вида, а вид стоит у башни в «Слаба против»; открыт уровень, где вид выходит без свойства, — как в `almanac.ts`.
+ * Пока на открытых уровнях этот вид выходит только со свойством, башни нет в «Боится» у вида, а вид стоит у башни в «Слаба против»; открыт уровень, где вид выходит без свойства, — как в `almanac.ts`.
  */
 // Пластырь при «броне» Бронированной не ранит, только держит (находка аудита MASTER-0037, решение владельца 28 октября 2026, сообщение 2, п. 5)
 const WARD_TOWERS: [keyof HardWalls, BacteriumKind, TowerId][] = [['slickBeam', 'slick', 'syringe'], ['armoredPierce', 'armored', 'patch'],
@@ -119,11 +119,11 @@ function wardedOnOpenLevels(ward: keyof HardWalls, kind: BacteriumKind): boolean
   return true;
 }
 
-/** «Бьют» бактерию: таблица `almanac.ts` без башен, которые жёсткое свойство вида на открытых уровнях делает бесполезными. */
+/** Ряд «Боится» у бактерии: таблица `almanac.ts` без башен, которые жёсткое свойство вида на открытых уровнях делает бесполезными. */
 const beatenBy = (kind: BacteriumKind): TowerId[] =>
   ALMANAC_BEATEN_BY[kind].filter((tower) => isTowerOpen(tower) && !WARD_TOWERS.some(([ward, k, tw]) => k === kind && tw === tower && wardedOnOpenLevels(ward, kind)));
 
-/** «Плохо бьют» бактерию: купленные башни, у которых этот вид стоит в «Слаба против» (решение владельца 22 декабря 2026, сообщение N, п. 2.3). */
+/** Ряд «Не боится» у бактерии: купленные башни, у которых этот вид стоит в «Слаба против» (решение владельца 22 декабря 2026, сообщение N, п. 2.3). */
 const resistedBy = (kind: BacteriumKind): TowerId[] => TOWERS.filter((tower) => isTowerOpen(tower) && weakAgainst(tower).includes(kind));
 
 /** «Слаба против» башни: таблица `almanac.ts` и виды, которых она на открытых уровнях не ранит из-за жёсткого свойства. */
@@ -136,7 +136,7 @@ const weakAgainst = (tower: TowerId): BacteriumKind[] => {
 const strongAgainst = (tower: TowerId): BacteriumKind[] =>
   ALMANAC_TOWERS[tower].strong.filter((kind) => !WARD_TOWERS.some(([ward, k, tw]) => k === kind && tw === tower && wardedOnOpenLevels(ward, kind))).filter(met);
 
-/** Значки «Бьют», «Сильна против», «Слаба против» — только купленные башни и встреченные бактерии (решение владельца 25 октября 2026, сообщение 5, п. 2.3). */
+/** Значки «Боится», «Сильна против», «Слаба против» — только купленные башни и встреченные бактерии (решение владельца 25 октября 2026, сообщение 5, п. 2.3). */
 const met = (kind: BacteriumKind): boolean => wasMet(`b:${kind}`);
 
 /** Включено ли жёсткое свойство `ward` хотя бы на одном уровне. */
@@ -192,7 +192,7 @@ export class AlmanacScene extends Phaser.Scene {
   private tabRects: Record<Tab, Rect> = { towers: { x: 0, y: 0, w: 0, h: 0 }, bacteria: { x: 0, y: 0, w: 0, h: 0 }, bosses: { x: 0, y: 0, w: 0, h: 0 } };
   private backRect: Rect = { x: 0, y: 0, w: 0, h: 0 };
   private rowTexts: string[] = [];
-  /** Строка над списком и ряды «Бьют» и «Плохо бьют» по видам — для проверок. */
+  /** Строка над списком и ряды «Боится» и «Не боится» по видам — для проверок. */
   private hint = '';
   private marks: NonNullable<ScreenInfo['marks']> = {};
 
@@ -353,7 +353,7 @@ export class AlmanacScene extends Phaser.Scene {
     } else {
       this.list.add([this.medal(cy, 'bacteria', NIGHT_GLASS), this.bacteriumIcon(id as BacteriumKind, ICON_X, cy, MEDAL_ICON_R)]);
       const kind = id as BacteriumKind;
-      // Бронированную ранит только бронебойный удар: вместо значков — слова «все остальные»
+      // Бронированную ранит только бронебойный удар: вместо значков — слова «всех остальных»
       const allOthers = kind === 'armored' && wardedOnOpenLevels('armoredPierce', kind);
       const good = beatenBy(kind);
       const bad = allOthers ? [] : resistedBy(kind);
@@ -421,7 +421,9 @@ export class AlmanacScene extends Phaser.Scene {
       // много значков — ставятся теснее, чтобы ряд не выходил за край строки
       const x0 = from + MARK / 2;
       const step = Math.min(MARK + 6, (LIST.w - 30 - MARK / 2 - x0) / Math.max(1, icons.length - 1));
-      for (const [k, icon] of icons.entries()) this.list.add(icon.setPosition(x0 + k * step, lineY(i)));
+      // шесть значков у Пластыря налезали бы друг на друга: тесный ряд рисуется чуть мельче
+      const shrink = Phaser.Math.Clamp(step / (MARK - 4), 0.8, 1);
+      for (const [k, icon] of icons.entries()) this.list.add(icon.setScale(icon.scale * shrink).setPosition(x0 + k * step, lineY(i)));
     }
   }
 

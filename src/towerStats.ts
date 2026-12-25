@@ -197,10 +197,21 @@ export function mutationById(id: TowerKey, pickId: string): MutationSpec | undef
 /** Особые мутации-«включатели» (бронебойность, второй луч, цепной взрыв, самая прочная цель) работают один раз: второй такой же выбор ничего не добавляет. */
 const ONCE_ONLY_FLAGS: ReadonlySet<string> = new Set(['id', 'armorPierce', 'secondBeam', 'chain', 'toughest']);
 
-/** Прибавляет ли ещё один экземпляр мутации что-нибудь: false, если в её описании только флаги из `ONCE_ONLY_FLAGS` (на карточке такой выбор показывается без «×N»). */
+/** Может ли ещё один экземпляр мутации что-нибудь прибавить: false, если в её описании только флаги из `ONCE_ONLY_FLAGS`. Прибавил ли он этой башне на деле, говорит `copiesWork`. */
 export function mutationStacks(id: TowerKey, pickId: string): boolean {
   const spec = mutationById(id, pickId);
   return Boolean(spec) && Object.keys(spec as MutationSpec).some((key) => !ONCE_ONLY_FLAGS.has(key));
+}
+
+/**
+ * Прибавили ли копии модификации что-нибудь этой башне: числа со всеми копиями и с одной отличаются. Нет — на карточке стоит имя без «×2»: вторая «Микрофлора» или «Губка» ничего не меняют
+ * (список расхождений надписей от 25 декабря 2026, п. 28).
+ */
+export function copiesWork(id: TowerKey, level: number, picks: readonly string[], pickId: string): boolean {
+  const first = picks.indexOf(pickId);
+  const all = computeStats(id, level, picks);
+  const one = computeStats(id, level, picks.filter((p, i) => p !== pickId || i === first));
+  return (Object.keys(all) as (keyof TowerStats)[]).some((key) => key !== 'caps' && all[key] !== one[key]);
 }
 
 /** Сколько порогов мутаций башня этого уровня уже достигла. */
