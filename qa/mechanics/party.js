@@ -66,7 +66,7 @@
     k.start({ level: 1, progress: { seen: ['b:coccus'] } });
     const n = waves.findIndex(({ mix }) => mix.rod > 0) + 1;
     const fresh = rest(k, n);
-    k.run(0.1);
+    k.until(() => k.s.bacteria.some((b) => b.kind === 'rod'), 20);
     k.all(`палочки впервые выходят на волне ${n}: пауза, с`, { 'перед ней': [fresh, pauseSec + newTypePauseSec, 0.01, 0.05], 'перед следующей': [rest(k, n + 1), pauseSec, 0.01, 0.05] });
   });
 
@@ -632,11 +632,13 @@
 
   test(PARTY, 'Новая попытка начинается с чистого листа', (k) => {
     const clean = fields(k.start({ level: 15, hold: false }));
-    mess(k);
+    const names = Object.keys(clean);
+    /** Поля, которые отличаются от начала партии. */
+    const moved = (now) => names.filter((name) => !Object.is(clean[name], now[name]));
+    const busy = moved(fields(mess(k))).length;
+    k.yes(`полей партии ${names.length}: к сороковой секунде боя изменилось`, busy > 40, busy);
     const again = fields(k.start({ level: 15, hold: false }));
-    const names = [...new Set([...Object.keys(clean), ...Object.keys(again)])];
-    const left = names.filter((name) => !Object.is(clean[name], again[name]) && !(Number.isNaN(clean[name]) && Number.isNaN(again[name])));
-    k.same(`полей партии ${names.length}: осталось от прошлой`, left.map((name) => `${name} ${clean[name]} → ${again[name]}`).join('; ') || 'ничего', 'ничего');
+    k.same('осталось от неё после перезапуска', moved(again).map((name) => `${name} ${clean[name]} → ${again[name]}`).join('; ') || 'ничего', 'ничего');
   });
 
   test(PARTY, 'На паузе всё стоит', (k) => {
@@ -666,11 +668,12 @@
       const { s } = k;
       s.userSpeed = speed;
       const out = {};
+      let frames = 0;
       const loss = (id, opts, sec) => {
         k.clear();
         const b = k.dummy(X + 100);
         k.tower(id, X, Y, { ...facing(id), ...opts });
-        k.run(sec);
+        k.run(sec, () => void frames++);
         return b.maxHp - b.hp;
       };
       out['урон Таблетки за 60 с'] = loss('pill', {}, 60);
@@ -689,12 +692,12 @@
         }, 60);
       })();
       s.userSpeed = 1;
-      return out;
+      return { out, frames };
     };
     const base = measure(1);
     for (const speed of [2, 3, 5]) {
-      const got = measure(speed);
-      k.all(`×${speed} к ×1`, Object.fromEntries(Object.keys(base).map((name) => [name, [got[name] / base[name], 1, 0.02]])));
+      const { out, frames } = measure(speed);
+      k.all(`×${speed} к ×1`, { 'кадров на то же время меньше в': [base.frames / frames, speed], ...Object.fromEntries(Object.keys(out).map((name) => [name, [out[name] / base.out[name], 1, 0.02]])) });
     }
   });
 })();

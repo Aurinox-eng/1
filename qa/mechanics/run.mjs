@@ -39,7 +39,7 @@ async function openLab(context, baseUrl, watchConsole) {
   await installStepClock(context);
   const page = await context.newPage();
   watchConsole(page, '[механики]');
-  await page.goto(`${baseUrl}?qa&levelwaves&norender&speed=2&towers=all&meta=dna:0&level=1`, { waitUntil: 'load', timeout: 90000 });
+  await page.goto(`${baseUrl}?qa&levelwaves&norender&speed=2&towers=all&meta=dna:0&persistseen&level=1`, { waitUntil: 'load', timeout: 90000 });
   for (let i = 0; i < 1000; i++) {
     const ready = await page.evaluate(() => {
       window.__stepClock.advance(50);

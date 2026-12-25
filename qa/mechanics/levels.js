@@ -986,17 +986,23 @@
     k.start({ level: 29 });
     k.mute('updateBolus');
     const { waves, damageMul } = c.conditions.barrier;
-    const loss = (wave, id, opts) => {
+    const loss = (wave, id) => {
       k.clear();
       k.hold(wave);
       const b = k.dummy(X + 100);
-      k.tower(id, X, Y, { ...facing(id), ...opts });
+      k.tower(id, X, Y, facing(id));
       k.run(6);
-      return b.maxHp - b.hp;
+      return k.lost(b);
+    };
+    const soak = (wave) => {
+      k.hold(wave);
+      const b = k.dummy(k.pour({ level: 4, picks: ['syrupCaustic'] }).x);
+      k.run(2);
+      return k.lost(b);
     };
     k.all(`урон на ${waves}-й волне к урону на ${waves + 1}-й`, {
       ...Object.fromEntries(HURTING.map((id) => [tower(id), [loss(waves, id) / loss(waves + 1, id), damageMul, 0.01]])),
-      '«Едкая» лужа': [loss(waves, 'syrup', { level: 4, picks: ['syrupCaustic'] }) / loss(waves + 1, 'syrup', { level: 4, picks: ['syrupCaustic'] }), damageMul, 0.02],
+      '«Едкая» лужа': [soak(waves) / soak(waves + 1), damageMul, 0.02],
     });
   });
 

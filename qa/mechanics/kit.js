@@ -183,11 +183,11 @@
     dummy(x, y = 700, opts = {}) {
       return kit.spawn(opts.kind ?? 'coccus', { x, y, hp: 1e7, speed: 0, ...opts });
     },
-    /** Пустое поле с одной лужей Сиропа: башни, которая её налила, уже нет. */
-    pour() {
+    /** Пустое поле с одной лужей Сиропа: башни, которая её налила, уже нет; opts — её уровень, модификации и ранг. */
+    pour(opts = {}) {
       const s = kit.s;
       kit.clear();
-      kit.tower('syrup');
+      kit.tower('syrup', 1000, 700, opts);
       const bait = kit.dummy(1100);
       kit.until(() => s.puddles.length > 0, 3);
       s.removeBacterium(bait);
@@ -340,7 +340,8 @@
       kit.tower(id, 1000, 700, { aim: syringe ? 0 : undefined });
       const x = syringe ? 1080 : 920;
       // кокка антитело Сыворотки съедает, крупную бактерию только держит
-      const b = kit.dummy(x, 700, { kind: id === 'serum' ? 'armored' : 'coccus', ward: null });
+      const target = () => kit.dummy(x, 700, { kind: id === 'serum' ? 'armored' : 'coccus', ward: null });
+      let b = target();
       if (id === 'lamp') {
         kit.run(10, each);
         return 10 / kit.lost(b);
@@ -349,6 +350,11 @@
         each?.();
         kit.sweep('puddles', 'groundShots', 'antibodies');
         if (id === 'spray' && Math.abs(b.x - x) > 0.01) kit.move(b, x);
+        // ту же бактерию Холод сразу снова не заморозит
+        if (id === 'frost' && b.frozen) {
+          kit.s.removeBacterium(b);
+          b = target();
+        }
       } });
     },
     /** Первые n залпов по мишеням: когда начался (at) и кончился (end) и сколько прочности снял каждый удар; удары ближе gap секунд — один залп. */
