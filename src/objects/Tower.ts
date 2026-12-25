@@ -14,6 +14,7 @@ import { computeStats, mutationOptions, rankOf, unlockedTiers, type TowerKey, ty
 import { wardBlocks } from '../ward';
 import { settings } from '../settings';
 import type { Bacterium } from './Bacterium';
+import { HIT_SHARE } from './Projectile';
 import { conditionRangeMul } from '../conditions';
 import { slimeMarkImage } from './chapter3Art';
 
@@ -2262,10 +2263,10 @@ export class Tower {
 
   /**
    * В зоне ли башни бактерия `b` (для опыта: проверка в момент гибели, поэтому HP не смотрим): радиус стрельбы плюс радиус бактерии; у Шприца — линия луча (оба луча при «Втором луче»),
-   * у Лампы — конус; у Витамина зоны нет (он получает долю опыта башен в ауре).
+   * у Лампы — конус, у Пробиотика — радиус соседства (`range`); у Витамина зоны нет (он получает долю опыта башен в ауре).
    */
   inXpZone(b: Bacterium): boolean {
-    if (this.isAura || this.isIncome) return false;
+    if (this.isAura) return false;
     const dx = b.x - this.x;
     const dy = b.y - this.y;
     if (this.isBeam) {
@@ -2412,7 +2413,7 @@ export class Tower {
       return;
     }
     if (this.isAura || this.isIncome) return;
-    const muzzle = MUZZLE[this.id] + (Math.min(this.level, 4) - 1) * MUZZLE_PER_LEVEL[this.id]; // у V–VIII дуло там же, где у IV
+    const muzzle = this.muzzle;
     if (this.isCone) {
       this.updateCone(dt, bacteria, fire, muzzle);
       return;
@@ -2503,15 +2504,25 @@ export class Tower {
     if (this.cfg.targeting === 'freeze') return b.freezable;
     if (this.cfg.targeting === 'trap') return !b.trapped && CONFIG.types[b.kind].trapImmune === 0;
     // «по радиусу», «снайпер» и «по площади» не выбирают цель, которую удар не ранит (жёсткое свойство уровня), вовсе — и когда других целей в зоне нет, выстрела нет; лужа Сиропа ложится и под бегуна, которого ещё не замедлили
-    if (WARD_AWARE.has(this.cfg.targeting)) return !wardBlocks(b, this.stats) && !(this.cfg.targeting === 'snipe' && this.capsuleOnArrival(b));
+    if (WARD_AWARE.has(this.cfg.targeting)) return !wardBlocks(b, this.stats) && !this.capsuleOnArrival(b);
     return true;
   }
 
-  /** Ампула: капсула Матки роя ещё будет держаться, когда снаряд долетит (время полёта — расстояние ÷ скорость снаряда) — цель неуязвима (решение владельца 28 октября 2026, сообщение 1, п. 7.1, находка аудита MASTER-0041). */
+  /** Как далеко от центра башни вылетает снаряд, пикселей; у V–VIII дуло там же, где у IV. */
+  private get muzzle(): number {
+    return MUZZLE[this.id] + (Math.min(this.level, 4) - 1) * MUZZLE_PER_LEVEL[this.id];
+  }
+
+  /** Сколько секунд снаряд летит до бактерии, которая идёт ему навстречу: путь — от дула до места попадания (`HIT_SHARE`). */
+  private flightSec(b: Bacterium): number {
+    const path = Math.hypot(b.x - this.x, b.y - this.y) - this.muzzle - b.radius * HIT_SHARE;
+    return Math.max(0, path) / (this.stats.projectileSpeed + b.pace);
+  }
+
+  /** Капсула Матки роя или Каверны ещё будет держаться, когда снаряд долетит: цель неуязвима, выстрел пропал бы впустую
+   *  (решение владельца 28 октября 2026, сообщение 1, п. 7.1, находка аудита MASTER-0041 — для Ампулы; Таблетка и Шипучка — поручение владельца 25 декабря 2026). */
   private capsuleOnArrival(b: Bacterium): boolean {
-    if (b.capsuleSec <= 0) return false;
-    const speed = this.stats.projectileSpeed;
-    return speed <= 0 || b.capsuleSec > Math.hypot(b.x - this.x, b.y - this.y) / speed;
+    return b.capsuleSec > 0 && b.capsuleSec > this.flightSec(b);
   }
 
   /** Бактерии, до которых можно достать, по приоритету; не больше 1 + extraTargets. */
