@@ -3430,6 +3430,7 @@ async function runSpots(browser, baseUrl) {
         await game.selectTower('pill');
         seen.push((await game.state()).spots);
         await game.tapCellUntilPlaced(...cell);
+        await frames(game.page, 2); // поле гасит места на следующем кадре после постановки
         const s = await game.state();
         seen.push(s.spots, s.selected);
       }
