@@ -1141,10 +1141,10 @@ export class GameScene extends Phaser.Scene {
     return CONFIG.lives.start + livesBonus() + conditionLives();
   }
 
-  /** Множитель наград текущей волны по кривой `economy.rewardCurve` (точки [волна, множитель], между ними — по прямой). */
-  private rewardFactor(): number {
+  /** Множитель наград волны `wave` (без неё — текущей) по кривой `economy.rewardCurve` (точки [волна, множитель], между ними — по прямой). */
+  private rewardFactor(wave = this.waveIdx): number {
     const pts = this.params.rewardCurve;
-    const w = Math.max(1, this.waveIdx);
+    const w = Math.max(1, wave);
     if (w <= pts[0][0]) return pts[0][1];
     for (let i = 1; i < pts.length; i++) {
       const [wb, fb] = pts[i];
@@ -1808,8 +1808,8 @@ export class GameScene extends Phaser.Scene {
   private payProbiotics(): void {
     const probiotics = this.towers.filter((tower) => tower.isIncome && tower.isWorking);
     if (probiotics.length === 0) return;
-    // «Флора» (уровень 13): Пробиотик приносит больше
-    const factor = this.rewardFactor() * rewardMul() * conditionRewardMul() * conditionIncomeMul();
+    // Выплата идёт до того, как `startWave` увеличит `waveIdx`, поэтому кривая берётся для начинающейся волны; «Флора» (уровень 13): Пробиотик приносит больше
+    const factor = this.rewardFactor(this.waveIdx + 1) * rewardMul() * conditionRewardMul() * conditionIncomeMul();
     let total = 0;
     for (const p of probiotics) {
       const st = p.stats;
