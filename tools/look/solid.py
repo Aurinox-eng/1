@@ -3,7 +3,7 @@
 import sys, json, cv2, numpy as np
 ROOT = sys.argv[1]
 # картинка: сторона клетки сетки, запас вокруг рисунка (бактерия меню шевелится), точек, и слои, которые рисуются вместе с ней (src/look/onePass.ts)
-WHAT = {'maps/map1-00': (96, 0), 'maps/map1-01': (96, 0), 'maps/map1-10': (96, 0), 'maps/map1-11': (96, 0), 'maps/map1-glass': (64, 0), 'maps/map1-far': (80, 0), 'menu/titan': (100, 60, 'menu/titan-halo', 'menu/titan-glow')}
+WHAT = {'menu/titan': (100, 60, 'menu/titan-halo', 'menu/titan-glow')}
 def drawn(name):
     im = cv2.imread(f'{ROOT}/{name}.webp', cv2.IMREAD_UNCHANGED); return ((im[:, :, 3] if im.shape[2] == 4 and im[:, :, 3].min() < 255 else im[:, :, :3].max(2)) > 3).astype(np.uint8)
 out = {}
