@@ -1474,7 +1474,8 @@ export class GameScene extends Phaser.Scene {
 
   /**
    * Куда ложатся лужи одного броска. Первая — на дорожке впереди бактерии на `puddleLeadPx` пикселей, но в радиусе башни (если дальше — ближе к бактерии); её место занято — броска нет.
-   * Остальные — встык за ней, навстречу идущим следом: впереди первой они высыхали бы раньше, чем до них дойдут. Место занято, если там лежит или летит лужа и новая её не сильнее.
+   * Остальные — встык за ней (если башня туда не достаёт — ближе, но не поверх), навстречу идущим следом: впереди первой они высыхали бы раньше, чем до них дойдут.
+   * Место занято, если там лежит или летит лужа и новая её не сильнее.
    */
   private puddleSpots(tower: Tower, target: Bacterium, puddle: GroundShot['puddle']): { x: number; y: number }[] {
     const { range, puddleRadius, puddleLeadPx, puddleCount } = tower.stats;
@@ -1487,8 +1488,11 @@ export class GameScene extends Phaser.Scene {
     const first = target.pointAhead(lead);
     if (taken.some((p) => near(p, first))) return [];
     const spots = [first];
-    for (let k = 1; k < puddleCount; k++) {
-      const next = target.pointAhead(lead - k * puddleRadius * 1.6);
+    for (let k = 1, at = lead; k < puddleCount; k++) {
+      const closest = at - puddleRadius * 0.8;
+      at -= puddleRadius * 1.6;
+      while (at < closest && !reached(target.pointAhead(at))) at += 10;
+      const next = target.pointAhead(at);
       if (reached(next) && ![...taken, ...spots].some((p) => near(p, next))) spots.push(next);
     }
     return spots;

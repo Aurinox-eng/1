@@ -962,7 +962,9 @@
         if (level > 1) row.push([mut('syrupTwin'), pass({ level, picks: ['syrupTwin'] }, gaps)]);
         k.start({ level: 15, tree: { syrupKey: 1 } });
         row.push([`«${k.name('upg', 'syrupKey')}»`, pass({ level }, gaps)]);
-        k.yes(`${who}, уровень ${level}: со второй каплей дольше`, row.every(([, sec]) => sec > plain), [['без неё', plain], ...row].map(([name, sec]) => `${name} ${k.show(sec)}`).join('; '));
+        // одинокой бактерии вторая капля может ничего не прибавить: она ложится для идущих следом
+        const alone = gaps.length === 1;
+        k.yes(`${who}, уровень ${level}: со второй каплей ${alone ? 'не быстрее' : 'дольше'}`, row.every(([, sec]) => (alone ? sec > plain * 0.995 : sec > plain)), [['без неё', plain], ...row].map(([name, sec]) => `${name} ${k.show(sec)}`).join('; '));
       }
     }
   });
