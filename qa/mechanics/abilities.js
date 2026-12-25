@@ -385,23 +385,12 @@
   test(section, `${tower('vitamin')}: кого ускоряет`, (k) => {
     k.start({ level: 15 });
     const mul = c.towers.vitamin.auraMul;
-    const counters = { frost: 'freezes', patch: 'trapsMade', spray: 'knocks', vaccine: 'markPulses', sorbent: 'pullsMade' };
     for (const id of Object.keys(c.towers)) {
       if (['vitamin', 'probiotic'].includes(id)) continue;
       const pause = (vitamins) => {
         k.clear();
         for (const at of vitamins) k.tower('vitamin', ...at);
-        k.tower(id, X, Y, { aim: id === 'syringe' ? 0 : undefined });
-        const place = id === 'syringe' ? X + 80 : X - 80;
-        const b = k.dummy(place, Y, { kind: id === 'serum' ? 'armored' : 'coccus', ward: null }); // антитело кокка съедает, крупную только держит
-        if (id === 'lamp') {
-          k.run(10);
-          return 1 / k.lost(b);
-        }
-        return k.pause(() => k.s[counters[id] ?? 'shots'], { n: 3, after: () => {
-          k.sweep('puddles', 'groundShots', 'antibodies');
-          if (id === 'spray' && Math.abs(b.x - place) > 0.01) k.move(b, place);
-        } });
+        return k.tempo(id);
       };
       const alone = pause([]);
       const want = c.mutationCaps.auraExcluded.includes(id) ? 1 : mul;

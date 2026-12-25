@@ -106,6 +106,14 @@
     return { arrived: s.leaked - leaked, visits };
   }
 
+  /** Ветки, до которых можно дойти от входов по открытым. */
+  function reachable({ edges, closed, entrances }) {
+    const open = edges.filter((e) => !closed.has(e.id));
+    const ways = new Set(open.filter((e) => entrances.some((x) => x.id === e.id)));
+    for (const way of ways) for (const e of open) if (e.from === way.to) ways.add(e);
+    return [...ways];
+  }
+
   /** Равны ли шансы веток: наибольшее отклонение от поровну по всем развилкам, в стандартных отклонениях случайного выбора. */
   function bias(k, visits) {
     const { edges, closed } = k.map;
@@ -124,14 +132,13 @@
     const n = 240;
     for (const level of LEVELS) {
       k.start({ level, cond: null });
-      const { edges, closed } = k.map;
+      const open = reachable(k.map);
       const { arrived, visits } = walk(k, n);
-      const used = (list) => list.filter((e) => visits.get(e.id) > 0).length;
-      const open = edges.filter((e) => !closed.has(e.id));
+      const used = [...visits].filter(([, count]) => count > 0).map(([id]) => id);
       k.all(`уровень ${level}`, {
         дошло: [arrived, n],
-        'открытых веток пройдено': [used(open), open.length],
-        закрытых: [used(edges.filter((e) => closed.has(e.id))), 0],
+        'открытых веток пройдено': [open.filter((e) => used.includes(e.id)).length, open.length],
+        остальных: [used.filter((id) => !open.some((e) => e.id === id)).length, 0],
         'неравенство выбора, σ': [Math.min(bias(k, visits), 4.5), 0, 0, 4.4],
       });
     }
@@ -280,12 +287,13 @@
         const [coins, dna] = [s.coins, s.capsuleDna];
         k.until(() => item.broken, 60);
         k.run(0.1);
+        const prize = s.coins - coins;
         k.sweep('towers');
         s.occupied.clear();
         k.all(`${name}${all.length > 1 ? ` ${i + 1}` : ''}, уровень ${level}`, {
           'ударов до разрушения': [count, need],
           ...(cells.length > 0 ? { 'клеток под ним застроено до': [early, 0], после: [build(), cells.length] } : {}),
-          'монет дал': [s.coins - coins, item.stone ? stonePrize : 0],
+          'монет дал': [prize, item.stone ? stonePrize : 0],
           'ДНК дал': [s.capsuleDna - dna, item.capsule ? plugDna : 0],
           'веток открылось': [shut - k.map.closed.size, list === 'plugs' ? 1 : 0],
         });
@@ -672,7 +680,7 @@
         // состав
         for (const kind of KINDS) {
           const got = plain.filter((item) => item.kind === kind).length;
-          const want = (mix[kind] ?? 0) * countMul;
+          const want = ((mix[kind] ?? 0) + (wall?.[0] === kind ? wall[1] : 0)) * countMul;
           if (got !== want) say(`${who(kind)} ${got} вместо ${want}`);
         }
         const chiefs = queue.filter((item) => item.boss).map((item) => item.boss).join();
@@ -696,6 +704,7 @@
         const first = queue.slice(0, fresh.length).map((item) => item.kind).sort().join();
         if (first !== [...fresh].sort().join()) say(`первыми вышли ${first}, а не ${fresh.join()}`);
         kinds.forEach((kind) => met.add(kind));
+        if (wall?.[1] > 0) met.add(wall[0]);
         // плотная волна: один вид подряд, через один вход, с равными промежутками
         if (wall) {
           const need = wall[1] * countMul;
@@ -790,15 +799,18 @@
     /** Пустое поле, идёт пауза после волны wave, часы карты и условия с нуля. */
     const fresh = (wave = 12) => {
       k.clear();
-      s.bolus?.img.destroy();
-      Object.assign(s, { bolus: null, bolusClock: 0, sneezeClock: 0, migraineClock: 0, rewardPool: 0, lifePool: 0 });
+      Object.assign(s, { sneezeClock: 0, migraineClock: 0, rewardPool: 0, lifePool: 0 });
       k.hold(wave);
     };
+    k.mute('updateBolus'); // комок и эритроциты заслоняют башню в случайный миг
 
     const GROUPS = { бактерий: ['coccus'], 'мини-боссов': [null, 'colony'], 'боссов уровня': [null, 'giantColony'] };
     for (const [name, [kind, id]] of Object.entries(GROUPS)) {
       fresh();
-      const b = k.spawn(kind, { boss: id, speed: 100, ward: null });
+      const { random } = Math;
+      Math.random = () => 0.5; // без случайной поправки к скорости
+      const b = k.spawn(kind, { boss: id, ward: null });
+      Math.random = random;
       out[`прочность ${name}`] = b.maxHp;
       out[`скорость ${name}`] = k.speed(b, 0.5);
     }
@@ -904,19 +916,19 @@
     const start = idle.travel;
     let quiet = 0;
     let last = s.elapsed;
-    k.run(60, () => {
+    k.run(65, () => {
       if (t.isDisabled) quiet += s.elapsed - last;
       last = s.elapsed;
     });
-    out['сдвиг вперёд за минуту, пикселей'] = idle.travel - start;
-    out['башни молчат за минуту, с'] = quiet;
+    out['сдвиг вперёд за 65 с, пикселей'] = idle.travel - start;
+    out['башни молчат за 65 с, с'] = quiet;
     s.lives = c.lives.start;
     return out;
   }
 
   /** Все скорости партии, умноженные на mul. */
   const faster = (v, mul) => ({ 'скорость бактерий': v['скорость бактерий'] * mul, 'скорость мини-боссов': v['скорость мини-боссов'] * mul, 'скорость боссов уровня': v['скорость боссов уровня'] * mul });
-  const coins = (v, mul) => ({ 'монет за бактерию ценой 100': v['монет за бактерию ценой 100'] * mul });
+  const coins = (v, mul) => Object.fromEntries(['монет за бактерию ценой 100', 'доход Пробиотика на 8-й волне'].map((name) => [name, v[name] * mul]));
   const within = (x, from, to) => (x >= from && x <= to ? x : `от ${from} до ${to}`);
 
   /** Что меняет условие: v — партия без него, r — числа условия из таблицы, got — партия с ним. Всего, чего здесь нет, условие не касается. */
@@ -927,7 +939,7 @@
     reserve: (v, r) => ({ 'башен на поле из 14': r.maxTowers }),
     swelling: (v, r) => ({ 'цена всех 16 башен': v['цена всех 16 башен'] * r.priceMul, 'монет за продажу Таблетки': Math.round(c.towers.pill.price * r.priceMul * c.economy.sellRefund), ...coins(v, r.rewardMul) }),
     crust: (v, r) => ({ 'броня бактерий': v['броня бактерий'] * r.armorMul, 'броня боссов': v['броня боссов'] * r.armorMul, 'стартовых монет': v['стартовых монет'] + r.startCoins }),
-    sneeze: (v, r) => ({ 'сдвиг вперёд за минуту, пикселей': (60 / r.everySec) * r.pushPx }),
+    sneeze: (v, r) => ({ 'сдвиг вперёд за 65 с, пикселей': Math.floor(65 / r.everySec) * r.pushPx }),
     breath: () => ({}),
     acidic: (v, r) => ({ 'лужа Сиропа, с': v['лужа Сиропа, с'] * r.puddleSecMul }),
     hunger: (v, r) => ({ ...coins(v, r.rewardMul), 'стартовых монет': v['стартовых монет'] + r.startCoins }),
@@ -948,7 +960,7 @@
     arrhythmia: (v, r, got) => Object.fromEntries(['пауза перед 13-й волной, с', 'пауза перед 46-й волной, с'].map((name) => [name, within(got[name], r.pauseMinSec, r.pauseMaxSec + 0.05)])),
     tachycardia: (v, r) => ({ ...faster(v, r.speedMul), ...coins(v, r.rewardMul) }),
     barrier: (v, r) => ({ 'урон удара 1 на 5-й волне': v['урон удара 1 на 5-й волне'] * r.damageMul }),
-    migraine: (v, r) => ({ 'башни молчат за минуту, с': r.sec }),
+    migraine: (v, r) => ({ 'башни молчат за 65 с, с': r.sec }),
   };
 
   for (const [level, id] of Object.entries(c.conditions.byLevel)) {
@@ -972,6 +984,7 @@
 
   test(RULES, 'Барьер ослабляет каждую ранящую башню', (k) => {
     k.start({ level: 29 });
+    k.mute('updateBolus');
     const { waves, damageMul } = c.conditions.barrier;
     const loss = (wave, id, opts) => {
       k.clear();
@@ -1003,34 +1016,15 @@
 
   test(RULES, 'Жар ускоряет каждую башню', (k) => {
     k.start({ level: 21 });
+    k.mute('updateBolus');
     const { towerMul } = c.conditions.heat;
-    const shooters = TOWERS.filter((id) => c.towers[id].cooldownMs > 0 && id !== 'lamp');
-    const pause = (cond, id) => {
+    const tempo = (cond, id) => {
       k.clear();
       k.h.setCondition(cond);
-      const b = k.dummy(X + 100);
-      k.tower(id, X, Y, facing(id));
-      return k.pause(() => k.s.shots, {
-        n: 2,
-        max: 20,
-        after: () => {
-          k.sweep('puddles', 'groundShots', 'antibodies');
-          k.move(b, X + 100); // Спрей её отбрасывает
-        },
-      });
+      return k.tempo(id);
     };
-    k.all('пауза без условия к паузе с ним', Object.fromEntries(shooters.map((id) => [tower(id), [pause(null, id) / pause('heat', id), towerMul, 0.012]])));
-    const burn = (cond) => {
-      k.clear();
-      k.h.setCondition(cond);
-      const b = k.dummy(X + 100);
-      k.tower('lamp');
-      k.run(1);
-      k.lost(b);
-      k.run(5);
-      return k.lost(b);
-    };
-    k.same('Лампа жжёт быстрее в', burn('heat') / burn(null), towerMul, 0.02);
+    const shooters = TOWERS.filter((id) => c.towers[id].cooldownMs > 0);
+    k.all('пауза без условия к паузе с ним', Object.fromEntries(shooters.map((id) => [tower(id), [tempo(null, id) / tempo('heat', id), towerMul, 0.015]])));
   });
 
   test(RULES, 'Фильтр: сколько жизней отнимает каждый вид', (k) => {
@@ -1070,6 +1064,7 @@
 
   test(RULES, 'Мигрень: как часто, сколько и кого не глушит', (k) => {
     k.start({ level: 30, tree: { vitaminKey: 1 } });
+    k.mute('updateBolus');
     const { everySec, sec } = c.conditions.migraine;
     const lone = k.tower('pill', 400, Y);
     k.tower('vitamin', X, Y);

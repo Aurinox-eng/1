@@ -18,6 +18,8 @@
   let h = window.__pvb.lab();
   /** Что вернуть на место после опыта (слежка `watch`). */
   let undo = [];
+  /** Счётчик срабатываний башни, если выстрелов она не делает. */
+  const COUNTERS = { frost: 'freezes', patch: 'trapsMade', spray: 'knocks', vaccine: 'markPulses', sorbent: 'pullsMade' };
 
   /** Случайность опыта повторяема: у каждого опыта свой ряд чисел, от его названия. */
   const seedRandom = (text) => {
@@ -328,6 +330,26 @@
         return at.length <= n;
       });
       return at.length > n ? (at[n] - at[0]) / n : NaN;
+    },
+    /**
+     * Раз в сколько секунд срабатывает башня id, поставленная в точку (1000, 700), пока рядом мишень; у Лампы — за сколько секунд она снимает единицу прочности.
+     * Поле перед этим очищает сам опыт: другие башни могут остаться. each вызывается каждый кадр.
+     */
+    tempo(id, { n = 3, each } = {}) {
+      const syringe = id === 'syringe';
+      kit.tower(id, 1000, 700, { aim: syringe ? 0 : undefined });
+      const x = syringe ? 1080 : 920;
+      // кокка антитело Сыворотки съедает, крупную бактерию только держит
+      const b = kit.dummy(x, 700, { kind: id === 'serum' ? 'armored' : 'coccus', ward: null });
+      if (id === 'lamp') {
+        kit.run(10, each);
+        return 10 / kit.lost(b);
+      }
+      return kit.pause(() => kit.s[COUNTERS[id] ?? 'shots'], { n, after: () => {
+        each?.();
+        kit.sweep('puddles', 'groundShots', 'antibodies');
+        if (id === 'spray' && Math.abs(b.x - x) > 0.01) kit.move(b, x);
+      } });
     },
     /** Первые n залпов по мишеням: когда начался (at) и кончился (end) и сколько прочности снял каждый удар; удары ближе gap секунд — один залп. */
     volleys(foes, n, { gap = 0.1, max = 40 } = {}) {
