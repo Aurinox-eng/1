@@ -10,7 +10,6 @@ import { bugGlow } from './bugs';
 import { TITLE_FONT, UI_FONT } from './fonts';
 import { thinRing, THIN_R, wideRing } from './glow';
 import { disc, line } from './pen';
-import { paintSpark } from './propArt';
 import { DRUG } from './towerSigns';
 
 const NORMAL = Phaser.BlendModes.NORMAL;
@@ -46,13 +45,11 @@ function flatArt(scene: Phaser.Scene): FxArt {
 export class LookEffects extends Effects {
   private readonly thin: string;
   private readonly wide: string;
-  private readonly spark: string;
 
   constructor(scene: Phaser.Scene, layer: Phaser.GameObjects.Container, shake: (ms: number, intensity: number) => void) {
     super(scene, layer, shake, flatArt(scene));
     this.thin = thinRing(scene);
     this.wide = wideRing(scene);
-    this.spark = bakeCanvasArt(scene, 'flat-spark', { x: -32, y: -5, w: 64, h: 10 }, paintSpark, 2);
   }
 
   protected override burstColor(kind: BacteriumKind): number {
@@ -81,10 +78,8 @@ export class LookEffects extends Effects {
     if (!settings.calm) this.shake(320, 0.007);
   }
 
-  override muzzle(x: number, y: number, angle: number, color: number): void {
-    const [ca, sa] = [Math.cos(angle), Math.sin(angle)];
-    this.spawnFx(this.spark, ADD, color, x, y, x + ca * 7, y + sa * 7, 0.42, 0.62, 1, 130, quadOut).setRotation(angle);
-  }
+  /** Вспышки у дула нет: о выстреле говорит оправа башни (`TowerLook.kick`). */
+  override muzzle(): void {}
 
   override merged(x: number, y: number): void {
     super.merged(x, y);

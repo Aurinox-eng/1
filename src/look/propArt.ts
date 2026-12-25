@@ -1,5 +1,5 @@
 import type { TowerKey } from '../towerStats';
-import { INK, TAU, box, circle, disc, inside, line, polar, poly, rgba, ring, type Pen, type Point } from './pen';
+import { INK, TAU, box, disc, inside, line, polar, poly, rgba, ring, type Pen, type Point } from './pen';
 import { DRUG } from './towerSigns';
 
 /** Мелочи боя и панели плоским рисунком: снаряды, лужа, пластырь, антитело, монета, сердце. Начало координат — середина предмета, снаряд летит вправо. */
@@ -45,18 +45,18 @@ export function paintShot(c: Pen, id: TowerKey): void {
 
 /** Лужа сиропа (или едкая) радиуса r: ровное пятно, у края гуще, с бликом и пузырями. */
 export function paintPuddle(c: Pen, r: number, acid: boolean): void {
-  const [color, deep] = acid ? [0xb4ec4a, 0x3f6d12] : [0xffb04a, 0x8a4408];
+  const [color, deep] = acid ? [0x9ccf4c, 0x355c14] : [0xf0a24a, 0x84420c];
   const at = (a: number, k: number): Point => polar(a, r * k * (1 + 0.026 * Math.sin(a * 3 + 0.6) + 0.02 * Math.sin(a * 5 + 2)));
   const edge = (k: number): void => poly(c, Array.from({ length: 72 }, (_, i) => at((i * TAU) / 72, k)));
   edge(0.95);
   const fill = c.createRadialGradient(0, 0, 0, 0, 0, r);
-  for (const [q, alpha] of [[0, 0.3], [0.62, 0.4], [1, 0.78]]) fill.addColorStop(q, rgba(deep, alpha));
+  for (const [q, alpha] of [[0, 0.16], [0.62, 0.26], [1, 0.58]]) fill.addColorStop(q, rgba(deep, alpha));
   c.fillStyle = fill;
   c.fill();
   c.lineJoin = 'round';
   c.lineCap = 'round';
-  c.lineWidth = 2.2;
-  c.strokeStyle = rgba(color, 1);
+  c.lineWidth = 1.8;
+  c.strokeStyle = rgba(color, 0.9);
   c.stroke();
   // блик вдоль верхнего края
   for (const [from, to] of [[-2.55, -1.75], [-1.62, -1.5]]) line(c, 2.2, 'rgba(255,255,255,0.55)', ...Array.from({ length: 9 }, (_, i) => at(from + ((to - from) * i) / 8, 0.8)));
@@ -143,17 +143,4 @@ export function paintHeart(c: Pen, r: number): void {
   c.ellipse(r * 0.3, r * 0.7, r * 1.3, r * 0.75, -0.5, 0, TAU);
   c.fill();
   c.restore();
-}
-
-/** Вспышка выстрела у дула: короткий тонкий клин. */
-export function paintSpark(c: Pen): void {
-  const g = c.createLinearGradient(0, 0, 30, 0);
-  g.addColorStop(0, 'rgba(255,255,255,1)');
-  g.addColorStop(1, 'rgba(255,255,255,0)');
-  c.fillStyle = g;
-  const points: Point[] = [[0, -3.4], [30, 0], [0, 3.4]];
-  poly(c, points);
-  c.fill();
-  circle(c, 0, 0, 3.4);
-  c.fill();
 }

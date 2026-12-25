@@ -150,7 +150,7 @@ function thinRingImage(scene: Phaser.Scene, radius: number, width: number): Phas
 
 /** Кольцо-картинка вместо фигуры Arc со штрихом: тот же радиус, толщина, цвет и прозрачность; центр картинки — в (x, y). */
 export function ringImage(scene: Phaser.Scene, x: number, y: number, radius: number, width: number, color: number, alpha = 1): Phaser.GameObjects.Image {
-  if (hasLook(scene)) return thinRingImage(scene, radius, width).setPosition(x, y).setTint(color).setAlpha(alpha * 0.8);
+  if (hasLook(scene)) return thinRingImage(scene, radius, width).setPosition(x, y).setTint(color).setAlpha(alpha * 0.65);
   const { key, box } = ringArt(scene, radius, width);
   return artImage(scene, key, box).setPosition(x, y).setTint(color).setAlpha(alpha);
 }
