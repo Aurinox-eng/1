@@ -643,8 +643,8 @@ export class GameScene extends Phaser.Scene {
       // новый вид: боссы — над обычными бактериями, башни — поверх всех
       this.bossLayer = this.add.container(0, 0);
       this.world.add([mapLayer, this.puddleLayer, this.ghostLayer, this.bacteriaLayer, this.bossLayer, this.towerLayer, this.projectileLayer, this.fxLayer]);
-      const bosses = (this.params.plan?.waves ?? []).flatMap(({ boss }) => boss ?? []);
-      this.stage = new BattleStage(this, mapLayer, (key) => this.cellFree(key), castOf(Object.keys(this.firstWaves) as BacteriumKind[], bosses));
+      this.stage = new BattleStage(this, mapLayer, (key) => this.cellFree(key));
+      this.prepareBugs();
     } else {
       this.world.add([mapLayer, this.puddleLayer, this.ghostLayer, this.towerLayer, this.bacteriaLayer, this.projectileLayer, this.fxLayer]);
       addMap(this, mapLayer);
@@ -1019,8 +1019,17 @@ export class GameScene extends Phaser.Scene {
     for (const tower of this.towers) if (this.glowFor.has(tower.id)) tower.glowBought();
   }
 
+  /** Готовит рисунки бактерий и боссов волны, которая начинается, и следующей; виды уровня остаются в памяти до другого уровня, боссы — пока они на поле. */
+  private prepareBugs(): void {
+    const kinds = Object.keys(this.firstWaves) as BacteriumKind[];
+    const next = this.waveIdx + 2;
+    const bosses = (this.params.plan?.waves ?? []).slice(this.waveIdx, next).flatMap(({ boss }) => boss ?? []);
+    this.stage?.prepare(castOf(kinds.filter((kind) => this.firstWaves[kind] <= next), bosses), castOf(kinds, []));
+  }
+
   private startWave(): void {
     this.glowBought();
+    this.prepareBugs();
     const w = CONFIG.waves;
     this.dissolveThrombus(this.waveIdx + 1);
     this.turnValve(this.waveIdx + 1);

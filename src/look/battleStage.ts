@@ -66,8 +66,9 @@ export class BattleStage {
   private time = Math.random() * 100;
   private mode: SpotMode = 'hidden';
   private freshIn = 0;
-  /** Рисунки бактерий ещё готовятся. */
-  private warming = true;
+  /** Чьи рисунки готовятся сейчас. */
+  private cast: readonly BugId[] = [];
+  private warming = false;
 
   /** @param layer слой мира под лужами и бактериями */
   constructor(
@@ -75,10 +76,7 @@ export class BattleStage {
     private readonly layer: Phaser.GameObjects.Container,
     /** Свободна ли клетка. */
     private readonly isFree: (key: string) => boolean,
-    /** Кто выйдет на поле за бой: их рисунки готовятся заранее, чужие убираются из памяти. */
-    private readonly cast: readonly BugId[],
   ) {
-    dropBugs(scene, cast);
     this.addField();
     const pad = spare();
     const auraBox: ArtBox = { x: CONFIG.map.orgW - 260, y: -pad.y, w: 420, h: WORLD.h + pad.y * 2 };
@@ -190,6 +188,13 @@ export class BattleStage {
     const x = membraneX(y);
     wound.ring.setPosition(x, y).setVisible(true);
     wound.glow.setPosition(x, y).setVisible(true);
+  }
+
+  /** Готовит рисунки тех, кто скоро выйдет (`soon`); рисунки тех, кого нет ни там, ни в `keep`, убираются из памяти. */
+  prepare(soon: readonly BugId[], keep: readonly BugId[]): void {
+    dropBugs(this.scene, [...soon, ...keep]);
+    this.cast = soon;
+    this.warming = true;
   }
 
   /** Какие места под башни видны сейчас. */

@@ -9,8 +9,8 @@ import { shields } from './bugShapes';
 import { softDot } from './glow';
 import { TAU, line, polar, type Point } from './pen';
 
-/** Плотность кадров: мелкие тела рисуются плотнее, боссы — реже; ряд кадров не шире 2048 точек. */
-const DENSITY = { small: 2.25, boss: 1.5, bossFrom: 40, row: 2048 };
+/** Плотность кадров: мелкие тела — как холст, но не реже `least` и не гуще `small`, боссы — реже; ряд кадров не шире 2048 точек. */
+const DENSITY = { least: 1.5, small: 2.25, boss: 1.5, bossFrom: 40, row: 2048 };
 const PREFIX = 'flat-bug-';
 /** Ореол под телом: радиус в долях тела и яркость. */
 const HALO = { size: 2.5, alpha: 0.2, bossAlpha: 0.3 };
@@ -42,44 +42,90 @@ export function castOf(kinds: readonly KindId[], bosses: readonly BossId[]): Bug
   return [...cast];
 }
 
-/** Кадры движения вида одной картинкой (`f0`, `f1`…): рисуются один раз. `limit` — сколько кадров дорисовать за этот вызов. */
-function sheetOf(scene: Phaser.Scene, id: BugId, limit = Infinity): { key: string; density: number; ready: boolean } {
+/** Кадры движения вида одной картинкой (`f0`, `f1`…). */
+interface Sheet {
+  id: BugId;
+  density: number;
+  /** Сколько кадров нарисовано. */
+  drawn: number;
+  /** Сколько бактерий на поле её показывают. */
+  users: number;
+}
+const sheetData = (texture: Phaser.Textures.Texture): Sheet => texture.customData as Sheet;
+const sheets = (scene: Phaser.Scene): Phaser.Textures.CanvasTexture[] =>
+  scene.textures.getTextureKeys().filter((key) => key.startsWith(PREFIX)).map((key) => scene.textures.get(key) as Phaser.Textures.CanvasTexture);
+
+function densityFor(scene: Phaser.Scene, r: number): number {
+  const { least, small, boss, bossFrom } = DENSITY;
+  const screen = Math.ceil((scene.game.canvas.width / CONFIG.screen.width) * 4) / 4;
+  return r < bossFrom ? Math.min(small, Math.max(least, screen)) : boss;
+}
+
+/** Картинка кадров вида: рисуется один раз. `limit` — сколько кадров дорисовать за этот вызов. */
+function sheetOf(scene: Phaser.Scene, id: BugId, limit = Infinity): { key: string; sheet: Sheet; ready: boolean } {
   const { r, w, h, cy, frames } = BUGS[id];
-  const density = r < DENSITY.bossFrom ? DENSITY.small : DENSITY.boss;
   const key = PREFIX + id;
+  const had = scene.textures.exists(key);
+  const density = had ? sheetData(scene.textures.get(key)).density : densityFor(scene, r);
   const [fw, fh] = [Math.ceil(w * r * density), Math.ceil(h * r * density)];
   const cols = Math.min(frames, Math.floor(DENSITY.row / fw));
-  const texture = (scene.textures.exists(key) ? scene.textures.get(key) : scene.textures.createCanvas(key, cols * fw, Math.ceil(frames / cols) * fh)) as Phaser.Textures.CanvasTexture;
-  const state = texture.customData as { drawn?: number };
-  let drawn = state.drawn ?? 0;
-  if (drawn === frames) return { key, density, ready: true };
+  const [width, height] = [cols * fw, Math.ceil(frames / cols) * fh];
+  const texture = (had ? scene.textures.get(key) : scene.textures.createCanvas(key, width, height)) as Phaser.Textures.CanvasTexture;
+  if (!had) {
+    texture.customData = { id, density, drawn: 0, users: 0 } satisfies Sheet;
+    keepAfterLoss(scene);
+  }
+  const sheet = sheetData(texture);
+  if (sheet.drawn === frames) return { key, sheet, ready: true };
   const c = texture.getContext();
-  for (const end = Math.min(frames, drawn + limit); drawn < end; drawn++) {
-    const [x, y] = [(drawn % cols) * fw, Math.floor(drawn / cols) * fh];
+  if (sheet.drawn === 0) [texture.canvas.width, texture.canvas.height] = [width, height];
+  for (const end = Math.min(frames, sheet.drawn + limit); sheet.drawn < end; sheet.drawn++) {
+    const [x, y] = [(sheet.drawn % cols) * fw, Math.floor(sheet.drawn / cols) * fh];
     c.save();
     c.beginPath();
     c.rect(x, y, fw, fh);
     c.clip();
     c.translate(x + fw / 2, y + fh * cy);
     c.scale(density, density);
-    paintBug(c, id, drawn / frames, density);
+    paintBug(c, id, sheet.drawn / frames, density);
     c.restore();
-    texture.add(`f${drawn}`, 0, x, y, fw, fh);
+    if (!texture.has(`f${sheet.drawn}`)) texture.add(`f${sheet.drawn}`, 0, x, y, fw, fh);
   }
-  state.drawn = drawn;
-  if (drawn === frames) texture.refresh();
-  return { key, density, ready: drawn === frames };
+  const ready = sheet.drawn === frames;
+  if (ready) {
+    texture.refresh();
+    // кадры уже у видеокарты, холст с ними больше не нужен: памяти уходит вдвое меньше
+    texture.canvas.width = texture.canvas.height = 1;
+  }
+  return { key, sheet, ready };
 }
 
-/** Рисует виды боя заранее, по кадру за вызов: выход нового вида или босса не останавливает игру. `false` — всё готово. */
+/** Браузер может отобрать у страницы видеокарту (свёрнутая вкладка на телефоне); когда вернёт, кадры рисуются заново. */
+let guarded = false;
+function keepAfterLoss(scene: Phaser.Scene): void {
+  if (guarded) return;
+  guarded = true;
+  scene.renderer.on('restorewebgl', () => {
+    for (const texture of sheets(scene)) {
+      const sheet = sheetData(texture);
+      sheet.drawn = 0;
+      sheetOf(scene, sheet.id);
+    }
+  });
+}
+
+/** Рисует виды заранее, по кадру за вызов: выход нового вида или босса не останавливает игру. `false` — всё готово. */
 export function warmBugs(scene: Phaser.Scene, cast: readonly BugId[]): boolean {
   for (const id of cast) if (!sheetOf(scene, id, 0).ready) return sheetOf(scene, id, 1) !== null;
   return false;
 }
-/** Убирает из памяти рисунки, которых в этом бою не будет. */
-export function dropBugs(scene: Phaser.Scene, cast: readonly BugId[]): void {
-  const keep = new Set(cast.map((id) => PREFIX + id));
-  for (const key of scene.textures.getTextureKeys()) if (key.startsWith(PREFIX) && !keep.has(key)) scene.textures.remove(key);
+
+/** Убирает из памяти рисунки тех, кого нет в `keep` и на поле, и нарисованные для экрана другого размера. */
+export function dropBugs(scene: Phaser.Scene, keep: readonly BugId[]): void {
+  for (const texture of sheets(scene)) {
+    const { id, density, users } = sheetData(texture);
+    if (users === 0 && (!keep.includes(id) || density !== densityFor(scene, BUGS[id].r))) scene.textures.remove(texture.key);
+  }
 }
 
 /** Обод вокруг тела: броня — кольцо пластин, заряд — молнии (глушит башни). Рисунок белый, радиус тела в нём 100. */
@@ -197,10 +243,12 @@ export class BugView {
     this.frames = frames;
     this.fps = fps * (0.9 + Math.random() * 0.2);
     this.along = along === true;
-    const { key, density } = sheetOf(scene, id);
-    const make = (): Phaser.GameObjects.Image => scene.add.image(0, 0, key, 'f0').setOrigin(0.5, cy).setScale(radius / r / density);
+    const { key, sheet } = sheetOf(scene, id);
+    const make = (): Phaser.GameObjects.Image => scene.add.image(0, 0, key, 'f0').setOrigin(0.5, cy).setScale(radius / r / sheet.density);
     this.halo = scene.add.image(0, 0, softDot(scene)).setTint(color).setBlendMode(ADD).setAlpha(boss ? HALO.bossAlpha : HALO.alpha).setScale((radius * HALO.size) / 64);
     this.body = make();
+    sheet.users++;
+    this.body.once('destroy', () => sheet.users--);
     // у боссов соседние кадры плавно переходят друг в друга: на крупном теле смена кадров была бы видна
     if (boss) this.next = make();
     this.flash = make().setBlendMode(ADD).setVisible(false);
