@@ -1201,9 +1201,9 @@ export class Bacterium {
     }
   }
 
-  /** Точка дорожки впереди на distance пикселей (меньше нуля — позади), но в пределах текущего ребра: за развилкой путь случаен. */
+  /** Точка дорожки впереди на distance пикселей, но не дальше конца текущего ребра (развилку не пересекаем: дальше путь случаен). */
   pointAhead(distance: number): { x: number; y: number } {
-    const p = pointAt(this.edge, this.s + distance);
+    const p = pointAt(this.edge, Math.min(this.edge.length, this.s + Math.max(0, distance)));
     return { x: p.x, y: p.y };
   }
 
