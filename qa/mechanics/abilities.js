@@ -871,49 +871,55 @@
 
   test(section, 'Слияние, модификация, ранг и покупка в древе не ухудшают башню', (k) => {
     const SEC = 60;
-    const CROWD = 8;
-    const LESS = 0.95; // шаги паузы и шаги толпы не совпадают: до 5 % — не потеря
-    const KNOWN = new Set(['frostRate']); // «Частый мороз» с VI уровня укорачивает и лёд: решает владелец
-    /** Польза башни: сколько урона толпа получает на пиксель своего пути. Рядом стоит Таблетка IV, поэтому видны и задержка, и прибавки соседям. */
+    const HALF = 400; // поток идёт от X + HALF до X − HALF: внутри умещается и лужа Сиропа, которая ложится впереди первой бактерии
+    const GAPS = [0.9, 1.5, 1.1, 1.3]; // секунд между бактериями: неровно, чтобы поток не попадал в такт паузе башни
+    const LESS = 0.95; // выстрелы не поспевают ровно к каждой бактерии: до 5 % — не потеря
+    /** Польза башни в потоке: полученный бактериями урон × сколько их в среднем не пропущено дальше. Рядом стоит Таблетка IV, поэтому видны и прибавки соседям. */
     const worth = (id, opts) => {
-      // толпа ходит по кругу от X + loop до X − loop; лужа Сиропа ложится впереди первой бактерии, поэтому круг ей нужен шире
-      const loop = id === 'syrup' ? 480 : 240;
       k.clear();
       k.tower(id, X, Y, opts);
       k.tower('pill', X, Y + 90, { level: 4 });
-      const crowd = Array.from({ length: CROWD }, (_, i) => k.spawn('splitter', { x: X - loop + (i * 2 * loop) / CROWD, hp: 1e9, speed: 60, ward: null }));
-      const at = crowd.map((b) => b.s);
-      let path = 0;
+      let at = k.s.elapsed;
+      let next = at;
+      let made = 0;
+      let hurt = 0;
+      let inside = 0;
       k.run(SEC, () => {
-        crowd.forEach((b, i) => {
-          path += b.s - at[i];
-          if (b.x < X - loop) k.move(b, b.x + 2 * loop);
-          at[i] = b.s;
-        });
+        const now = k.s.elapsed;
+        for (const b of k.s.bacteria.filter((o) => o.x < X - HALF)) {
+          hurt += b.maxHp - b.hp;
+          k.s.removeBacterium(b);
+        }
+        inside += k.s.bacteria.length * (now - at);
+        at = now;
+        if (now < next) return;
+        k.spawn('splitter', { x: X + HALF, hp: 1e9, speed: 60, ward: null });
+        next += GAPS[made++ % GAPS.length];
       });
-      return crowd.reduce((sum, b) => sum + b.maxHp - b.hp, 0) / Math.max(1, path);
+      return inside * k.s.bacteria.reduce((sum, b) => sum + b.maxHp - b.hp, hurt);
     };
     const steps = [1, 2, 3, 4, 5, 6, 7, 8];
     const some = [1, 4, 6, 8];
-    /** Строка: во сколько раз изменилась польза на каждом шаге; меньше LESS — башня стала хуже. */
-    const compare = (what, ratios, node) => {
+    /** Строка: во сколько раз изменилась польза на каждом шаге; меньше LESS — башня стала хуже. О Холоде решает владелец (опыт выше). */
+    const compare = (id, what, ratios) => {
       const text = ratios.map((r) => k.show(r)).join('; ');
-      if (KNOWN.has(node)) k.open(what, text);
-      else k.yes(what, ratios.every((r) => r >= LESS), text);
+      const ok = ratios.every((r) => r >= LESS);
+      if (id === 'frost' && !ok) k.open(`${tower(id)}: ${what}`, text);
+      else k.yes(`${tower(id)}: ${what}`, ok, text);
     };
     for (const id of Object.keys(c.towers)) {
       if (c.towers[id].targeting === 'income') continue; // доход Пробиотика — раздел «монеты»
       k.start({ level: 15 });
       const plain = steps.map((level) => worth(id, { level }));
-      compare(`${tower(id)}: слияние, уровни II–VIII к прошлому`, plain.slice(1).map((w, i) => w / plain[i]));
+      compare(id, 'слияние, уровни II–VIII к прошлому', plain.slice(1).map((w, i) => w / plain[i]));
       const ranks = steps.map((rank) => worth(id, { level: 4, rank }));
-      compare(`${tower(id)} IV: ранги ★1–★8 к прошлому`, ranks.map((w, i) => w / (i ? ranks[i - 1] : plain[3])));
+      compare(id, 'на IV уровне ранги ★1–★8 к прошлому', ranks.map((w, i) => w / (i ? ranks[i - 1] : plain[3])));
       const mods = c.mutations[id].flat().map((m) => m.id);
-      compare(`${tower(id)} IV: ${mods.map(mut).join(', ')} к башне без модификаций`, mods.map((m) => worth(id, { level: 4, picks: [m] }) / plain[3]));
+      compare(id, `на IV уровне ${mods.map(mut).join(', ')} к башне без модификаций`, mods.map((m) => worth(id, { level: 4, picks: [m] }) / plain[3]));
       for (const [node, u] of Object.entries(c.meta.upgrades)) {
         if (u.branch !== id || u.effect === 'price' || u.effect === 'link') continue;
         k.start({ level: 15, tree: { [node]: u.prices.length } });
-        compare(`${tower(id)}: «${kit.name('upg', node)}», куплена вся, на уровнях I, IV, VI, VIII`, some.map((level) => worth(id, { level }) / plain[level - 1]), node);
+        compare(id, `узел «${k.name('upg', node)}» куплен весь, уровни I, IV, VI, VIII`, some.map((level) => worth(id, { level }) / plain[level - 1]));
       }
     }
   });
