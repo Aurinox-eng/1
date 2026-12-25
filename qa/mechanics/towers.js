@@ -67,7 +67,6 @@
       level: opts.level ?? 1,
       soft: L.damageMul ** c.freezeLevelPower, // рост башен без урона
       targets: 1 + extra,
-      ownPause: (T.cooldownMs / 1000) * pauseMul,
       pause: (T.cooldownMs / 1000) * pauseMul * g.mod('cooldownMul') * g.star('cooldownMul'),
       range: T.range * L.reachMul * g.mod('rangeMul') * g.mod('markRadiusMul') * g.mod('pullRadiusMul') * g.star('rangeMul') * (1 + g.node('range')),
       damage: T.damage * L.damageMul * capped(g.mod('damageMul')) * g.star('damageMul') * power * strong,
@@ -109,7 +108,14 @@
       aura: Math.max(c.meta.minAuraMul, 1 - (1 - (n.T.auraMul - n.T.auraStep * (n.level - 1) + n.g.node('auraBoost'))) * (1 + n.g.link) * n.g.mod('auraBonusMul')),
       boost: n.g.mod('auraDamageMul'),
     }),
-    frost: (n) => ({ pause: n.pause, range: n.range, ice: Math.min(c.mutationCaps.freezeShareOfCooldown * n.ownPause, n.T.freezeSec * n.soft * n.g.mod('freezeMul') * (1 + n.g.node('freezeTime') + n.g.link)) }),
+    // лёд не дольше половины паузы; дойдя до этого предела, слияние не меняет ни лёд, ни паузу
+    frost: (n) => {
+      const share = c.mutationCaps.freezeShareOfCooldown;
+      const cool = (row) => Math.max(row.cooldownMul, n.T.minCooldownMul);
+      const long = n.T.freezeSec * n.g.mod('freezeMul') * (1 + n.g.node('freezeTime') + n.g.link);
+      const ice = Math.max(...c.towerLevels.slice(0, n.level).map((row) => Math.min(long * row.damageMul ** c.freezeLevelPower, (n.pause * cool(row) * share) / cool(n.L))));
+      return { pause: Math.max(n.pause, ice / share), range: n.range, ice };
+    },
     patch: (n) => ({
       pause: n.pause,
       range: n.range,
