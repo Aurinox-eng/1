@@ -240,6 +240,8 @@ export class Bacterium {
   private readonly shape: Phaser.GameObjects.Container;
 
   private baseSpeed: number;
+  /** Скорость в последнем шаге со всеми множителями, пикселей в секунду; 0 — стоит. */
+  pace = 0;
   /** Замедление от «Сиропа»: сколько секунд ещё действует и во сколько раз медленнее идёт (1 — не замедлена). */
   private slowLeft = 0;
   private slowBy = 1;
@@ -1013,7 +1015,8 @@ export class Bacterium {
     this.sinceHit += dt;
     const calm = this.boss?.calmRegenShare ?? 0;
     if (calm > 0 && this.sinceHit >= (this.boss?.calmSec ?? 0)) this.heal(calm * this.maxHp * dt);
-    if (!held) this.advance(this.baseSpeed * factor * this.haste * dt);
+    this.pace = held ? 0 : this.baseSpeed * factor * this.haste;
+    if (!held) this.advance(this.pace * dt);
     this.idle(dt, held);
   }
 
