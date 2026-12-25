@@ -357,12 +357,14 @@ export class Bacterium {
     this.shape = scene.add.container(0, 0, [...(this.look?.parts ?? [this.body]), this.cracks]).setScale(this.visual);
     // Боссы-двойники (одно тело с другим боссом): свой цвет тела и свой отличительный элемент (решение владельца 28 октября 2026, сообщение 1, п. 2)
     const tint = this.bossId ? BOSS_TINT[this.bossId] : undefined;
-    if (this.bossId && tint !== undefined && !this.look) {
-      this.body.setTint(tint);
-      this.cracks.setTint(tint);
-      const decor = bossDecorImage(scene, this.bossId, cfg.radius);
-      if (decor) this.shape.add(decor);
-      this.decorated = true;
+    if (this.bossId && tint !== undefined) {
+      this.decorated = true; // в новом виде рисунок свой у каждого босса (src/look/bugBosses.ts): красить общее тело не нужно
+      if (!this.look) {
+        this.body.setTint(tint);
+        this.cracks.setTint(tint);
+        const decor = bossDecorImage(scene, this.bossId, cfg.radius);
+        if (decor) this.shape.add(decor);
+      }
     }
     // Тень (мини-босс главы 2): рваный дымный ореол под телом
     if (this.bossId === 'shadow' && !this.look) this.shape.addAt(shadowHaloImage(scene, cfg.radius), 0);

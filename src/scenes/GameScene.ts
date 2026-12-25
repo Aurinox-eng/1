@@ -848,6 +848,9 @@ export class GameScene extends Phaser.Scene {
         return this.gameToClient(s.x, s.y);
       },
       revealTower: (id) => this.panel.revealTower(id as TowerId),
+      pickTower: (id) => {
+        if (this.selected !== id) this.toggleTower(id as TowerId);
+      },
       spawnBoss: (id, tune) => {
         // режим проверки: выпускает босса таблицы `bosses` сейчас (боссы глав, чьих уровней ещё нет в игре); ход волн не меняется
         if (!(id in CONFIG.bosses)) return false;
