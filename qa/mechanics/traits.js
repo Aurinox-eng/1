@@ -410,6 +410,51 @@
     }
   });
 
+  test(section, 'Соседняя бактерия лежит под дорожкой', (k) => {
+    k.start({ level: 15, tree: { pillKey: 1, antibioticKey: 1 } });
+    /** Уложить под дорожку Ныряльщиц в точках (x, y): две секунды их не ранит ничто. */
+    const sink = (places) => {
+      for (const [x, y] of places) k.dummy(x, y, { kind: 'diver' }).hideClock = c.dive.everySec;
+      k.run(0.05);
+    };
+    /** Урон взрыва Шипучки по бактерии у края круга; under — сколько лежит под дорожкой ближе к центру. */
+    const blast = (under) => {
+      k.clear();
+      k.dummy(X + 100);
+      const b = k.dummy(X + 140);
+      sink(Array.from({ length: under }, (_, i) => [X + 100, Y - 20 + i * 10]));
+      k.tower('fizz');
+      k.until(() => b.hp < b.maxHp, 2);
+      return k.lost(b);
+    };
+    /** Урон рикошета Таблетки по бактерии на дорожке, если ближе неё лежит одна под дорожкой (under). */
+    const bounce = (under) => {
+      k.clear();
+      const target = k.dummy(X + 60);
+      const b = k.dummy(X + 160);
+      if (under) sink([[X + 90, Y]]);
+      k.tower('pill');
+      k.until(() => target.hp < target.maxHp, 2);
+      return k.lost(b);
+    };
+    /** Перешёл ли яд погибшей на бактерию на дорожке, если ближе неё лежит одна под дорожкой (under). */
+    const infect = (under) => {
+      k.clear();
+      const t = k.tower('antibiotic');
+      const first = k.dummy(X - 100);
+      k.until(() => first.poisoned, 5);
+      t.disable(1e3);
+      const b = k.dummy(X - 20);
+      if (under) sink([[X - 70, Y]]);
+      k.s.killBacterium(first);
+      return b.poisoned ? 'перешёл' : 'не перешёл';
+    };
+    const full = c.towers.fizz.blastFullTargets;
+    k.open(`взрыв Шипучки (полный урон у ${full} целей), ближе к центру лежат ${full} под дорожкой: урон по бактерии на дорожке ×`, blast(full) / blast(0));
+    k.open(`«${kit.name('upg', 'pillKey')}» Таблетки, ближе лежит бактерия под дорожкой: урон по бактерии на дорожке ×`, bounce(true) / bounce(false));
+    k.open(`«${kit.name('upg', 'antibioticKey')}», ближе лежит бактерия под дорожкой: яд на бактерию на дорожке`, `${infect(true)}, без неё ${infect(false)}`);
+  });
+
   // ---------------------------------------------------------------- вред башням
 
   test(section, `${who('spitter')}: плевок`, (k) => {

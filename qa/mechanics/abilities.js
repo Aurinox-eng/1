@@ -803,6 +803,35 @@
     k.same('действует, пока стоит, и ещё 2 с', lasts(k, () => k.strike(target) > 1.01), trapSec + absorbSec, 0, 0.05);
   });
 
+  test(section, 'Сколько времени одна башня держит на месте одну бактерию', (k) => {
+    const SEC = 120;
+    /** Доля времени, которую медленная бактерия простояла рядом с башней, %. */
+    const stands = (id, opts) => {
+      k.clear();
+      k.tower(id, X, Y, opts);
+      const b = k.spawn('armored', { x: X + 50, hp: 1e9, speed: 10, ward: null });
+      let { travel } = b;
+      let at = k.s.elapsed;
+      let sum = 0;
+      k.run(SEC, () => {
+        if (b.travel === travel) sum += k.s.elapsed - at;
+        if (Math.abs(b.x - X) > 60) k.move(b, X + 50); // не уходит из радиуса
+        travel = b.travel;
+        at = k.s.elapsed;
+      });
+      return Math.round((100 * sum) / SEC);
+    };
+    for (const id of ['frost', 'patch', 'serum', 'sorbent']) {
+      k.start({ level: 15 });
+      const plain = [1, 2, 3, 4, 5, 6, 7, 8].map((level) => stands(id, { level }));
+      const branch = Object.entries(c.meta.upgrades).filter(([, u]) => u.branch === id);
+      k.start({ level: 15, tree: Object.fromEntries(branch.map(([node, u]) => [node, u.prices.length])) });
+      const best = [1, 4, 5, 8].map((level) => stands(id, { level }));
+      k.open(`${tower(id)}, % времени: уровни I–VIII без покупок`, plain.join(', '));
+      k.open(`${tower(id)}, % времени: уровни I, IV, V, VIII, куплена вся ветка`, best.join(', '));
+    }
+  });
+
   // ---------------------------------------------------------------- всё вместе
 
   test(section, 'Прибавки к удару перемножаются', (k) => {

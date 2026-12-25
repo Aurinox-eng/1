@@ -70,6 +70,22 @@
     k.all(`палочки впервые выходят на волне ${n}: пауза, с`, { 'перед ней': [fresh, pauseSec + newTypePauseSec, 0.01, 0.05], 'перед следующей': [rest(k, n + 1), pauseSec, 0.01, 0.05] });
   });
 
+  test(BUTTONS, 'Альманах: запись открывается с первого выхода на поле', (k) => {
+    k.start({ level: 15 });
+    const seen = () => window.__pvbMeta.getMeta().seen;
+    const before = seen().length;
+    // кокки и палочки на этой странице уже выходили (опыт выше), яйцо само на поле не выходит
+    const kinds = KINDS.filter((kind) => !['coccus', 'rod', 'egg'].includes(kind));
+    const bosses = Object.keys(c.bosses);
+    for (const kind of kinds) k.spawn(kind);
+    for (const id of bosses) k.spawn(null, { boss: id });
+    k.all('записей', {
+      'до выхода': [before, 0],
+      'после выхода каждого вида': [kinds.filter((kind) => seen().includes(`b:${kind}`)).length, kinds.length],
+      'после выхода каждого босса': [bosses.filter((id) => seen().includes(`boss:${id}`)).length, bosses.length],
+    });
+  });
+
   test(COINS, 'Монеты за бактерий волны', (k) => {
     /** Прожить волну: каждая вышедшая бактерия гибнет (или, если even, гибнет каждая вторая). Ответ — монет за волну и какая доля бактерий убита. */
     const earn = (level, wave, { tree = {}, even = false } = {}) => {
@@ -588,16 +604,6 @@
     }, 5);
     k.same('поле пусто: партия', s.state, 'won');
     k.same('пройденных волн в сохранении', window.__pvbMeta.getMeta().progress.best[0], 50);
-  });
-
-  test(END, 'Альманах: запись открывается с первого выхода на поле', (k) => {
-    k.start({ level: 15 });
-    const seen = () => window.__pvbMeta.getMeta().seen;
-    const before = seen().length;
-    k.spawn('regen');
-    k.spawn(null, { boss: 'hardy' });
-    k.same('до выхода записей', before, 0);
-    k.same('после выхода Регенератора и мини-босса', seen().filter((x) => x === 'b:regen' || x === 'boss:hardy').length, 2);
   });
 
   // ---------------------------------------------------------------- партия целиком

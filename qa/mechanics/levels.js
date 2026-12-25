@@ -237,7 +237,7 @@
       return [tower(id), [k.pause(() => s.plaqueStrikes, { n: 3 }), c.towers[id].cooldownMs / 1000]];
     })));
     place('lamp');
-    k.open('Лампа: ударов в секунду (Таблетка — 1), столько же, сколько у неё тиков урона', 1 / k.pause(() => s.plaqueStrikes, { n: 5 }));
+    k.same('Лампа: удар — каждый её тик, в секунду', 1 / k.pause(() => s.plaqueStrikes, { n: 5 }), 1000 / c.towers.lamp.cooldownMs, 0.02);
 
     // сила башни не важна: считается один удар
     place('pill', 5);
