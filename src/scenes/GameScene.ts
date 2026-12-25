@@ -23,7 +23,7 @@ import { organOf } from '../organSigns';
 import { currentLevel, isTowerOpen, levelParams, setCurrentLevel, setLastBuilt, type LevelParams } from '../progress';
 import { BattleStage, type SpotMode } from '../look/battleStage';
 import { hasLook } from '../look/battleArt';
-import { bugGlow } from '../look/bugs';
+import { bugGlow, castOf } from '../look/bugs';
 import { LookEffects } from '../look/effects';
 import { drawBossBar } from '../look/glassUi';
 import { fontOf, TITLE_FONT } from '../look/fonts';
@@ -642,7 +642,8 @@ export class GameScene extends Phaser.Scene {
       // новый вид: боссы — над обычными бактериями, башни — поверх всех
       this.bossLayer = this.add.container(0, 0);
       this.world.add([mapLayer, this.puddleLayer, this.ghostLayer, this.bacteriaLayer, this.bossLayer, this.towerLayer, this.projectileLayer, this.fxLayer]);
-      this.stage = new BattleStage(this, mapLayer, (key) => this.cellFree(key));
+      const bosses = (this.params.plan?.waves ?? []).flatMap(({ boss }) => boss ?? []);
+      this.stage = new BattleStage(this, mapLayer, (key) => this.cellFree(key), castOf(Object.keys(this.firstWaves) as BacteriumKind[], bosses));
     } else {
       this.world.add([mapLayer, this.puddleLayer, this.ghostLayer, this.towerLayer, this.bacteriaLayer, this.projectileLayer, this.fxLayer]);
       addMap(this, mapLayer);

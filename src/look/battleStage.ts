@@ -7,7 +7,8 @@ import { EDGES_FROM, ENTRANCE_EDGES, MAP_ID, WORLD } from '../level';
 import { pointAt, type Edge } from '../pathing';
 import { settings } from '../settings';
 import { ADD } from './battleArt';
-import { warmBugs } from './bugs';
+import type { BugId } from './bugArt';
+import { dropBugs, warmBugs } from './bugs';
 import { fieldPainter, freeCells, membraneX, paintSpot, spare } from './fieldArt';
 import { TITLE_FONT } from './fonts';
 import { softDot, thinRing } from './glow';
@@ -73,7 +74,10 @@ export class BattleStage {
     private readonly layer: Phaser.GameObjects.Container,
     /** Свободна ли клетка. */
     private readonly isFree: (key: string) => boolean,
+    /** Кто выйдет на поле за бой: их рисунки готовятся заранее, чужие убираются из памяти. */
+    private readonly cast: readonly BugId[],
   ) {
+    dropBugs(scene, cast);
     this.addField();
     const pad = spare();
     const auraBox: ArtBox = { x: CONFIG.map.orgW - 260, y: -pad.y, w: 420, h: WORLD.h + pad.y * 2 };
@@ -193,7 +197,7 @@ export class BattleStage {
 
   /** Каждый кадр, реальное время. */
   update(dt: number, mode: SpotMode): void {
-    if (this.warming) this.warming = warmBugs(this.scene);
+    if (this.warming) this.warming = warmBugs(this.scene, this.cast);
     this.time += dt;
     const now = this.time;
     this.aura.setAlpha(AURA.idle + AURA.beat * Math.sin(now * 1.3));

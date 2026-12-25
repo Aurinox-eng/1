@@ -165,6 +165,7 @@ export function discImage(
   strokeWidth: number,
   strokeAlpha: number,
 ): Phaser.GameObjects.Image {
+  if (hasLook(scene)) return thinRingImage(scene, radius, strokeWidth).setTint(stroke).setAlpha(Math.min(1, strokeAlpha * 1.4));
   const box = squareBox(radius + strokeWidth / 2 + 2);
   const key = bakeArt(scene, `disc-${radius}-${fill}-${fillAlpha}-${stroke}-${strokeWidth}-${strokeAlpha}`, box, (g) => {
     g.fillStyle(fill, fillAlpha).fillCircle(0, 0, radius);

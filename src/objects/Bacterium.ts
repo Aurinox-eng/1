@@ -360,7 +360,7 @@ export class Bacterium {
       this.decorated = true;
     }
     // Тень (мини-босс главы 2): рваный дымный ореол под телом
-    if (this.bossId === 'shadow') this.shape.addAt(shadowHaloImage(scene, cfg.radius), 0);
+    if (this.bossId === 'shadow' && !this.look) this.shape.addAt(shadowHaloImage(scene, cfg.radius), 0);
     this.container = scene.add.container(0, 0, [this.shape]);
     // Босс: кольцо своего цвета вокруг тела
     if (this.boss && !this.look) this.container.add(ringImage(scene, 0, 0, this.radius + 10, 6, this.boss.color, 0.95));
@@ -375,7 +375,8 @@ export class Bacterium {
     }
     // Щитоносец, Бастион, Цитадель: кольцо, внутри которого соседи в броне
     if (kind === 'shielder') {
-      this.shieldAura = armorAuraImage(scene, CONFIG.shieldRules.radiusPx).setVisible(this.shieldGives > 0);
+      const reach = CONFIG.shieldRules.radiusPx;
+      this.shieldAura = (this.look ? discImage(scene, reach, this.look.color, 0.06, this.look.color, 3, 0.42) : armorAuraImage(scene, reach)).setVisible(this.shieldGives > 0);
       this.container.addAt(this.shieldAura, 0);
     }
     // Скрытная: тело полупрозрачное
@@ -739,7 +740,8 @@ export class Bacterium {
   setResistLayers(n: number): void {
     if (n === this.resistLayers) return;
     this.resistLayers = n;
-    this.applyBody();
+    if (this.look) this.look.setCrust(n, this.shape);
+    else this.applyBody();
   }
 
   /** Числа текущей фазы босса (последняя фаза, до доли прочности которой он опустился); у обычной бактерии и босса без фаз — null. */
@@ -1044,6 +1046,8 @@ export class Bacterium {
   private idle(dt: number, held: boolean): void {
     if (this.look) {
       this.look.step(dt, held);
+      // обод: Разум, пока глушит башни, — в молниях, босс в броне — в кольце пластин
+      if (this.boss) this.look.wear(this.bossId === 'mind' && this.quakeEvery > 0 ? 'charge' : this.armor > 0 ? 'armor' : null, this.shape);
       return;
     }
     if (held || this.hp <= 0) {
@@ -1423,7 +1427,8 @@ export class Bacterium {
     this.radius = extentOf(this.kind) * this.visual * k;
     this.shape.setScale(this.visual * k);
     if (!this.fedRing) {
-      this.fedRing = fedRingImage(this.scene, CONFIG.types[this.kind].radius);
+      const r = CONFIG.types[this.kind].radius;
+      this.fedRing = this.look ? ringImage(this.scene, 0, 0, r * 1.25, 4, this.look.color) : fedRingImage(this.scene, r);
       this.shape.add(this.fedRing);
     }
     this.scene.tweens.killTweensOf(this.fedRing);
@@ -1438,7 +1443,7 @@ export class Bacterium {
   /** Яйцо треснуло: вот-вот вылупится (рисунок поверх целого). */
   showCrack(): void {
     if (this.hatchCrack) return;
-    this.hatchCrack = eggImage(this.scene, this.radius, true);
+    this.hatchCrack = this.look ? this.look.crack() : eggImage(this.scene, this.radius, true);
     this.shape.add(this.hatchCrack);
   }
 
