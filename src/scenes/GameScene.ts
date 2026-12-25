@@ -1473,8 +1473,8 @@ export class GameScene extends Phaser.Scene {
   }
 
   /**
-   * Куда ложатся лужи одного броска. Первая — на дорожке впереди бактерии на `puddleLeadPx` пикселей, но в радиусе башни (если дальше — ближе к бактерии), остальные — встык за ней,
-   * навстречу идущим следом: впереди первой они высыхали бы раньше, чем до них дойдут. Место, где лужа уже лежит или летит, пропускается, если новая не сильнее.
+   * Куда ложатся лужи одного броска. Первая — на дорожке впереди бактерии на `puddleLeadPx` пикселей, но в радиусе башни (если дальше — ближе к бактерии); её место занято — броска нет.
+   * Остальные — встык за ней, навстречу идущим следом: впереди первой они высыхали бы раньше, чем до них дойдут. Место занято, если там лежит или летит лужа и новая её не сильнее.
    */
   private puddleSpots(tower: Tower, target: Bacterium, puddle: GroundShot['puddle']): { x: number; y: number }[] {
     const { range, puddleRadius, puddleLeadPx, puddleCount } = tower.stats;
@@ -1483,12 +1483,13 @@ export class GameScene extends Phaser.Scene {
     const reached = (p: Spot): boolean => Math.hypot(p.x - tower.x, p.y - tower.y) <= range + puddleRadius * 0.5;
     let lead = puddleLeadPx;
     while (lead > 0 && !reached(target.pointAhead(lead))) lead = Math.max(0, lead - 20);
-    const lying: Spot[] = [...this.puddles.filter((p) => !p.weakerThan(puddle)), ...this.groundShots.map((shot) => ({ x: shot.tx, y: shot.ty }))];
-    const spots: Spot[] = [];
-    for (let k = 0; k < puddleCount; k++) {
-      const spot = target.pointAhead(lead - k * puddleRadius * 1.6);
-      if ((k > 0 && !reached(spot)) || [...lying, ...spots].some((p) => near(p, spot))) continue;
-      spots.push(spot);
+    const taken: Spot[] = [...this.puddles.filter((p) => !p.weakerThan(puddle)), ...this.groundShots.map((shot) => ({ x: shot.tx, y: shot.ty }))];
+    const first = target.pointAhead(lead);
+    if (taken.some((p) => near(p, first))) return [];
+    const spots = [first];
+    for (let k = 1; k < puddleCount; k++) {
+      const next = target.pointAhead(lead - k * puddleRadius * 1.6);
+      if (reached(next) && ![...taken, ...spots].some((p) => near(p, next))) spots.push(next);
     }
     return spots;
   }

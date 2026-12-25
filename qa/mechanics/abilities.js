@@ -929,8 +929,8 @@
   });
 
   test(section, 'Вторая капля Сиропа: сколько секунд бактерия идёт мимо башни', (k) => {
-    /** Бактерии выходят через `gaps` секунд; ответ — секунд пути от X + 600 до X − 600 в среднем на одну (без луж 20). */
-    const pass = (opts, gaps) => {
+    /** Бактерии выходят через `gaps` секунд; ответ — секунд пути от X + 600 до X − 600 в среднем на одну (без луж при скорости 60 — 20). */
+    const walk = (opts, gaps, speed) => {
       k.clear();
       k.tower('syrup', X, Y, opts);
       const born = new Map();
@@ -944,13 +944,16 @@
         }
         if (born.size < gaps.length && now >= next) {
           const wait = gaps[born.size];
-          born.set(k.spawn('splitter', { x: X + 600, hp: 1e9, speed: 60, ward: null }), now);
+          born.set(k.spawn('splitter', { x: X + 600, hp: 1e9, speed, ward: null }), now);
           next += wait;
         }
         return times.length === gaps.length;
       }, 400);
       return times.reduce((a, b) => a + b, 0) / times.length;
     };
+    // у одной бактерии всё решает миг, когда высохла лужа: берём среднее по разным скоростям
+    const SPEEDS = [45, 60, 75, 90, 105, 120];
+    const pass = (opts, gaps) => (gaps.length > 1 ? walk(opts, gaps, 60) : SPEEDS.reduce((sum, speed) => sum + walk(opts, gaps, speed), 0) / SPEEDS.length);
     for (const [who, gaps] of [['одна', [1]], ['группа из 10', uneven(10, 0.5)], ['поток из 120', uneven(120, 1.2)]]) {
       for (const level of [1, 4, 8]) {
         k.start({ level: 15 });
