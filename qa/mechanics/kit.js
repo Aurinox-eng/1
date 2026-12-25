@@ -43,6 +43,8 @@
     get s() { return h.scene; },
     get c() { return h.config; },
     get h() { return h; },
+    /** Карта уровня сейчас: после разбитой пробки или хода клапана закрытые ветки другие. */
+    get map() { return window.__pvb.lab().map; },
     show,
     /** Название, как в игре: name('tower', 'pill') — «Таблетка» (приставка ключа и id из src/i18n.ts). */
     name: (prefix, id) => window.__mechNames[`${prefix}${id[0].toUpperCase()}${id.slice(1)}`] ?? id,
@@ -190,11 +192,13 @@
       kit.sweep('towers');
       return s.puddles[0];
     },
-    /** Башня точного вида: уровень, модификации, ранг опыта. Стоит в точке (x, y), сразу готова стрелять. */
-    tower(id, x = 1000, y = 700, { level = 1, picks = [], rank = 0, aim } = {}) {
+    /** Башня точного вида: уровень, модификации, ранг опыта. Стоит в точке (x, y) или в клетке карты cell: [колонка, ряд], сразу готова стрелять. */
+    tower(id, x = 1000, y = 700, { level = 1, picks = [], rank = 0, aim, cell } = {}) {
       const s = kit.s;
       kit.cells = (kit.cells ?? 0) + 1;
-      const t = new h.Tower(s, s.towerLayer, id, -kit.cells, -1, x, y);
+      const [col, row] = cell ?? [-kit.cells, -1];
+      const at = cell ? h.tileCenter(col, row) : { x, y };
+      const t = new h.Tower(s, s.towerLayer, id, col, row, at.x, at.y);
       Object.assign(t, { level, picks: [...picks], tiersDone: h.config.mutationLevels.length, rank, xp: rank > 0 ? h.config.ranks.thresholds[rank - 1] : 0 });
       t.recompute();
       if (aim !== undefined) {
@@ -215,6 +219,12 @@
         before(...args);
         return own.apply(this, args);
       };
+      undo.push(() => delete s[method]);
+    },
+    /** Метод сцены до конца опыта ничего не делает (сообщения игроку, которых опыт вызвал бы тысячи). */
+    mute(method) {
+      const s = kit.s;
+      s[method] = () => {};
       undo.push(() => delete s[method]);
     },
     /** Сколько прочности бактерия потеряла с прошлого вопроса. */
