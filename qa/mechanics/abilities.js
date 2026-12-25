@@ -850,14 +850,19 @@
     }
   });
 
+  /** Секунды между бактериями потока, в среднем mean. Неровно: ровный поток попадает в такт паузе башни, и удары достаются бактериям всё время в одном и том же месте круга. */
+  const uneven = (count, mean) => Array.from({ length: count }, () => mean * (0.5 + Math.random()));
+
   test(section, 'Холод в потоке бактерий: сколько секунд льда достаётся одной за проход круга', (k) => {
-    /** Бактерии входят в круг по одной раз в gap секунд и проходят его насквозь; ответ — секунд во льду на одну прошедшую. */
-    const ice = (opts, gap = 1.2, passed = 40) => {
+    const gaps = uneven(120, 1.2); // один и тот же поток для всех сравниваемых башен
+    /** Бактерии входят в круг по одной и проходят его насквозь; ответ — секунд во льду на одну прошедшую. */
+    const ice = (opts) => {
       k.clear();
       const t = k.tower('frost', X, Y, opts);
       const edge = t.stats.range + c.types.splitter.radius;
       const speed = 54;
       let next = k.s.elapsed;
+      let made = 0;
       let at = k.s.elapsed;
       const cold = new Map();
       const done = [];
@@ -871,30 +876,32 @@
             k.s.removeBacterium(b);
           }
         }
-        if (at >= next) {
+        if (made < gaps.length && at >= next) {
           k.spawn('splitter', { x: X + edge, hp: 1e9, speed, ward: null });
-          next += gap;
+          next += gaps[made++];
         }
-        return done.length < passed;
+        return done.length < gaps.length;
       });
       return done.reduce((a, b) => a + b, 0) / done.length;
     };
     const steps = [1, 2, 3, 4, 5, 6, 7, 8];
     const list = (levels, picks = []) => levels.map((level) => ice({ level, picks }));
     /** Ни один шаг не отнимает лёд: `got` не меньше `base` (5 % — удар не всегда приходится на самый вход в круг). */
-    const keeps = (what, got, base) => k.yes(what, got.every((sec, i) => sec >= base[i] * 0.95), got.map((sec) => k.show(sec)).join('; '));
+    const keeps = (what, got, base, share = 0.95) => k.yes(what, got.every((sec, i) => sec >= base[i] * share), got.map((sec) => k.show(sec)).join('; '));
     k.start({ level: 15 });
     const plain = list(steps);
     keeps('слияние, уровни I–VIII без покупок: не меньше прошлого', plain, [0, ...plain]);
     const high = steps.slice(3);
     keeps(`уровни IV–VIII, модификация ${mut('frostFrequent')}: не меньше, чем без неё`, list(high, ['frostFrequent']), plain.slice(3));
+    // с VI уровня её лёд длиннее, а удары реже, поэтому у краёв круга теряется до 10 % льда
+    keeps(`уровни IV–VIII, модификация ${mut('frostDeep')}: не меньше 90 % от башни без неё`, list(high, ['frostDeep']), plain.slice(3), 0.9);
     k.start({ level: 15, tree: { frostRate: c.meta.upgrades.frostRate.prices.length } });
     keeps(`уровни I–VIII, узел «${k.name('upg', 'frostRate')}» куплен весь: не меньше, чем без него`, list(steps), plain);
   });
 
   test(section, 'Вторая капля Сиропа: сколько секунд бактерия идёт мимо башни', (k) => {
-    /** `count` бактерий выходят раз в `gap` секунд; ответ — секунд пути от X + 600 до X − 600 в среднем на одну (без луж 20). */
-    const pass = (opts, count, gap) => {
+    /** Бактерии выходят через `gaps` секунд; ответ — секунд пути от X + 600 до X − 600 в среднем на одну (без луж 20). */
+    const pass = (opts, gaps) => {
       k.clear();
       k.tower('syrup', X, Y, opts);
       const born = new Map();
@@ -906,21 +913,22 @@
           times.push(now - born.get(b));
           k.s.removeBacterium(b);
         }
-        if (born.size < count && now >= next) {
+        if (born.size < gaps.length && now >= next) {
+          const wait = gaps[born.size];
           born.set(k.spawn('splitter', { x: X + 600, hp: 1e9, speed: 60, ward: null }), now);
-          next += gap;
+          next += wait;
         }
-        return times.length === count;
+        return times.length === gaps.length;
       }, 400);
       return times.reduce((a, b) => a + b, 0) / times.length;
     };
-    for (const [who, count, gap] of [['одна', 1, 1], ['группа из 10', 10, 0.5], ['поток, 100 раз в 1,2 с', 100, 1.2]]) {
+    for (const [who, gaps] of [['одна', [1]], ['группа из 10', uneven(10, 0.5)], ['поток из 120', uneven(120, 1.2)]]) {
       for (const level of [1, 4, 8]) {
         k.start({ level: 15 });
-        const row = [`без покупок ${k.show(pass({ level }, count, gap))}`];
-        if (level > 1) row.push(`${mut('syrupTwin')} ${k.show(pass({ level, picks: ['syrupTwin'] }, count, gap))}`);
+        const row = [`без покупок ${k.show(pass({ level }, gaps))}`];
+        if (level > 1) row.push(`${mut('syrupTwin')} ${k.show(pass({ level, picks: ['syrupTwin'] }, gaps))}`);
         k.start({ level: 15, tree: { syrupKey: 1 } });
-        row.push(`${k.name('upg', 'syrupKey')} ${k.show(pass({ level }, count, gap))}`);
+        row.push(`${k.name('upg', 'syrupKey')} ${k.show(pass({ level }, gaps))}`);
         k.open(`${who}, уровень ${level}`, row.join('; '));
       }
     }
