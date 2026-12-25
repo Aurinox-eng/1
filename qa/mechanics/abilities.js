@@ -869,9 +869,45 @@
     k.open(`уровни I–VIII, узел «${k.name('upg', 'frostRate')}» куплен весь`, list([1, 2, 3, 4, 5, 6, 7, 8]));
   });
 
+  test(section, 'Сироп в потоке бактерий: вторая капля', (k) => {
+    /** Бактерии идут одна за другой раз в gap секунд; ответ — секунд пути от X + 600 до X − 600 на одну (без луж 20 с) и сколько луж в среднем лежит. */
+    const pass = (opts, gap) => {
+      k.clear();
+      k.tower('syrup', X, Y, opts);
+      const born = new Map();
+      const times = [];
+      let next = k.s.elapsed;
+      let at = next;
+      let wet = 0;
+      const start = next;
+      k.run(150, () => {
+        const now = k.s.elapsed;
+        wet += k.s.puddles.length * (now - at);
+        at = now;
+        for (const b of k.s.bacteria.filter((o) => o.x < X - 600)) {
+          times.push(now - born.get(b));
+          k.s.removeBacterium(b);
+        }
+        if (now < next) return;
+        born.set(k.spawn('splitter', { x: X + 600, hp: 1e9, speed: 60, ward: null }), now);
+        next += gap;
+      });
+      return `${k.show(times.reduce((a, b) => a + b, 0) / times.length)} с, луж ${k.show(wet / (at - start))}`;
+    };
+    for (const gap of [0.6, 1.2, 4]) {
+      for (const level of [1, 4, 8]) {
+        k.start({ level: 15 });
+        const plain = pass({ level }, gap);
+        const twin = level > 1 ? `; ${mut('syrupTwin')} ${pass({ level, picks: ['syrupTwin'] }, gap)}` : '';
+        k.start({ level: 15, tree: own('syrup') });
+        k.open(`бактерия раз в ${gap} с, уровень ${level}`, `без покупок ${plain}${twin}; ${keyNode('syrup')} ${pass({ level }, gap)}`);
+      }
+    }
+  });
+
   test(section, 'Слияние, модификация, ранг и покупка в древе не ухудшают башню', (k) => {
     const SEC = 60;
-    const HALF = 400; // поток идёт от X + HALF до X − HALF: внутри умещается и лужа Сиропа, которая ложится впереди первой бактерии
+    const HALF = 600; // поток идёт от X + HALF до X − HALF: внутри умещаются и обе лужи Сиропа впереди первой бактерии, и взрыв у края радиуса
     const GAPS = [0.9, 1.5, 1.1, 1.3]; // секунд между бактериями: неровно, чтобы поток не попадал в такт паузе башни
     const LESS = 0.95; // выстрелы не поспевают ровно к каждой бактерии: до 5 % — не потеря
     /** Польза башни в потоке: полученный бактериями урон × сколько их в среднем не пропущено дальше. Рядом стоит Таблетка IV, поэтому видны и прибавки соседям. */
