@@ -9,7 +9,7 @@ import { CH8_COLORS } from '../objects/chapter8Art';
 import { CameraRig } from '../cameraRig';
 import { CONFIG, type BossId, type BossSpec, type Ward } from '../config';
 import { COPY_ENABLED, exposeDebug, QA_ENABLED, QA_ENTRANCE, QA_MODE, QA_NORENDER, QA_START_WAVE, STRESS, STRESS_FIZZ, STRESS_HIGH, TIME_SCALE, type QaEvent } from '../debug';
-import { placeTowerQa, qaLog, qaSnapshot, setupStress, stressFrame } from '../qaTools';
+import { labHandle, placeTowerQa, qaLog, qaSnapshot, setupStress, stressFrame } from '../qaTools';
 import { Effects } from '../effects';
 import { COLOR } from '../atomParts';
 import { paintCrest } from '../levelsArt';
@@ -756,6 +756,7 @@ export class GameScene extends Phaser.Scene {
     exposeMetaDebug(() => HIDDEN_SCREEN);
     exposeDebug({
       getState: () => qaSnapshot(this),
+      lab: () => labHandle(this),
       getEvents: (from = 0) => this.qaEvents.slice(from),
       getGraph: () => ({
         // рёбра, по которым бактерии ходят сейчас; закрытые целой пробкой (глава 3) — отдельно (`closedEdges`): бот их не считает, проверка карт — считает
@@ -1147,10 +1148,10 @@ export class GameScene extends Phaser.Scene {
     return CONFIG.lives.start + livesBonus() + conditionLives();
   }
 
-  /** Множитель наград текущей волны по кривой `economy.rewardCurve` (точки [волна, множитель], между ними — по прямой). */
-  private rewardFactor(): number {
+  /** Множитель наград волны `wave` (без неё — текущей) по кривой `economy.rewardCurve` (точки [волна, множитель], между ними — по прямой). */
+  private rewardFactor(wave = this.waveIdx): number {
     const pts = this.params.rewardCurve;
-    const w = Math.max(1, this.waveIdx);
+    const w = Math.max(1, wave);
     if (w <= pts[0][0]) return pts[0][1];
     for (let i = 1; i < pts.length; i++) {
       const [wb, fb] = pts[i];
@@ -1808,9 +1809,20 @@ export class GameScene extends Phaser.Scene {
   }
 
   /**
-   * Пробиотики в начале волны: каждый работающий приносит монеты — доход башни (+ «Сообщество» за каждого соседа-Пробиотика в радиусе) × (1 + «Закваска» × прошлые выплаты)
-   * × кривая наград волны (`economy.rewardCurve`, поправка 3.2 решения 28 октября 2026) × множители наград древа и условия уровня; дробная часть копится.
-   * «Микрофлора»: каждые `lifeEvery` выплат — +1 жизнь (не выше начального запаса).
+   * Сколько монет принесёт Пробиотик `p` в начале ближайшей волны, до округления: по этому числу идёт выплата, его же показывает карточка. Доход башни (+ «Сообщество» за каждого работающего
+   * соседа-Пробиотика в радиусе) × (1 + «Закваска» × прошлые выплаты) × кривая наград волны (`economy.rewardCurve`, поправка 3.2 решения 28 октября 2026) × множители наград древа и условия уровня
+   * («Флора», уровень 13: Пробиотик приносит больше). `waveIdx` — номер идущей волны (выплата идёт до того, как `startWave` его увеличит), поэтому кривая берётся для следующей.
+   * `st` — числа башни, если нужны не нынешние (карточка выбора модификации).
+   */
+  private probioticIncome(p: Tower, st: TowerStats = p.stats): number {
+    const near = (o: Tower): boolean => o !== p && o.isIncome && o.isWorking && Math.hypot(o.x - p.x, o.y - p.y) <= st.range;
+    const neighbours = st.community > 0 ? this.towers.filter(near).length : 0;
+    const factor = this.rewardFactor(this.waveIdx + 1) * rewardMul() * conditionRewardMul() * conditionIncomeMul();
+    return (st.income + st.community * neighbours) * (1 + st.growPerWave * p.payouts) * factor;
+  }
+
+  /**
+   * Пробиотики в начале волны: каждый работающий приносит монеты (`probioticIncome`), дробная часть копится. «Микрофлора»: каждые `lifeEvery` выплат — +1 жизнь (не выше начального запаса).
    */
   private payProbiotics(): void {
     const probiotics = this.towers.filter((tower) => tower.isIncome && tower.isWorking);
@@ -1818,10 +1830,9 @@ export class GameScene extends Phaser.Scene {
     let total = 0;
     for (const p of probiotics) {
       const st = p.stats;
-      const amount = this.probioticIncome(p);
+      this.incomePool += this.probioticIncome(p);
       p.payouts++;
       this.incomePayouts++;
-      this.incomePool += amount;
       const gain = Math.floor(this.incomePool + 1e-9);
       this.incomePool -= gain;
       total += gain;
@@ -1837,17 +1848,6 @@ export class GameScene extends Phaser.Scene {
     this.incomePaid += total;
     this.panel.setCoins(this.coins);
     sfx.shoot('probiotic');
-  }
-
-  /**
-   * Сколько монет Пробиотик принесёт в начале ближайшей волны, без округления: по этому числу идёт выплата, его же показывает карточка (список расхождений надписей от 25 декабря 2026, п. 30:
-   * карточка обещала 8 монет, а приходило от 5,6 до 0,8). `st` — числа башни, если нужны не нынешние (карточка выбора модификации).
-   */
-  private probioticIncome(p: Tower, st: TowerStats = p.stats): number {
-    const neighbours = st.community > 0 ? this.towers.filter((o) => o !== p && o.isIncome && o.isWorking && Math.hypot(o.x - p.x, o.y - p.y) <= st.range).length : 0;
-    // «Флора» (уровень 13): Пробиотик приносит больше
-    const factor = this.rewardFactor() * rewardMul() * conditionRewardMul() * conditionIncomeMul();
-    return (st.income + st.community * neighbours) * (1 + st.growPerWave * p.payouts) * factor;
   }
 
   /** Куда падают капли Капельницы: центр — бактерия, у которой больше всего соседей в круге `radius` (при равенстве — ближе к организму); следующая капля — вне кругов прежних. */
@@ -1959,8 +1959,9 @@ export class GameScene extends Phaser.Scene {
   private poisonBacterium(bacterium: Bacterium, st: TowerStats): void {
     if (bacterium.hp <= 0) return;
     // «Резистентность» (уровень 16): яд Антибиотика тоже слабее
-    // «Детокс» (уровень 19): яд сильнее; Резистентная, привыкшая к Антибиотику, — слабее
-    bacterium.poison(st.dotPerSec * conditionTowerDamageMul(st.towerId) * conditionPoisonMul() * this.resistMul(bacterium, st.towerId), st.dotSec, st.epidemic);
+    // «Детокс» (уровень 19): яд сильнее; Резистентная, привыкшая к Антибиотику, — слабее; на плёнке (глава 2) доза снаряда вдвое меньше на всё время яда
+    const dose = st.dotPerSec * conditionTowerDamageMul(st.towerId) * conditionPoisonMul() * this.resistMul(bacterium, st.towerId) * this.filmMul(bacterium, st);
+    bacterium.poison(dose, st.dotSec, st.epidemic);
     this.poisons++;
     this.effects.flash(bacterium.x, bacterium.y, bacterium.radius * 0.7, COLORS.poison);
   }
@@ -2363,6 +2364,11 @@ export class GameScene extends Phaser.Scene {
     return this.films.some((film) => film.covers(b.x, b.y));
   }
 
+  /** Множитель снаряда по бактерии на плёнке (глава 2, `CONFIG.film`): удар Таблетки и Ампулы и доза яда Антибиотика слабее; остальным башням и вне плёнки — 1. */
+  private filmMul(b: Bacterium, st: TowerStats): number {
+    return this.films.length > 0 && CONFIG.film.towers.includes(st.towerId) && this.onFilm(b) ? CONFIG.film.damageMul : 1;
+  }
+
   /** Рисунки клапана по веткам: открыт и закрыт (глава 14). */
   private valveArt: Phaser.GameObjects.Image[][] = [];
 
@@ -2538,7 +2544,7 @@ export class GameScene extends Phaser.Scene {
     // «Резистентность» (уровень 16): удар одной башни (Антибиотика) слабее
     damage *= conditionTowerDamageMul(st.towerId);
     // плёнка на дорожке (глава 2): снаряд Таблетки, Ампулы и Антибиотика по бактерии на плёнке слабее; взрыв, луч и конус — полностью
-    if (this.films.length > 0 && CONFIG.film.towers.includes(st.towerId) && this.onFilm(bacterium)) damage *= CONFIG.film.damageMul;
+    damage *= this.filmMul(bacterium, st);
     // Мутант помнит вид башни, ударившей последней: удар башни того же вида слабее; удар другого вида штрафа не получает и запоминается
     // (глава 10: Хамелеон — сильнее, Перевёртыш во второй фазе — два последних вида)
     const memoryMul = bacterium.memoryMul;

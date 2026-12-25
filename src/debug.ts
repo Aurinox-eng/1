@@ -27,7 +27,9 @@
  *   http://localhost:5173/?qa&artsheet   — лист образцов: новые и прежние рисунки рядом; &artsheet=b1|b2 — все бактерии, =t1|t2 — все башни, =l — уровни I–VIII (Таблетка, Сироп, Шприц), заклёпки и знаки рангов; =l2 — уровни IV–VIII остальных семи башен; =s7 — Сыворотка и Спрей I–VIII (этап 7, пачка 1); &stress=high — плотная сцена с рисунками I–VIII (только режим проверки; в игровую сборку не попадает)
  */
 import type { BossSpec } from './config';
+import type { Edge } from './pathing';
 import type { PerfReport } from './perf';
+import type { MetaSave } from './save';
 
 /** Разрешён ли режим проверки в этой сборке (в игровой сборке — всегда false). */
 export const QA_ENABLED: boolean = import.meta.env.DEV || import.meta.env.MODE === 'qa';
@@ -481,9 +483,30 @@ export interface DebugGraph {
   teethCells: [number, number][];
 }
 
+/** Живая партия для проверки механик (`labHandle` в src/qaTools.ts; читает qa/mechanics/): сцена и классы игры — `any`, их поля в TypeScript закрыты. */
+export interface LabHandle {
+  /* eslint-disable @typescript-eslint/no-explicit-any */
+  scene: any;
+  config: any;
+  Tower: any;
+  /** Карта идущего уровня: рёбра, входы, клетки препятствий и зон. */
+  map: Record<string, any>;
+  /* eslint-enable @typescript-eslint/no-explicit-any */
+  tileCenter: (col: number, row: number) => { x: number; y: number };
+  pointAt: (edge: Edge, s: number) => { x: number; y: number; angle: number };
+  /** Условие уровня, с которым партия идёт сейчас. */
+  readonly condition: string | null;
+  /** Поставить условие уровня посреди партии (`null` — снять) и номер волны, по которому его считает «Барьер». */
+  setCondition: (id: string | null, wave?: number) => void;
+  /** Заменить покупки и прогресс игрока: `levels` — уровни улучшений древа, `progress` — остальные поля сохранения. */
+  setProgress: (levels: Record<string, number>, progress?: Partial<MetaSave>) => void;
+}
+
 /** Что игра отдаёт проверкам через window.__pvb. */
 export interface DebugApi {
   getState: () => DebugSnapshot;
+  /** Доступ к живой партии: только проверка механик. */
+  lab: () => LabHandle;
   getGraph: () => DebugGraph;
   /** Точка мира → координаты на странице (для мыши и касаний Playwright), с учётом камеры и масштаба экрана. */
   worldToClient: (wx: number, wy: number) => { x: number; y: number };

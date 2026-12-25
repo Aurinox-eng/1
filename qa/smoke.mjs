@@ -120,6 +120,8 @@
  *   resume-tap             «Продолжить» в режиме постройки над свободной клеткой (компьютер ru, телефон en): пауза снята, монеты и башни прежние; контроль — тот же тап без паузы ставит башню
  *   two-tabs               две вкладки одного браузера на экране «Улучшения»: покупка во второй, затем в первой — в сохранении обе, устаревшая вкладка чужое не стирает
  *   colors                 снимки для глаз: делящаяся, бегун, лекарь, спора и лужа Сиропа рядом на одном экране (компьютер ru, телефон en; на компьютере ещё крупно)
+ *   mech-<раздел>          проверка механик (qa/mechanics/): каждая механика проигрывается в живой партии, итог меряется и сверяется с правилом;
+ *                          разделы — таблица MECHANICS в qa/mechanics/run.mjs, все сразу — группа `mechanics` в checks.yml
  * Дополнительно: --only=combat (или любое другое имя из списка) запускает один сценарий; для production нужна свежая
  * `npm run build`, для остальных — `npm run build:qa`.
  *
@@ -166,6 +168,7 @@ import {
   startServer,
   VIEWPORTS,
 } from './lib.mjs';
+import { MECHANICS, runMechanics } from './mechanics/run.mjs';
 
 const args = parseArgs(process.argv.slice(2));
 const tag = args.tag === undefined ? 'latest' : args.tag;
@@ -179,7 +182,7 @@ if (['stage-1', 'stage-1b', 'stage-1b-qa', 'td-1-mockup', 'tmp'].includes(tag)) 
   process.exit(2);
 }
 
-const SCENARIOS = ['desktop-ru', 'phone-ru', 'desktop-en', 'phone-en', 'rules', 'graph', 'combat', 'dash', 'split', 'spore', 'armored', 'intro', 'lose-ru', 'lose-en', 'win-ru', 'win-en', 'towers', 'card', 'merge', 'mutations', 'sell', 'special', 'danger', 'rotate', 'production', 'fullgame', 'locked', 'strip', 'almanac', 'almanac-pause', 'damage-numbers', 'sell-gap', 'restart-button', 'deflation', 'camera-fit', 'colors', 'meta-save', 'meta-dna', 'meta-shop', 'meta-effects', 'tree-effects', 'tree-shop', 'tree-result', 'level-waves', 'progress-save', 'stars', 'menu-flow', 'menu-reset', 'levels-lock', 'step-dps', 'sound', 'sound-events', 'sdk', 'sdk-ads', 'sdk-cloud', 'lose-line', 'attempt-line', 'toast-queue', 'toast-boss', 'keys', 'settings', 'fonts', 'shake', 'bosses', 'level2', 'wards', 'spiral-cap', 'marks', 'menu-exit', 'resume-tap', 'two-tabs', 'treemock', 'faces', 'real-game', 'dna-cap', 'xp', 'names', 'ranks']
+const SCENARIOS = ['desktop-ru', 'phone-ru', 'desktop-en', 'phone-en', 'rules', 'graph', 'combat', 'dash', 'split', 'spore', 'armored', 'intro', 'lose-ru', 'lose-en', 'win-ru', 'win-en', 'towers', 'card', 'merge', 'mutations', 'sell', 'special', 'danger', 'rotate', 'production', 'fullgame', 'locked', 'strip', 'almanac', 'almanac-pause', 'damage-numbers', 'sell-gap', 'restart-button', 'deflation', 'camera-fit', 'colors', 'meta-save', 'meta-dna', 'meta-shop', 'meta-effects', 'tree-effects', 'tree-shop', 'tree-result', 'level-waves', 'progress-save', 'stars', 'menu-flow', 'menu-reset', 'levels-lock', 'step-dps', 'sound', 'sound-events', 'sdk', 'sdk-ads', 'sdk-cloud', 'lose-line', 'attempt-line', 'toast-queue', 'toast-boss', 'keys', 'settings', 'fonts', 'shake', 'bosses', 'level2', 'wards', 'spiral-cap', 'marks', 'menu-exit', 'resume-tap', 'two-tabs', 'treemock', 'faces', 'real-game', 'dna-cap', 'xp', 'names', 'ranks', ...Object.keys(MECHANICS).map((section) => `mech-${section}`)]
 const only = args.only === undefined ? null : String(args.only);
 if (only !== null && !SCENARIOS.includes(only)) {
   console.error(`Неизвестный сценарий --only=${only}. Есть: ${SCENARIOS.join(', ')}`);
@@ -13850,6 +13853,9 @@ try {
   if (wants('menu-exit')) await safe('[выход в меню]', () => runMenuExit(browser, qaServer.url));
   if (wants('resume-tap')) await safe('[«Продолжить» в режиме постройки]', () => runResumeTap(browser, qaServer.url));
   if (wants('two-tabs')) await safe('[две вкладки]', () => runTwoTabs(browser, qaServer.url));
+  for (const section of Object.keys(MECHANICS)) {
+    if (wants(`mech-${section}`)) await safe(`[механики: ${MECHANICS[section]}]`, () => runMechanics(browser, qaServer.url, section, { check, watchConsole, shotsDir }));
+  }
 } catch (error) {
   crashed = error;
   check('Проверка дошла до конца', false, error.message);
