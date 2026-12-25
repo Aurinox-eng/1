@@ -1,5 +1,6 @@
 import Phaser from 'phaser';
 import { artImage, bakeCanvasArt, dusky, squareBox, type ArtBox } from '../art';
+import { INK } from '../look/pen';
 
 /**
  * Рисунки главы 2 «Рот и зубы» для листа образцов (`?qa&artsheet=c2`, `c2s`; план `docs/content-plan-2026-10-26.md`, пп. 1, 2, 4, 5; `docs/levels30-enemies-plan-2026-10-26.md`, п. 8.4):
@@ -535,17 +536,18 @@ export function conditionIconImage(scene: Phaser.Scene, id: ConditionIcon, r: nu
     ctx.shadowBlur = r * 0.2 * d;
     ctx.shadowOffsetY = r * 0.08 * d;
     circle(ctx, 0, 0, r);
-    ctx.fillStyle = '#1d3a6a';
+    ctx.fillStyle = INK.dark;
     ctx.fill();
     ctx.restore();
-    const plate = ctx.createLinearGradient(0, -r, 0, r);
-    plate.addColorStop(0, '#2f5694');
-    plate.addColorStop(1, '#1a3360');
+    // плашка — как основание башни: тёмная, в тонкой золотой оправе
+    const plate = ctx.createRadialGradient(0, -r * 0.35, 0, 0, 0, r);
+    plate.addColorStop(0, INK.plate);
+    plate.addColorStop(1, INK.plateEdge);
     circle(ctx, 0, 0, r);
     ctx.fillStyle = plate;
     ctx.fill();
-    ctx.lineWidth = Math.max(2, r * 0.08);
-    ctx.strokeStyle = 'rgba(190,220,255,0.75)';
+    ctx.lineWidth = Math.max(1.6, r * 0.07);
+    ctx.strokeStyle = INK.goldMid;
     ctx.stroke();
     ctx.lineJoin = 'round';
     ctx.lineCap = 'round';
