@@ -3421,18 +3421,21 @@ async function runSpots(browser, baseUrl) {
     const saved = { graph: GRAPH, geo: GEO, free: FREE, path: PATH, start: [...LEVEL.startCenter] };
     LEVEL.startCenter = readMapStart('throat');
     setupWorld(await game.page.evaluate(() => window.__pvb.getGraph()), await game.state());
+    // поле меняет вид мест на следующем кадре после нажатия: ждём нужный вид, а не читаем его в том же кадре
+    const spots = async (want) => {
+      await waitFor(game.page, (x) => x.spots === want, 5000, `места под башни: ${want}`).catch(() => null);
+      return (await game.state()).spots;
+    };
     try {
-      const seen = [(await game.state()).spots];
+      const seen = [await spots('open')];
       await game.tapCell(...FREE.a);
       const early = await game.state();
       check(`${p} место нажато раньше карточки: башня не поставлена (башен ${early.towers.length}), места по-прежнему видны (${early.spots})`, early.towers.length === 0 && early.spots === 'open');
       for (const cell of [FREE.a, FREE.b]) {
         await game.selectTower('pill');
-        seen.push((await game.state()).spots);
+        seen.push(await spots('pick'));
         await game.tapCellUntilPlaced(...cell);
-        await frames(game.page, 2); // поле гасит места на следующем кадре после постановки
-        const s = await game.state();
-        seen.push(s.spots, s.selected);
+        seen.push(await spots('hidden'), (await game.state()).selected);
       }
       const s = await game.state();
       check(`${p} видны в начале, при выбранной башне ярче, после постановки скрыты и выбор снят: ${seen.map((x) => x ?? 'выбора нет').join(' → ')}`, seen.join() === ['open', 'pick', 'hidden', null, 'pick', 'hidden', null].join());

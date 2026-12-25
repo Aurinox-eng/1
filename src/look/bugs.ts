@@ -250,7 +250,8 @@ export class BugView {
     this.along = along === true;
     const { key, sheet } = sheetOf(scene, id);
     const make = (): Phaser.GameObjects.Image => scene.add.image(0, 0, key, 'f0').setOrigin(0.5, cy).setScale(radius / r / sheet.density);
-    this.halo = scene.add.image(0, 0, softDot(scene)).setTint(color).setBlendMode(ADD).setAlpha(boss ? HALO.bossAlpha : HALO.alpha).setScale((radius * HALO.size) / 64);
+    // ореол кладётся обычным слоем: на тёмном поле это тот же свет, а видеокарта не переключает наложение перед каждым телом
+    this.halo = scene.add.image(0, 0, softDot(scene)).setTint(color).setAlpha(boss ? HALO.bossAlpha : HALO.alpha).setScale((radius * HALO.size) / 64);
     this.body = make();
     sheet.users++;
     this.body.once('destroy', () => sheet.users--);
