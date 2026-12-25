@@ -2166,17 +2166,18 @@ async function runProduction(browser, prodUrl, qaUrl) {
   }
   const cellPt = g(cellG.x, cellG.y);
   await play.touchscreen.tap(cellPt.x, cellPt.y);
-  // ждём не паузу, а само изменение картинки (до 60 с): башня появилась, когда заметно изменила цвет хотя бы половина точек клетки
+  // ждём не паузу, а само изменение картинки (до 60 с): башня появилась, когда заметно изменила цвет хотя бы треть точек клетки. Больше и не бывает: ярок сам знак башни посередине,
+  // а тёмное основание вокруг него почти цвета поля. У Таблетки меняются 17–19 точек из 37, а если башни нет и погасла только подсветка клетки, то 4 (замер 25 декабря 2026)
   let changed = 0;
   let afterPx = beforePx;
   const waitStart = Date.now();
   while (Date.now() - waitStart < 60000) {
     afterPx = await samplePatch();
     changed = afterPx.filter((c, i) => delta(c, beforePx[i]) >= 90).length;
-    if (changed >= patch.length / 2) break;
+    if (changed >= patch.length / 3) break;
     await sleep(150);
   }
-  check(`${p} игра работает: выбрать башню на панели и тапнуть по клетке — башня появляется (картинка вокруг клетки изменилась)`, stable >= patch.length * 0.9 && changed >= patch.length / 2, `точек до постановки без изменений ${stable} из ${patch.length} (≥ 90 %), изменилось после ${changed} из ${patch.length} (≥ 50 %)`);
+  check(`${p} игра работает: выбрать башню на панели и тапнуть по клетке — башня появляется (картинка вокруг клетки изменилась)`, stable >= patch.length * 0.9 && changed >= patch.length / 3, `точек до постановки без изменений ${stable} из ${patch.length} (≥ 90 %), изменилось после ${changed} из ${patch.length} (≥ 33 %)`);
   await shot(play, 'production-tower');
   await play.close();
   GRAPH = savedWorld.graph;
