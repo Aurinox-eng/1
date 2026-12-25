@@ -124,5 +124,11 @@
     "key": "fullgame",
     "scenarios": "fullgame",
     "towers_only": ""
+  },
+  {
+    "group": "Механики: каждая механика меряется в игре и сверяется с правилом (mech-fixes)",
+    "key": "mechanics",
+    "scenarios": "mech-fixes",
+    "towers_only": ""
   }
 ]

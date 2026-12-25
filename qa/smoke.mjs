@@ -166,6 +166,7 @@ import {
   startServer,
   VIEWPORTS,
 } from './lib.mjs';
+import { MECHANICS, runMechanics } from './mechanics/run.mjs';
 
 const args = parseArgs(process.argv.slice(2));
 const tag = args.tag === undefined ? 'latest' : args.tag;
@@ -13831,6 +13832,9 @@ try {
   if (wants('menu-exit')) await safe('[выход в меню]', () => runMenuExit(browser, qaServer.url));
   if (wants('resume-tap')) await safe('[«Продолжить» в режиме постройки]', () => runResumeTap(browser, qaServer.url));
   if (wants('two-tabs')) await safe('[две вкладки]', () => runTwoTabs(browser, qaServer.url));
+  for (const section of Object.keys(MECHANICS)) {
+    if (wants(`mech-${section}`)) await safe(`[механики: ${MECHANICS[section]}]`, () => runMechanics(browser, qaServer.url, section, { check, watchConsole, shotsDir }));
+  }
 } catch (error) {
   crashed = error;
   check('Проверка дошла до конца', false, error.message);

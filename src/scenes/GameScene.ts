@@ -9,7 +9,7 @@ import { CH8_COLORS } from '../objects/chapter8Art';
 import { CameraRig } from '../cameraRig';
 import { CONFIG, type BossId, type BossSpec, type Ward } from '../config';
 import { COPY_ENABLED, exposeDebug, QA_ENABLED, QA_ENTRANCE, QA_MODE, QA_NORENDER, QA_START_WAVE, STRESS, STRESS_FIZZ, STRESS_HIGH, TIME_SCALE, type QaEvent } from '../debug';
-import { placeTowerQa, qaLog, qaSnapshot, setupStress, stressFrame } from '../qaTools';
+import { labHandle, placeTowerQa, qaLog, qaSnapshot, setupStress, stressFrame } from '../qaTools';
 import { Effects } from '../effects';
 import { COLOR } from '../atomParts';
 import { paintCrest } from '../levelsArt';
@@ -750,6 +750,7 @@ export class GameScene extends Phaser.Scene {
     exposeMetaDebug(() => HIDDEN_SCREEN);
     exposeDebug({
       getState: () => qaSnapshot(this),
+      lab: () => labHandle(this),
       getEvents: (from = 0) => this.qaEvents.slice(from),
       getGraph: () => ({
         // рёбра, по которым бактерии ходят сейчас; закрытые целой пробкой (глава 3) — отдельно (`closedEdges`): бот их не считает, проверка карт — считает

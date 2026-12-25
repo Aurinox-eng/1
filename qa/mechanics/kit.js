@@ -1,0 +1,266 @@
+/* global window */
+/**
+ * Набор опытов проверки механик. Выполняется в странице игры: его кладёт туда qa/mechanics/run.mjs после запуска партии.
+ *
+ * Опыт ставит башни и бактерий прямо в идущую партию, отсчитывает время кадрами самой игры и меряет итог боя: снятую прочность, пройденный путь, паузу между выстрелами, монеты, жизни.
+ * Ожидание считается из таблиц игры (`CONFIG`) по словам правила. Готовые числа башни или бактерии ожиданием не служат: иначе ошибка в расчёте игры прошла бы незамеченной.
+ * Дорожка опыта — прямая линия вне карты уровня: на ней расстояния и скорость измеряются точно. То, что зависит от карты, проверяет раздел levels.js на настоящих картах.
+ */
+(() => {
+  /** Кадр страницы, мс. Игра открыта с `&speed=2`, поэтому кадр — 16 мс игрового времени, один шаг расчёта. */
+  const FRAME_MS = 8;
+  /** Прямая дорожка опыта: начало справа, конец у красной линии организма, пикселей. */
+  const ROAD_X0 = 3200;
+  const ROAD_X1 = 160;
+
+  const tests = [];
+  let rows = [];
+  let h = null;
+  /** Что вернуть на место после опыта (слежка `watch`). */
+  let undo = [];
+
+  /** Случайность опыта повторяема: у каждого опыта свой ряд чисел, от его названия. */
+  const seedRandom = (text) => {
+    let a = 2166136261;
+    for (const ch of text) a = Math.imul(a ^ ch.codePointAt(0), 16777619);
+    Math.random = () => {
+      a = (a + 0x6d2b79f5) | 0;
+      let t = Math.imul(a ^ (a >>> 15), 1 | a);
+      t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+      return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+    };
+  };
+
+  const show = (x) => {
+    if (typeof x !== 'number') return String(x);
+    if (!Number.isFinite(x)) return 'нет';
+    const abs = Math.abs(x);
+    return String(Number(abs >= 100 ? x.toFixed(1) : abs >= 1 ? x.toFixed(2) : x.toFixed(4))).replace('.', ',');
+  };
+
+  const kit = {
+    /** Сцена партии, таблицы игры и карта идущего уровня. */
+    get s() { return h.scene; },
+    get c() { return h.config; },
+    get h() { return h; },
+    show,
+
+    // ---------------------------------------------------------------- итог
+
+    /** Измеренное равно ожидаемому; tol — допустимая доля (шаг игры 16 мс и сдвиг бактерии за шаг). */
+    same(what, got, want, tol = 0.01, abs = 1e-6) {
+      const ok = typeof want === 'number' && typeof got === 'number' ? Math.abs(got - want) <= Math.max(abs, Math.abs(want) * tol) : got === want;
+      rows.push({ what, ok, got: show(got), want: show(want) });
+      return ok;
+    },
+    /** Условие выполнено; got — что измерено. */
+    yes(what, ok, got = '') {
+      rows.push({ what, ok: Boolean(ok), got: String(got), want: '' });
+      return Boolean(ok);
+    },
+    /** Несколько величин одним итогом: { имя: [измерено, ожидается, допуск, допуск в единицах] }. */
+    all(what, values) {
+      const parts = Object.entries(values).map(([name, [got, want, tol = 0.01, abs = 1e-6]]) => {
+        const ok = typeof want === 'number' && typeof got === 'number' ? Math.abs(got - want) <= Math.max(abs, Math.abs(want) * tol) : got === want;
+        return { ok, text: `${name} ${show(got)}${ok ? '' : ` вместо ${show(want)}`}` };
+      });
+      rows.push({ what, ok: parts.every((p) => p.ok), got: parts.map((p) => p.text).join(', '), want: '' });
+    },
+
+    // ---------------------------------------------------------------- время
+
+    frame() { window.__stepClock.advance(FRAME_MS); },
+    /** Прожить sec секунд игры; each вызывается после каждого кадра, false — остановиться раньше. */
+    run(sec, each) {
+      const s = kit.s;
+      const until = s.elapsed + sec - 1e-6;
+      while (s.elapsed < until && s.state === 'playing') {
+        kit.frame();
+        if (each && each() === false) return;
+      }
+    },
+    /** Ждать события не дольше max секунд игры; ответ — сколько секунд прошло, Infinity — события не было. */
+    until(event, max) {
+      const s = kit.s;
+      const from = s.elapsed;
+      let hit = false;
+      kit.run(max, () => !(hit = Boolean(event())));
+      return hit ? s.elapsed - from : Infinity;
+    },
+
+    // ---------------------------------------------------------------- партия
+
+    /** Новая попытка уровня: перезапуск сцены, покупки древа `tree`, прогресс игрока `progress`. По умолчанию волны остановлены: поле пустое, идёт пауза перед второй волной. */
+    start({ level = 1, tree = {}, progress = {}, cond, wave = 1, hold = true } = {}) {
+      const s = h.scene;
+      h.setProgress(tree, progress);
+      s.qaFrames = -1e9;
+      s.scene.restart({ level });
+      for (let i = 0; i < 100 && s.qaFrames < 0; i++) kit.frame();
+      if (s.qaFrames < 0) throw new Error(`уровень ${level} не перезапустился`);
+      h = window.__pvb.lab();
+      if (cond !== undefined) h.setCondition(cond, wave);
+      if (hold) kit.hold(wave);
+      return s;
+    },
+    /** Остановить волны: идёт пауза после волны `wave`, сама она не кончается. */
+    hold(wave = 1) {
+      const s = kit.s;
+      Object.assign(s, { phase: 'pause', phaseTimer: 1e9, waveQueue: [], waveCount: 0, waveSpawned: 0, spawnTimer: 0, waveIdx: wave });
+      h.setCondition(h.condition, wave);
+    },
+    /** Начать волну `wave` по-настоящему, как в конце паузы; ответ — кто и когда выйдет. */
+    wave(wave) {
+      const s = kit.s;
+      Object.assign(s, { phase: 'pause', phaseTimer: 0, waveIdx: wave - 1 });
+      kit.frame();
+      return s.waveQueue;
+    },
+    /** Убрать с поля всё, кроме карты: измерения одного опыта не мешают друг другу. */
+    clear() {
+      const s = kit.s;
+      for (const list of ['bacteria', 'towers', 'projectiles', 'groundShots', 'puddles', 'clouds', 'films', 'traps', 'antibodies']) {
+        for (const x of s[list]) x.destroy();
+        s[list] = [];
+      }
+      for (const spit of s.spits) spit.img.destroy();
+      Object.assign(s, { spits: [], drips: [], bursts: [], chains: [], selectedTower: null, mergeMode: false });
+      s.occupied.clear();
+    },
+
+    // ---------------------------------------------------------------- поле
+
+    /** Прямая дорожка опыта на высоте y. */
+    road(y = 700) {
+      const length = ROAD_X0 - ROAD_X1;
+      return { id: -1, from: 'lab-start', to: 'lab-end', pts: [{ x: ROAD_X0, y }, { x: ROAD_X1, y }], cum: [0, length], length, remainingAtEnd: 0 };
+    },
+    /** Поставить бактерию в точку x своей прямой дорожки (или на ребро карты edge, место at). */
+    move(b, x) {
+      b.s = ROAD_X0 - x;
+      b.place();
+    },
+    /**
+     * Бактерия или босс, как их выпускает волна `wave` (прочность, броня, жёсткое свойство). x, y — место на прямой дорожке; edge, at — ребро карты и место на нём.
+     * hp и speed подменяют прочность и скорость; ward: null снимает жёсткое свойство.
+     */
+    spawn(kind, { x = 1400, y = 700, edge = null, at = 0, hp, speed, boss, tune, reward = 0, ward, wave } = {}) {
+      const s = kit.s;
+      if (wave !== undefined) s.waveIdx = wave;
+      s.spawnBacterium({ kind: boss ? h.config.bosses[boss].base : kind, edge: edge ?? kit.road(y), gapSec: 0, boss, bossTune: tune, reward });
+      const b = s.bacteria[s.bacteria.length - 1];
+      if (edge) {
+        b.s = at;
+        b.place();
+      } else kit.move(b, x);
+      if (hp !== undefined) b.hp = b.maxHp = b.drawnHp = hp;
+      if (speed !== undefined) b.baseSpeed = speed;
+      if (ward !== undefined) b.ward = ward;
+      return b;
+    },
+    /** Мишень: стоит на месте, прочности хватает на весь опыт. */
+    dummy(x, y = 700, opts = {}) {
+      return kit.spawn(opts.kind ?? 'coccus', { x, y, hp: 1e7, speed: 0, ...opts });
+    },
+    /** Башня точного вида: уровень, модификации, ранг опыта. Стоит в точке (x, y), сразу готова стрелять. */
+    tower(id, x = 1000, y = 700, { level = 1, picks = [], rank = 0, aim } = {}) {
+      const s = kit.s;
+      kit.cells = (kit.cells ?? 0) + 1;
+      const t = new h.Tower(s, s.towerLayer, id, -kit.cells, -1, x, y);
+      Object.assign(t, { level, picks: [...picks], tiersDone: h.config.mutationLevels.length, rank, xp: rank > 0 ? h.config.ranks.thresholds[rank - 1] : 0 });
+      t.recompute();
+      if (aim !== undefined) {
+        t.aim = aim;
+        t.applyAim();
+      }
+      s.towers.push(t);
+      return t;
+    },
+
+    // ---------------------------------------------------------------- измерения
+
+    /** Следить за методом сцены до конца опыта: before получает его аргументы перед каждым вызовом. */
+    watch(method, before) {
+      const s = kit.s;
+      const own = s[method];
+      s[method] = function watched(...args) {
+        before(...args);
+        return own.apply(this, args);
+      };
+      undo.push(() => delete s[method]);
+    },
+    /** Сколько прочности бактерия потеряла с прошлого вопроса. */
+    lost(b) {
+      const was = b.labHp ?? b.maxHp;
+      b.labHp = b.hp;
+      return was - b.hp;
+    },
+    /** Скорость бактерии за sec секунд, пикселей в секунду (по пройденному пути). */
+    speed(b, sec = 0.5) {
+      const from = b.travel;
+      const t0 = kit.s.elapsed;
+      kit.run(sec);
+      return (b.travel - from) / (kit.s.elapsed - t0);
+    },
+    /**
+     * Дальность: бактерия подходит к башне по прямой через её центр; ответ — сколько пикселей от башни до края бактерии в миг события (по умолчанию первый выстрел).
+     * edge — какая доля радиуса бактерии засчитывается (у конусов половина).
+     */
+    reach(make, { event, edge = 1, from = 1000, kind = 'coccus', fine = 40 } = {}) {
+      const s = kit.s;
+      const pass = (start, speed) => {
+        kit.clear();
+        const t = make();
+        const b = kit.spawn(kind, { x: t.x + start, y: t.y, hp: 1e7, speed });
+        const shots = s.shots;
+        const hit = event ? () => event(t, b) : () => s.shots > shots;
+        const took = kit.until(hit, start / speed);
+        return Number.isFinite(took) ? Math.hypot(b.x - t.x, b.y - t.y) - b.radius * edge : NaN;
+      };
+      const rough = pass(from, 600);
+      return Number.isFinite(rough) ? pass(rough + 60, fine) : NaN;
+    },
+    /** Пауза между выстрелами: среднее по n промежуткам; after вызывается каждый кадр (убрать лужу, подставить новую цель). */
+    pause(event, { n = 6, max = 40, after } = {}) {
+      const s = kit.s;
+      const at = [];
+      let last = event();
+      kit.run(max * (n + 1), () => {
+        const now = event();
+        if (now !== last) at.push(s.elapsed);
+        last = now;
+        after?.();
+        return at.length <= n;
+      });
+      return at.length > n ? (at[n] - at[0]) / n : NaN;
+    },
+    /** Удар по броне: из урона вычитается броня, но не меньше доли `combat.armorMinShare` от удара. */
+    throughArmor(damage, armor) {
+      return armor > 0 ? Math.max(damage * h.config.combat.armorMinShare, damage - armor) : damage;
+    },
+  };
+
+  window.__mech = {
+    kit,
+    /** Объявить опыт: раздел игры, что проверяется, сам опыт. */
+    test: (section, name, body) => tests.push({ section, name, body }),
+    list: () => tests.map(({ section, name }) => ({ section, name })),
+    /** Провести опыт с номером i: итоги и, если он сорвался, причина. */
+    run(i) {
+      const { section, name, body } = tests[i];
+      rows = [];
+      undo = [];
+      let error = '';
+      seedRandom(`${section}: ${name}`);
+      h = window.__pvb.lab();
+      try {
+        body(kit);
+      } catch (e) {
+        error = `${e.message} (${String(e.stack).split('\n')[1]?.trim() ?? ''})`;
+      } finally {
+        for (const back of undo) back();
+      }
+      return { section, name, rows, error };
+    },
+  };
+})();

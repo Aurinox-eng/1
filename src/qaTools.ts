@@ -7,10 +7,11 @@
 /* eslint-disable @typescript-eslint/no-explicit-any */
 import Phaser from 'phaser';
 import { CONFIG } from './config';
-import { QA_EVENTS_MAX, QA_MODE, STRESS_FIZZ, STRESS_HIGH, type DebugSnapshot, type QaEvent } from './debug';
-import { refundBonus } from './meta';
-import { ACID_EDGES, ACID_TILES, BLOCKED_TILES, CARTILAGE_TILES, CLOSED_EDGES, DARK_TILES, EDGES, FLOW_EDGES, FLOW_TILES, LEVEL, MAP_ID, PATH_TILES, SCAR_TILES, SEPTUM_TILES, TOOTH_TILES, WORLD, cellKey } from './level';
-import { activeCondition, towerLimit } from './conditions';
+import { QA_EVENTS_MAX, QA_MODE, STRESS_FIZZ, STRESS_HIGH, type DebugSnapshot, type LabHandle, type QaEvent } from './debug';
+import { adoptMeta, refundBonus } from './meta';
+import { emptyMeta, nodesOfLevels } from './save';
+import { ACID_EDGES, ACID_TILES, BLOCKED_TILES, CARTILAGE_TILES, CLOSED_EDGES, DARK_TILES, EDGES, ENTRANCE_EDGES, FLOW_EDGES, FLOW_TILES, LEVEL, MAP_ID, PATH_TILES, SCAR_TILES, SEPTUM_TILES, TOOTH_TILES, VALVE_EDGES, WORLD, cellKey } from './level';
+import { activeCondition, setActiveCondition, setConditionWave, towerLimit, type ConditionId } from './conditions';
 import { Bacterium, type BacteriumKind } from './objects/Bacterium';
 import { Tower, type TowerId } from './objects/Tower';
 import { pointAt, tileCenter } from './pathing';
@@ -82,7 +83,9 @@ export function qaSnapshot(s: GameSceneInternals): DebugSnapshot {
     filmsMade: s.filmsMade,
     plaqueStrikes: s.plaqueStrikes,
     plaquesBroken: s.plaquesBroken,
-    condition: activeCondition(),
+    get condition() {
+      return activeCondition();
+    },
     freezes: s.freezes,
     trapsMade: s.trapsMade,
     antibodiesMade: s.antibodiesMade,
@@ -394,6 +397,33 @@ export function placeTowerQa(s: GameSceneInternals, id: TowerId, col: number, ro
   s.placedAny = true;
   s.updateHint();
   return true;
+}
+
+/**
+ * Живая партия для проверки механик (qa/mechanics.mjs): сцена, таблицы игры, карта уровня и подмена покупок. Опыт ставит башни и бактерий прямо в сцену, двигает время кадрами игры
+ * и сравнивает итог боя с числами таблиц. Карта и условие у каждого уровня свои: после перезапуска сцены брать заново.
+ */
+export function labHandle(s: GameSceneInternals): LabHandle {
+  return {
+    scene: s,
+    config: CONFIG,
+    Tower,
+    map: { id: MAP_ID, spec: LEVEL, edges: EDGES, closed: CLOSED_EDGES, entrances: ENTRANCE_EDGES, path: PATH_TILES, blocked: BLOCKED_TILES, teeth: TOOTH_TILES, cartilage: CARTILAGE_TILES, scars: SCAR_TILES, septa: SEPTUM_TILES, dark: DARK_TILES, flowEdges: FLOW_EDGES, acidEdges: ACID_EDGES, valveEdges: VALVE_EDGES },
+    tileCenter,
+    pointAt,
+    get condition() {
+      return activeCondition();
+    },
+    setCondition: (id, wave) => {
+      setActiveCondition(id as ConditionId | null);
+      if (wave !== undefined) setConditionWave(wave);
+    },
+    setProgress: (levels, progress) => {
+      const empty = emptyMeta();
+      const all = { ...empty.levels, ...levels };
+      adoptMeta({ ...empty, levels: all, nodes: nodesOfLevels(all), ...progress });
+    },
+  };
 }
 
 /** 40 башен всех видов (уровни 1–4, мутации выбраны) по свободным клеткам, ≈200 бактерий всех типов по всей сети, скорость ×3. */
