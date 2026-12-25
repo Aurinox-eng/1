@@ -121,13 +121,18 @@
     /** Убрать с поля всё, кроме карты: измерения одного опыта не мешают друг другу. */
     clear() {
       const s = kit.s;
-      for (const list of ['bacteria', 'towers', 'projectiles', 'groundShots', 'puddles', 'clouds', 'films', 'traps', 'antibodies']) {
-        for (const x of s[list]) x.destroy();
-        s[list] = [];
-      }
+      kit.sweep('bacteria', 'towers', 'projectiles', 'groundShots', 'puddles', 'clouds', 'films', 'traps', 'antibodies');
       for (const spit of s.spits) spit.img.destroy();
       Object.assign(s, { spits: [], drips: [], bursts: [], chains: [], selectedTower: null, mergeMode: false });
       s.occupied.clear();
+    },
+
+    /** Убрать с поля все предметы названных видов (списки сцены). */
+    sweep(...lists) {
+      for (const list of lists) {
+        for (const x of kit.s[list]) x.destroy();
+        kit.s[list] = [];
+      }
     },
 
     // ---------------------------------------------------------------- поле
@@ -197,6 +202,12 @@
       b.labHp = b.hp;
       return was - b.hp;
     },
+    /** Пробный удар Таблетки (урон damage): ответ — сколько прочности он снял со всеми действующими множителями и бронёй. */
+    strike(b, { damage = 1, tower = 'pill', pierce = false } = {}) {
+      const hp = b.hp;
+      kit.s.damageBacterium(b, { ...h.config.towers[tower], towerId: tower, damage, armorPierce: pierce, bossMul: 1, acidSec: 0, acidMul: 1, killBurst: 0 }, true);
+      return hp - b.hp;
+    },
     /** Скорость бактерии за sec секунд, пикселей в секунду (по пройденному пути). */
     speed(b, sec = 0.5) {
       const from = b.travel;
@@ -205,27 +216,26 @@
       return (b.travel - from) / (kit.s.elapsed - t0);
     },
     /**
-     * Дальность: бактерия подходит к башне по прямой через её центр; ответ — сколько пикселей от башни до края бактерии в миг события (по умолчанию первый выстрел).
-     * edge — какая доля радиуса бактерии засчитывается (у конусов половина). Берётся место перед срабатыванием: Спрей и Сорбент сдвигают бактерию в тот же миг.
+     * Дальность: бактерия подходит к башне по прямой через её центр; ответ — сколько пикселей от башни до края бактерии, когда башня на неё подействовала
+     * (count(b) изменилось; по умолчанию — счётчик выстрелов). edge — какая доля радиуса бактерии засчитывается (у конусов половина).
+     * Берётся место перед срабатыванием: Спрей сдвигает бактерию в тот же миг.
      */
-    reach(make, { event, edge = 1, from = 1000, kind = 'coccus', fine = 40 } = {}) {
-      const s = kit.s;
+    reach(make, { count = () => kit.s.shots, edge = 1, from = 1000, kind = 'coccus' } = {}) {
       const pass = (start, speed) => {
         kit.clear();
         const t = make();
         const b = kit.spawn(kind, { x: t.x + start, y: t.y, hp: 1e7, speed });
-        const shots = s.shots;
-        const hit = event ? () => event(t, b) : () => s.shots > shots;
-        let place = start;
-        const took = kit.until(() => {
-          if (hit()) return true;
+        const before = count(b);
+        let place = NaN;
+        kit.run(start / speed, () => {
+          if (count(b) !== before) return false;
           place = b.x - t.x;
-          return false;
-        }, start / speed);
-        return Number.isFinite(took) ? place - b.radius * edge : NaN;
+          return true;
+        });
+        return count(b) !== before ? place - b.radius * edge : NaN;
       };
       const rough = pass(from, 600);
-      return Number.isFinite(rough) ? pass(rough + 60, fine) : NaN;
+      return Number.isFinite(rough) ? pass(rough + 60, 40) : NaN;
     },
     /** Пауза между срабатываниями: среднее по n промежуткам; event — счётчик, after вызывается каждый кадр (убрать лужу, подставить новую цель). */
     pause(event, { n = 3, max = 40, after } = {}) {
