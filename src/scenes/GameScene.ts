@@ -1348,8 +1348,7 @@ export class GameScene extends Phaser.Scene {
       // Холод: замерзают все в радиусе, кто может (вид замерзает, не заморожен, окно после оттаивания прошло); с ключом «Хрупкость» по замёрзшим удары сильнее
       const frozen = tower.inRange(this.bacteria).filter((b) => b.freezable);
       if (frozen.length === 0) return false;
-      const ice = this.iceSec(st);
-      for (const bacterium of frozen) bacterium.freeze(ice, this.thawGapSec(st, ice), st.brittle, st.thawSlowSec, st.thawSlowFactor, st.noHealFrozen);
+      for (const bacterium of frozen) bacterium.freeze(st.freezeSec * conditionFreezeMul(), st.brittle, st.thawSlowSec, st.thawSlowFactor, st.noHealFrozen);
       this.freezes++;
       this.effects.frost(tower.x, tower.y, st.range);
     } else if (st.targeting === 'trap') {
@@ -1379,7 +1378,7 @@ export class GameScene extends Phaser.Scene {
         // «Смыв»: отброс гасит щит Щитоносца (глава 12)
         if (st.flush && b.kind === 'shielder' && !b.boss) b.shieldOffLeft = CONFIG.shieldRules.flushSec;
         if (st.wetSec > 0 && CONFIG.types[b.kind].slowImmune === 0) b.slow(st.wetFactor, st.wetSec);
-        if (st.knockFreezeSec > 0) b.freeze(st.knockFreezeSec, this.thawGapSec(st, st.knockFreezeSec));
+        if (st.knockFreezeSec > 0) b.freeze(st.knockFreezeSec);
         if (st.stunSec > 0) b.hold(st.stunSec);
       }
       this.knocks++;
@@ -1460,16 +1459,6 @@ export class GameScene extends Phaser.Scene {
     // Отдача ствола и облачко у дула (из общего запаса эффектов, без новых объектов на каждый выстрел)
     if (tower.kick()) this.effects.muzzle(muzzleX, muzzleY, Math.atan2(muzzleY - tower.y, muzzleX - tower.x), MUZZLE_PUFF[tower.id] ?? 0xffffff);
     return true;
-  }
-
-  /** Лёд Холода, секунд: при ускоренных часах башен («Жар») — не дольше той же доли паузы, при «Ломкости» — вдвое дольше. */
-  private iceSec(st: TowerStats): number {
-    return Math.min(st.freezeSec, (st.cooldownMs / 1000 / conditionTowerSpeedMul()) * CONFIG.mutationCaps.freezeShareOfCooldown) * conditionFreezeMul();
-  }
-
-  /** Сколько секунд после льда бактерия не замерзает снова: `mutationCaps.refreezeSec`, но не дольше, чем до следующего удара заморозившей башни, и не меньше самого льда. */
-  private thawGapSec(st: TowerStats, ice: number): number {
-    return Math.min(CONFIG.mutationCaps.refreezeSec, Math.max(st.cooldownMs / 1000 / conditionTowerSpeedMul() - ice, ice));
   }
 
   /** Куда класть лужу: на дорожке впереди бактерии на `lead` пикселей, но так, чтобы место было в радиусе башни (если дальше — ближе к бактерии). */
@@ -2613,7 +2602,7 @@ export class GameScene extends Phaser.Scene {
       inCircle.push({ bacterium, dist });
     }
     // цели, которых удар не ранит, слоты полного урона не занимают — идут последними (находка аудита MASTER-0016, решение владельца 28 октября 2026, сообщение 2, п. 5)
-    const blocked = (b: Bacterium): number => (wardBlocks(b, st) || b.invulnerable ? 1 : 0);
+    const blocked = (b: Bacterium): number => (wardBlocks(b, st) || b.shielded ? 1 : 0);
     inCircle.sort((a, b) => blocked(a.bacterium) - blocked(b.bacterium) || a.dist - b.dist || a.bacterium.id - b.bacterium.id);
     const fullLimit = st.blastFullTargets > 0 ? st.blastFullTargets : inCircle.length;
     let full = 0;
@@ -2657,7 +2646,7 @@ export class GameScene extends Phaser.Scene {
 
   /** Вторые взрывы «Цепной» Шипучки. */
   /**
-   * Ближайшая к точке бактерия не дальше `reach`; цель, которую удар не ранит (`wardBlocks`, капсула, под дорожкой), — только если других нет (рикошет Таблетки, центр цепного взрыва:
+   * Ближайшая к точке бактерия не дальше `reach`; цель, которую удар не ранит (`wardBlocks`), — только если других нет (рикошет Таблетки, центр цепного взрыва:
    * решение владельца 28 октября 2026, сообщение 1, п. 7.1, находки аудита MASTER-0042, 0045).
    */
   private nearestPreferHurt(x: number, y: number, reach: number, st: TowerStats, skip?: Bacterium): Bacterium | null {
@@ -2669,7 +2658,7 @@ export class GameScene extends Phaser.Scene {
       if (b === skip || b.hp <= 0) continue;
       const d = Math.hypot(b.x - x, b.y - y);
       if (d > reach) continue;
-      if (wardBlocks(b, st) || b.invulnerable) {
+      if (wardBlocks(b, st)) {
         if (d < blockedD) [blocked, blockedD] = [b, d];
       } else if (d < bestD) [best, bestD] = [b, d];
     }
@@ -2837,12 +2826,16 @@ export class GameScene extends Phaser.Scene {
   /** Ключ «Эпидемия» Антибиотика: яд погибшей бактерии (если его наложил Антибиотик с ключом) переходит на ближайшую не дальше `keyNodes.antibiotic.rangePx`. */
   private spreadPoison(dead: Bacterium): void {
     if (!dead.epidemic) return;
-    // лежащую под дорожкой или под капсулой яд сейчас не ранит: она — только если других рядом нет
-    const [best] = this.bacteria
-      .map((b) => ({ b, d: Math.hypot(b.x - dead.x, b.y - dead.y) }))
-      .filter(({ b, d }) => b.hp > 0 && d <= CONFIG.keyNodes.antibiotic.rangePx)
-      .sort((p, q) => Number(p.b.invulnerable) - Number(q.b.invulnerable) || p.d - q.d)
-      .map(({ b }) => b);
+    let best: Bacterium | null = null;
+    let bestD: number = CONFIG.keyNodes.antibiotic.rangePx;
+    for (const b of this.bacteria) {
+      if (b.hp <= 0) continue;
+      const d = Math.hypot(b.x - dead.x, b.y - dead.y);
+      if (d <= bestD) {
+        bestD = d;
+        best = b;
+      }
+    }
     if (!best) return;
     best.poison(dead.poisonDps, dead.poisonLeft, true);
     this.effects.flash(best.x, best.y, best.radius * 0.7, COLORS.poison);
