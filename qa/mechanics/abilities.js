@@ -729,7 +729,7 @@
     k.tower('drip', X, Y, { level: 4, picks: ['dripDouble'] });
     const v = k.volleys([k.dummy(X + 100, Y)], 2, { gap: 0.1 });
     k.all(`${mut('dripDouble')}`, { 'второй удар через, с': [v[1].at - v[0].at, c.drip.doubleDelayMs / 1000, 0, 0.02], 'он такой же ×': [v[1].losses[0] / v[0].losses[0], 1, 1e-6] });
-    const top = volley(k, () => k.tower('drip', X, Y, { rank: 8 }), [{ x: X + 100 }, { x: X + 130 }, { x: X + 70 }]);
+    const top = volley(k, () => k.tower('drip', X, Y, { rank: 8 }), [{ x: X + 70 }, { x: X + 100 }, { x: X + 130 }]); // капля падает на ту, что ближе к организму
     k.same('★8: центру во столько раз больше, чем соседу', top[0] / top[1], c.ranks.byTower.drip[7].centerMul, 1e-6);
     k.start({ level: 15, tree: own('drip') });
     const two = volley(k, () => k.tower('drip'), crowd);
