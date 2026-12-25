@@ -2602,7 +2602,7 @@ export class GameScene extends Phaser.Scene {
       inCircle.push({ bacterium, dist });
     }
     // цели, которых удар не ранит, слоты полного урона не занимают — идут последними (находка аудита MASTER-0016, решение владельца 28 октября 2026, сообщение 2, п. 5)
-    const blocked = (b: Bacterium): number => (wardBlocks(b, st) || b.shielded ? 1 : 0);
+    const blocked = (b: Bacterium): number => (wardBlocks(b, st) || b.invulnerable ? 1 : 0);
     inCircle.sort((a, b) => blocked(a.bacterium) - blocked(b.bacterium) || a.dist - b.dist || a.bacterium.id - b.bacterium.id);
     const fullLimit = st.blastFullTargets > 0 ? st.blastFullTargets : inCircle.length;
     let full = 0;
@@ -2646,7 +2646,7 @@ export class GameScene extends Phaser.Scene {
 
   /** Вторые взрывы «Цепной» Шипучки. */
   /**
-   * Ближайшая к точке бактерия не дальше `reach`; цель, которую удар не ранит (`wardBlocks`), — только если других нет (рикошет Таблетки, центр цепного взрыва:
+   * Ближайшая к точке бактерия не дальше `reach`; цель, которую удар не ранит (`wardBlocks`, капсула, под дорожкой), — только если других нет (рикошет Таблетки, центр цепного взрыва:
    * решение владельца 28 октября 2026, сообщение 1, п. 7.1, находки аудита MASTER-0042, 0045).
    */
   private nearestPreferHurt(x: number, y: number, reach: number, st: TowerStats, skip?: Bacterium): Bacterium | null {
@@ -2658,7 +2658,7 @@ export class GameScene extends Phaser.Scene {
       if (b === skip || b.hp <= 0) continue;
       const d = Math.hypot(b.x - x, b.y - y);
       if (d > reach) continue;
-      if (wardBlocks(b, st)) {
+      if (wardBlocks(b, st) || b.invulnerable) {
         if (d < blockedD) [blocked, blockedD] = [b, d];
       } else if (d < bestD) [best, bestD] = [b, d];
     }
@@ -2826,16 +2826,12 @@ export class GameScene extends Phaser.Scene {
   /** Ключ «Эпидемия» Антибиотика: яд погибшей бактерии (если его наложил Антибиотик с ключом) переходит на ближайшую не дальше `keyNodes.antibiotic.rangePx`. */
   private spreadPoison(dead: Bacterium): void {
     if (!dead.epidemic) return;
-    let best: Bacterium | null = null;
-    let bestD: number = CONFIG.keyNodes.antibiotic.rangePx;
-    for (const b of this.bacteria) {
-      if (b.hp <= 0) continue;
-      const d = Math.hypot(b.x - dead.x, b.y - dead.y);
-      if (d <= bestD) {
-        bestD = d;
-        best = b;
-      }
-    }
+    // лежащую под дорожкой или под капсулой яд сейчас не ранит: она — только если других рядом нет
+    const [best] = this.bacteria
+      .map((b) => ({ b, d: Math.hypot(b.x - dead.x, b.y - dead.y) }))
+      .filter(({ b, d }) => b.hp > 0 && d <= CONFIG.keyNodes.antibiotic.rangePx)
+      .sort((p, q) => Number(p.b.invulnerable) - Number(q.b.invulnerable) || p.d - q.d)
+      .map(({ b }) => b);
     if (!best) return;
     best.poison(dead.poisonDps, dead.poisonLeft, true);
     this.effects.flash(best.x, best.y, best.radius * 0.7, COLORS.poison);
