@@ -33,13 +33,6 @@
 
   // ---------------------------------------------------------------- измерения
 
-  /** Убрать с поля всех, кроме названных; ответ — кого убрали (новорождённые). */
-  function alone(k, ...keep) {
-    const others = k.s.bacteria.filter((x) => !keep.includes(x));
-    for (const x of others) k.s.removeBacterium(x);
-    return others;
-  }
-
   /** Измерить так, чтобы босс никого не выпускал: новорождённые заслоняют его от башен и действуют сами (везикулы выключают башни). */
   function childless(k, measure) {
     k.s.releaseFrom = () => {};
@@ -48,47 +41,6 @@
     } finally {
       delete k.s.releaseFrom;
     }
-  }
-
-  /** Самая малая скорость за sec секунд, пикселей в секунду: рывки, прыжки и удары сердца в неё не попадают. */
-  function slowest(k, b, sec) {
-    let low = Infinity;
-    let { travel } = b;
-    let at = k.s.elapsed;
-    k.run(sec, () => {
-      low = Math.min(low, (b.travel - travel) / (k.s.elapsed - at));
-      travel = b.travel;
-      at = k.s.elapsed;
-    });
-    return low;
-  }
-
-  /** Повторяющееся состояние по кадрам: сколько секунд до первого раза и между разами (gap), сколько держится (sec), период начал (every), сколько раз подряд (times). */
-  function cycles(frames, on) {
-    const spans = [];
-    let open = null;
-    for (const f of frames) {
-      if (on(f) && !open) open = { from: f.t };
-      else if (!on(f) && open) {
-        spans.push({ ...open, to: f.t });
-        open = null;
-      }
-    }
-    if (spans.length === 0) return null;
-    // разы через секунду друг от друга — одна цепочка
-    const chains = [];
-    for (const s of spans) {
-      const last = chains[chains.length - 1];
-      if (last && s.from - last[last.length - 1].to < 1.2) last.push(s);
-      else chains.push([s]);
-    }
-    const starts = chains.map((x) => x[0].from);
-    return {
-      gap: starts[0] - frames[0].t,
-      sec: spans.reduce((x, s) => x + s.to - s.from, 0) / spans.length,
-      every: starts.length > 1 ? (starts[starts.length - 1] - starts[0]) / (starts.length - 1) : NaN,
-      times: chains[0].length,
-    };
   }
 
   /** Ход: скорость, рывки, прыжки, невидимость, ныряние, капсула. 41 секунда — два круга самой редкой капсулы. */
@@ -100,7 +52,7 @@
     let { travel } = b;
     let at = k.s.elapsed;
     k.run(41, () => {
-      alone(k, b);
+      k.alone(b);
       const step = b.travel - travel;
       const { hp } = b;
       b.drain(1);
@@ -114,10 +66,10 @@
     const dash = Math.max(...walk.map((f) => f.v));
     const quick = (f) => f.v > pace * 1.1;
     // первый рывок мог начаться до опыта: счёт — с первого спокойного шага
-    const fast = dash > pace * 1.1 ? cycles(walk.slice(walk.findIndex((f) => !quick(f))), quick) : null;
-    const hide = cycles(frames, (f) => f.hidden);
+    const fast = dash > pace * 1.1 ? k.cycles(walk.slice(walk.findIndex((f) => !quick(f))), quick) : null;
+    const hide = k.cycles(frames, (f) => f.hidden);
     const under = frames.some((f) => f.hidden && f.safe);
-    const capsule = cycles(frames, (f) => f.safe && !f.hidden);
+    const capsule = k.cycles(frames, (f) => f.safe && !f.hidden, 1.2);
     return {
       'скорость ×': n(pace),
       рывок: fast && SAY.dash(dash / pace, fast.every, fast.sec),
@@ -158,11 +110,11 @@
     const rate = (sec) => {
       const { hp } = b;
       const from = k.s.elapsed;
-      k.run(sec, () => void alone(k, b));
+      k.run(sec, () => void k.alone(b));
       return (b.hp - hp) / b.maxHp / (k.s.elapsed - from);
     };
     const now = rate(1);
-    k.run(1.5, () => void alone(k, b));
+    k.run(1.5, () => void k.alone(b));
     const calm = rate(1);
     b.poison(1e-6, 60);
     const sick = rate(1);
@@ -177,7 +129,7 @@
     const b = mk({ x: X, speed: 0 });
     const born = [];
     k.run(27, () => {
-      const kids = alone(k, b);
+      const kids = k.alone(b);
       if (kids.length > 0) born.push({ t: k.s.elapsed, kind: kids[0].kind, count: kids.length });
     });
     const from = k.s.elapsed - 27;
@@ -233,7 +185,7 @@
     let life = NaN;
     let gone = false;
     k.run(24, () => {
-      alone(k, b);
+      k.alone(b);
       if (k.s.filmsMade > films) made.push(k.s.elapsed);
       films = k.s.filmsMade;
       if (!first && made.length > 0) [first] = k.s.films;
@@ -264,7 +216,7 @@
       let spat = k.s.spitsMade;
       let puffs = k.s.cloudsMade;
       k.run(sec, () => {
-        alone(k, b);
+        k.alone(b);
         if (k.s.spitsMade > spat) spits.push(k.s.elapsed);
         spat = k.s.spitsMade;
         if (k.s.cloudsMade > puffs) clouds.push({ t: k.s.elapsed, cloud: k.s.clouds[k.s.clouds.length - 1] });
@@ -278,7 +230,7 @@
     };
     const around = [[-100, 0], [100, 0], [0, -100], [0, 100]];
     const all = watch(around, 14);
-    const off = cycles(all.frames, (f) => f.off.every(Boolean));
+    const off = k.cycles(all.frames, (f) => f.off.every(Boolean));
     const usual = c.towers.pill.cooldownMs / 1000;
     const slow = all.pauses.map((p) => p / usual).filter((p) => p > 1.1);
     const own = all.clouds.filter(({ cloud }) => cloud.x === all.b.x && cloud.y === all.b.y);
@@ -304,28 +256,17 @@
     };
   }
 
-  /** Лужа Сиропа без башни. */
-  function pour(k) {
-    k.clear();
-    k.tower('syrup');
-    const bait = k.dummy(X + 100, Y);
-    k.until(() => k.s.puddles.length > 0, 3);
-    k.s.removeBacterium(bait);
-    k.sweep('towers');
-    return k.s.puddles[0];
-  }
-
   /** Что с ней делают лужа, лёд, ловушка, отброс, антитело и тяга; стирает ли лужи и ловушки. */
   function control(k, mk, limits) {
     const PX = 10;
     k.clear();
-    const dry = slowest(k, mk({ x: 2000, speed: PX }), 1.2);
-    let p = pour(k);
+    const dry = k.slowest(mk({ x: 2000, speed: PX }), 1.2);
+    let p = k.pour();
     let b = mk({ x: p.x, speed: PX });
-    const wet = slowest(k, b, 1.2) / dry;
+    const wet = k.slowest(b, 1.2) / dry;
     /** Стёрта ли лужа, когда бактерия стоит в dist пикселях от её края. */
     const erased = (dist) => {
-      p = pour(k);
+      p = k.pour();
       mk({ x: p.x + p.radius + dist, speed: 0 });
       k.run(0.05);
       return k.s.puddles.length === 0;
@@ -376,7 +317,7 @@
   function death(k, mk, limits) {
     k.clear();
     let b = mk({ x: X, speed: 0, reward: 7 });
-    k.run(0.05, () => void alone(k, b));
+    k.run(0.05, () => void k.alone(b));
     const push = limits.push ?? 90;
     const near = k.dummy(X, Y + push - 1);
     const far = k.dummy(X, Y - push - 1);
@@ -436,7 +377,7 @@
     const four = [0, 1, 2, 3].map((i) => mk({ x: 420 + i * 5, y: Y + i * 400, speed: 400 }));
     k.frame();
     Object.assign(k.s, { lives: 100, lifePool: 0, coins: 1000 });
-    k.run(2, () => void alone(k, ...four));
+    k.run(2, () => void k.alone(...four));
     const { lives, coins } = k.s;
     Object.assign(k.s, { lives: c.lives.start, coins: 1000 });
     return {
@@ -453,9 +394,12 @@
     };
   }
 
-  /** Сверка портретов: в итоге — всё, чем существо отличается от «ничего особенного», и что не сошлось с правилом. */
-  function compare(k, what, got, want) {
-    const plain = { 'скорость ×': '1', 'в луже ×': '0,4', мёрзнет: 'да', липнет: 'да', 'Спрей сдвигает на': '60', антитело: 'держит 1,5 с', 'Сорбент стягивает': 'да', 'монет за неё': '7', 'отнимает жизней': '1' };
+  /** Обычные свойства: у бактерии и у босса. */
+  const PLAIN = { 'скорость ×': '1', 'в луже ×': '0,4', мёрзнет: 'да', липнет: 'да', 'Спрей сдвигает на': '60', антитело: 'держит 1,5 с', 'Сорбент стягивает': 'да', 'монет за неё': '7', 'отнимает жизней': '1' };
+  const PLAIN_BOSS = { ...PLAIN, 'Спрей сдвигает на': '30', антитело: 'держит 0,75 с', 'Сорбент стягивает': 'нет', 'отнимает жизней': '5' };
+
+  /** Сверка портретов: сверяются все свойства, в итог попадают те, которыми существо отличается от обычного (`plain`), и всё, что не сошлось с правилом. */
+  function compare(k, what, got, want, plain) {
     const names = [...new Set([...Object.keys(got), ...Object.keys(want)])];
     const values = {};
     for (const name of names) {
@@ -532,7 +476,7 @@
         if (c.types[kind].regenShare > 0) b.hp = HP / 2;
         return b;
       };
-      compare(k, 'портрет', portrait(k, mk, typeLimits(kind)), typeRule(kind));
+      compare(k, 'портрет', portrait(k, mk, typeLimits(kind)), typeRule(kind), PLAIN);
     });
   }
 
@@ -634,7 +578,7 @@
           b.hp = HP * stage.share;
           return b;
         };
-        compare(k, stage.title, portrait(k, mk, bossLimits(B)), bossRule(B, stage));
+        compare(k, stage.title, portrait(k, mk, bossLimits(B)), bossRule(B, stage), PLAIN_BOSS);
       }
     });
   }

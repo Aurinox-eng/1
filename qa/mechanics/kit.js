@@ -169,9 +169,26 @@
       if (ward !== undefined) b.ward = ward;
       return b;
     },
+    /** Убрать с поля всех бактерий, кроме названных; ответ — кого убрали (новорождённые). */
+    alone(...keep) {
+      const others = kit.s.bacteria.filter((b) => !keep.includes(b));
+      for (const b of others) kit.s.removeBacterium(b);
+      return others;
+    },
     /** Мишень: стоит на месте, прочности хватает на весь опыт. */
     dummy(x, y = 700, opts = {}) {
       return kit.spawn(opts.kind ?? 'coccus', { x, y, hp: 1e7, speed: 0, ...opts });
+    },
+    /** Пустое поле с одной лужей Сиропа: башни, которая её налила, уже нет. */
+    pour() {
+      const s = kit.s;
+      kit.clear();
+      kit.tower('syrup');
+      const bait = kit.dummy(1100);
+      kit.until(() => s.puddles.length > 0, 3);
+      s.removeBacterium(bait);
+      kit.sweep('towers');
+      return s.puddles[0];
     },
     /** Башня точного вида: уровень, модификации, ранг опыта. Стоит в точке (x, y), сразу готова стрелять. */
     tower(id, x = 1000, y = 700, { level = 1, picks = [], rank = 0, aim } = {}) {
@@ -219,18 +236,63 @@
       kit.run(sec);
       return (b.travel - from) / (kit.s.elapsed - t0);
     },
+    /** Самая малая скорость за sec секунд, пикселей в секунду: рывки, прыжки и удары сердца в неё не попадают. */
+    slowest(b, sec) {
+      const s = kit.s;
+      let low = Infinity;
+      let { travel } = b;
+      let at = s.elapsed;
+      kit.run(sec, () => {
+        low = Math.min(low, (b.travel - travel) / (s.elapsed - at));
+        travel = b.travel;
+        at = s.elapsed;
+      });
+      return low;
+    },
+    /**
+     * Повторяющееся состояние по записи кадров `frames` (у каждого — время t): сколько секунд до первого раза (gap), сколько оно держится (sec), как часто начинается (every), сколько было раз (count).
+     * Разы, между которыми меньше `chain` секунд, — одна цепочка; times — сколько их в ней подряд. null — состояния не было.
+     */
+    cycles(frames, on, chain = 0) {
+      const spans = [];
+      let from = null;
+      for (const f of frames) {
+        if (on(f)) from ??= f.t;
+        else if (from !== null) {
+          spans.push({ from, to: f.t });
+          from = null;
+        }
+      }
+      if (spans.length === 0) return null;
+      const chains = [];
+      for (const span of spans) {
+        const last = chains[chains.length - 1];
+        if (last && span.from - last[last.length - 1].to < chain) last.push(span);
+        else chains.push([span]);
+      }
+      const starts = chains.map(([first]) => first.from);
+      return {
+        gap: starts[0] - frames[0].t,
+        sec: spans.reduce((sum, { from: a, to }) => sum + to - a, 0) / spans.length,
+        every: starts.length > 1 ? (starts[starts.length - 1] - starts[0]) / (starts.length - 1) : NaN,
+        count: starts.length,
+        times: chains[0].length,
+      };
+    },
     /**
      * Дальность: бактерия подходит к башне по прямой через её центр; ответ — сколько пикселей от башни до края бактерии, когда башня на неё подействовала
      * (count(b) изменилось; по умолчанию — счётчик выстрелов). edge — какая доля радиуса бактерии засчитывается (у конусов половина).
-     * Берётся место перед срабатыванием: Спрей сдвигает бактерию в тот же миг.
+     * Берётся место перед срабатыванием: Спрей сдвигает бактерию в тот же миг. foe(настройки) ставит бактерию, если нужен не вид `kind`.
      */
-    reach(make, { count = () => kit.s.shots, edge = 1, from = 1000, kind = 'coccus' } = {}) {
+    reach(make, { count = () => kit.s.shots, edge = 1, from = 1000, kind = 'coccus', foe = (opts) => kit.spawn(kind, opts) } = {}) {
+      let body = 0;
       /** Один подход с места start: где был центр бактерии перед срабатыванием. */
       const pass = (start, speed) => {
         if (!Number.isFinite(start)) return NaN;
         kit.clear();
         const t = make();
-        const b = kit.spawn(kind, { x: t.x + start, y: t.y, hp: 1e7, speed });
+        const b = foe({ x: t.x + start, y: t.y, hp: 1e7, speed });
+        body = b.radius;
         const before = count(b);
         let place = NaN;
         kit.run(start / speed, () => {
@@ -242,7 +304,7 @@
       };
       // издалека быстро, у границы медленно: Лампа бьёт раз в 0,1 с, на последнем подходе бактерия делает за это время полпикселя
       const rough = pass(from, 600);
-      return pass(pass(rough + 90, 40) + 8, 5) - h.config.types[kind].radius * edge;
+      return pass(pass(rough + 90, 40) + 8, 5) - body * edge;
     },
     /** Пауза между срабатываниями: среднее по n промежуткам; event — счётчик, after вызывается каждый кадр (убрать лужу, подставить новую цель). */
     pause(event, { n = 3, max = 40, after } = {}) {
