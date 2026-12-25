@@ -832,14 +832,15 @@
     }
   });
 
-  test(section, 'Покупка в древе не ухудшает свою башню', (k) => {
+  test(section, 'Слияние, модификация, ранг и покупка в древе не ухудшают башню', (k) => {
     const SEC = 60;
     const LOOP = 240; // толпа ходит по кругу: от X + LOOP до X − LOOP и снова к началу
     const CROWD = 8;
+    const LESS = 0.95; // шаги паузы и шаги толпы не совпадают: до 5 % — не потеря
     /** Польза башни: сколько урона толпа получает на пиксель своего пути. Рядом стоит Таблетка IV, поэтому видны и задержка, и прибавки соседям. */
-    const worth = (id, level) => {
+    const worth = (id, opts) => {
       k.clear();
-      k.tower(id, X, Y, { level });
+      k.tower(id, X, Y, opts);
       k.tower('pill', X, Y + 90, { level: 4 });
       const crowd = Array.from({ length: CROWD }, (_, i) => k.spawn('splitter', { x: X - LOOP + (i * 2 * LOOP) / CROWD, hp: 1e9, speed: 60, ward: null }));
       const at = crowd.map((b) => b.s);
@@ -853,15 +854,27 @@
       });
       return crowd.reduce((sum, b) => sum + b.maxHp - b.hp, 0) / Math.max(1, path);
     };
-    const levels = [1, 4, 6, 8];
+    const steps = [1, 2, 3, 4, 5, 6, 7, 8];
+    const some = [1, 4, 6, 8];
+    /** Строка: во сколько раз изменилась польза на каждом шаге; меньше LESS — башня стала хуже. */
+    const compare = (what, ratios) => {
+      const text = ratios.map((r) => k.show(r)).join('; ');
+      if (ratios.every((r) => r >= LESS)) k.yes(what, true, text);
+      else k.open(`${what} (стало хуже)`, text);
+    };
     for (const id of Object.keys(c.towers)) {
       if (c.towers[id].targeting === 'income') continue; // доход Пробиотика — раздел «монеты»
       k.start({ level: 15 });
-      const plain = levels.map((level) => worth(id, level));
+      const plain = steps.map((level) => worth(id, { level }));
+      compare(`${tower(id)}: слияние, уровни II–VIII к прошлому`, plain.slice(1).map((w, i) => w / plain[i]));
+      const ranks = steps.map((rank) => worth(id, { level: 4, rank }));
+      compare(`${tower(id)} IV: ранги ★1–★8 к прошлому`, ranks.map((w, i) => w / (i ? ranks[i - 1] : plain[3])));
+      const mods = c.mutations[id].flat().map((m) => m.id);
+      compare(`${tower(id)} IV: ${mods.map(mut).join(', ')} к башне без модификаций`, mods.map((m) => worth(id, { level: 4, picks: [m] }) / plain[3]));
       for (const [node, u] of Object.entries(c.meta.upgrades)) {
         if (u.branch !== id || u.effect === 'price' || u.effect === 'link') continue;
         k.start({ level: 15, tree: { [node]: u.prices.length } });
-        k.open(`${tower(id)}: «${kit.name('upg', node)}», все ${u.prices.length}: польза на уровнях I, IV, VI, VIII ×`, levels.map((level, i) => k.show(worth(id, level) / plain[i])).join('; '));
+        compare(`${tower(id)}: «${kit.name('upg', node)}», куплена вся, на уровнях I, IV, VI, VIII`, some.map((level) => worth(id, { level }) / plain[level - 1]));
       }
     }
   });
