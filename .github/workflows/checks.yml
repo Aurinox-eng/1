@@ -11,6 +11,7 @@ on:
     paths-ignore:
       - 'docs/**'
       - '**.md'
+      - '.github/step-trial.json' # временно: замеры этой ветки игру не меняют
       # публикация сборок веток и Pages на игру не влияют
       - '.github/workflows/preview.yml'
       - '.github/workflows/pages.yml'
