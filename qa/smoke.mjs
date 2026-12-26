@@ -3530,7 +3530,7 @@ async function runWards(browser, baseUrl) {
     check(`${p} вне лужи на бегуне щит (замеров ${dry.length}, со щитом ${(share(dry, true) * 100).toFixed(0)} %), в луже щита нет (замеров ${wet.length}, без щита ${(share(wet, false) * 100).toFixed(0)} %)`, dry.length > 3 && wet.length > 3 && share(dry, true) > 0.8 && share(wet, false) > 0.8);
     check(`${p} Таблетка стреляет по бегуну вхолостую: холостых ${pillOnly.last.signs.blanks}, настоящих ${pillOnly.last.shots}`, pillOnly.last.signs.blanks > 0 && pillOnly.last.shots === 0);
     // Карточка: нажали на бактерию — открылась, крестик — закрылась, выбрали башню — закрылась
-    const game = await openGame(context, baseUrl, `${p} карточка`, { cfg: `${mixCfg({ coccus: 1 })},types.coccus.hp:9999,types.coccus.baseSpeed:40,levels.specs.0.plan.startCoins:1500`, query: '&levelwaves&level=1&towers=all' });
+    const game = await openGame(context, baseUrl, `${p} карточка`, { cfg: `${mixCfg({ coccus: 1 })},types.coccus.hp:9999,types.coccus.speedFactor:0.4,levels.specs.0.plan.startCoins:1500`, query: '&levelwaves&level=1&towers=all' });
     await placeSure(game, 'pill', FREE.a);
     const onPage = (st, x, y) => game.g(st.view.x + st.view.w / 2 + (x - st.camera.cx) * st.camera.zoom, st.view.y + st.view.h / 2 + (y - st.camera.cy) * st.camera.zoom);
     const inView = (st, b) => Math.abs(b.x - st.camera.cx) * st.camera.zoom < st.view.w / 2 - 60 && Math.abs(b.y - st.camera.cy) * st.camera.zoom < st.view.h / 2 - 160;
