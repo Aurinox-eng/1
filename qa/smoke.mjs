@@ -3516,6 +3516,42 @@ async function runWards(browser, baseUrl) {
     // Сироп и Таблетка: лужа ложится и под незамедленного бегуна (Сироп не трогаем), в луже Таблетка его бьёт
     const both = await run('Сироп и Таблетка', { runner: 1 }, [['syrup', FREE.a], ['pill', FREE.b]]);
     const puddled = both.samples.some((st) => st.puddles.length > 0 && st.bacteria.some((b) => b.kind === 'runner' && !b.slowed));
+    // Знаки (решение владельца <дата>): вне лужи на бегуне щит, Таблетка стреляет вхолостую; в луже щита нет
+    const late = (st, prev) => prev && st.elapsed - prev.elapsed < 0.5;
+    const steady = both.samples.flatMap((st, i) => {
+      const prev = both.samples[i - 1];
+      const b = st.bacteria.find((x) => x.kind === 'runner');
+      const was = prev?.bacteria.find((x) => x.id === b?.id);
+      return b && was && late(st, prev) && b.slowed === was.slowed ? [b] : [];
+    });
+    const dry = steady.filter((b) => !b.slowed);
+    const wet = steady.filter((b) => b.slowed);
+    const share = (list, on) => (list.length ? list.filter((b) => b.ward === on).length / list.length : 0);
+    check(`${p} вне лужи на бегуне щит (замеров ${dry.length}, со щитом ${(share(dry, true) * 100).toFixed(0)} %), в луже щита нет (замеров ${wet.length}, без щита ${(share(wet, false) * 100).toFixed(0)} %)`, dry.length > 3 && wet.length > 3 && share(dry, true) > 0.8 && share(wet, false) > 0.8);
+    check(`${p} Таблетка стреляет по бегуну вхолостую: холостых ${pillOnly.last.signs.blanks}, настоящих ${pillOnly.last.shots}`, pillOnly.last.signs.blanks > 0 && pillOnly.last.shots === 0);
+    // Карточка: нажали на бактерию — открылась, крестик — закрылась, выбрали башню — закрылась
+    const game = await openGame(context, baseUrl, `${p} карточка`, { cfg: `${mixCfg({ coccus: 1 })},types.coccus.hp:9999,types.coccus.baseSpeed:40,levels.specs.0.plan.startCoins:1500`, query: '&levelwaves&level=1&towers=all' });
+    await placeSure(game, 'pill', FREE.a);
+    const onPage = (st, x, y) => game.g(st.view.x + st.view.w / 2 + (x - st.camera.cx) * st.camera.zoom, st.view.y + st.view.h / 2 + (y - st.camera.cy) * st.camera.zoom);
+    const inView = (st, b) => Math.abs(b.x - st.camera.cx) * st.camera.zoom < st.view.w / 2 - 60 && Math.abs(b.y - st.camera.cy) * st.camera.zoom < st.view.h / 2 - 160;
+    const pickBug = async () => {
+      const st = await waitFor(game.page, (x) => x.bacteria.some((b) => inView(x, b)), 60000, 'бактерия на экране');
+      const b = st.bacteria.find((x) => inView(st, x));
+      await game.input.tap(onPage(st, b.x, b.y));
+      await settle();
+      return (await game.state()).signs;
+    };
+    const before = (await game.state()).signs.card;
+    const opened = await pickBug();
+    if (opened.close) await game.input.tap(game.g(opened.close.x, opened.close.y));
+    await settle();
+    const closed = (await game.state()).signs.card;
+    const again = await pickBug();
+    await game.tapCell(FREE.a[0], FREE.a[1]);
+    const chosen = await game.state();
+    await shot(game.page, 'bug-card');
+    await game.page.close();
+    check(`${p} карточка бактерии: сама не открыта (${before}), по нажатию «${opened.card}», после крестика ${closed}, снова «${again.card}», при выборе башни ${chosen.signs.card}`, before === null && opened.card === 'coccus' && closed === null && again.card === 'coccus' && chosen.signs.card === null && chosen.selectedTower !== null);
     check(`${p} Сироп кладёт лужу под незамедленного бегуна (${puddled}); в луже Таблетка стреляет (выстрелов ${both.last.shots}) и ранит бегуна (мин. доля HP ${minHp(both).toFixed(2)})`, both.seen && puddled && both.last.shots > 0 && minHp(both) < 1 - 1e-6, `лужа до замедления ${puddled}, выстрелов ${both.last.shots}, мин. доля ${minHp(both).toFixed(2)}`);
   } finally {
     GRAPH = saved.graph;

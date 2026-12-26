@@ -48,6 +48,11 @@ export class BugCard {
     return this.shown;
   }
 
+  /** Крестик на экране (для проверок). */
+  get closeAt(): { x: number; y: number } | null {
+    return this.shown ? { x: this.close.x, y: this.close.y } : null;
+  }
+
   coversPoint(x: number, y: number): boolean {
     return this.shown && Math.abs(x - this.close.x) <= HIT / 2 && Math.abs(y - this.close.y) <= HIT / 2;
   }

@@ -172,6 +172,11 @@ export class BugSigns {
     this.layer.add(image);
   }
 
+  /** Виден ли щит. */
+  get shielded(): boolean {
+    return this.up;
+  }
+
   /** Бактерия выбрана нажатием. */
   pick(image: Phaser.GameObjects.Image | null): void {
     if (this.call && image) this.call.left = 0;

@@ -1228,6 +1228,11 @@ export class Bacterium {
     return this.look ? this.look.edge(angle, this.shape.rotation) * this.shape.scaleX * (this.boss ? 0.74 : 1) : this.radius;
   }
 
+  /** Виден ли на бактерии щит «сейчас не ранить». */
+  get wardShown(): boolean {
+    return this.signs?.shielded ?? false;
+  }
+
   /** Удар впервые не прошёл: золотые кольца приглашают нажать на бактерию (без слов). */
   invite(): void {
     this.signs?.invite(ringImage(this.scene, 0, 0, this.radius + 6, 5, COLORS.gold, 1));

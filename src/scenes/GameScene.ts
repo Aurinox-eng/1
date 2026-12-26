@@ -295,6 +295,7 @@ export class GameScene extends Phaser.Scene {
   private readonly told = new Set<string>();
   /** Холостые выстрелы по неуязвимым: только рисунок. */
   private blanks: BlankShot[] = [];
+  private blanksMade = 0;
   /** Капли сиропа в полёте к дорожке, лужи на дорожках и очереди луча «Шприца». */
   private groundShots: GroundShot[] = [];
   private puddles: Puddle[] = [];
@@ -584,6 +585,7 @@ export class GameScene extends Phaser.Scene {
     this.towers = [];
     this.projectiles = [];
     this.blanks = [];
+    this.blanksMade = 0;
     this.groundShots = [];
     this.puddles = [];
     this.clouds = [];
@@ -1592,6 +1594,7 @@ export class GameScene extends Phaser.Scene {
       this.inviteOnce(target);
       return true;
     }));
+    this.blanksMade++;
     sfx.shoot(tower.id);
     tower.kick();
   }

@@ -199,6 +199,8 @@ export interface DebugSnapshot {
   filmsCleared: number;
   /** Сколько выстрелов сделано башнями. */
   shots: number;
+  /** Знаки над бактериями: сколько было холостых выстрелов, чья карточка открыта и где её крестик. */
+  signs: { blanks: number; card: string | null; close: { x: number; y: number } | null };
   /** Скорость игры, выбранная игроком кнопкой (1, 2, 3). */
   speed: number;
   elapsed: number;
@@ -402,6 +404,8 @@ export interface DebugSnapshot {
     poisonLeft: number;
     hits: number;
     absorbed: number;
+    /** Виден ли щит «сейчас не ранить». */
+    ward: boolean;
     leaps: number;
     /** Доля прочности, закрашенная на полоске под телом; null — полоски нет (бактерия цела). */
     bar: number | null;
