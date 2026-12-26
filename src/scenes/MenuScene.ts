@@ -8,6 +8,7 @@ import { loadMenuArt, lookKey } from '../look/files';
 import { TITLE_FONT, UI_FONT } from '../look/fonts';
 import { softDot } from '../look/glow';
 import { loadingPill } from '../look/loading';
+import { drawMissingArt } from '../look/menuSpare';
 import { MenuStage, SUN } from '../look/menuStage';
 import { attemptLog, dnaAtCap, hasProgress, metaDna, resetProgress } from '../meta';
 import { music } from '../music';
@@ -49,6 +50,7 @@ export class MenuScene extends Phaser.Scene {
     // музыка меню (план звука 4 декабря 2026, п. 2)
     music.play('menu');
     music.duck(false);
+    const spare = drawMissingArt(this);
     this.stage = new MenuStage(this);
     // на пределе счёта ДНК — серый, без текста (сообщение 2 от 28 октября 2026, п. 3)
     const balance = this.add.text(SUN.x, DNA_Y, t('dnaBalance', { n: metaDna() }), { fontFamily: UI_FONT, fontSize: '24px', fontStyle: '700', color: dnaAtCap() ? TEXT_COLORS.dim : '#ffd58a', resolution: 2 }).setOrigin(0.5);
@@ -85,7 +87,7 @@ export class MenuScene extends Phaser.Scene {
     const copyright = this.add.text(W / 2, FOOT_Y, t('copyright'), { fontFamily: UI_FONT, fontSize: `${MIN_FONT}px`, fontStyle: '600', color: '#8b97b8', resolution: 2 }).setOrigin(0.5);
     setScreenInfo(() =>
       this.scene.isActive()
-        ? { scene: 'menu', buttons: { play, upgrades, almanac, settings: settingsBtn, ...(reset ? { reset } : {}), ...(copyAll ? { copyAll } : {}), ...(dialog ? { resetYes: dialog.yes, resetNo: dialog.no } : {}), ...(settingsWin ? settingsWin.buttons() : {}) }, texts: [t('gameTitle'), balance.text, ...(dialog ? dialog.texts : []), ...(settingsWin ? settingsWin.info().texts : [])], labels: { copyright: { x: copyright.x, y: copyright.y, w: copyright.width, h: copyright.height }, ...(dialog ? { resetPlate: dialog.plate } : {}) } }
+        ? { scene: 'menu', buttons: { play, upgrades, almanac, settings: settingsBtn, ...(reset ? { reset } : {}), ...(copyAll ? { copyAll } : {}), ...(dialog ? { resetYes: dialog.yes, resetNo: dialog.no } : {}), ...(settingsWin ? settingsWin.buttons() : {}) }, texts: [t('gameTitle'), balance.text, ...(dialog ? dialog.texts : []), ...(settingsWin ? settingsWin.info().texts : [])], labels: { copyright: { x: copyright.x, y: copyright.y, w: copyright.width, h: copyright.height }, ...(dialog ? { resetPlate: dialog.plate } : {}) }, spare }
         : null,
     );
   }

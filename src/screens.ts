@@ -45,6 +45,8 @@ export interface ScreenInfo {
   card?: LevelCardInfo;
   /** Надписи без нажатия (например, строка об авторском праве в меню): центр и размер на экране игры. */
   labels?: Record<string, Rect>;
+  /** Заставка: картинки, которые не открылись и нарисованы кодом (`src/look/menuSpare.ts`). */
+  spare?: string[];
   /** Альманах, вкладка «Бактерии»: строка над списком и башни рядов «Боится» и «Не боится» (`all` — слова «все остальные»). */
   hint?: string;
   marks?: Record<string, { good: string[]; bad: string[] | 'all' }>;
