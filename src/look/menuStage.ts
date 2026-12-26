@@ -13,7 +13,7 @@ const { width: W, height: H } = CONFIG.screen;
 /** Солнце, которое закрыла бактерия: середина кадра. */
 export const SUN = { x: W / 2, y: 374 };
 /** Ширина картинки бактерии на экране и радиус её тела. */
-const TITAN = { w: 1016, body: 176 };
+export const TITAN = { w: 1016, body: 176 };
 /** Ширина картинки неба (с запасом: она сдвигается за указателем) и картинок лучей. */
 const SKY_W = W * 1.06;
 const RAYS_W = 1200;
@@ -29,7 +29,7 @@ const LOGO = {
 const DEPTH = { sky: 5, sun: 9, far: 13, titan: 17, near: 34, front: 62, logo: 6 };
 
 /** Капсула эскадры: место середины, ширина картинки, нос (доли ширины от середины), угол полёта, глубина. */
-interface Ship {
+export interface Ship {
   art: string;
   x: number;
   y: number;
@@ -38,7 +38,7 @@ interface Ship {
   angle: number;
   depth: number;
 }
-const SHIPS: Ship[] = [
+export const SHIPS: Ship[] = [
   { art: 'cap-c', x: 372, y: 520, w: 150, nose: [0.367, -0.137], angle: -0.5, depth: 24 },
   { art: 'cap-b', x: 162, y: 246, w: 226, nose: [0.417, -0.02], angle: 0.1, depth: 30 },
   { art: 'cap-a', x: 176, y: 462, w: 322, nose: [0.375, -0.158], angle: -0.34, depth: 40 },

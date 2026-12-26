@@ -96,6 +96,7 @@
  *                          вкладка Б засчитывает её попытку, вернувшаяся вкладка А забирает отметку «засчитано», при «В меню» ДНК в сумме — как без прерывания, попытка не прибавляется, строка итога одна
  *   step-dps              шаг игры и скорость (15 октября 2026): слитая Таблетка стреляет одинаково часто на ×1 и ×5 (расхождение не больше 1 %), скорострельность близка к 1000 / пауза
  *   menu-flow              главное меню и выбор уровня (этап 5, шаг 3; компьютер ru, телефон en): игра открывается на меню (`?qa&menu`), «Играть» → 10 карточек (уровень 1 открыт, остальные закрыты), стрелка «›» → уровни 11–12 и обратно, тап по закрытой ничего не делает, по открытой — партия, пауза → «В меню», «Улучшения» из меню и возврат
+ *   menu-spare             запасной вид заставки: WebP не открывается (Safari до 14-й версии, плохая связь), картинки рисует код; все сразу (компьютер ru, телефон en) и одна бактерия
  *   levels-lock            открытие уровней по звёздам (`&stars=`), экран конца уровня: «Следующий уровень» после победы (не на последнем уровне), «В меню», тап по «Следующий уровень» открывает уровень 2
  *   dna-cap                предел счёта ДНК (решение владельца 28 октября 2026, сообщение 2, п. 3, вариант Г): счёт не больше стоимости ещё не купленных узлов открытых колец и узлов башен;
  *                          начисление до предела и стоп, на пределе счёт серый; после сброса сети и после открытия кольца (победа на уровне 2) предел растёт
@@ -183,7 +184,7 @@ if (['stage-1', 'stage-1b', 'stage-1b-qa', 'td-1-mockup', 'tmp'].includes(tag)) 
   process.exit(2);
 }
 
-const SCENARIOS = ['desktop-ru', 'phone-ru', 'desktop-en', 'phone-en', 'rules', 'graph', 'combat', 'dash', 'split', 'spore', 'armored', 'intro', 'lose-ru', 'lose-en', 'win-ru', 'win-en', 'towers', 'card', 'merge', 'mutations', 'sell', 'special', 'danger', 'rotate', 'production', 'fullgame', 'locked', 'strip', 'almanac', 'almanac-pause', 'damage-numbers', 'sell-gap', 'restart-button', 'deflation', 'camera-fit', 'colors', 'meta-save', 'meta-dna', 'meta-shop', 'meta-effects', 'tree-effects', 'tree-shop', 'tree-result', 'level-waves', 'progress-save', 'stars', 'menu-flow', 'menu-reset', 'levels-lock', 'step-dps', 'sound', 'sound-events', 'sdk', 'sdk-ads', 'sdk-cloud', 'lose-line', 'attempt-line', 'toast-queue', 'toast-boss', 'keys', 'settings', 'fonts', 'shake', 'bosses', 'level2', 'wards', 'spots', 'spiral-cap', 'marks', 'menu-exit', 'resume-tap', 'two-tabs', 'treemock', 'faces', 'real-game', 'dna-cap', 'xp', 'names', 'ranks', ...Object.keys(MECHANICS).map((section) => `mech-${section}`)]
+const SCENARIOS = ['desktop-ru', 'phone-ru', 'desktop-en', 'phone-en', 'rules', 'graph', 'combat', 'dash', 'split', 'spore', 'armored', 'intro', 'lose-ru', 'lose-en', 'win-ru', 'win-en', 'towers', 'card', 'merge', 'mutations', 'sell', 'special', 'danger', 'rotate', 'production', 'fullgame', 'locked', 'strip', 'almanac', 'almanac-pause', 'damage-numbers', 'sell-gap', 'restart-button', 'deflation', 'camera-fit', 'colors', 'meta-save', 'meta-dna', 'meta-shop', 'meta-effects', 'tree-effects', 'tree-shop', 'tree-result', 'level-waves', 'progress-save', 'stars', 'menu-flow', 'menu-spare', 'menu-reset', 'levels-lock', 'step-dps', 'sound', 'sound-events', 'sdk', 'sdk-ads', 'sdk-cloud', 'lose-line', 'attempt-line', 'toast-queue', 'toast-boss', 'keys', 'settings', 'fonts', 'shake', 'bosses', 'level2', 'wards', 'spots', 'spiral-cap', 'marks', 'menu-exit', 'resume-tap', 'two-tabs', 'treemock', 'faces', 'real-game', 'dna-cap', 'xp', 'names', 'ranks', ...Object.keys(MECHANICS).map((section) => `mech-${section}`)]
 const only = args.only === undefined ? null : String(args.only);
 if (only !== null && !SCENARIOS.includes(only)) {
   console.error(`Неизвестный сценарий --only=${only}. Есть: ${SCENARIOS.join(', ')}`);
@@ -11860,6 +11861,7 @@ async function runMenuFlow(browser, baseUrl) {
     let u = await app.ui();
     check(`${p} игра открывается на главном меню: название «${TITLES[lang]}», кнопки «Играть» и «Улучшения» внутри экрана и не налезают друг на друга`, u.texts[0] === TITLES[lang] && insideScreen(u.buttons.play) && insideScreen(u.buttons.upgrades) && !overlaps(u.buttons.play, u.buttons.upgrades), JSON.stringify(u));
     const cr = u.labels && u.labels.copyright;
+    check(`${p} все картинки заставки открылись, запасных рисунков нет`, Array.isArray(u.spare) && u.spare.length === 0, JSON.stringify(u.spare));
     check(`${p} строка «© 2026 Aurinox» внизу меню (одинаковая на русском и английском), внутри экрана и не перекрывает кнопки`, !!cr && readI18n('copyright')[li] === '© 2026 Aurinox' && insideScreen(cr) && !overlaps(cr, u.buttons.play) && !overlaps(cr, u.buttons.upgrades) && !overlaps(cr, u.buttons.almanac), JSON.stringify({ cr, buttons: u.buttons }));
     // «Настройки» (этап 8, на месте прежней кнопки «Звук»): окно поверх меню, «−» убавляет громкость на шаг, «Закрыть» возвращает меню
     check(`${p} кнопка «Настройки» в углу меню внутри экрана и не налезает на другие кнопки`, !!u.buttons.settings && insideScreen(u.buttons.settings) && !overlaps(u.buttons.settings, u.buttons.play) && !overlaps(u.buttons.settings, u.buttons.upgrades) && !overlaps(u.buttons.settings, u.buttons.almanac), JSON.stringify(u.buttons));
@@ -13648,6 +13650,39 @@ async function runAlmanacPause(browser, baseUrl) {
 }
 
 /**
+ * Запасной вид заставки (src/look/menuSpare.ts): Safari до 14-й версии не открывает WebP, а при плохой связи файл не приходит. Сервер отдаёт на месте картинок непонятное содержимое:
+ * ответ есть, картинка не открывается. Каждую такую картинку должен нарисовать код (иначе движок покажет зелёную рамку), части одной вещи заменяются вместе, меню работает.
+ */
+async function runMenuSpare(browser, baseUrl) {
+  const files = fs.readdirSync(path.join(ROOT, 'src', 'look', 'menu')).map((file) => path.parse(file).name);
+  for (const [deviceKey, lang, broken] of [['desktop', 'ru', 'все'], ['phone', 'en', 'все'], ['desktop', 'en', 'titan']]) {
+    const device = VIEWPORTS[deviceKey];
+    const one = broken !== 'все';
+    const p = `[запасной вид заставки, ${device.label}, ${lang}, ${one ? `не открылась ${broken}` : 'не открылось ничего'}]`;
+    const context = await newDeviceContext(browser, device, lang);
+    // имя файла в сборке — имя картинки, черта и хеш
+    const lost = (url) => url.pathname.endsWith('.webp') && (!one || new RegExp(`/${broken}-(?!glow|halo)`).test(url.pathname));
+    await context.route(lost, (route) => route.fulfill({ status: 200, contentType: 'image/webp', body: 'это не картинка' }));
+    const before = consoleProblems.length;
+    const app = await openMenu(context, baseUrl, p, { isTouch: device.hasTouch });
+    let u = await app.ui();
+    const want = files.filter((name) => (one ? name.startsWith(broken) : !name.startsWith('logo-') || name.startsWith(`logo-${lang}-`)));
+    const drawn = u.spare ?? [];
+    check(`${p} кодом нарисованы ровно те картинки, которых не хватает: ${want.length} из ${files.length} файлов`, [...drawn].sort().join() === [...want].sort().join(), JSON.stringify({ drawn, want }));
+    await sleep(2500);
+    await shot(app.page, `menu-spare-${deviceKey}-${lang}-${one ? broken : 'all'}`);
+    await app.tapRect(u.buttons.play);
+    u = await app.waitUi('levels', 'выбор уровня из запасной заставки');
+    check(`${p} «Играть» открывает выбор уровня`, !!u.buttons.play, JSON.stringify(Object.keys(u.buttons)));
+    // о каждой картинке, которую не удалось открыть, движок пишет в консоль: здесь так и задумано, остальные сообщения остаются ошибками
+    const said = consoleProblems.splice(before);
+    consoleProblems.push(...said.filter((line) => !/Failed to process file/.test(line)));
+    check(`${p} движок сообщил о картинках, которые не открылись`, said.length > 0, `${said.length} сообщений`);
+    await context.close();
+  }
+}
+
+/**
  * «Сбросить прогресс» в главном меню (решение владельца): кнопка слева вверху, тап открывает окно подтверждения («Да, сбросить» и «Отмена»); «Отмена» ничего не меняет;
  * «Да, сбросить» обнуляет сохранение (очки ДНК, уровни, звёзды, подсказки), звук и скорость остаются; нижние кнопки меню под окном не нажимаются.
  */
@@ -13929,6 +13964,7 @@ try {
   if (wants('faces')) await safe('[лист без лиц]', () => runFaces(browser, qaServer.url));
   if (wants('damage-numbers')) await safe('[числа урона]', () => runDamageNumbers(browser, qaServer.url));
   if (wants('sell-gap')) await safe('[зазор Слить и Продать]', () => runSellGap(browser, qaServer.url));
+  if (wants('menu-spare')) await safe('[запасной вид заставки]', () => runMenuSpare(browser, qaServer.url));
   if (wants('menu-reset')) await safe('[сброс прогресса]', () => runMenuReset(browser, qaServer.url));
   if (wants('levels-lock')) await safe('[открытие уровней и конец уровня]', () => runLevelsLock(browser, qaServer.url));
   if (wants('sound')) await safe('[звук]', () => runSound(browser, qaServer.url));
