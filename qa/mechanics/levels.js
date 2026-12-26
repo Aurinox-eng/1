@@ -650,11 +650,10 @@
 
   // ---------------------------------------------------------------- волны
 
-  /** Во сколько раз прочность волны n больше начальной: до 8-й волны ×1, до 30-й степень 1,75, дальше ровно с номером волны, в последних волнах ещё круче, если у уровня есть `hpFinalFrom`. */
+  /** Во сколько раз прочность волны n больше начальной: до 8-й волны ×1, до 30-й степень 1,75, дальше ровно с номером волны. */
   const growth = (p, n) => {
     const early = (w) => (w <= p.hpFlatUntil ? 1 : (w / p.hpFlatUntil) ** p.hpExp);
-    const final = p.hpFinalFrom && n > p.hpFinalFrom ? (n / p.hpFinalFrom) ** p.hpFinalExp : 1;
-    return final * (n <= p.hpLateFrom ? early(n) : early(p.hpLateFrom) * (n / p.hpLateFrom) ** p.hpLateExp);
+    return n <= p.hpLateFrom ? early(n) : early(p.hpLateFrom) * (n / p.hpLateFrom) ** p.hpLateExp;
   };
 
   test(WAVES, 'Состав, длина и монеты каждой волны', (k) => {

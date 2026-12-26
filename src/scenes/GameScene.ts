@@ -1222,8 +1222,7 @@ export class GameScene extends Phaser.Scene {
       const n = this.waveIdx;
       const grow = (w: number) => (w <= plan.hpFlatUntil ? 1 : Math.pow(w / plan.hpFlatUntil, plan.hpExp));
       const late = plan.hpLateFrom;
-      const final = plan.hpFinalFrom !== undefined && n > plan.hpFinalFrom ? Math.pow(n / plan.hpFinalFrom, plan.hpFinalExp ?? 0) : 1;
-      return plan.hpScale * final * (late !== undefined && plan.hpLateExp !== undefined && n > late ? grow(late) * Math.pow(n / late, plan.hpLateExp) : grow(n));
+      return plan.hpScale * (late !== undefined && plan.hpLateExp !== undefined && n > late ? grow(late) * Math.pow(n / late, plan.hpLateExp) : grow(n));
     }
     const { perWave, fromWave, latePerWave, lateFromWave } = this.params.growth;
     return CONFIG.waves.hpScale * this.params.hpFactor * (1 + perWave * Math.max(0, this.waveIdx - fromWave) + latePerWave * Math.max(0, this.waveIdx - lateFromWave));
