@@ -103,6 +103,12 @@ const hitNum = (x: number): string => num(x < 1 ? Math.round(x * 100) / 100 : Ma
 const RESIST_COLOR = 0x9aa6bd;
 /** Сколько холостых выстрелов летит разом. */
 const BLANK_MAX = 40;
+/**
+ * Карточка бактерии в образце (временно, до решения владельца): по нажатию; `?card=sama` — всплывает сама при первой встрече
+ * и через CARD_SEC секунд уходит; `?card=net` — карточки нет, только знаки.
+ */
+const CARD_MODE = new URLSearchParams(window.location.search).get('card');
+const CARD_SEC = 7;
 /** Плёнок на поле не больше (старые исчезают раньше): защита кадра при толпе Плёнок, на баланс не влияет — плёнки лежат на пути толпы с перекрытием. */
 const FILM_MAX = 40;
 /** Какие башни бьют налёт (глава 2): снаряд, снайпер, яд, взрыв, луч и свет; лужа, аура, Холод и Пластырь — нет. */
@@ -281,8 +287,12 @@ export class GameScene extends Phaser.Scene {
   /** Карточка бактерии, на которую нажали, и сама бактерия. */
   private bugCard: BugCard | null = null;
   private picked: Bacterium | null = null;
-  /** Виды и боссы, которые уже приглашали нажать или на которых нажали. */
-  private readonly known = new Set<string>();
+  /** Виды и боссы, которые в этом бою уже приглашали нажать, и те, на которых игрок уже нажимал (до закрытия страницы). */
+  private readonly called = new Set<string>();
+  private static readonly tapped = new Set<string>();
+  /** Карточка всплыла сама: сколько секунд ей ещё быть на экране и о ком она уже рассказала в этом бою. */
+  private cardLeft = 0;
+  private readonly told = new Set<string>();
   /** Холостые выстрелы по неуязвимым: только рисунок. */
   private blanks: BlankShot[] = [];
   /** Капли сиропа в полёте к дорожке, лужи на дорожках и очереди луча «Шприца». */
@@ -781,9 +791,11 @@ export class GameScene extends Phaser.Scene {
       onRotate: (dir) => this.rotateSelected(dir),
       onCardClose: () => this.deselectTower(),
     });
-    this.bugCard = this.stage ? new BugCard(this, VIEW.y + VIEW.h - 4, 104, () => this.dropBug()) : null;
+    this.bugCard = this.stage && CARD_MODE !== 'net' ? new BugCard(this, VIEW.y + VIEW.h - 4, 104, () => this.dropBug()) : null;
     this.picked = null;
-    this.known.clear();
+    this.cardLeft = 0;
+    this.called.clear();
+    this.told.clear();
     this.bindKeys();
     this.panel.init(this.maxLives());
     this.panel.setSpeed(this.userSpeed);
@@ -968,6 +980,7 @@ export class GameScene extends Phaser.Scene {
     this.updateDrips(dt);
     this.updateProjectiles(dt);
     this.updateBlanks(dt);
+    if (this.cardLeft > 0 && (this.cardLeft -= dt / Math.max(1, this.userSpeed)) <= 0) this.dropBug();
     this.updateGroundShots(dt);
     this.updateBursts(dt);
     this.updateChains(dt);
@@ -1344,6 +1357,7 @@ export class GameScene extends Phaser.Scene {
     if (born.pickMode === 'spawn') born.routeTowers = this.towerReach();
     this.bacteria.push(born);
     this.spawned++;
+    this.tellOnce(born);
     if (QA_MODE) qaLog(this, 'spawn', { id: born.id, kind, edge: edge.id, boss: item.boss ?? null });
     if (item.boss) {
       // босс — не новый вид: в Альманахе открывается его запись (строка о нём — перед волной)
@@ -1585,8 +1599,8 @@ export class GameScene extends Phaser.Scene {
   /** Первый отскок от каждого вида за бой: кольца вокруг бактерии приглашают нажать на неё; кого уже нажимали, тот не зовёт. */
   private inviteOnce(bug: Bacterium): void {
     const id = bug.bossId ?? bug.kind;
-    if (this.known.has(id)) return;
-    this.known.add(id);
+    if (!this.bugCard || this.called.has(id) || GameScene.tapped.has(id)) return;
+    this.called.add(id);
     bug.invite();
   }
 
@@ -3136,6 +3150,7 @@ export class GameScene extends Phaser.Scene {
     }
     const bug = own || this.selected ? null : this.bugAt(world.x, world.y);
     if (bug) {
+      GameScene.tapped.add(bug.bossId ?? bug.kind);
       this.pickBug(bug);
       return;
     }
@@ -3184,7 +3199,6 @@ export class GameScene extends Phaser.Scene {
     this.dropBug();
     if (this.selectedTower) this.deselectTower();
     this.picked = bug;
-    this.known.add(bug.bossId ?? bug.kind);
     bug.setPicked(true);
     this.bugCard?.show({ id: bug.bossId ?? bug.kind, ...battleEntry(bug.kind, bug.bossId) });
     sfx.select();
@@ -3193,7 +3207,17 @@ export class GameScene extends Phaser.Scene {
   private dropBug(): void {
     if (this.picked && this.picked.hp > 0) this.picked.setPicked(false);
     this.picked = null;
+    this.cardLeft = 0;
     this.bugCard?.hide();
+  }
+
+  /** `?card=sama`: вид, которого в этом бою ещё не было, сам показывает карточку, если игрок сейчас не строит и башня не выбрана. */
+  private tellOnce(bug: Bacterium): void {
+    const id = bug.bossId ?? bug.kind;
+    if (CARD_MODE !== 'sama' || this.told.has(id) || this.selected || this.selectedTower) return;
+    this.told.add(id);
+    this.pickBug(bug);
+    this.cardLeft = CARD_SEC;
   }
 
   // ---------------------------------------------------------------- выбор башни, слияние, мутации, продажа
@@ -3201,6 +3225,7 @@ export class GameScene extends Phaser.Scene {
   /** Выбрать поставленную башню: золотое кольцо, карточка в панели; выбор башни для постройки на панели снимается. */
   private selectTower(tower: Tower): void {
     if (this.selected) this.clearPick();
+    this.dropBug();
     if (this.selectedTower && this.selectedTower !== tower) this.selectedTower.setSelected(false);
     this.cancelMerge(false);
     this.selectedTower = tower;
@@ -3985,6 +4010,7 @@ export class GameScene extends Phaser.Scene {
     this.bursts = [];
     this.chains = [];
     this.deselectTower();
+    this.dropBug();
     // Какая башня стояла на поле больше всех — на экране «Улучшения» её ветка получает метку «рекомендуем»
     const built: Record<string, number> = {};
     for (const tower of this.towers) built[tower.id] = (built[tower.id] ?? 0) + 2 ** (tower.level - 1);
