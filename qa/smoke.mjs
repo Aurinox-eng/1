@@ -4214,7 +4214,12 @@ async function runSplit(browser, baseUrl) {
   const seenC = new Set();
   const pairs = [];
   const singles = []; // делящаяся погибла у самого организма: второй кокк «впереди» оказался за красной линией и сразу дошёл до организма
-  let prevC = await game.state();
+  // Башни ставятся тапами по одной, и на медленном сервере первые делящиеся гибнут раньше, чем начался опрос (26 декабря 2026: до пяти распадов).
+  // Их половинок опрос не видел, поэтому счёт идёт от этого снимка: состояние и журнал убийств берутся в одном кадре
+  const startC = await game.page.evaluate(() => ({ state: window.__pvb.getState(), killed: window.__pvb.getEvents(0).filter((e) => e.type === 'kill').map((e) => e.id) }));
+  const earlyKilled = new Set(startC.killed);
+  for (const b of startC.state.bacteria) seenC.add(b.id);
+  let prevC = startC.state;
   const endC = await pollUntil(game, (x) => {
     if (x.splits > prevC.splits) {
       const kids = x.bacteria.filter((b) => !seenC.has(b.id) && b.kind === 'coccus').sort((a, b) => a.id - b.id);
@@ -4238,7 +4243,9 @@ async function runSplit(browser, baseUrl) {
   const diverged = pairs.filter((q) => q.along === null && q.fork);
   const unexplained = pairs.filter((q) => q.along === null && !q.fork);
   const crossed = measured.filter((q) => q.crossed).length;
-  const splitNeed = Math.max(SPLIT_MIN_MEASURED, Math.ceil(endC.splits * SPLIT_MIN_SHARE));
+  const early = startC.state.splits;
+  const counted = endC.splits - early;
+  const splitNeed = Math.max(SPLIT_MIN_MEASURED, Math.ceil(counted * SPLIT_MIN_SHARE));
   const splitEnough = pairs.length >= 20 && measured.length >= splitNeed;
   const badAlong = measured.filter((q) => Math.abs(q.along - gap) > 8);
   const edgeOf = (q) => `#${q.k1.id}: ${q.k1.edge} → #${q.k2.id}: ${q.k2.edge}`;
@@ -4253,10 +4260,10 @@ async function runSplit(browser, baseUrl) {
   check(`${p} регрессия: если делящаяся погибла у самого организма (ближе ${gap} px до красной линии), второй кокк сразу доходит до организма — таких распадов ${singles.length}, у всех первый кокк правее линии не дальше x = ${orgLimit}`, singles.every((k) => k.x <= orgLimit || lostTwin(k)), singles.map((k) => `${Math.round(k.x)}${k.x > orgLimit ? (lostTwin(k) ? ' (пара: второй убит в тот же кадр)' : ' (второго никто не убил)') : ''}`).join(','));
   // Игра считает несколько шагов в одном кадре, а опрос видит только состояние между кадрами: если оба кокка распада убиты в тот же кадр, где появились, опрос их не застаёт.
   // Такой распад неоднозначный (не оценивается), но он должен подтверждаться журналом игры: убитые кокки, которых опрос не видел, покрывают недостающие распады (по два на распад)
-  const missing = endC.splits - pairs.length - singles.length;
-  const unseenKilled = killEvents.filter((e) => e.kind === 'coccus' && !seenC.has(e.id)).map((e) => e.id);
+  const missing = counted - pairs.length - singles.length;
+  const unseenKilled = killEvents.filter((e) => e.kind === 'coccus' && !seenC.has(e.id) && !earlyKilled.has(e.id)).map((e) => e.id);
   const missingExplained = missing >= 0 && unseenKilled.length >= 2 * missing;
-  check(`${p} регрессия: каждый распад учтён (${pairs.length} пар + ${singles.length} у организма + ${Math.max(missing, 0)} не застигнутых опросом = ${endC.splits} распадов), не застигнутые подтверждены журналом убийств, партия окончена победой`, endC.state === 'won' && missingExplained && pairs.length + singles.length >= Math.max(20, splitNeed), `состояние ${endC.state}, распадов ${endC.splits}, не застигнуто ${missing}, убитых кокков, которых опрос не видел, ${unseenKilled.length} (${unseenKilled.join(',') || '—'}), убито делящихся не больше ${endC.spawned}`);
+  check(`${p} регрессия: каждый распад учтён (${pairs.length} пар + ${singles.length} у организма + ${Math.max(missing, 0)} не застигнутых опросом + ${early} до начала опроса = ${endC.splits} распадов), не застигнутые подтверждены журналом убийств, партия окончена победой`, endC.state === 'won' && missingExplained && pairs.length + singles.length >= Math.max(20, splitNeed), `состояние ${endC.state}, распадов ${endC.splits}, не застигнуто ${missing}, убитых кокков, которых опрос не видел, ${unseenKilled.length} (${unseenKilled.join(',') || '—'}), убито делящихся не больше ${endC.spawned}`);
   const countC = 2; // в части C детей два (подмена splitCount)
   check(`${p} учёт при распадах у организма: убитые + дошедшие = вышедшие + ${countC}·распады (${endC.kills} + ${endC.leaked} = ${endC.spawned} + ${countC}·${endC.splits})`, endC.kills + endC.leaked === endC.spawned + countC * endC.splits, `убито ${endC.kills}, дошло ${endC.leaked}, вышло ${endC.spawned}, распадов ${endC.splits}, лишних ${endC.kills + endC.leaked - endC.spawned - countC * endC.splits}`);
   await context.close();
