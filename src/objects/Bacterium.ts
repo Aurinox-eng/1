@@ -1020,7 +1020,11 @@ export class Bacterium {
         this.sign('acid', null);
       }
     }
-    this.signs?.step(dt, this.guarded && (this.ward === 'slow' || this.ward === 'pierce' || this.ward === 'area'), this.look!.below(this.shape.rotation) * this.shape.scaleY);
+    if (this.signs) {
+      // постоянный щит у трёх свойств; «луч» и «память» действуют всегда, у них щит только вспыхивает от отбитого удара
+      const guarded = this.guarded && (this.ward === 'slow' || this.ward === 'pierce' || this.ward === 'area');
+      if (guarded || this.signs.busy) this.signs.step(dt, guarded, this.signs.badged ? this.look!.below(this.shape.rotation) * this.shape.scaleY : 0);
+    }
     if (this.ward && !this.signs) {
       const on = this.guarded;
       if (on && !this.wardRing) {

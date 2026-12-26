@@ -116,9 +116,12 @@ export class BugSigns {
   private split = 0;
   private open = 0;
   private peek = 0;
-  private dirty = true;
+  private dirty = false;
   private top = 0;
+  /** Щит стоит неподвижно: пока так, его не пересчитываем. */
+  private still = false;
   private call: { image: Phaser.GameObjects.Image; base: number; left: number } | null = null;
+  private called = false;
 
   constructor(
     private readonly scene: Phaser.Scene,
@@ -148,6 +151,7 @@ export class BugSigns {
     if (this.quiet > 0) return;
     this.quiet = TIME.gap;
     this.flash = TIME.flash;
+    this.still = false;
     if (!this.up) this.peek = TIME.peek;
     if (angle === null) return;
     const r = Math.max(24, Math.round((reach + 7) / ARC_STEP) * ARC_STEP);
@@ -167,7 +171,8 @@ export class BugSigns {
 
   /** Приглашение нажать: от тела несколько раз расходится кольцо `image`. */
   invite(image: Phaser.GameObjects.Image): void {
-    if (this.call) return;
+    if (this.called) return image.destroy();
+    this.called = true;
     this.call = { image, base: image.scaleX, left: CALL.sec * CALL.times };
     this.layer.add(image);
   }
@@ -175,6 +180,16 @@ export class BugSigns {
   /** Виден ли щит. */
   get shielded(): boolean {
     return this.up;
+  }
+
+  /** Есть ли значки лекарств. */
+  get badged(): boolean {
+    return this.on.size > 0;
+  }
+
+  /** Есть ли что считать в этом кадре: у бактерии без знаков кадр ничего не стоит. */
+  get busy(): boolean {
+    return this.up || this.badged || this.dirty || this.split > 0 || this.flash > 0 || this.open > 0 || this.peek > 0 || this.quiet > 0 || this.call !== null;
   }
 
   /** Бактерия выбрана нажатием. */
@@ -197,6 +212,7 @@ export class BugSigns {
     const up = firm || this.peek > 0;
     if (up !== this.up) {
       this.up = up;
+      this.still = false;
       if (up) {
         this.rise = TIME.rise;
         if (!this.shield) {
@@ -207,7 +223,8 @@ export class BugSigns {
       this.shield?.setVisible(up);
     }
     if (this.dirty || Math.abs(top - this.top) > 1) this.arrange(top);
-    if (this.up && this.shield) {
+    if (this.up && this.shield && !this.still) {
+      this.still = firm && this.rise <= 0 && this.flash <= 0;
       if (this.rise > 0) this.rise = Math.max(0, this.rise - dt);
       const born = this.rise / TIME.rise;
       const beat = this.flash > 0 ? Math.sin((Math.PI * this.flash) / TIME.flash) : 0;
@@ -220,11 +237,15 @@ export class BugSigns {
       this.arc?.setAlpha(Math.max(0, this.flash / TIME.flash));
       if (this.flash <= 0) this.arc?.setVisible(false);
     }
-    if (this.call?.image.visible) {
+    if (this.call) {
       const { image, base } = this.call;
       this.call.left -= dt;
       const p = 1 - (Math.max(0, this.call.left) % CALL.sec) / CALL.sec;
-      image.setScale(base * (1 + p * CALL.grow)).setAlpha(1 - p).setVisible(this.call.left > 0);
+      image.setScale(base * (1 + p * CALL.grow)).setAlpha(1 - p);
+      if (this.call.left <= 0) {
+        image.destroy();
+        this.call = null;
+      }
     }
     if (this.split > 0) {
       this.split -= dt;
