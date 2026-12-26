@@ -34,6 +34,9 @@ import { MapGestures } from '../mapGestures';
 import { Bacterium, setBranchPicker, setTunnelPicker, type BacteriumExtra, type BacteriumKind } from '../objects/Bacterium';
 import { GroundShot } from '../objects/GroundShot';
 import { Projectile } from '../objects/Projectile';
+import { BlankShot } from '../look/blank';
+import { BugCard } from '../ui/BugCard';
+import { battleEntry } from './AlmanacScene';
 import { Cloud } from '../objects/Cloud';
 import { FilmPatch } from '../objects/FilmPatch';
 import { Plaque } from '../objects/Plaque';
@@ -98,6 +101,8 @@ const DAMAGE_COLORS: Record<TowerStats['targeting'], number> = { radius: 0xfffff
 const hitNum = (x: number): string => num(x < 1 ? Math.round(x * 100) / 100 : Math.round(x * 10) / 10);
 /** Цвет числа урона, когда удар ослаблен памятью мутанта (башня того же вида, что и прошлая). */
 const RESIST_COLOR = 0x9aa6bd;
+/** Сколько холостых выстрелов летит разом. */
+const BLANK_MAX = 40;
 /** Плёнок на поле не больше (старые исчезают раньше): защита кадра при толпе Плёнок, на баланс не влияет — плёнки лежат на пути толпы с перекрытием. */
 const FILM_MAX = 40;
 /** Какие башни бьют налёт (глава 2): снаряд, снайпер, яд, взрыв, луч и свет; лужа, аура, Холод и Пластырь — нет. */
@@ -273,6 +278,13 @@ export class GameScene extends Phaser.Scene {
   private bacteria: Bacterium[] = [];
   private towers: Tower[] = [];
   private projectiles: Projectile[] = [];
+  /** Карточка бактерии, на которую нажали, и сама бактерия. */
+  private bugCard: BugCard | null = null;
+  private picked: Bacterium | null = null;
+  /** Виды и боссы, которые уже приглашали нажать или на которых нажали. */
+  private readonly known = new Set<string>();
+  /** Холостые выстрелы по неуязвимым: только рисунок. */
+  private blanks: BlankShot[] = [];
   /** Капли сиропа в полёте к дорожке, лужи на дорожках и очереди луча «Шприца». */
   private groundShots: GroundShot[] = [];
   private puddles: Puddle[] = [];
@@ -561,6 +573,7 @@ export class GameScene extends Phaser.Scene {
     this.bacteria = [];
     this.towers = [];
     this.projectiles = [];
+    this.blanks = [];
     this.groundShots = [];
     this.puddles = [];
     this.clouds = [];
@@ -768,6 +781,9 @@ export class GameScene extends Phaser.Scene {
       onRotate: (dir) => this.rotateSelected(dir),
       onCardClose: () => this.deselectTower(),
     });
+    this.bugCard = this.stage ? new BugCard(this, VIEW.y + VIEW.h - 4, 104, () => this.dropBug()) : null;
+    this.picked = null;
+    this.known.clear();
     this.bindKeys();
     this.panel.init(this.maxLives());
     this.panel.setSpeed(this.userSpeed);
@@ -783,7 +799,7 @@ export class GameScene extends Phaser.Scene {
       onTap: (sx, sy) => this.onTap(sx, sy),
       onHover: (sx, sy) => this.onHover(sx, sy),
       onHoverEnd: () => this.ghost.setVisible(false),
-      isCovered: (sx, sy) => this.panel.coversPoint(sx, sy) || (this.feverGfx !== null && Math.hypot(sx - FEVER_BTN.x, sy - FEVER_BTN.y) <= FEVER_BTN.r + 6),
+      isCovered: (sx, sy) => this.panel.coversPoint(sx, sy) || this.bugCard?.coversPoint(sx, sy) === true || (this.feverGfx !== null && Math.hypot(sx - FEVER_BTN.x, sy - FEVER_BTN.y) <= FEVER_BTN.r + 6),
     });
     this.input.on('pointerdown', this.onScreenTap, this);
     if (STRESS) setupStress(this);
@@ -945,12 +961,13 @@ export class GameScene extends Phaser.Scene {
     this.applyLamps();
     // «Жар» (уровень 21): часы башен идут быстрее
     const towerDt = dt * conditionTowerSpeedMul();
-    for (const tower of this.towers) tower.update(towerDt, this.bacteria, (target, x, y) => this.fire(tower, target, x, y));
+    for (const tower of this.towers) tower.update(towerDt, this.bacteria, (target, x, y) => this.fire(tower, target, x, y), this.stage ? (target, x, y) => this.fireBlank(tower, target, x, y) : undefined);
     this.hitPlaques(dt);
     this.updateSpits(dt);
     this.updateAntibodies(dt);
     this.updateDrips(dt);
     this.updateProjectiles(dt);
+    this.updateBlanks(dt);
     this.updateGroundShots(dt);
     this.updateBursts(dt);
     this.updateChains(dt);
@@ -1436,9 +1453,9 @@ export class GameScene extends Phaser.Scene {
         b.pushBack(st.knockPx * mul);
         // «Смыв»: отброс гасит щит Щитоносца (глава 12)
         if (st.flush && b.kind === 'shielder' && !b.boss) b.shieldOffLeft = CONFIG.shieldRules.flushSec;
-        if (st.wetSec > 0 && CONFIG.types[b.kind].slowImmune === 0) b.slow(st.wetFactor, st.wetSec);
+        if (st.wetSec > 0 && CONFIG.types[b.kind].slowImmune === 0) b.slow(st.wetFactor, st.wetSec, false, 'spray');
         if (st.knockFreezeSec > 0) b.freeze(st.knockFreezeSec, this.thawGapSec(st, st.knockFreezeSec));
-        if (st.stunSec > 0) b.hold(st.stunSec);
+        if (st.stunSec > 0) b.hold(st.stunSec, 1, 'spray');
       }
       this.knocks++;
       this.knocked += hits.length;
@@ -1458,9 +1475,9 @@ export class GameScene extends Phaser.Scene {
       const lead = hits.reduce((a, b) => (b.remaining < a.remaining ? b : a));
       for (const b of hits) {
         if (b !== lead) b.moveTo(lead);
-        b.hold(st.trapSec, st.pullDamageMul);
-        if (st.spongeSec > 0 && CONFIG.types[b.kind].slowImmune === 0) b.slow(st.spongeFactor, st.trapSec + st.spongeSec);
-        if (st.absorbSec > 0) b.mark(st.trapSec + st.absorbSec, st.absorbMul);
+        b.hold(st.trapSec, st.pullDamageMul, 'sorbent');
+        if (st.spongeSec > 0 && CONFIG.types[b.kind].slowImmune === 0) b.slow(st.spongeFactor, st.trapSec + st.spongeSec, false, 'sorbent');
+        if (st.absorbSec > 0) b.mark(st.trapSec + st.absorbSec, st.absorbMul, 'sorbent');
       }
       const inside = (x: number, y: number): boolean => Math.hypot(x - tower.x, y - tower.y) <= st.range;
       this.clouds = this.clouds.filter((cloud) => {
@@ -1548,6 +1565,37 @@ export class GameScene extends Phaser.Scene {
       if (reached(next) && ![...taken, ...spots].some((p) => near(p, next))) spots.push(next);
     }
     return spots;
+  }
+
+  /** Башня рядом с неуязвимой бактерией стреляет вхолостую: снаряд отскакивает, на бактерии вспыхивает щит. Урона нет. */
+  private fireBlank(tower: Tower, target: Bacterium, x: number, y: number): void {
+    if (this.blanks.length >= BLANK_MAX) return;
+    const st = tower.stats;
+    this.blanks.push(new BlankShot(this, this.projectileLayer, x, y, target, tower.id, st.projectileSpeed, (angle) => {
+      if (!wardBlocks(target, st)) return false;
+      target.blocked(angle);
+      sfx.hit('armored');
+      this.inviteOnce(target);
+      return true;
+    }));
+    sfx.shoot(tower.id);
+    tower.kick();
+  }
+
+  /** Первый отскок от каждого вида за бой: кольца вокруг бактерии приглашают нажать на неё; кого уже нажимали, тот не зовёт. */
+  private inviteOnce(bug: Bacterium): void {
+    const id = bug.bossId ?? bug.kind;
+    if (this.known.has(id)) return;
+    this.known.add(id);
+    bug.invite();
+  }
+
+  private updateBlanks(dt: number): void {
+    this.blanks = this.blanks.filter((shot) => {
+      if (shot.update(dt)) return true;
+      shot.destroy();
+      return false;
+    });
   }
 
   private updateProjectiles(dt: number): void {
@@ -2608,7 +2656,7 @@ export class GameScene extends Phaser.Scene {
     // Жёсткое свойство уровня: удар не ранит (серая пометка «неуязвим»); «память вида» запоминает башню и после отражённого удара
     if (wardBlocks(bacterium, st)) {
       bacterium.lastDealt = 0; // журнал взрыва режима проверки не берёт урон прошлого удара (находка аудита MASTER-0038)
-      if (!light) this.effects.immune(bacterium.id, bacterium.x, bacterium.y - bacterium.radius * 0.7, t('wardImmune'), RESIST_COLOR);
+      if (!bacterium.blocked() && !light) this.effects.immune(bacterium.id, bacterium.x, bacterium.y - bacterium.radius * 0.7, t('wardImmune'), RESIST_COLOR);
       return false;
     }
     // Капсула Матки роя: удар не проходит — без вспышки, числа и кислоты, звук брони, как поглощение у Поглотителя (находки аудита MASTER-0036, 0092; сообщение 2 от 28 октября 2026, п. 5)
@@ -3086,6 +3134,12 @@ export class GameScene extends Phaser.Scene {
       else this.cancelMerge();
       return;
     }
+    const bug = own || this.selected ? null : this.bugAt(world.x, world.y);
+    if (bug) {
+      this.pickBug(bug);
+      return;
+    }
+    this.dropBug();
     if (own) {
       if (own === this.selectedTower && own.isBeam) {
         own.rotateAim(world.x < own.x ? -1 : 1);
@@ -3107,6 +3161,39 @@ export class GameScene extends Phaser.Scene {
       return;
     }
     this.tryPlace(this.selected, cell[0], cell[1]);
+  }
+
+  /** Бактерия под пальцем: ближайшая из тех, до которых от точки не дальше её радиуса (на телефоне зона не меньше 44 точек). */
+  private bugAt(x: number, y: number): Bacterium | null {
+    if (!this.bugCard) return null;
+    let best: Bacterium | null = null;
+    let near = Infinity;
+    for (const b of this.bacteria) {
+      if (b.hp <= 0 || b.hidden) continue;
+      const d = Math.hypot(b.x - x, b.y - y);
+      if (d <= Math.max(b.radius + 6, 40 / this.rig.zoom) && d < near) {
+        near = d;
+        best = b;
+      }
+    }
+    return best;
+  }
+
+  /** Нажали на бактерию: внизу её карточка, вокруг неё тонкое золотое кольцо. Бой идёт дальше. */
+  private pickBug(bug: Bacterium): void {
+    this.dropBug();
+    if (this.selectedTower) this.deselectTower();
+    this.picked = bug;
+    this.known.add(bug.bossId ?? bug.kind);
+    bug.setPicked(true);
+    this.bugCard?.show({ id: bug.bossId ?? bug.kind, ...battleEntry(bug.kind, bug.bossId) });
+    sfx.select();
+  }
+
+  private dropBug(): void {
+    if (this.picked && this.picked.hp > 0) this.picked.setPicked(false);
+    this.picked = null;
+    this.bugCard?.hide();
   }
 
   // ---------------------------------------------------------------- выбор башни, слияние, мутации, продажа
@@ -3557,6 +3644,8 @@ export class GameScene extends Phaser.Scene {
         if (performance.now() >= this.resumeAllowedAt) this.togglePause();
       } else if (this.state === 'playing' && this.panel.cardVisible) {
         this.deselectTower();
+      } else if (this.state === 'playing' && this.bugCard?.visible) {
+        this.dropBug();
       }
     }
   }
@@ -3888,7 +3977,9 @@ export class GameScene extends Phaser.Scene {
     this.panel.clearToasts(); // уведомление (например, «Новая бактерия») гаснет, когда показывается экран победы или проигрыша
     // Снаряды в полёте не должны «зависать» под экраном конца уровня
     for (const projectile of this.projectiles) projectile.destroy();
+    for (const shot of this.blanks) shot.destroy();
     this.projectiles = [];
+    this.blanks = [];
     for (const shot of this.groundShots) shot.destroy();
     this.groundShots = [];
     this.bursts = [];

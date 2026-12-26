@@ -151,6 +151,12 @@ const AREA_BOSSES: ReadonlySet<BossId> = new Set(CONFIG.levels.specs.flatMap(({ 
 /** Примечание под строкой босса: показывается, только когда обе башни куплены (правило 26 октября 2026, сообщение 1, п. 2.1), без чисел. */
 const bossNote = (id: BossId): string => (AREA_BOSSES.has(id) && isTowerOpen('fizz') && isTowerOpen('syringe') ? t('almBossAreaNote') : '');
 
+/** Запись бактерии или босса для карточки в бою: те же имя и строки, что в Альманахе. */
+export function battleEntry(kind: BacteriumKind, boss: BossId | null): { name: string; line: string; rule: string } {
+  if (boss) return { name: t(`boss${cap(boss)}` as TextKey), line: t(`almBoss${cap(boss)}` as TextKey), rule: bossNote(boss) };
+  return { name: t(`bacName${cap(kind)}` as TextKey), line: kindLine(kind), rule: wardNote(kind) };
+}
+
 /**
  * «Альманах» (решение владельца 8 октября 2026, docs/expert-plan.md, раздел 3): вместо плашек с автопаузой — один экран со списком башен и бактерий.
  * Запись: рисунок, название, одна короткая строка и значки (против кого башня сильна и слаба; какие башни бьют бактерию). Без заголовков и подписей-абзацев.

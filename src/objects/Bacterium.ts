@@ -10,6 +10,8 @@ import { artDensity, artImage, bakeArt, bakeCanvasArt, discImage, ringImage, set
 import type { FxFrame } from '../effects';
 import { hasLook } from '../look/battleArt';
 import { BugBar, BugView } from '../look/bugs';
+import { BugSigns } from '../look/signs';
+import type { TowerKey } from '../towerStats';
 import { paintIce } from '../look/propArt';
 import type { Tower } from './Tower';
 import { bodyHalfSize, crackCount, drawCracks, drawShape, hasRadialCracks, shellWidth, SPLITTER_LOBE_OFFSET } from './bacteriumArt';
@@ -142,6 +144,9 @@ const REFREEZE_SLACK_SEC = 0.1;
  * бронированная толстая и медленная; спора быстрая и глушит башни (тоже сцена). HP видно на самой бактерии: оболочка
  * истончается и появляются трещины.
  */
+/** Действия лекарств, которые держатся на бактерии какое-то время. */
+type SignOf = 'slow' | 'acid' | 'poison' | 'trap' | 'hold' | 'mark';
+
 export class Bacterium {
   private static nextId = 1;
   /** Уникальный номер (нужен проверкам: отличать одну бактерию от другой). */
@@ -196,6 +201,9 @@ export class Bacterium {
   /** Жёсткое свойство на этом уровне (`HardWalls`, выставляет сцена при выходе): чем бактерию не ранить; null — нет. Пока свойство действует, вокруг тела серое кольцо. */
   ward: Ward | null = null;
   private wardRing: Phaser.GameObjects.Image | null = null;
+  /** Знаки над телом вместо колец (null — прежний рисунок): щит и лекарства, которые сейчас действуют. */
+  private readonly signs: BugSigns | null;
+  private readonly signBy = new Map<SignOf, TowerKey>();
   /** Ловушка Пластыря: сколько секунд бактерия ещё приклеена (0 — свободна) и сколько HP в секунду теряет. Пока приклеена, не идёт. */
   trapLeft = 0;
   trapDps = 0;
@@ -369,6 +377,7 @@ export class Bacterium {
     // Тень (мини-босс главы 2): рваный дымный ореол под телом
     if (this.bossId === 'shadow' && !this.look) this.shape.addAt(shadowHaloImage(scene, cfg.radius), 0);
     this.container = scene.add.container(0, 0, [this.shape]);
+    this.signs = this.look ? new BugSigns(scene, this.container, this.boss ? 1.5 : 1, Math.max(0.8, Math.min(1.9, this.radius / 32))) : null;
     // Босс: кольцо своего цвета вокруг тела
     if (this.boss && !this.look) this.container.add(ringImage(scene, 0, 0, this.radius + 10, 6, this.boss.color, 0.95));
     // Лекарь: кольцо-аура радиуса лечения, командир — радиуса ускорения (под телом)
@@ -423,7 +432,7 @@ export class Bacterium {
    * Замедлить: идёт в `factor` раз медленнее `seconds` секунд. Повторное попадание не усиливает замедление (берётся сильнейшее)
    * и продлевает время до `seconds`, но не суммируется.
    */
-  slow(factor: number, seconds: number, puddle = false): void {
+  slow(factor: number, seconds: number, puddle = false, by: TowerKey = 'syrup'): void {
     if (factor >= 1 || seconds <= 0 || this.hp <= 0 || CONFIG.types[this.kind].slowImmune > 0) return;
     // Вожак палочек замедляется не сильнее своего предела
     if (this.boss?.slowFloor) factor = Math.max(factor, this.boss.slowFloor);
@@ -431,6 +440,7 @@ export class Bacterium {
     if (puddle) this.puddleSlowLeft = Math.max(this.puddleSlowLeft, seconds);
     this.slowBy = this.slowLeft > 0 ? Math.min(this.slowBy, factor) : factor;
     this.slowLeft = Math.max(this.slowLeft, seconds);
+    if (this.signs) return this.sign('slow', by);
     if (!this.slowRing) {
       this.slowRing = ringImage(this.scene, 0, 0, this.radius + 8, 4, COLORS.slowRing, 0.9);
       this.container.add(this.slowRing);
@@ -443,6 +453,7 @@ export class Bacterium {
     if (mul <= 1 || seconds <= 0 || this.hp <= 0) return;
     this.acidBy = this.acidLeft > 0 ? Math.max(this.acidBy, mul) : mul;
     this.acidLeft = Math.max(this.acidLeft, seconds);
+    if (this.signs) return this.sign('acid', 'fizz');
     if (!this.acidRing) {
       this.acidRing = ringImage(this.scene, 0, 0, this.radius + 4, 3, COLORS.acid, 0.9);
       this.container.add(this.acidRing);
@@ -459,6 +470,7 @@ export class Bacterium {
     this.epidemic = this.poisonLeft > 0 ? this.epidemic || epidemic : epidemic;
     this.poisonDps = this.poisonLeft > 0 ? Math.max(this.poisonDps, dps) : dps;
     this.poisonLeft = Math.max(this.poisonLeft, seconds);
+    if (this.signs) return this.sign('poison', 'antibiotic');
     if (!this.poisonRing) {
       this.poisonRing = ringImage(this.scene, 0, 0, this.radius + 11, 3, COLORS.poison, 0.9);
       this.container.add(this.poisonRing);
@@ -481,6 +493,7 @@ export class Bacterium {
       this.poisonLeft = 0;
       this.poisonDps = 0;
       this.poisonRing?.setVisible(false);
+      this.sign('poison', null);
     }
     return died;
   }
@@ -521,6 +534,7 @@ export class Bacterium {
     if (seconds <= 0 || this.hp <= 0 || this.tunnel || CONFIG.types[this.kind].trapImmune > 0) return;
     this.trapLeft = Math.max(this.trapLeft, seconds);
     this.trapDps = Math.max(this.trapDps, dps);
+    if (this.signs) return this.sign('trap', 'patch');
     if (!this.trapRing) {
       this.trapRing = ringImage(this.scene, 0, 0, this.radius + 6, 3, COLORS.patch, 0.95);
       this.container.add(this.trapRing);
@@ -534,6 +548,7 @@ export class Bacterium {
     this.trapLeft = 0;
     this.trapDps = 0;
     this.trapRing?.setVisible(false);
+    this.sign('trap', null);
   }
 
   /** Часы облака на ходу (Ядовитое облако) и облака под башней (Кислотник): сцена прибавляет время и ставит облако, когда набралось. */
@@ -655,6 +670,7 @@ export class Bacterium {
       this.trapLeft = 0;
       this.trapDps = 0;
       this.trapRing?.setVisible(false);
+      this.sign('trap', null);
     }
     return died;
   }
@@ -665,10 +681,11 @@ export class Bacterium {
   }
 
   /** Удержание: бактерия стоит на месте `seconds` секунд (антитело Сыворотки, оглушение Спрея); `damageMul` — во сколько раз сильнее удары по ней, пока стоит. */
-  hold(seconds: number, damageMul = 1): void {
+  hold(seconds: number, damageMul = 1, by: TowerKey = 'serum'): void {
     if (seconds <= 0 || this.hp <= 0) return;
     this.holdLeft = Math.max(this.holdLeft, seconds);
     this.holdMul = Math.max(this.holdMul, damageMul);
+    if (this.signs) return this.sign('hold', by);
     if (!this.holdRing) {
       this.holdRing = ringImage(this.scene, 0, 0, this.radius + 7, 3, COLORS.serum, 0.95);
       this.container.add(this.holdRing);
@@ -677,10 +694,11 @@ export class Bacterium {
   }
 
   /** Метка: `seconds` секунд удары всех башен по бактерии сильнее в `mul` раз (Вакцина, «Поглощение» Сорбента); метки не складываются — берётся сильнейшая и дольшая. */
-  mark(seconds: number, mul: number): void {
+  mark(seconds: number, mul: number, by: TowerKey = 'vaccine'): void {
     if (seconds <= 0 || mul <= 1 || this.hp <= 0) return;
     this.markMul = this.markLeft > 0 ? Math.max(this.markMul, mul) : mul;
     this.markLeft = Math.max(this.markLeft, seconds);
+    if (this.signs) return this.sign('mark', by);
     if (!this.markRing) {
       this.markRing = ringImage(this.scene, 0, 0, this.radius + 4, 2.5, COLORS.vaccine, 0.9);
       this.container.add(this.markRing);
@@ -944,6 +962,7 @@ export class Bacterium {
         this.markLeft = 0;
         this.markMul = 1;
         this.markRing?.setVisible(false);
+        this.sign('mark', null);
       }
     }
     if (this.holdLeft > 0) {
@@ -952,6 +971,7 @@ export class Bacterium {
         this.holdLeft = 0;
         this.holdMul = 1;
         this.holdRing?.setVisible(false);
+        this.sign('hold', null);
       }
     }
     if (this.freezeLeft > 0) {
@@ -962,7 +982,7 @@ export class Bacterium {
         this.sinceThaw = 0;
         this.ice?.setVisible(false);
         // «Долгий мороз»: после льда — замедление (не лужей: жёсткое свойство бегуна не снимает)
-        if (this.thawSlowSec > 0) this.slow(this.thawSlowFactor, this.thawSlowSec);
+        if (this.thawSlowSec > 0) this.slow(this.thawSlowFactor, this.thawSlowSec, false, 'frost');
         this.thawSlowSec = 0;
       }
     }
@@ -997,9 +1017,11 @@ export class Bacterium {
         this.acidLeft = 0;
         this.acidBy = 1;
         this.acidRing?.setVisible(false);
+        this.sign('acid', null);
       }
     }
-    if (this.ward) {
+    this.signs?.step(dt, this.guarded && (this.ward === 'slow' || this.ward === 'pierce' || this.ward === 'area'), this.look!.below(this.shape.rotation) * this.shape.scaleY);
+    if (this.ward && !this.signs) {
       const on = this.guarded;
       if (on && !this.wardRing) {
         this.wardRing = ringImage(this.scene, 0, 0, this.radius + 12, 5, COLORS.wardRing, 0.85);
@@ -1017,6 +1039,7 @@ export class Bacterium {
         this.slowLeft = 0;
         this.slowBy = 1;
         this.slowRing?.setVisible(false);
+        this.sign('slow', null);
       }
     }
     const dashEvery = this.dashEvery;
@@ -1188,9 +1211,42 @@ export class Bacterium {
     this.lastDealt = Math.min(dealt, this.hp);
     this.hp = Math.max(0, this.hp - dealt);
     this.look?.hit();
+    if (this.guarded && this.ward !== 'beam' && this.ward !== 'memory') this.signs?.pierced();
     this.redraw();
     this.updateBar();
     return this.hp <= 0;
+  }
+
+  /** Удар не прошёл: на бактерии вспыхивает щит. `angle` — с какой стороны он пришёлся; null — луч, взрыв, свет. false — рисунок прежний. */
+  blocked(angle: number | null = null): boolean {
+    this.signs?.block(angle, angle === null ? 0 : this.edgeAt(angle));
+    return this.signs !== null;
+  }
+
+  /** Сколько от середины до края тела в сторону `angle`; у боссов ворс длинный, край считается по оболочке. */
+  edgeAt(angle: number): number {
+    return this.look ? this.look.edge(angle, this.shape.rotation) * this.shape.scaleX * (this.boss ? 0.74 : 1) : this.radius;
+  }
+
+  /** Удар впервые не прошёл: золотые кольца приглашают нажать на бактерию (без слов). */
+  invite(): void {
+    this.signs?.invite(ringImage(this.scene, 0, 0, this.radius + 6, 5, COLORS.gold, 1));
+  }
+
+  /** Бактерия выбрана нажатием: тонкое золотое кольцо, пока открыта её карточка. */
+  setPicked(on: boolean): void {
+    this.signs?.pick(on ? ringImage(this.scene, 0, 0, this.radius + 9, 4, COLORS.gold, 1) : null);
+  }
+
+  /** Чьё лекарство сейчас действует: значок стоит над телом, пока держится хотя бы одно действие этой башни. */
+  private sign(of: SignOf, by: TowerKey | null): void {
+    if (!this.signs) return;
+    const was = this.signBy.get(of);
+    if (was === (by ?? undefined)) return;
+    if (by) this.signBy.set(of, by);
+    else this.signBy.delete(of);
+    if (was && ![...this.signBy.values()].includes(was)) this.signs.set(was, false);
+    if (by) this.signs.set(by, true);
   }
 
   /** Постепенный урон (яд, «Едкая» лужа, ловушка, «Лизис»): броню и кислоту не учитывает; тело перерисовывается, когда HP изменилось заметно. Возвращает true, если бактерия погибла. */
