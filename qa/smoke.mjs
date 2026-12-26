@@ -3516,7 +3516,7 @@ async function runWards(browser, baseUrl) {
     // Сироп и Таблетка: лужа ложится и под незамедленного бегуна (Сироп не трогаем), в луже Таблетка его бьёт
     const both = await run('Сироп и Таблетка', { runner: 1 }, [['syrup', FREE.a], ['pill', FREE.b]]);
     const puddled = both.samples.some((st) => st.puddles.length > 0 && st.bacteria.some((b) => b.kind === 'runner' && !b.slowed));
-    // Знаки (решение владельца <дата>): вне лужи на бегуне щит, Таблетка стреляет вхолостую; в луже щита нет
+    // Знаки (docs/flat-look-2026-12-25.md, «Знаки на бактериях»): вне лужи на бегуне щит, Таблетка стреляет вхолостую; в луже щита нет
     const late = (st, prev) => prev && st.elapsed - prev.elapsed < 0.5;
     const steady = both.samples.flatMap((st, i) => {
       const prev = both.samples[i - 1];
