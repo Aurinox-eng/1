@@ -113,6 +113,10 @@ export interface LevelPlan {
    *  нет полей или hpLateExp = hpExp — как раньше. */
   hpLateFrom?: number;
   hpLateExp?: number;
+  /** Последние волны: после волны hpFinalFrom прочность растёт ещё в (n / hpFinalFrom)^hpFinalExp раз поверх поздних волн, чтобы финал уровня был опасным (замер 26 декабря 2026, docs/final-2026-12-26.md).
+   *  Нет полей или hpFinalExp = 0 — как раньше. */
+  hpFinalFrom?: number;
+  hpFinalExp?: number;
   armorPerWave: number;
   /** Жёсткие свойства видов на уровне (вариант «жёсткие стены»; нет — выключены). */
   hardWalls?: HardWalls;
@@ -567,6 +571,8 @@ export const CONFIG = {
            *  Решение владельца 22 октября 2026, п. 1 (лестница эксперта 39679327696: первая победа на 9–10-й попытке; docs/balance-history.md, раздел «Эксперт late25x2: рост волн 31–50 и прочность босса»). */
           hpLateFrom: 30,
           hpLateExp: 1.0,
+          hpFinalFrom: 40,
+          hpFinalExp: 0,
           /** Броня растёт с волной: × (1 + 0,03 · (n − 1)) — бронированная 3 на 1-й волне, 5,2 на 25-й, 7,4 на 50-й. */
           armorPerWave: 0.03,
           /** Жёсткие свойства видов (`HardWalls`): бегун, бронированный, «луч насквозь» у слизня и последняя фаза босса — включены, «память вида» — нет (решения владельца 20 октября 2026, сообщение 1, п. 1, и 22 октября 2026); замер другого набора — подменой --cfg levels.specs.0.plan.hardWalls.<свойство>:0|1. */
@@ -1912,6 +1918,8 @@ export const CONFIG = {
           hpExp: 1.75,
           hpLateFrom: 30,
           hpLateExp: 1.0,
+          hpFinalFrom: 40,
+          hpFinalExp: 0,
           armorPerWave: 0.04,
           hardWalls: { runnerSlow: 1, armoredPierce: 1, slickBeam: 1, slickMemory: 0, bossArea: 1 },
           waves: [
@@ -2302,6 +2310,8 @@ export const CONFIG = {
           hpExp: 1.75,
           hpLateFrom: 30,
           hpLateExp: 1.0,
+          hpFinalFrom: 40,
+          hpFinalExp: 0,
           armorPerWave: 0.04,
           hardWalls: { runnerSlow: 1, armoredPierce: 1, slickBeam: 1, slickMemory: 0, bossArea: 1 },
           waves: [
@@ -2380,6 +2390,8 @@ export const CONFIG = {
           hpExp: 1.75,
           hpLateFrom: 30,
           hpLateExp: 1.0,
+          hpFinalFrom: 40,
+          hpFinalExp: 0,
           armorPerWave: 0.04,
           hardWalls: { runnerSlow: 1, armoredPierce: 1, slickBeam: 1, slickMemory: 0, bossArea: 1 },
           waves: [
@@ -2458,6 +2470,8 @@ export const CONFIG = {
           hpExp: 1.75,
           hpLateFrom: 30,
           hpLateExp: 1.0,
+          hpFinalFrom: 40,
+          hpFinalExp: 0,
           armorPerWave: 0.04,
           hardWalls: { runnerSlow: 1, armoredPierce: 1, slickBeam: 1, slickMemory: 0, bossArea: 1 },
           waves: [
@@ -2536,6 +2550,8 @@ export const CONFIG = {
           hpExp: 1.75,
           hpLateFrom: 30,
           hpLateExp: 1.0,
+          hpFinalFrom: 40,
+          hpFinalExp: 0,
           armorPerWave: 0.04,
           hardWalls: { runnerSlow: 1, armoredPierce: 1, slickBeam: 1, slickMemory: 0, bossArea: 1 },
           waves: [
@@ -2770,6 +2786,8 @@ export const CONFIG = {
           hpExp: 1.75,
           hpLateFrom: 30,
           hpLateExp: 1.0,
+          hpFinalFrom: 40,
+          hpFinalExp: 0,
           armorPerWave: 0.04,
           hardWalls: { runnerSlow: 1, armoredPierce: 1, slickBeam: 1, slickMemory: 0, bossArea: 1 },
           waves: [
@@ -2848,6 +2866,8 @@ export const CONFIG = {
           hpExp: 1.75,
           hpLateFrom: 30,
           hpLateExp: 1.0,
+          hpFinalFrom: 40,
+          hpFinalExp: 0,
           armorPerWave: 0.04,
           hardWalls: { runnerSlow: 1, armoredPierce: 1, slickBeam: 1, slickMemory: 0, bossArea: 1 },
           waves: [
