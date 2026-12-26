@@ -102,6 +102,7 @@
  *   real-game              настоящая игра без подмен конфигурации (`cfg` нет; решение владельца 28 октября 2026, сообщение 1, п. 7.4, находка аудита MASTER-0079): `&levelwaves&level=1` — первые волны с числами из config.ts
  *                          (жизни, прочность бактерий), выход в меню с паузы — ДНК по настоящей формуле, покупка узла на экране «Улучшения»; босс 10-й волны выходит на своей волне
  *   level2                 уровень 2 «Нос» (план docs/level2-plan-2026-10-23.md): карта (9 рёбер, 2 входа, 1 выход), 5 боссов в плане на 10/20/30/40/50-й волнах, мини-босс 10-й волны выходит на своей волне, финальный босс — поражение сразу
+ *   spots                  новый вид боя (уровень 1): места под башни видны в начале боя и при выбранной башне, после постановки гаснут, выбор на панели снят
  *   wards                  жёсткое свойство «бегуна ранят только в луже» (решение владельца 24 октября 2026, сообщение 2, пп. 2.2–2.3): ловушка Пластыря вне лужи — 0 урона, яд «Едкой» в луже ранит; Таблетка не стреляет по незамедленному бегуну, при других целях бьёт их; Сироп кладёт лужу и под незамедленного бегуна
  *   spiral-cap             ключ `mutationCaps.spiralInCap` (решение владельца 25 октября 2026, сообщение 1, п. 2.3): выключен — Шприц IV с «Бронебойный» ×2, «Больше ударов» ×2 и «Спиралью» бьёт ×4,7 к башне без мутаций (числа прежние); включён — не выше ×2,5, прибавка «Спирали» ужата
  *   marks                  макет знаков уровня и ранга на настоящих башнях (решение владельца 25 октября 2026, сообщение 1, п. 6.7): снимки плотной сцены `marks-desktop` и `marks-phone`, проверок значений нет
@@ -182,7 +183,7 @@ if (['stage-1', 'stage-1b', 'stage-1b-qa', 'td-1-mockup', 'tmp'].includes(tag)) 
   process.exit(2);
 }
 
-const SCENARIOS = ['desktop-ru', 'phone-ru', 'desktop-en', 'phone-en', 'rules', 'graph', 'combat', 'dash', 'split', 'spore', 'armored', 'intro', 'lose-ru', 'lose-en', 'win-ru', 'win-en', 'towers', 'card', 'merge', 'mutations', 'sell', 'special', 'danger', 'rotate', 'production', 'fullgame', 'locked', 'strip', 'almanac', 'almanac-pause', 'damage-numbers', 'sell-gap', 'restart-button', 'deflation', 'camera-fit', 'colors', 'meta-save', 'meta-dna', 'meta-shop', 'meta-effects', 'tree-effects', 'tree-shop', 'tree-result', 'level-waves', 'progress-save', 'stars', 'menu-flow', 'menu-reset', 'levels-lock', 'step-dps', 'sound', 'sound-events', 'sdk', 'sdk-ads', 'sdk-cloud', 'lose-line', 'attempt-line', 'toast-queue', 'toast-boss', 'keys', 'settings', 'fonts', 'shake', 'bosses', 'level2', 'wards', 'spiral-cap', 'marks', 'menu-exit', 'resume-tap', 'two-tabs', 'treemock', 'faces', 'real-game', 'dna-cap', 'xp', 'names', 'ranks', ...Object.keys(MECHANICS).map((section) => `mech-${section}`)]
+const SCENARIOS = ['desktop-ru', 'phone-ru', 'desktop-en', 'phone-en', 'rules', 'graph', 'combat', 'dash', 'split', 'spore', 'armored', 'intro', 'lose-ru', 'lose-en', 'win-ru', 'win-en', 'towers', 'card', 'merge', 'mutations', 'sell', 'special', 'danger', 'rotate', 'production', 'fullgame', 'locked', 'strip', 'almanac', 'almanac-pause', 'damage-numbers', 'sell-gap', 'restart-button', 'deflation', 'camera-fit', 'colors', 'meta-save', 'meta-dna', 'meta-shop', 'meta-effects', 'tree-effects', 'tree-shop', 'tree-result', 'level-waves', 'progress-save', 'stars', 'menu-flow', 'menu-reset', 'levels-lock', 'step-dps', 'sound', 'sound-events', 'sdk', 'sdk-ads', 'sdk-cloud', 'lose-line', 'attempt-line', 'toast-queue', 'toast-boss', 'keys', 'settings', 'fonts', 'shake', 'bosses', 'level2', 'wards', 'spots', 'spiral-cap', 'marks', 'menu-exit', 'resume-tap', 'two-tabs', 'treemock', 'faces', 'real-game', 'dna-cap', 'xp', 'names', 'ranks', ...Object.keys(MECHANICS).map((section) => `mech-${section}`)]
 const only = args.only === undefined ? null : String(args.only);
 if (only !== null && !SCENARIOS.includes(only)) {
   console.error(`Неизвестный сценарий --only=${only}. Есть: ${SCENARIOS.join(', ')}`);
@@ -584,18 +585,33 @@ async function openGame(context, baseUrl, prefix, { speed = 1, cfg = '', isTouch
       await input.tap(await game.cell(col, row));
       await settle();
     },
-    /** Выбирает башню по названию и ставит её на клетки по очереди; возвращает состояние. */
+    /** Башня `id` выбрана на панели (тап по карточке, если она ещё не выбрана). */
+    async pick(id) {
+      if ((await getState(page)).selected !== id) await game.selectTower(id);
+    },
+    /**
+     * Снова выбирает башню `id` без тапа по панели: после каждой постановки игра снимает выбор (решение владельца 25 декабря 2026), а башен в проверке бывает много.
+     * Повторный тап по карточке между постановками проверяют сценарии экрана (`profilePlacement`) и `spots`.
+     */
+    repick: (id) => page.evaluate((towerId) => window.__pvb.pickTower(towerId), id),
+    /** Тап по точке страницы, где должна встать башня; ждёт постановку до 1,5 с, чтобы следующий выбор не обогнал ещё не обработанный тап. */
+    async tapToPlace(pt) {
+      const before = (await getState(page)).effects.placements;
+      await input.tap(pt);
+      const started = Date.now();
+      while ((await getState(page)).effects.placements === before && Date.now() - started < 1500) await sleep(30);
+    },
+    /** Выбирает башню по названию и ставит её на клетки по очереди; возвращает состояние (выбор на панели после постановки снят игрой). */
     async placeTowersOf(id, cells) {
-      await game.selectTower(id);
-      for (const [col, row] of cells) await game.tapCell(col, row);
+      await game.pick(id);
+      for (const [col, row] of cells) {
+        await game.repick(id);
+        await game.tapToPlace(await game.cell(col, row));
+      }
       return getState(page);
     },
-    /** Выбирает башню и ставит её на клетки по очереди (после постановки башня остаётся выбранной). */
-    async placeTowers(cells) {
-      await game.towerButton();
-      for (const [col, row] of cells) await game.tapCell(col, row);
-      return getState(page);
-    },
+    /** То же для Таблетки. */
+    placeTowers: (cells) => game.placeTowersOf('pill', cells),
     /**
      * Тап по клетке, где должна встать башня, с подтверждением по состоянию игры: ждём, пока счётчик постановок (effects.placements) вырастет (до 3 с реального времени);
      * не вырос — тап не принят, повторяем (всего до трёх тапов). Каждый непринятый тап пишется в заметку: сколько длилось касание в браузере (игра принимает тап не дольше
@@ -625,8 +641,10 @@ async function openGame(context, baseUrl, prefix, { speed = 1, cfg = '', isTouch
     },
     /** Выбирает башню и ставит её на клетки по очереди, каждую с подтверждением по состоянию игры (tapCellUntilPlaced). */
     async placeTowersConfirmed(cells) {
-      await game.towerButton();
-      for (const [col, row] of cells) await game.tapCellUntilPlaced(col, row);
+      for (const [col, row] of cells) {
+        await game.pick('pill');
+        await game.tapCellUntilPlaced(col, row);
+      }
       return getState(page);
     },
   };
@@ -671,8 +689,8 @@ const cameraLimits = (s) => {
 const f1 = (n) => (Math.round(n * 10) / 10).toString();
 const f2 = (n) => (Math.round(n * 100) / 100).toString();
 
-/** Сколько «белых» точек в том месте, где рисуется надпись подсказки «◀ Организм» (0 — подсказки нет). */
-async function chipWhitePixels(game, png) {
+/** Сколько точек цвета надписи (светло-песочный `#ffe2b0`, src/ui/Panel.ts) в том месте, где рисуется подсказка «◀ Организм» (0 — подсказки нет). */
+async function chipTextPixels(game, png) {
   const points = [];
   // плашка лежит по вертикали в середине окна карты (между верхней и нижней полосами): центр надписи — VIEW.y + VIEW.h / 2
   const mid = H / 2 + (readConfigNumber('map', 'topH') - readConfigNumber('map', 'bottomH')) / 2;
@@ -683,7 +701,7 @@ async function chipWhitePixels(game, png) {
     }
   }
   const pixels = await samplePixels(game.page, png, points);
-  return pixels.filter(([r, g, b]) => r >= 215 && g >= 215 && b >= 215).length;
+  return pixels.filter(([r, g, b]) => r >= 220 && g >= 190 && g <= 228 && b >= 140 && b <= 185).length;
 }
 
 /**
@@ -898,8 +916,8 @@ async function profileLoadAndCamera(c) {
   await sleep(200);
   await shot(page, `${name}-01b-start-12-cells`);
   await page.evaluate(() => document.getElementById('__reach12')?.remove());
-  const chipStart = await chipWhitePixels(game, startPng);
-  check(`${p} подсказка «◀ Организм» видна на старте (организм за краем экрана)`, chipStart >= 25, `белых точек надписи: ${chipStart}`);
+  const chipStart = await chipTextPixels(game, startPng);
+  check(`${p} подсказка «◀ Организм» видна на старте (организм за краем экрана)`, chipStart >= 25, `точек цвета надписи: ${chipStart}`);
 
   // ---- сдвиг карты
   const cam = async () => (await game.state()).camera;
@@ -930,8 +948,8 @@ async function profileLoadAndCamera(c) {
   let lim = cameraLimits(s);
   check(`${p} границы: тянем карту вправо до упора — виден левый край мира, дальше не выезжает`, cameraInBounds(s) && Math.abs(s.camera.cx - lim.minX) < 0.6, `cx=${f1(s.camera.cx)}, край ${f1(lim.minX)}`);
   const png = await shot(page, `${name}-02-organism`);
-  const chipEdge = await chipWhitePixels(game, png);
-  check(`${p} подсказка «◀ Организм» пропадает, когда организм на экране`, chipEdge < 8, `белых точек надписи: ${chipEdge}`);
+  const chipEdge = await chipTextPixels(game, png);
+  check(`${p} подсказка «◀ Организм» пропадает, когда организм на экране`, chipEdge < 8, `точек цвета надписи: ${chipEdge}`);
   await game.towerButton();
   const towerSelected = (await game.state()).selected;
   await input.tap(g(60, 260)); // тап по зоне организма
@@ -943,8 +961,8 @@ async function profileLoadAndCamera(c) {
   lim = cameraLimits(s);
   check(`${p} границы: тянем влево до упора — виден правый край мира`, cameraInBounds(s) && Math.abs(s.camera.cx - lim.maxX) < 0.6, `cx=${f1(s.camera.cx)}, край ${f1(lim.maxX)}`);
   const png2 = await shot(page, `${name}-03-right-edge`);
-  const chipBack = await chipWhitePixels(game, png2);
-  check(`${p} подсказка «◀ Организм» возвращается, когда организм снова за краем`, chipBack >= 25, `белых точек надписи: ${chipBack}`);
+  const chipBack = await chipTextPixels(game, png2);
+  check(`${p} подсказка «◀ Организм» возвращается, когда организм снова за краем`, chipBack >= 25, `точек цвета надписи: ${chipBack}`);
   s = await pull([600, 60], [600, 600], 2); // внутри окна карты (y 40…608): касание в верхней или нижней полосе карту не двигает
   lim = cameraLimits(s);
   check(`${p} границы: тянем вниз до упора — виден верх мира`, cameraInBounds(s) && Math.abs(s.camera.cy - lim.minY) < 0.6, `cy=${f1(s.camera.cy)}, край ${f1(lim.minY)}`);
@@ -1016,8 +1034,8 @@ async function profileLoadAndCamera(c) {
   check(`${p} отдаление упирается в минимум ${CFG.zoomMin}`, Math.abs(s.camera.zoom - CFG.zoomMin) < 0.002 && cameraInBounds(s), `zoom ${f2(s.camera.zoom)}`);
   await sleep(300);
   const minShot = await shot(page, `${name}-05-zoom-min`);
-  const chipMin = await chipWhitePixels(game, minShot);
-  check(`${p} при полном отдалении вся карта по ширине на экране (подсказки «◀ Организм» нет)`, chipMin < 8 && s.camera.cx - s.viewW / 2 / s.camera.zoom < MAP.orgW, `белых точек надписи: ${chipMin}`);
+  const chipMin = await chipTextPixels(game, minShot);
+  check(`${p} при полном отдалении вся карта по ширине на экране (подсказки «◀ Организм» нет)`, chipMin < 8 && s.camera.cx - s.viewW / 2 / s.camera.zoom < MAP.orgW, `точек цвета надписи: ${chipMin}`);
   s = await zoomTo(1, 1);
   check(`${p} дальше минимума не отдаляется`, s.camera.zoom >= CFG.zoomMin - 1e-6, `zoom ${f2(s.camera.zoom)}`);
 
@@ -1132,7 +1150,10 @@ async function profilePlacement(c) {
   s = await st();
   const t0 = s.towers[0];
   check(`${p} короткий тап (дрожание пальца 8 px на стекле) ставит башню: башен 1, монет −${price}, кольцо постановки`, s.towers.length === 1 && t0.col === FREE.a[0] && t0.row === FREE.a[1] && s.coins === coins0 - price && s.effects.placements === 1, `башен ${s.towers.length}, монет ${s.coins}, placements ${s.effects.placements}`);
+  // после постановки выбор на панели снимается (решение владельца 25 декабря 2026)
+  check(`${p} после постановки выбор на панели снят`, s.selected === null, `selected=${s.selected}`);
   // занятая клетка: этап 4 — тап по поставленной башне выбирает её и открывает карточку; новая башня не ставится, монеты не тратятся, выбор башни на панели снимается
+  await game.pick('pill');
   await game.tapCell(...FREE.a);
   s = await st();
   check(`${p} тап по занятой клетке башню не ставит и монет не тратит: он выбирает поставленную башню (открывается карточка), выбор на панели снимается`, s.towers.length === 1 && s.coins === coins0 - price && s.effects.placements === 1 && selectedIs(s, FREE.a) && s.ui.card.visible && s.selected === null, `башен ${s.towers.length}, монет ${s.coins}, выбрана ${JSON.stringify(s.selectedTower)}, на панели ${s.selected}`);
@@ -1155,6 +1176,7 @@ async function profilePlacement(c) {
       await settle();
     };
     const placeAt = async (cell, label, wantZoom) => {
+      await game.pick('pill');
       const before = await st();
       const pt = await game.cell(...cell);
       const okView = insideMap(pt);
@@ -1180,6 +1202,7 @@ async function profilePlacement(c) {
     pt = await game.cell(...FREE.d);
     await zoomStep(pt, 1, isTouch ? 2 : 3);
     await placeAt(FREE.d, 'минимальном', CFG.zoomMin);
+    await game.pick('pill');
     const beforeNo = await st();
     await game.tapCell(...PATH[1]); // клетка дорожки
     await game.tapCell(...FREE.d); // занятая клетка
@@ -1206,6 +1229,7 @@ async function profilePlacement(c) {
     ring.sort((a, b) => Math.max(Math.abs(a[0]), Math.abs(a[1])) - Math.max(Math.abs(b[0]), Math.abs(b[1])) || Math.hypot(...a) - Math.hypot(...b));
     const next = ring.map(([dc, dr]) => [FREE.e[0] + dc, FREE.e[1] + dr]).find(([c, r]) => c >= 0 && c < LEVEL.cols && r >= 0 && r < LEVEL.rows && !GEO.isPathCell(c, r) && !used.has(`${c},${r}`));
     check(`${p} для проверки «не хватает монет» нашлась свободная клетка рядом с «e» (радиус до 3)`, !!next, `e ${FREE.e}`);
+    await game.pick('pill');
     await game.tapCell(...next);
     await shot(page, `${name}-15-toast-no-coins`);
     s = await st();
@@ -1479,6 +1503,16 @@ function runNames() {
 async function runRules(browser, baseUrl) {
   const p = '[правила клеток]';
   const context = await newDeviceContext(browser, VIEWPORTS.desktop, 'ru');
+  /** Тап по каждой видимой клетке с выбранной Таблеткой: на дорожке — отказ (выбор остаётся), на свободной — постановка (выбор снят, перед следующей клеткой он возвращается). */
+  const placeOnAll = async (game, cells) => {
+    await game.towerButton();
+    for (const cell of cells) {
+      await game.repick('pill');
+      const pt = game.g(cell.sx, cell.sy);
+      if (cell.path) await game.input.tap(pt);
+      else await game.tapToPlace(pt);
+    }
+  };
   // ---- нет монет
   let game = await openGame(context, baseUrl, p, { cfg: `economy.startCoins:40,waves.firstDelaySec:60,${FIXED_BALANCE.join(',')}` });
   await game.towerButton();
@@ -1499,8 +1533,7 @@ async function runRules(browser, baseUrl) {
       if (sx >= 40 && sx <= s.view.w - 40 && sy >= s.view.y + 40 && sy <= s.view.y + s.view.h - 40) cells.push({ col, row, sx, sy, path: GEO.isPathCell(col, row) });
     }
   }
-  await game.towerButton();
-  for (const cell of cells) await game.input.tap(game.g(cell.sx, cell.sy));
+  await placeOnAll(game, cells);
   await settle();
   s = await game.state();
   const placed = new Set(s.towers.map((t) => `${t.col},${t.row}`));
@@ -1517,7 +1550,6 @@ async function runRules(browser, baseUrl) {
 
   // ---- то же при минимальном приближении (0.54: клетка ≈56 px игры): башня ставится на любую свободную клетку, на дорожку — нет
   game = await openGame(context, baseUrl, p, { cfg: `economy.startCoins:100000,waves.firstDelaySec:60,${FIXED_BALANCE.join(',')}` });
-  await game.towerButton();
   for (let i = 0; i < 3; i++) await game.input.wheel(game.g(540, 360), 500);
   await settle();
   s = await game.state();
@@ -1531,7 +1563,7 @@ async function runRules(browser, baseUrl) {
     }
   }
   const atMin = Math.abs(s.camera.zoom - CFG.zoomMin) < 0.002;
-  for (const cell of minCells) await game.input.tap(game.g(cell.sx, cell.sy));
+  await placeOnAll(game, minCells);
   await settle();
   s = await game.state();
   const placedMin = new Set(s.towers.map((t) => `${t.col},${t.row}`));
@@ -1566,9 +1598,9 @@ async function runRules(browser, baseUrl) {
   const scale = phone.screen.scale;
   const slopGlass = CFG.tapMaxMovePx * scale;
   const probe = [];
-  await phone.towerButton();
   const results = [];
   for (const [cssPx, cell, wantTap] of [[4, FREE.a, true], [8, FREE.b, true], [10, FREE.c, true], [16, FREE.d, false]]) {
+    await phone.pick('pill');
     const before = (await phone.state()).towers.length;
     await phone.input.wobbleTap(await phone.cell(...cell), cssPx);
     await settle();
@@ -1753,9 +1785,7 @@ async function loseWithTowers(context, baseUrl, p, name, device) {
   let retries = 0;
   while (s.towers.length < 2 && retries < 3 && s.state === 'playing') {
     retries++;
-    if (s.selected !== 'pill') await game.selectTower('pill');
-    for (const cell of [FREE.f, FREE.e]) if (!s.towers.some((t) => t.col === cell[0] && t.row === cell[1])) await game.tapCell(...cell);
-    s = await game.state();
+    s = await game.placeTowers([FREE.f, FREE.e].filter((cell) => !s.towers.some((t) => t.col === cell[0] && t.row === cell[1])));
   }
   if (retries > 0) note(`${p} в проверке «проигрыш с башнями» башни пришлось ставить повторно (попыток ${retries}): первый тап по кнопке башни на только что открытой странице не дошёл до игры`);
   check(`${p} проигрыш с башнями: обе башни поставлены до появления бактерий у организма`, s.towers.length === 2 && s.state === 'playing', `башен ${s.towers.length}, состояние ${s.state}, монет ${s.coins}, выстрелов ${s.shots}`);
@@ -2111,10 +2141,35 @@ async function runProduction(browser, prodUrl, qaUrl) {
   const savedWorld = { graph: GRAPH, geo: GEO, free: FREE, path: PATH, start: [...LEVEL.startCenter] };
   LEVEL.startCenter = readMapStart('throat');
   setupWorld(probeGraph, probeState);
+  // Что сейчас на экране игровой сборки (окна проверок в ней нет), узнаём по картинке: сетка точек по полосе кнопок меню (координаты игры). Заставка меню живая, а кнопки неподвижны;
+  // в бою на этом месте поле и верх панели башен
+  const band = { x: 190, y: 585, w: 900, h: 50 };
+  const gridOf = async (pg) => {
+    const r = await pg.evaluate(() => {
+      const q = document.querySelector('canvas').getBoundingClientRect();
+      return { left: q.left, top: q.top, width: q.width };
+    });
+    const k = r.width / W;
+    const pts = [];
+    for (let i = 0; i < 16; i++) for (let j = 0; j < 9; j++) pts.push([r.left + (band.x + ((i + 0.5) * band.w) / 16) * k, r.top + (band.y + ((j + 0.5) * band.h) / 9) * k]);
+    return samplePixels(pg, await pg.screenshot(), pts);
+  };
+  // пока картинки загружаются, полоса пустая и тёмная: на сервере загрузка бывает дольше паузы, поэтому ждём, когда в ней появится рисунок
+  const paintedGrid = async (pg) => {
+    const painted = (grid) => grid.filter((c) => c[0] + c[1] + c[2] > 60).length >= grid.length * 0.2;
+    let grid = await gridOf(pg);
+    for (const started = Date.now(); !painted(grid) && Date.now() - started < 60000; ) {
+      await sleep(500);
+      grid = await gridOf(pg);
+    }
+    return grid;
+  };
   const play = await context.newPage();
   watchConsole(play, p);
   await play.goto(`${prodUrl}?level=1`, { waitUntil: 'load', timeout: 90000 });
-  await sleep(2100);
+  await sleep(2500);
+  await paintedGrid(play);
+  await sleep(1000);
   const rect = await play.evaluate(() => {
     const r = document.querySelector('canvas').getBoundingClientRect();
     return { left: r.left, top: r.top, width: r.width, height: r.height };
@@ -2122,32 +2177,37 @@ async function runProduction(browser, prodUrl, qaUrl) {
   const g = (x, y) => ({ x: rect.left + (x * rect.width) / W, y: rect.top + (y * rect.height) / H });
   const towerCell = GEO.center(...FREE.a);
   const cellG = { x: VIEW_CENTER.x + (towerCell.x - startCenterPx().x), y: VIEW_CENTER.y + (towerCell.y - startCenterPx().y) }; // приближение на старте = 1
-  // Появление башни ловим по изменению картинки вокруг клетки, а не по точному цвету рисунка (стиль основания меняется, пустая клетка почти того же цвета, что основание):
-  // точки лежат на светлой кромке основания (радиус 35,5 px мира), до постановки там фон карты. Эталон «до» снимается дважды: если точки менялись сами, проверка красная.
-  const ring = [];
-  for (let a = 100; a <= 260; a += 20) ring.push(g(cellG.x + 35.5 * Math.cos((a * Math.PI) / 180), cellG.y + 35.5 * Math.sin((a * Math.PI) / 180)));
-  const sampleRing = async () => samplePixels(play, await play.screenshot(), ring.map((q) => [q.x, q.y]));
+  // Появление башни ловим по изменению картинки во всей клетке (сетка точек внутри гнезда), а не по цвету или месту одной детали рисунка: стиль башен и клеток меняется. Эталон «до» снимается, когда башня
+  // уже выбрана (свободные клетки подсвечены) и поле успокоилось: камера долетела от всей карты к рабочему виду, подсветка разгорелась. Пока точки меняются сами, сравнению верить нельзя
+  const patch = [];
+  for (let dx = -24; dx <= 24; dx += 8) for (let dy = -24; dy <= 24; dy += 8) if (Math.hypot(dx, dy) <= 26) patch.push(g(cellG.x + dx, cellG.y + dy));
+  const samplePatch = async () => samplePixels(play, await play.screenshot(), patch.map((q) => [q.x, q.y]));
   const delta = (a, b) => Math.abs(a[0] - b[0]) + Math.abs(a[1] - b[1]) + Math.abs(a[2] - b[2]);
-  const beforePx = await sampleRing();
-  await sleep(250);
-  const before2Px = await sampleRing();
-  const stable = beforePx.filter((c, i) => delta(c, before2Px[i]) < 24).length;
   const btn = g(64, 662); // первая карточка башни (Таблетка) в нижней панели
   await play.touchscreen.tap(btn.x, btn.y);
-  await sleep(300);
+  await sleep(1500);
+  let beforePx = await samplePatch();
+  let stable = 0;
+  for (const started = Date.now(); stable < patch.length * 0.9 && Date.now() - started < 60000; ) {
+    await sleep(400);
+    const nextPx = await samplePatch();
+    stable = nextPx.filter((c, i) => delta(c, beforePx[i]) < 24).length;
+    beforePx = nextPx;
+  }
   const cellPt = g(cellG.x, cellG.y);
   await play.touchscreen.tap(cellPt.x, cellPt.y);
-  // ждём не паузу, а само изменение картинки (до 60 с): башня появилась, когда не меньше 6 из 9 точек заметно изменили цвет
+  // ждём не паузу, а само изменение картинки (до 60 с): башня появилась, когда заметно изменила цвет хотя бы треть точек клетки. Больше и не бывает: ярок сам знак башни посередине,
+  // а тёмное основание вокруг него почти цвета поля. У Таблетки меняются 17–19 точек из 37, а если башни нет и погасла только подсветка клетки, то 4 (замер 25 декабря 2026)
   let changed = 0;
-  let afterPx = before2Px;
+  let afterPx = beforePx;
   const waitStart = Date.now();
   while (Date.now() - waitStart < 60000) {
-    afterPx = await sampleRing();
-    changed = afterPx.filter((c, i) => delta(c, before2Px[i]) >= 90).length;
-    if (changed >= 6) break;
+    afterPx = await samplePatch();
+    changed = afterPx.filter((c, i) => delta(c, beforePx[i]) >= 90).length;
+    if (changed >= patch.length / 3) break;
     await sleep(150);
   }
-  check(`${p} игра работает: выбрать башню на панели и тапнуть по клетке — башня появляется (картинка вокруг клетки изменилась)`, stable >= 8 && changed >= 6, `точек до постановки без изменений ${stable} из ${ring.length} (≥ 8), изменилось после ${changed} из ${ring.length} (≥ 6)`);
+  check(`${p} игра работает: выбрать башню на панели и тапнуть по клетке — башня появляется (картинка вокруг клетки изменилась)`, stable >= patch.length * 0.9 && changed >= patch.length / 3, `точек до постановки без изменений ${stable} из ${patch.length} (≥ 90 %), изменилось после ${changed} из ${patch.length} (≥ 33 %)`);
   await shot(play, 'production-tower');
   await play.close();
   GRAPH = savedWorld.graph;
@@ -2158,12 +2218,6 @@ async function runProduction(browser, prodUrl, qaUrl) {
 
   // Адрес с номером уровня не обходит блокировку: при пустом хранилище `?level=10` открывает главное меню, а не бой уровня 10. В игровой сборке нет интерфейса проверок,
   // поэтому, что открылось, узнаём по картинке: сетка точек 16 × 9 на снимке, число совпадений цвета с эталонами (меню — адрес без уровня, бой — `?level=1`).
-  const gridOf = async (pg) => {
-    const vp = pg.viewportSize();
-    const pts = [];
-    for (let i = 0; i < 16; i++) for (let j = 0; j < 9; j++) pts.push([((i + 0.5) * vp.width) / 16, ((j + 0.5) * vp.height) / 9]);
-    return samplePixels(pg, await pg.screenshot(), pts);
-  };
   const same = (a, b) => a.filter((c, i) => Math.abs(c[0] - b[i][0]) + Math.abs(c[1] - b[i][1]) + Math.abs(c[2] - b[i][2]) <= 24).length;
   const shotAt = async (url, seed) => {
     const ctx = await newDeviceContext(browser, VIEWPORTS.desktop, 'ru');
@@ -2172,7 +2226,7 @@ async function runProduction(browser, prodUrl, qaUrl) {
     watchConsole(pg, p);
     await pg.goto(url, { waitUntil: 'load', timeout: 90000 });
     await sleep(2500);
-    const grid = await gridOf(pg);
+    const grid = await paintedGrid(pg);
     if (!seed && url.includes('level=10')) await shot(pg, 'production-level10-locked');
     await ctx.close();
     return grid;
@@ -2398,7 +2452,6 @@ async function runKeys(browser, baseUrl) {
   check(`${p} F переключает скорость по кругу: ${seen.map((x) => `×${x}`).join(' → ')} (нужно ${want.map((x) => `×${x}`).join(' → ')})`, JSON.stringify(seen) === JSON.stringify(want), JSON.stringify(seen));
   // Esc закрывает карточку стоящей башни
   await game.placeTowers([FREE.a]);
-  await game.selectTower('pill'); // снять выбор на панели
   const s5 = await selectPlaced(game, FREE.a);
   check(`${p} тап по башне открывает карточку`, s5.ui.card.visible && selectedIs(s5, FREE.a), JSON.stringify({ card: s5.ui.card.visible, sel: s5.selectedTower }));
   await kb.press('Escape');
@@ -2848,7 +2901,6 @@ async function runFonts(browser, baseUrl) {
     const game = await openGame(context, baseUrl, p, { isTouch: true, query: ALL_TOWERS, cfg: 'waves.firstDelaySec:900,economy.startCoins:5000,lives.start:5000,bacteria.baseSpeed:20' });
     await audit(game.page, 'бой, старт');
     await game.placeTowersOf('pill', [FREE.a]);
-    await game.selectTower('pill');
     let s = await selectPlaced(game, FREE.a);
     await audit(game.page, `бой, карточка башни (${s.ui.card.visible})`);
     await game.page.evaluate(([c, r]) => window.__pvb.upgradeTower(c, r, []), FREE.a);
@@ -3358,6 +3410,45 @@ async function runLevel2(browser, baseUrl) {
   check(`${p} финальный босс «${bossWaves.at(-1)[1]}» дошёл до организма — поражение сразу (жизней было ${final?.damage ?? '?'} из 5000, стало ${s.lives})`, s.state === 'lost' && s.lives === 0 && Boolean(final), `состояние ${s.state}, жизней ${s.lives}, утечек боссов ${leaks.length}`);
   await game.page.close();
   await context.close();
+}
+
+/** Места под башни видны в начале боя и при выбранной башне; после постановки гаснут, выбор на панели снимается, вторая башня ставится новым нажатием карточки. */
+async function runSpots(browser, baseUrl) {
+  for (const [deviceKey, lang] of [['desktop', 'ru'], ['phone', 'en']]) {
+    const p = `[места под башни, ${deviceKey}]`;
+    const context = await newDeviceContext(browser, VIEWPORTS[deviceKey], lang);
+    const game = await openGame(context, baseUrl, p, { isTouch: deviceKey === 'phone', cfg: 'waves.firstDelaySec:600', query: '&levelwaves&level=1' });
+    const saved = { graph: GRAPH, geo: GEO, free: FREE, path: PATH, start: [...LEVEL.startCenter] };
+    LEVEL.startCenter = readMapStart('throat');
+    setupWorld(await game.page.evaluate(() => window.__pvb.getGraph()), await game.state());
+    // поле меняет вид мест на следующем кадре после нажатия: ждём нужный вид, а не читаем его в том же кадре
+    const spots = async (want) => {
+      await waitFor(game.page, (x) => x.spots === want, 5000, `места под башни: ${want}`).catch(() => null);
+      return (await game.state()).spots;
+    };
+    try {
+      const seen = [await spots('open')];
+      await game.tapCell(...FREE.a);
+      const early = await game.state();
+      check(`${p} место нажато раньше карточки: башня не поставлена (башен ${early.towers.length}), места по-прежнему видны (${early.spots})`, early.towers.length === 0 && early.spots === 'open');
+      for (const cell of [FREE.a, FREE.b]) {
+        await game.selectTower('pill');
+        seen.push(await spots('pick'));
+        await game.tapCellUntilPlaced(...cell);
+        seen.push(await spots('hidden'), (await game.state()).selected);
+      }
+      const s = await game.state();
+      check(`${p} видны в начале, при выбранной башне ярче, после постановки скрыты и выбор снят: ${seen.map((x) => x ?? 'выбора нет').join(' → ')}`, seen.join() === ['open', 'pick', 'hidden', null, 'pick', 'hidden', null].join());
+      check(`${p} две Таблетки стоят в своих клетках (башен ${s.towers.length})`, s.towers.length === 2 && [FREE.a, FREE.b].every((cell) => towerIn(s, cell)?.id === 'pill'));
+    } finally {
+      GRAPH = saved.graph;
+      GEO = saved.geo;
+      FREE = saved.free;
+      PATH = saved.path;
+      LEVEL.startCenter = saved.start;
+      await context.close();
+    }
+  }
 }
 
 /**
@@ -4484,8 +4575,7 @@ async function runFullGame(browser, baseUrl) {
   const missed = placed.towers.length < TOWERS;
   for (const extra of cells.slice(TOWERS)) {
     if (placed.towers.length >= TOWERS) break;
-    await game.tapCell(...extra);
-    placed = await game.state();
+    placed = await game.placeTowers([extra]);
   }
   if (missed) note(`${p} часть башен с первого тапа не встала (из ${TOWERS} клеток поставлено ${cells.slice(0, TOWERS).filter(([c, r]) => placed.towers.some((t) => t.col === c && t.row === r)).length}), добрали из запасных клеток`);
   // пока ставились башни, игра шла (первая волна через 8 с игрового времени), так что остаток монет — награды за первых убитых, а не недостача
@@ -4847,9 +4937,9 @@ function recordFull(traces, s) {
 /** Цвета цен на кнопках: сколько «золотых» и «красных» точек в том месте, где нарисована цена башни (экран игры). */
 async function priceColors(game, png, btn) {
   const points = [];
-  // Карточка башни в нижней панели (src/ui/Panel.ts: CARD, 108 × 92): значок сверху, под ним цена по центру (шрифт 22). Смотрим на цифры цены: x ± 22 от центра, y от +17 до +37 от центра карточки.
+  // Карточка башни в нижней панели (src/ui/Panel.ts: CARD, 108 × 92): значок сверху, под ним цена по центру (шрифт 22). Смотрим на цифры цены: x ± 22 от центра, y от +20 до +37 от центра карточки (выше заходит нижний край значка: у Шипучки он розовый).
   // Карточка с нехваткой монет тусклая (прозрачность 0,62): цена красная, но смешана с фоном — порог красного ниже, чем у золотой.
-  for (let gy = btn.y + 17; gy <= btn.y + 37; gy += 1) {
+  for (let gy = btn.y + 20; gy <= btn.y + 37; gy += 1) {
     for (let gx = btn.x - 22; gx <= btn.x + 22; gx += 1) {
       const c = game.screen.g2c(gx, gy);
       points.push([c.x, c.y]);
@@ -5672,8 +5762,6 @@ async function syringeRotate(browser, baseUrl, deviceKey) {
   await game.placeTowersOf('pill', [cb]);
   s = await game.state();
   check(`${p} Шприц и Таблетка стоят, монет ${s.coins} (поворот и тапы по башням ничего не стоят)`, s.towers.length === 2 && s.coins === 0, `башен ${s.towers.length}, монет ${s.coins}`);
-  await game.selectTower('pill'); // снять выбор Таблетки на панели (она осталась выбранной после постановки)
-  s = await game.state();
   const a0 = s.towers[0].aim;
 
   // ---- первый тап по правой половине ещё не выбранного Шприца только выбирает его
@@ -7868,8 +7956,8 @@ async function typesCh10(browser, baseUrl) {
   // рисунок — у вышедших после привыкания (первая волна могла ещё не погибнуть: у неё слоёв нет)
   const lateIds = new Set(spawnsA.filter((e) => e.t >= tA && e.kind === 'resistant').map((e) => e.id));
   const layered = sA.bacteria.filter((b) => b.kind === 'resistant' && !b.boss && lateIds.has(b.id));
-  check(`${p} Резистентная: после первой волны (убиты Таблеткой) привыкание ${JSON.stringify(sA.resistSteps)} (ждали pill: 1, событие ${JSON.stringify(resistA[0] ?? null)}); удары до — ×${[...new Set(before.map((e) => e.adapted))]} (ждали 1), после — ×${[...new Set(after.map((e) => f1(e.adapted * 100) / 100))]} (ждали ${stepMul}); слои на рисунке второй волны: ${layered.map((b) => b.bodyKey).join(', ')}`,
-    sA.resistSteps?.pill === 1 && resistA.length === 1 && resistA[0].tower === 'pill' && before.length > 0 && before.every((e) => e.adapted === 1) && after.length > 0 && after.every((e) => near(e.adapted, stepMul)) && layered.length > 0 && layered.every((b) => /ch10-resistant-.*-1$/.test(b.bodyKey)),
+  check(`${p} Резистентная: после первой волны (убиты Таблеткой) привыкание ${JSON.stringify(sA.resistSteps)} (ждали pill: 1, событие ${JSON.stringify(resistA[0] ?? null)}); удары до — ×${[...new Set(before.map((e) => e.adapted))]} (ждали 1), после — ×${[...new Set(after.map((e) => f1(e.adapted * 100) / 100))]} (ждали ${stepMul}); слои на рисунке второй волны: ${layered.map((b) => b.crust).join(', ')} (ждали 1)`,
+    sA.resistSteps?.pill === 1 && resistA.length === 1 && resistA[0].tower === 'pill' && before.length > 0 && before.every((e) => e.adapted === 1) && after.length > 0 && after.every((e) => near(e.adapted, stepMul)) && layered.length > 0 && layered.every((b) => b.crust === 1),
     JSON.stringify({ resistA, n: hitsA.length }));
   check(`${p} Панцирь (${spawnedA}): удар Таблетки ×${[...new Set(shellHits.map((e) => f1(e.adapted * 100) / 100))]} (ждали ${f1(stepMul * stepMul * 100) / 100} — привыкание вдвое быстрее)`,
     spawnedA && shellHits.length >= 3 && shellHits.every((e) => near(e.adapted, stepMul * stepMul)), JSON.stringify(shellHits.slice(0, 5)));
@@ -10092,9 +10180,10 @@ async function cardBasics(browser, baseUrl, deviceKey) {
   let s = await game.state();
   const coins0 = s.coins;
   const placements0 = s.effects.placements;
-  check(`${p} три башни стоят (Таблетка, Шприц, Сироп), карточка закрыта, поставленная башня не выбрана (selectedTower = ${JSON.stringify(s.selectedTower)}); на панели остался выбор «${s.selected}»`, s.towers.length === 3 && !s.ui.card.visible && s.selectedTower === null && s.selected === 'syrup', `башен ${s.towers.length}, карточка ${s.ui.card.visible}`);
+  check(`${p} три башни стоят (Таблетка, Шприц, Сироп), карточка закрыта, поставленная башня не выбрана (selectedTower = ${JSON.stringify(s.selectedTower)}); выбор на панели после постановки снят (selected = ${s.selected})`, s.towers.length === 3 && !s.ui.card.visible && s.selectedTower === null && s.selected === null, `башен ${s.towers.length}, карточка ${s.ui.card.visible}`);
 
   // ---- тап по башне при выбранной на панели: выбирает башню, ничего не ставит
+  await game.pick('syrup');
   await game.tapCell(...ca);
   s = await game.state();
   check(`${p} тап по поставленной Таблетке при выбранном на панели Сиропе выбирает именно её (клетка ${ca.join(';')}), снимает выбор на панели (selected = ${s.selected}) и открывает карточку; башня не ставится (башен ${s.towers.length}, монет ${s.coins} из ${coins0}, постановок ${s.effects.placements})`, selectedIs(s, ca) && s.selected === null && s.ui.card.visible && s.towers.length === 3 && s.coins === coins0 && s.effects.placements === placements0, `selectedTower ${JSON.stringify(s.selectedTower)}, selected ${s.selected}, карточка ${s.ui.card.visible}`);
@@ -11006,7 +11095,6 @@ async function runStrip(browser, baseUrl) {
     await game.tapCell(...FREE.b);
     s = await game.state();
     check(`${q} после этого Сироп ставится тапом по клетке`, towerIn(s, FREE.b)?.id === 'syrup', `в клетке ${towerIn(s, FREE.b)?.id}`);
-    await game.selectTower('syrup');
     // карточка Шприца уровня 2 с выбором мутации
     await placeAt(game, 'syringe', FREE.c);
     await placeAt(game, 'syringe', FREE.d);
@@ -12840,36 +12928,34 @@ async function runCameraFit(browser, baseUrl) {
   }
 }
 
-/** Снимок поля для глаз: делящаяся (оранжевая), бегун (малиновый), лекарь, спора и лужа Сиропа рядом — различимы ли по цвету. */
 /**
- * Оболочка здоровья считается от настоящего максимума HP (по рецензии 18 октября 2026): у бактерии, усиленной в 3 раза (прочность волны), после попадания примерно на половину оболочка тоньше, чем у целой.
- * Прежний расчёт брал прочность вида из таблицы типов: оболочка оставалась полной, пока HP не падало ниже неё (на 30-й волне уровня 6 — до потери 99 %).
- * Палочка 5 HP × 3 = 15; Таблетка бьёт один раз на 7: осталось 8 из 15. Толщина — число в ключе картинки тела (`style-body-rod-<толщина>`, со знаками вида — `-k` в конце (лица нет с 26 октября 2026), прежнее лицо — `-o` или `-b`; толщина округлена до сетки с шагом 2 px от самой тонкой оболочки, у палочки наибольшая — 9,9).
+ * Полоска прочности считается от настоящего максимума HP (по рецензии 18 октября 2026, тогда об оболочке): у бактерии, усиленной в 3 раза (прочность волны), после попадания примерно на половину закрашена половина
+ * полоски. Палочка 5 HP × 3 = 15; Таблетка бьёт один раз на 7: осталось 8 из 15. Доля — с самой картинки полоски (`bar` в снимке), у целой бактерии полоски нет.
  */
 async function runShell(browser, baseUrl) {
-  const p = '[оболочка здоровья]';
+  const p = '[полоска прочности]';
   const ctx = await newDeviceContext(browser, VIEWPORTS.desktop, 'ru');
   const cfg = `${wavesOnlyCfg({ rod: 1 })},waves.firstDelaySec:1,waves.hpScale:3,waves.level1HpFactor:1,types.rod.hp:5,types.rod.speedFactor:0.3,towers.pill.damage:7,towers.pill.cooldownMs:60000,economy.startCoins:500,${NO_LIFE_LOSS}`;
   const game = await openGame(ctx, baseUrl, p, { speed: 2, cfg });
   await placeSure(game, 'pill', FREE.a);
-  const width = (key) => Number(/style-body-rod-(\d+(?:\.\d+)?)(?:-[obk])?$/.exec(key ?? '')?.[1] ?? NaN);
   let full = null;
   let hit = null;
   await pollUntil(game, (st) => {
     const b = st.bacteria.find((x) => x.kind === 'rod');
     if (!b) return st.state !== 'playing';
-    if (!full && b.hp === b.maxHp) full = { hp: b.hp, maxHp: b.maxHp, key: b.bodyKey };
+    if (!full && b.hp === b.maxHp) full = { hp: b.hp, maxHp: b.maxHp, bar: b.bar };
     if (full && b.hp < b.maxHp) {
-      hit = { hp: b.hp, maxHp: b.maxHp, key: b.bodyKey };
+      hit = { hp: b.hp, maxHp: b.maxHp, bar: b.bar };
       return true;
     }
     return st.state !== 'playing';
   }, WAIT_MS, 30).catch(() => null);
-  check(`${p} палочка 5 HP × 3 = 15: целая — оболочка ${width(full?.key)} px, после попадания (${hit ? `${f1(hit.hp)} из ${hit.maxHp}` : 'нет'}) — ${width(hit?.key)} px, не меньше чем на 2 px тоньше`, Boolean(full && hit) && full.maxHp === 15 && hit.hp < hit.maxHp && width(full.key) - width(hit.key) >= 2, `${JSON.stringify(full)} → ${JSON.stringify(hit)}`);
+  check(`${p} палочка 5 HP × 3 = 15: у целой полоски нет (${full?.bar}), после попадания (${hit ? `${f1(hit.hp)} из ${hit.maxHp}` : 'нет'}) закрашено ${hit?.bar == null ? '—' : f2(hit.bar)} полоски`, Boolean(full && hit) && full.maxHp === 15 && full.bar === null && hit.hp < hit.maxHp && Math.abs(hit.bar - hit.hp / hit.maxHp) < 0.01, `${JSON.stringify(full)} → ${JSON.stringify(hit)}`);
   await game.page.close();
   await ctx.close();
 }
 
+/** Снимок поля для глаз: делящаяся (оранжевая), бегун (малиновый), лекарь, спора и лужа Сиропа рядом — различимы ли по цвету. */
 async function runColors(browser, baseUrl) {
   const p = '[цвета бактерий]';
   const kinds = ['splitter', 'runner', 'healer', 'spore'];
@@ -12889,7 +12975,6 @@ async function runColors(browser, baseUrl) {
     await game.input.drag(from, game.g(540, 360), { steps: 10 });
     await settle();
     await placeSure(game, 'syrup', cell);
-    await game.selectTower('syrup');
     // ждём кадр, где у лужи (в 300 px мира) все четыре типа; запоминаем лучший по числу типов
     let best = 0;
     const near = (x) => new Set(x.bacteria.filter((b) => kinds.includes(b.kind) && x.puddles.some((d) => Math.hypot(b.x - d.x, b.y - d.y) < 300)).map((b) => b.kind)).size;
@@ -13545,11 +13630,11 @@ async function runAlmanacPause(browser, baseUrl) {
     const menuOthers = [pausedResume.pauseAlmanacButton, pausedResume.pauseSettingsButton, pausedResume.pauseRestartButton, pausedResume.pauseMenuButton];
     check(`${p} на паузе есть кнопка «Продолжить» по центру над остальными четырьмя, внутри экрана, не налезает на них`,
       resumeBtn !== null && insideScreen(resumeBtn) && menuOthers.every((b) => b !== null && !overlaps(resumeBtn, b) && resumeBtn.y < b.y) && Math.abs(resumeBtn.x - W / 2) < 2, JSON.stringify({ resumeBtn, menuOthers }));
-    // цвета: зелёной остаётся только «Продолжить», «Заново» — того же цвета, что «В меню» (заливка у левого края кнопки, вне надписи)
+    // цвета: выделена только «Продолжить» (в новом виде красная, как «Играть» на заставке), «Заново» — того же цвета, что «В меню» (заливка у левого края кнопки, вне надписи)
     const pausePng = await shot(page, `pause-colors-${deviceKey}-${lang}`);
     const pauseEdge = (r) => game.g(r.x - r.w / 2 + 14, r.y);
     const [resumeFill, restartFill, menuFill] = await samplePixels(page, pausePng, [resumeBtn, pausedResume.pauseRestartButton, pausedResume.pauseMenuButton].map((r) => [pauseEdge(r).x, pauseEdge(r).y]));
-    check(`${p} на паузе зелёная только «Продолжить»: «Заново» того же цвета, что «В меню»`, restartFill.every((v, i) => Math.abs(v - menuFill[i]) <= 6) && resumeFill[1] > resumeFill[0] + 40 && resumeFill[1] > restartFill[1] + 40, `продолжить ${resumeFill.slice(0, 3)}, заново ${restartFill.slice(0, 3)}, в меню ${menuFill.slice(0, 3)}`);
+    check(`${p} на паузе выделена цветом только «Продолжить»: «Заново» того же цвета, что «В меню»`, restartFill.every((v, i) => Math.abs(v - menuFill[i]) <= 6) && Math.max(...[0, 1, 2].map((i) => Math.abs(resumeFill[i] - restartFill[i]))) > 60, `продолжить ${resumeFill.slice(0, 3)}, заново ${restartFill.slice(0, 3)}, в меню ${menuFill.slice(0, 3)}`);
     const elapsedResume = pausedResume.elapsed;
     await game.input.tap(game.g(resumeBtn.x, resumeBtn.y));
     await waitFor(page, (x) => x.state === 'playing', 5000, 'игра продолжилась кнопкой «Продолжить»');
@@ -13611,11 +13696,16 @@ async function runMenuReset(browser, baseUrl) {
     let u = await app.ui();
     check(`${p} в меню очки ДНК из сохранения (${balanceText(77)}), кнопка «${readI18n('resetBtn')[li]}» внутри экрана слева, не налезает на «Настройки»`,
       u.texts.includes(balanceText(77)) && u.buttons.reset && insideScreen(u.buttons.reset) && u.buttons.reset.x < W / 2 && !overlaps(u.buttons.reset, u.buttons.settings), JSON.stringify({ texts: u.texts, reset: u.buttons.reset }));
-    // «Сбросить прогресс» не выделена: цвет — как у «Настроек» на той же высоте (заливка у левого края кнопки, вне надписи; «Альманах» — медальон без своей заливки)
+    // «Сбросить прогресс» не выделена: цвет надписи — как у «Настроек». Обе — одни надписи без заливки у края экрана, поэтому берём точки сеткой по надписи и из них самые светлые: это буквы
     const menuPng = await shot(page, `reset-menu-${deviceKey}-${lang}`);
-    const edge = (r) => app.g(r.x - r.w / 2 + 14, r.y);
-    const [resetFill, settingsFill] = await samplePixels(page, menuPng, [edge(u.buttons.reset), edge(u.buttons.settings)].map((q) => [q.x, q.y]));
-    check(`${p} кнопка «${readI18n('resetBtn')[li]}» того же цвета, что «${readI18n('settingsTitle')[li]}»`, resetFill.every((v, i) => Math.abs(v - settingsFill[i]) <= 6), `сброс ${resetFill.slice(0, 3)}, настройки ${settingsFill.slice(0, 3)}`);
+    const inkOf = async (r) => {
+      const points = [];
+      for (let x = r.x - r.w / 2 + 28; x < r.x + r.w / 2 - 28; x += 1.5) for (let y = r.y - 7; y <= r.y + 7; y += 1.5) points.push(app.g(x, y));
+      const px = (await samplePixels(page, menuPng, points.map((q) => [q.x, q.y]))).map((c) => c.slice(0, 3)).sort((a, b) => b[0] + b[1] + b[2] - a[0] - a[1] - a[2]);
+      return px[Math.round(px.length * 0.04)];
+    };
+    const [resetInk, settingsInk] = [await inkOf(u.buttons.reset), await inkOf(u.buttons.settings)];
+    check(`${p} кнопка «${readI18n('resetBtn')[li]}» того же цвета, что «${readI18n('settingsTitle')[li]}»`, resetInk.every((v, i) => Math.abs(v - settingsInk[i]) <= 24), `сброс ${resetInk}, настройки ${settingsInk}`);
     u = await openReset(u, 'окно подтверждения');
     // подложка под заголовком, текстом и кнопками непрозрачная: над солнцем «Играть» и золотыми дорогами она того же цвета, что у её края, где под ней тёмное поле
     const dialogPng = await shot(page, `reset-dialog-${deviceKey}-${lang}`);
@@ -13812,7 +13902,7 @@ try {
   if (wants('deflation')) await safe('[дефляция]', () => runDeflation(browser, qaServer.url));
   if (wants('camera-fit')) await safe('[отдаление камеры]', () => runCameraFit(browser, qaServer.url));
   if (wants('colors')) await safe('[цвета бактерий]', () => runColors(browser, qaServer.url));
-  if (wants('colors')) await safe('[оболочка здоровья]', () => runShell(browser, qaServer.url));
+  if (wants('colors')) await safe('[полоска прочности]', () => runShell(browser, qaServer.url));
   if (wants('meta-save')) await safe('[очки ДНК: сохранение]', () => runMetaSave(browser, qaServer.url));
   if (wants('meta-dna')) await safe('[очки ДНК: начисление]', () => runMetaDna(browser, qaServer.url));
   if (wants('meta-shop')) await safe('[улучшения]', () => runMetaShop(browser, qaServer.url));
@@ -13827,6 +13917,7 @@ try {
   if (wants('level2')) await safe('[уровень 2 «Нос»]', () => runLevel2(browser, qaServer.url));
   if (wants('xp')) await safe('[опыт башен и уровни V–VIII]', () => runXp(browser, qaServer.url));
   if (wants('wards')) await safe('[жёсткие свойства: бегун]', () => runWards(browser, qaServer.url));
+  if (wants('spots')) await safe('[места под башни]', () => runSpots(browser, qaServer.url));
   if (wants('spiral-cap')) await safe('[«Спираль» и потолок мутаций]', () => runSpiralCap(browser, qaServer.url));
   if (wants('marks')) await safe('[макет знаков]', () => runMarks(browser, qaServer.url));
   if (wants('progress-save')) await safe('[прогресс: сохранение]', () => runProgressSave(browser, qaServer.url));

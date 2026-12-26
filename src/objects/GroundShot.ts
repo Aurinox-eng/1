@@ -1,5 +1,7 @@
 import Phaser from 'phaser';
 import { artImage, bakeArt, squareBox } from '../art';
+import { hasLook } from '../look/battleArt';
+import { ShotLook } from '../look/shots';
 import { COLORS } from '../theme';
 
 /** Рамка рисунка капли (хвост тянется влево до −27). */
@@ -10,6 +12,9 @@ export class GroundShot {
   x: number;
   y: number;
   private readonly container: Phaser.GameObjects.Container;
+  /** Капля нового вида (null — прежний рисунок). */
+  private readonly look: ShotLook | null;
+  private way = 0;
 
   constructor(
     scene: Phaser.Scene,
@@ -24,12 +29,13 @@ export class GroundShot {
   ) {
     this.x = x;
     this.y = y;
-    const key = bakeArt(scene, 'shot-ground', DROP_BOX, (gfx) => {
+    this.look = hasLook(scene) ? new ShotLook(scene, 'syrup') : null;
+    const key = this.look ? '' : bakeArt(scene, 'shot-ground', DROP_BOX, (gfx) => {
       gfx.fillStyle(COLORS.syrup, 1).fillCircle(0, 0, 11).fillCircle(-14, 0, 7).fillCircle(-23, 0, 3.5);
       gfx.lineStyle(2, COLORS.syrupDark, 1).strokeCircle(0, 0, 11);
       gfx.fillStyle(0xffffff, 0.6).fillCircle(3, -4, 3);
     });
-    this.container = scene.add.container(x, y, [artImage(scene, key, DROP_BOX)]).setRotation(Math.atan2(ty - y, tx - x));
+    this.container = scene.add.container(x, y, this.look?.parts ?? [artImage(scene, key, DROP_BOX)]).setRotation(Math.atan2(ty - y, tx - x));
     layer.add(this.container);
   }
 
@@ -46,6 +52,8 @@ export class GroundShot {
     }
     this.x += (dx / distance) * step;
     this.y += (dy / distance) * step;
+    this.way += step;
+    this.look?.fly(this.way);
     this.container.setPosition(this.x, this.y);
     return false;
   }

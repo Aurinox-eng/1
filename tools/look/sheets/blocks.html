@@ -1,0 +1,9 @@
+<!doctype html><meta charset="utf8"><body style="margin:0;background:#0a0e24"><canvas id="c"></canvas><script type="module">
+// Лист препятствий: ?k=1.6
+import { paintBlock } from '/src/look/blockArt.ts';
+const K = +(new URLSearchParams(location.search).get('k') ?? 1.6);
+const LIST = [['tooth', 0], ['tooth', 1], ['villi'], ['cartilage'], ['scar'], ['lock'], ['spit', 9], ['slime', 31], ['plaque', 2, 0], ['plaque', 3, 0], ['plaque', 3, 1], ['plaque', 3, 2], ['stone', 2, 0], ['stone', 2, 1], ['stone', 2, 2], ['bone', 2], ['bone', 3], ['gyrus', 2], ['gyrus', 3], ['septum', 3], ['valve', 86, 0], ['valve', 86, 1], ['plug', 66, 0, 0], ['plug', 66, 1, 1], ['plug', 66, 2, 0], ['node', 90, 0, 1], ['node', 90, 1, 1], ['node', 90, 2, 1], ['clot', 53], ['cloud', 90], ['film', 90, 60, 0], ['film', 130, 78, 1], ['bolus', 95], ['redCells', 95], ['mound', 11], ['burrow', 22]];
+const W = 250, H = 215, COLS = 6, cv = document.getElementById('c'); cv.width = W * COLS * K; cv.height = Math.ceil(LIST.length / COLS) * H * K; const c = cv.getContext('2d'); c.fillStyle = '#0a0e24'; c.fillRect(0, 0, cv.width, cv.height);
+LIST.forEach(([id, ...n], i) => { c.save(); c.setTransform(K, 0, 0, K, (W * (i % COLS) + W / 2) * K, (H * Math.floor(i / COLS) + H / 2) * K); paintBlock(c, id, ...n); c.restore(); });
+window.done = 1;
+</script>

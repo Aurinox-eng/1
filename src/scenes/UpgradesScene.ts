@@ -306,7 +306,6 @@ export class UpgradesScene extends Phaser.Scene {
     this.appear = { k: 1 };
     this.selected = 'damage';
     this.selectedKey = representative('damage');
-    this.cameras.main.setBackgroundColor(COLOR.night);
     this.sky = new Sky(this, MID, true);
     this.buildField();
     pageTitle(this, MID.x, HEAD_Y, t('upgradesTitle'), 42);

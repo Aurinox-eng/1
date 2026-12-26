@@ -70,7 +70,8 @@
     };
     for (const kind of KINDS) {
       k.clear();
-      const v = paces(Array.from({ length: 60 }, (_, i) => k.spawn(kind, { x: 2800, y: i * 400 })));
+      // 120 бактерий: разброс случайный, при 60 самая медленная или самая быстрая из 34 видов выходила за допуск примерно в каждом пятом прогоне
+      const v = paces(Array.from({ length: 120 }, (_, i) => k.spawn(kind, { x: 2800, y: i * 400 })));
       const mean = baseSpeed * c.types[kind].speedFactor;
       k.all(who(kind), {
         'в среднем': [v.reduce((x, y) => x + y, 0) / v.length, mean, 0.03],

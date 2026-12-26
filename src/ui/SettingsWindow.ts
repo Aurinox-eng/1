@@ -5,9 +5,11 @@ import { CONFIG } from '../config';
 import { QA_MODE } from '../debug';
 import { fullscreenAvailable, fullscreenOn, onFullscreenChange, toggleFullscreen } from '../fullscreen';
 import { t } from '../i18n';
+import { inLook } from '../look/battleArt';
+import { fontOf, TITLE_FONT } from '../look/fonts';
 import { clampVolume, setCalm, setMusic, setVolume, settings } from '../settings';
 import { sfx } from '../sound';
-import { FONT, TEXT_COLORS } from '../theme';
+import { TEXT_COLORS } from '../theme';
 import { buttonImage, panelImage, roundImage, SHADE } from './skin';
 
 const { width: W, height: H } = CONFIG.screen;
@@ -134,7 +136,8 @@ export class SettingsWindow {
         .on('pointerdown', (_p: Phaser.Input.Pointer, _x: number, _y: number, e: Phaser.Types.Input.EventData) => stop(e)),
     );
     items.push(panelImage(scene, PLATE.x - PLATE.w / 2, PLATE.y - PLATE.h / 2, PLATE.w, PLATE.h, [ROW.title + 40 - (PLATE.y - PLATE.h / 2)]));
-    items.push(this.label(PLATE.x, ROW.title, t('settingsTitle'), 46, COLOR.gold, 0.5));
+    const title = this.label(PLATE.x, ROW.title, t('settingsTitle'), 46, COLOR.gold, 0.5);
+    items.push(inLook(scene) ? title.setFontFamily(TITLE_FONT).setFontSize(38) : title);
 
     // Громкость: подпись слева, значение справа; ниже «−», ползунок, «+»
     items.push(this.label(LEFT, ROW.volume, t('settingsVolume'), 34, TEXT_COLORS.main, 0));
@@ -385,7 +388,7 @@ export class SettingsWindow {
 
   private label(x: number, y: number, text: string, size: number, color: string, ox: number): Phaser.GameObjects.Text {
     const label = this.scene.add
-      .text(x, y, text, { fontFamily: FONT, fontSize: `${size}px`, fontStyle: 'bold', color, stroke: TEXT_COLORS.stroke, strokeThickness: 4, resolution: 2 })
+      .text(x, y, text, { fontFamily: fontOf(this.scene), fontSize: `${size}px`, fontStyle: 'bold', color, stroke: TEXT_COLORS.stroke, strokeThickness: 4, resolution: 2 })
       .setOrigin(ox, 0.5);
     this.texts.push(label);
     return label;

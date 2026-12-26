@@ -1,89 +1,71 @@
 import Phaser from 'phaser';
-import { artImage, bakeCanvasArt, squareBox } from '../art';
-import { putTower } from '../atomArt';
-import { FIGURES } from '../atomFigures';
-import { ATOM_TOWERS } from '../atomLayout';
-import { COLOR, paintNucleus, putGlow } from '../atomParts';
-import { CONFIG } from '../config';
-import { t } from '../i18n';
-import { attemptLog, dnaAtCap, hasProgress, metaDna, resetProgress } from '../meta';
+import { COLOR } from '../atomParts';
 import { copyText } from '../attempt';
+import { CONFIG } from '../config';
 import { COPY_ENABLED } from '../debug';
-import { MENU, paintMenuMap, paintSection, SECTION, type SectionId } from '../menuArt';
-import { medicineArt } from '../objects/Tower';
-import { isTowerOpen, setCurrentLevel } from '../progress';
+import { t } from '../i18n';
+import { loadMenuArt, lookKey } from '../look/files';
+import { TITLE_FONT, UI_FONT } from '../look/fonts';
+import { softDot } from '../look/glow';
+import { loadingPill } from '../look/loading';
+import { MenuStage, SUN } from '../look/menuStage';
+import { attemptLog, dnaAtCap, hasProgress, metaDna, resetProgress } from '../meta';
+import { music } from '../music';
+import { setCurrentLevel } from '../progress';
 import { addButton, setScreenInfo, textStyle, type Rect } from '../screens';
-import { MIN_FONT, TEXT_COLORS, fs } from '../theme';
-import { Comets, pageTitle, sceneCanvas, Sky } from '../ui/atomUi';
+import { sfx } from '../sound';
+import { MIN_FONT, TEXT_COLORS } from '../theme';
 import { SettingsWindow } from '../ui/SettingsWindow';
 import { panelImage, SHADE } from '../ui/skin';
-import { music } from '../music';
-import { sfx } from '../sound';
 
 const { width: W, height: H } = CONFIG.screen;
 
-/** Солнце меню. */
-const SUN = { x: W / 2, y: 404 };
-/** Радиус медальона открытой башни на орбите. */
-const TOWER_R = 25;
-/** Зона касания раздела вместе с подписью под ним. */
-const SECTION_HIT = { w: 220, h: 236 };
-/** Кнопки внизу экрана — в углах, одинаковые: отступ середины от края, центр по вертикали, ширина и высота. */
-const FOOT = { x: 190, y: 668, w: 316, h: 60 };
+/** Кнопки-пилюли внизу: главная посередине, по сторонам от неё — разделы. Ширина картинки больше самой пилюли: вокруг неё запас под блики. */
+const PLAY = { x: SUN.x, y: 606, w: 330, h: 92, art: 358 };
+const SECTION = { x: 312, y: 608, w: 266, h: 64, art: 288 };
+/** Строки под главной кнопкой: очки ДНК и авторское право; мелкие кнопки — в нижних углах. */
+const DNA_Y = 674;
+const FOOT_Y = 700;
+/** Отступ мелких кнопок от краёв экрана. */
+const FOOT_X = 28;
 
 /**
- * Главное меню (этап 5, docs/stage-5-plan.md) в виде древа улучшений (решение владельца 24 декабря 2026): солнце — «Играть» (выбор уровня), слева «Улучшения», справа «Альманах»,
- * вокруг солнца через равные углы — открытые башни; внизу «Сбросить прогресс» (с подтверждением) и «Настройки» (этап 8).
+ * Главное меню в образе «Микрокосмос» (docs/cosmos-look-2026-12-24.md): исполинская бактерия закрыла солнце, две эскадры капсул её обстреливают (`look/menuStage.ts`), сверху логотип,
+ * внизу «Играть» между «Улучшениями» и «Альманахом», в углах «Сбросить прогресс» (с подтверждением) и «Настройки».
  */
 export class MenuScene extends Phaser.Scene {
-  private sky!: Sky;
-  private comets!: Comets;
+  private stage!: MenuStage;
 
   constructor() {
     super('Menu');
+  }
+
+  preload(): void {
+    loadMenuArt(this);
+    loadingPill(this);
   }
 
   create(): void {
     // музыка меню (план звука 4 декабря 2026, п. 2)
     music.play('menu');
     music.duck(false);
-    this.cameras.main.setBackgroundColor(COLOR.night);
-    this.sky = new Sky(this, SUN);
-    this.buildMap();
-    const title = pageTitle(this, W / 2, 58, t('gameTitle'), 62);
+    this.stage = new MenuStage(this);
     // на пределе счёта ДНК — серый, без текста (сообщение 2 от 28 октября 2026, п. 3)
-    const balance = this.add.text(W / 2, 116, t('dnaBalance', { n: metaDna() }), textStyle(32, dnaAtCap() ? TEXT_COLORS.dim : TEXT_COLORS.main)).setOrigin(0.5);
-    const play = this.addPlay();
-    const upgrades = this.addSection(-1, 'tree', t('upgradesBtn'), () => this.scene.start('Upgrades', { from: 'menu' }));
-    const almanac = this.addSection(1, 'book', t('almanacBtn'), () => this.scene.start('Almanac', { from: 'menu' }));
+    const balance = this.add.text(SUN.x, DNA_Y, t('dnaBalance', { n: metaDna() }), { fontFamily: UI_FONT, fontSize: '24px', fontStyle: '700', color: dnaAtCap() ? TEXT_COLORS.dim : '#ffd58a', resolution: 2 }).setOrigin(0.5);
+    balance.setShadow(0, 1, '#02040c', 6, false, true);
+    const play = this.addPill(PLAY, 'btn-play', t('menuPlay'), 36, () => this.scene.start('Levels'));
+    const upgrades = this.addPill({ ...SECTION, x: SUN.x - SECTION.x }, 'btn-small', t('upgradesBtn'), 21, () => this.scene.start('Upgrades', { from: 'menu' }));
+    const almanac = this.addPill({ ...SECTION, x: SUN.x + SECTION.x }, 'btn-small', t('almanacBtn'), 21, () => this.scene.start('Almanac', { from: 'menu' }));
     // «Настройки» (этап 8: громкость, режим без вспышек, клавиши): окно поверх меню
     let settingsWin: SettingsWindow | null = null;
-    const settingsBtn = addButton(this, {
-      x: W - FOOT.x,
-      y: FOOT.y,
-      w: FOOT.w,
-      h: FOOT.h,
-      label: t('settingsTitle'),
-      fontSize: 28,
-      tone: 'calm',
-      onTap: () => {
-        if (!settingsWin) settingsWin = new SettingsWindow(this, 1000, () => (settingsWin = null));
-      },
+    const settingsBtn = this.addLink('right', t('settingsTitle'), () => {
+      if (!settingsWin) settingsWin = new SettingsWindow(this, 1000, () => (settingsWin = null));
     });
     // «Сбросить прогресс»: показывается, только когда есть что сбрасывать (очки ДНК, узлы или звёзды); по тапу — окно подтверждения поверх меню (кнопки под ним не нажимаются)
     let dialog: { yes: Rect; no: Rect; plate: Rect; texts: string[] } | null = null;
     const reset = hasProgress()
-      ? addButton(this, {
-          x: FOOT.x,
-          y: FOOT.y,
-          w: FOOT.w,
-          h: FOOT.h,
-          label: t('resetBtn'),
-          fontSize: 28,
-          tone: 'calm',
-          onTap: () => {
-            if (!dialog) dialog = this.openResetDialog();
-          },
+      ? this.addLink('left', t('resetBtn'), () => {
+          if (!dialog) dialog = this.openResetDialog();
         })
       : null;
 
@@ -91,91 +73,73 @@ export class MenuScene extends Phaser.Scene {
     const log = attemptLog();
     let copyAll: Rect | null = null;
     if (COPY_ENABLED && log.length > 0) {
-      // над кнопкой — получилось ли скопировать (сама кнопка надпись не меняет)
-      const status = this.add.text(FOOT.x, FOOT.y - 126, '', textStyle(fs(20, 22), TEXT_COLORS.soft, false)).setOrigin(0.5);
-      copyAll = addButton(this, {
-        x: FOOT.x,
-        y: FOOT.y - 78,
-        w: FOOT.w,
-        h: 56,
-        label: t('copyAllAttempts'),
-        fontSize: 23,
-        tone: 'calm',
-        onTap: () => {
-          void copyText(log.join('\n')).then((ok) => status.setText(t(ok ? 'copyAttemptDone' : 'copyAttemptFail')));
-        },
-      });
+      const link = this.addLink('left', t('copyAllAttempts'), () => {
+        // надпись кнопки на время говорит, получилось ли скопировать
+        void copyText(log.join('\n')).then((ok) => status.setText(t(ok ? 'copyAttemptDone' : 'copyAttemptFail')));
+      }, FOOT_Y - 40);
+      const status = this.add.text(FOOT_X, FOOT_Y - 74, '', { ...textStyle(MIN_FONT, TEXT_COLORS.soft, false), fontFamily: UI_FONT }).setOrigin(0, 0.5);
+      copyAll = link;
     }
 
-    // Знак авторского права внизу по центру, под орбитами
-    const copyright = this.add.text(W / 2, H - 20, t('copyright'), textStyle(MIN_FONT, TEXT_COLORS.soft, false)).setOrigin(0.5);
+    // Знак авторского права внизу по центру
+    const copyright = this.add.text(W / 2, FOOT_Y, t('copyright'), { fontFamily: UI_FONT, fontSize: `${MIN_FONT}px`, fontStyle: '600', color: '#8b97b8', resolution: 2 }).setOrigin(0.5);
     setScreenInfo(() =>
       this.scene.isActive()
-        ? { scene: 'menu', buttons: { play, upgrades, almanac, settings: settingsBtn, ...(reset ? { reset } : {}), ...(copyAll ? { copyAll } : {}), ...(dialog ? { resetYes: dialog.yes, resetNo: dialog.no } : {}), ...(settingsWin ? settingsWin.buttons() : {}) }, texts: [title.text, balance.text, ...(dialog ? dialog.texts : []), ...(settingsWin ? settingsWin.info().texts : [])], labels: { copyright: { x: copyright.x, y: copyright.y, w: copyright.width, h: copyright.height }, ...(dialog ? { resetPlate: dialog.plate } : {}) } }
+        ? { scene: 'menu', buttons: { play, upgrades, almanac, settings: settingsBtn, ...(reset ? { reset } : {}), ...(copyAll ? { copyAll } : {}), ...(dialog ? { resetYes: dialog.yes, resetNo: dialog.no } : {}), ...(settingsWin ? settingsWin.buttons() : {}) }, texts: [t('gameTitle'), balance.text, ...(dialog ? dialog.texts : []), ...(settingsWin ? settingsWin.info().texts : [])], labels: { copyright: { x: copyright.x, y: copyright.y, w: copyright.width, h: copyright.height }, ...(dialog ? { resetPlate: dialog.plate } : {}) } }
         : null,
     );
   }
 
-  update(): void {
-    this.sky.move({ x: 0, y: 0 }, 1);
-    this.comets.move(MENU.reach, 1, (x, y) => Math.min(Math.hypot(x, y) - MENU.sun - 16, Math.hypot(Math.abs(x) - MENU.wing, y) - SECTION.ring));
+  update(_time: number, delta: number): void {
+    this.stage.move(delta);
   }
 
-  /** Орбиты, дороги и открытые башни: они стоят на орбите через равные углы, сколько бы их ни было. */
-  private buildMap(): void {
-    const half = { w: W / 2, h: 330 };
-    const map = sceneCanvas(this, 'menu-map', half.w * 2, half.h * 2);
-    const c = map.getContext();
-    c.translate(half.w, half.h);
-    paintMenuMap(c);
-    const own = ATOM_TOWERS.filter((id) => isTowerOpen(id));
-    own.forEach((id, i) => {
-      const a = -Math.PI / 2 + (i * Math.PI * 2) / own.length;
-      const [x, y] = [Math.cos(a) * MENU.ring, Math.sin(a) * MENU.ring];
-      putGlow(c, x, y, TOWER_R, 1, FIGURES[id].hue[1], 2, 0.6);
-      putTower(c, x, y, TOWER_R, 1, 'bought', id, medicineArt(this, id));
-    });
-    map.refresh();
-    this.add.image(SUN.x, SUN.y, 'menu-map');
-    this.comets = new Comets(this);
-    this.add.container(SUN.x, SUN.y, this.comets.images);
-  }
-
-  /** Солнце — кнопка «Играть». */
-  private addPlay(): Rect {
-    const r = MENU.sun;
-    const box = squareBox(r * 4.2);
-    const sun = artImage(this, bakeCanvasArt(this, 'menu-sun', box, (c) => paintNucleus(c, r, 1), 1), box).setPosition(SUN.x, SUN.y);
-    const label = this.add.text(SUN.x, SUN.y, t('menuPlay'), { ...textStyle(46, '#3c1a02'), stroke: '#ffeab0', strokeThickness: 5 }).setOrigin(0.5);
-    const rect = { x: SUN.x, y: SUN.y, w: r * 2, h: r * 2 };
-    this.addTap(rect, [sun, label], () => this.scene.start('Levels'));
-    return rect;
-  }
-
-  /** Раздел меню на конце золотой дороги: слева (−1) или справа (1). */
-  private addSection(side: -1 | 1, id: SectionId, label: string, onTap: () => void): Rect {
-    const x = SUN.x + side * MENU.wing;
-    const box = squareBox(SECTION.ring * 1.6);
-    const art = artImage(this, bakeCanvasArt(this, `menu-${id}`, box, (c) => paintSection(c, id), 1), box).setPosition(x, SUN.y);
-    const text = this.add.text(x, SUN.y + SECTION.ring + 28, label, textStyle(34)).setOrigin(0.5);
-    const rect = { x, y: SUN.y + 24, w: SECTION_HIT.w, h: SECTION_HIT.h };
-    this.addTap(rect, [art, text], onTap);
-    return rect;
-  }
-
-  /** Касание с откликом: под мышью рисунок чуть больше. */
-  private addTap(r: Rect, art: (Phaser.GameObjects.Image | Phaser.GameObjects.Text)[], onTap: () => void): void {
-    const rest = art.map((a) => a.scale);
-    const grow = (k: number): void => art.forEach((a, i) => a.setScale(rest[i] * k));
+  /** Кнопка-пилюля: под мышью чуть крупнее, при нажатии проседает и вспыхивает, затем открывается экран. */
+  private addPill(at: { x: number; y: number; w: number; h: number; art: number }, art: string, label: string, size: number, onTap: () => void): Rect {
+    const box = this.add.container(at.x, at.y);
+    const glow = this.add.image(0, 0, softDot(this)).setTint(0x3f86ff).setBlendMode(Phaser.BlendModes.ADD).setDisplaySize(at.w * 1.5, at.h * 2.5).setAlpha(0.34);
+    const image = this.add.image(0, 0, lookKey(art));
+    image.setScale(at.art / image.width);
+    const text = this.add.text(0, 1, label.toUpperCase(), { fontFamily: TITLE_FONT, fontSize: `${size}px`, fontStyle: '800', color: '#ffffff', resolution: 2.25 }).setOrigin(0.5).setShadow(0, 2, '#020a2c', 7, false, true);
+    box.add([glow, image, text]);
+    const grow = (scale: number, alpha: number): void => {
+      this.tweens.killTweensOf([box, glow]);
+      this.tweens.add({ targets: box, scale, duration: 140, ease: 'Sine.easeOut' });
+      this.tweens.add({ targets: glow, alpha, duration: 140 });
+    };
+    let done = false;
     this.add
-      .zone(r.x, r.y, r.w, r.h)
+      .zone(at.x, at.y, at.w, at.h)
       .setInteractive({ useHandCursor: true })
-      .on('pointerover', () => grow(1.05))
-      .on('pointerout', () => grow(1))
+      .on('pointerover', () => grow(1.05, 0.62))
+      .on('pointerout', () => grow(1, 0.34))
+      .on('pointerdown', () => {
+        if (done) return;
+        done = true;
+        sfx.uiTap();
+        grow(0.95, 0.9);
+        onTap();
+      });
+    return { x: at.x, y: at.y, w: at.w, h: at.h };
+  }
+
+  /** Мелкая кнопка в углу: одна надпись, под мышью светлее. */
+  private addLink(side: 'left' | 'right', label: string, onTap: () => void, y = FOOT_Y): Rect {
+    const left = side === 'left';
+    const text = this.add.text(left ? FOOT_X : W - FOOT_X, y, label, { fontFamily: UI_FONT, fontSize: `${MIN_FONT}px`, fontStyle: '600', color: '#aab6d6', resolution: 2 }).setOrigin(left ? 0 : 1, 0.5);
+    // область нажатия — от самого края экрана
+    const w = Math.max(text.width + FOOT_X + 20, 180);
+    const rect = { x: left ? w / 2 : W - w / 2, y, w, h: 38 };
+    this.add
+      .zone(rect.x, rect.y, rect.w, rect.h)
+      .setInteractive({ useHandCursor: true })
+      .on('pointerover', () => text.setColor('#ffffff'))
+      .on('pointerout', () => text.setColor('#aab6d6'))
       .on('pointerdown', () => {
         sfx.uiTap();
         onTap();
       });
+    return rect;
   }
 
   /**
@@ -187,8 +151,8 @@ export class MenuScene extends Phaser.Scene {
     this.add.zone(W / 2, H / 2, W, H).setInteractive();
     const plate: Rect = { x: W / 2, y: H / 2 + 10, w: 900, h: 400 };
     panelImage(this, plate.x - plate.w / 2, plate.y - plate.h / 2, plate.w, plate.h, [112]);
-    const title = this.add.text(W / 2, plate.y - 140, t('resetTitle'), textStyle(46, COLOR.gold)).setOrigin(0.5);
-    const text = this.add.text(W / 2, plate.y - 16, t('resetText'), { ...textStyle(28), align: 'center', wordWrap: { width: plate.w - 100 } }).setOrigin(0.5);
+    const title = this.add.text(W / 2, plate.y - 140, t('resetTitle'), textStyle(38, COLOR.gold)).setFontFamily(TITLE_FONT).setOrigin(0.5);
+    const text = this.add.text(W / 2, plate.y - 16, t('resetText'), { ...textStyle(28), fontFamily: UI_FONT, align: 'center', wordWrap: { width: plate.w - 100 } }).setOrigin(0.5);
     const close = (): void => {
       this.scene.restart();
     };

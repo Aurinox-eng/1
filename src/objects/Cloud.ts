@@ -1,5 +1,7 @@
 import Phaser from 'phaser';
 import { artImage, bakeArt, squareBox } from '../art';
+import { hasLook } from '../look/battleArt';
+import { blockImage } from '../look/blockArt';
 import { COLORS } from '../theme';
 
 /** Сколько секунд в конце облако бледнеет. */
@@ -24,6 +26,12 @@ export class Cloud {
   ) {
     this.left = seconds;
     // Рисунок — одна картинка на радиус
+    this.container = scene.add.container(x, y, [hasLook(scene) ? blockImage(scene, 'cloud', radius) : this.oldImage(scene, radius)]).setScale(0.4);
+    layer.add(this.container);
+    scene.tweens.add({ targets: this.container, scale: 1, duration: 260, ease: 'Back.easeOut' });
+  }
+
+  private oldImage(scene: Phaser.Scene, radius: number): Phaser.GameObjects.Image {
     const box = squareBox(radius + 4);
     const key = bakeArt(scene, `cloud-${Math.round(radius * 10) / 10}`, box, (g) => {
       g.fillStyle(COLORS.cloud, 0.3).fillCircle(0, 0, radius);
@@ -38,9 +46,7 @@ export class Cloud {
         g.fillStyle(COLORS.cloudBubble, 0.25).fillCircle(bx * radius, by * radius, br * radius);
       }
     });
-    this.container = scene.add.container(x, y, [artImage(scene, key, box)]).setScale(0.4);
-    layer.add(this.container);
-    scene.tweens.add({ targets: this.container, scale: 1, duration: 260, ease: 'Back.easeOut' });
+    return artImage(scene, key, box);
   }
 
   /** Накрывает ли облако точку (центр башни). */

@@ -1,7 +1,9 @@
 import Phaser from 'phaser';
 import { createTowerArt, type TowerId } from '../objects/Tower';
 import { t } from '../i18n';
-import { BIG_TEXT, COLORS, FONT, fitText, fs, SMALL_FONT, TEXT_COLORS } from '../theme';
+import { BIG_TEXT, COLORS, fitText, fs, SMALL_FONT, TEXT_COLORS } from '../theme';
+import { hasLook } from '../look/battleArt';
+import { fontOf } from '../look/fonts';
 import { cutPlate, GLASS } from './panelArt';
 
 /** Что показывает карточка выбранной башни (тексты уже на нужном языке; считает сцена). */
@@ -92,7 +94,7 @@ export class TowerCard {
   private readonly btns: Phaser.GameObjects.Graphics;
   private readonly all: Phaser.GameObjects.GameObject[] = [];
   private readonly icon: Phaser.GameObjects.Container;
-  private iconId: TowerId | null = null;
+  private iconKey = '';
   private readonly nameText: Phaser.GameObjects.Text;
   private readonly levelText: Phaser.GameObjects.Text;
   private readonly statTexts: Phaser.GameObjects.Text[];
@@ -137,7 +139,7 @@ export class TowerCard {
     const d = depth;
     this.bg = scene.add.graphics().setDepth(d);
     this.btns = scene.add.graphics().setDepth(d + 1);
-    this.icon = scene.add.container(0, 0).setDepth(d + 2).setScale(0.6);
+    this.icon = scene.add.container(0, 0).setDepth(d + 2).setScale(hasLook(scene) ? 0.92 : 0.6);
     this.all.push(this.bg, this.btns, this.icon);
     this.nameText = this.text(0, 0, '', 22, TEXT_COLORS.main, 0);
     this.levelText = this.text(0, 0, '', fs(17, 22), TEXT_COLORS.accent, 0);
@@ -234,10 +236,12 @@ export class TowerCard {
     this.btns.fillStyle(GLASS.card, 1).fillCircle(closeX, cy, CLOSE / 2);
     this.btns.lineStyle(2, GLASS.bronze, 1).strokeCircle(closeX, cy, CLOSE / 2);
     this.rects.close = { x: closeX, y: cy, w: HIT, h: HIT };
-    if (this.iconId !== m.id) {
+    // в плоском бою значок — сама башня с её точками уровня
+    const iconLevel = hasLook(this.scene) ? m.level : 1;
+    if (this.iconKey !== `${m.id}${iconLevel}`) {
       this.icon.removeAll(true);
-      createTowerArt(this.scene, this.icon, m.id);
-      this.iconId = m.id;
+      createTowerArt(this.scene, this.icon, m.id, iconLevel);
+      this.iconKey = `${m.id}${iconLevel}`;
     }
     const iconX = closeX + CLOSE / 2 + 12 + 30;
     this.icon.setPosition(iconX, cy);
@@ -491,7 +495,7 @@ export class TowerCard {
 
   private text(x: number, y: number, str: string, size: number, color: string, ox = 0.5): Phaser.GameObjects.Text {
     const text = this.scene.add
-      .text(x, y, str, { fontFamily: FONT, fontSize: `${size}px`, fontStyle: 'bold', color, stroke: TEXT_COLORS.stroke, strokeThickness: size > SMALL_FONT ? 4 : 0, resolution: 2 })
+      .text(x, y, str, { fontFamily: fontOf(this.scene), fontSize: `${size}px`, fontStyle: 'bold', color, stroke: TEXT_COLORS.stroke, strokeThickness: size > SMALL_FONT ? 4 : 0, resolution: 2 })
       .setOrigin(ox, ox === 0 ? 0 : 0.5)
       .setDepth(this.depth + 2);
     return text;

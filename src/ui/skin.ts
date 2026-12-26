@@ -1,5 +1,7 @@
 import type Phaser from 'phaser';
 import { artImage, bakeCanvasArt, squareBox, type ArtBox } from '../art';
+import { inLook } from '../look/battleArt';
+import { glassButton, glassFlourish, glassPanel, glassRound } from '../look/glassUi';
 
 /**
  * Кнопки, карточки и окна всех экранов: тёмное стекло в тонкой бронзовой раме с ромбами, как на старинном звёздном атласе. Рисуются один раз в картинку; размеры — пиксели экрана игры.
@@ -83,6 +85,7 @@ function plate(c: CanvasRenderingContext2D, d: number, w: number, h: number, cut
 
 /** Кнопка с центром в `r`: только картинка, надпись и касание — у вызывающего; `gems` — ромбы по бокам (мешают надписи во всю ширину). */
 export function buttonImage(scene: Phaser.Scene, r: { x: number; y: number; w: number; h: number }, tone: Tone, gems = true): Phaser.GameObjects.Image {
+  if (inLook(scene)) return glassButton(scene, r, tone);
   const box: ArtBox = { x: -r.w / 2 - SPILL, y: -r.h / 2 - SPILL, w: r.w + SPILL * 2, h: r.h + SPILL * 2 };
   const look = TONES[tone];
   const key = bakeCanvasArt(scene, `skin-${tone}-${r.w}x${r.h}${gems ? '' : '-plain'}`, box, (c, d) => {
@@ -94,6 +97,7 @@ export function buttonImage(scene: Phaser.Scene, r: { x: number; y: number; w: n
 
 /** Карточка: левый верхний угол и размер; `lines` — высоты разделителей с ромбом посередине, от верха. */
 export function panelImage(scene: Phaser.Scene, x: number, y: number, w: number, h: number, lines: number[] = []): Phaser.GameObjects.Image {
+  if (inLook(scene)) return glassPanel(scene, x, y, w, h, lines);
   const box: ArtBox = { x: -w / 2 - SPILL, y: -h / 2 - SPILL, w: w + SPILL * 2, h: h + SPILL * 2 };
   const key = bakeCanvasArt(scene, `skin-card-${w}x${h}-${lines.join()}`, box, (c, d) => {
     plate(c, d, w, h, 20, CARD, 2.2);
@@ -155,6 +159,7 @@ export function rowImage(scene: Phaser.Scene, w: number, h: number, open: boolea
 
 /** Круглая кнопка «−» и «+» с серединой в начале координат: стекло и рама обычной кнопки. */
 export function roundImage(scene: Phaser.Scene, r: number): Phaser.GameObjects.Image {
+  if (inLook(scene)) return glassRound(scene, r);
   const box = squareBox(r + 8);
   const key = bakeCanvasArt(scene, `skin-round-${r}`, box, (c) => {
     const { top, bottom, metal } = TONES.calm;
@@ -184,6 +189,7 @@ export function roundImage(scene: Phaser.Scene, r: number): Phaser.GameObjects.I
 
 /** Росчерк у заголовка: ромб и гаснущая линия; `side` — в какую сторону от (x, y). */
 export function flourish(scene: Phaser.Scene, x: number, y: number, side: number): Phaser.GameObjects.Image {
+  if (inLook(scene)) return glassFlourish(scene, x, y, side);
   const box: ArtBox = { x: -8, y: -10, w: 108, h: 20 };
   const key = bakeCanvasArt(scene, 'skin-flourish', box, (c) => {
     const fade = c.createLinearGradient(6, 0, 98, 0);

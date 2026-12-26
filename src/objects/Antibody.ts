@@ -1,7 +1,9 @@
 import Phaser from 'phaser';
-import { artImage, bakeArt, shLine, squareBox, type ArtBox } from '../art';
+import { artImage, bakeArt, bakeCanvasArt, shLine, squareBox, type ArtBox } from '../art';
 import { EDGES_TO } from '../level';
 import { pointAt, type Edge } from '../pathing';
+import { hasLook } from '../look/battleArt';
+import { paintAntibody } from '../look/propArt';
 import { COLORS } from '../theme';
 
 /** Рамка рисунка антитела (знак «Y» смотрит вправо — по ходу движения). */
@@ -11,6 +13,7 @@ const FADE_SEC = 0.3;
 
 /** Картинка антитела: светло-сиреневый знак «Y» с тёмной обводкой (одна на всех). */
 export function antibodyImage(scene: Phaser.Scene): Phaser.GameObjects.Image {
+  if (hasLook(scene)) return artImage(scene, bakeCanvasArt(scene, 'flat-antibody', BOX, paintAntibody), BOX);
   const key = bakeArt(scene, 'antibody', BOX, (g) => {
     for (const [w, c] of [[7.5, COLORS.serumEdge], [4.5, COLORS.serumLight]] as [number, number][]) {
       shLine(g, -9, 0, 0, 0, c, w);

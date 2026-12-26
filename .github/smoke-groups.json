@@ -96,9 +96,9 @@
     "towers_only": ""
   },
   {
-    "group": "Экономика, камера, боссы, стойкость бактерий (deflation, camera-fit, colors, locked, bosses, level2, wards, spiral-cap, marks, real-game, xp)",
+    "group": "Экономика, камера, боссы, стойкость бактерий (deflation, camera-fit, colors, locked, bosses, level2, wards, spots, spiral-cap, marks, real-game, xp)",
     "key": "end-b",
-    "scenarios": "deflation camera-fit colors locked bosses level2 wards spiral-cap marks real-game xp",
+    "scenarios": "deflation camera-fit colors locked bosses level2 wards spots spiral-cap marks real-game xp",
     "towers_only": ""
   },
   {

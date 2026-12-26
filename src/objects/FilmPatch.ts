@@ -1,5 +1,7 @@
 import Phaser from 'phaser';
 import { CONFIG } from '../config';
+import { hasLook } from '../look/battleArt';
+import { blockImage } from '../look/blockArt';
 import { filmPatchImage } from './chapter2Art';
 
 /** Сколько секунд в конце плёнка бледнеет. */
@@ -27,7 +29,7 @@ export class FilmPatch {
     this.left = seconds;
     const len = Math.round(radius * 2.3);
     const wid = Math.round(Math.min(CONFIG.map.pathWidth * 0.92, radius * 1.4));
-    this.image = filmPatchImage(scene, len, wid, wide).setPosition(x, y).setRotation(angle).setAlpha(0);
+    this.image = (hasLook(scene) ? blockImage(scene, 'film', len, wid, Number(wide)) : filmPatchImage(scene, len, wid, wide)).setPosition(x, y).setRotation(angle).setAlpha(0);
     layer.add(this.image);
     scene.tweens.add({ targets: this.image, alpha: 1, duration: 220 });
   }

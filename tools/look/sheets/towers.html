@@ -1,0 +1,8 @@
+<!doctype html><meta charset="utf8"><body style="margin:0;background:#0a0f26"><canvas id="c"></canvas><script type="module">
+import { paintSign, paintPlate, DRUG } from '/src/look/towerSigns.ts';
+const ids = Object.keys(DRUG), q = new URLSearchParams(location.search), K = +(q.get('k') ?? 1.5), lv = (q.get('lv') ?? '1,3,5,8').split(',').map(Number);
+const cell = 92, cv = document.getElementById('c'); cv.width = cell * 16 * K; cv.height = cell * lv.length * K; const c = cv.getContext('2d'); c.scale(K, K);
+c.fillStyle = '#0a0f26'; c.fillRect(0, 0, 9999, 9999);
+lv.forEach((l, r) => ids.forEach((id, i) => { c.save(); c.translate((i + 0.5) * cell, (r + 0.5) * cell); paintPlate(c, l); paintSign(c, id, l); c.restore(); }));
+window.done = 1;
+</script>

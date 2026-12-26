@@ -79,7 +79,6 @@ export class LevelsScene extends Phaser.Scene {
     music.duck(false);
     this.lines = [];
     this.hovered = null;
-    this.cameras.main.setBackgroundColor(COLOR.night);
     this.sky = new Sky(this);
     const map = starMap(COUNT, (level) => (isLevelBeaten(level) ? 'bought' : isLevelOpen(level) ? 'ready' : 'idle'), levelStars);
     this.organs = map.organs;

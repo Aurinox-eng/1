@@ -1,0 +1,17 @@
+<!doctype html><meta charset="utf8"><body style="margin:0;background:#0a0f26"><canvas id="c"></canvas><script type="module">
+// Лист бактерий и боссов: ?set=KINDS|BOSSES&ids=coccus,queen&cols=7&cell=200&k=1&t=0,0.35 (кадры круга движения); fit=0&z=1 — в размере боя, box=1 — рамка кадра
+import { KINDS } from '/src/look/bugKinds.ts'; import { BOSSES } from '/src/look/bugBosses.ts'; import { huesOf } from '/src/look/bugBrush.ts';
+const q = new URLSearchParams(location.search), all = { ...KINDS, ...BOSSES }, set = { KINDS, BOSSES }[q.get('set')] ?? all;
+const ids = q.get('ids')?.split(',') ?? Object.keys(set), times = (q.get('t') ?? '0').split(',').map(Number);
+const cols = +(q.get('cols') ?? 7), cell = +(q.get('cell') ?? 200), K = +(q.get('k') ?? 1), fit = q.get('fit') !== '0', LINE = 18;
+const cv = document.getElementById('c'); cv.width = cols * cell * K; cv.height = Math.ceil((ids.length * times.length) / cols) * (cell + LINE) * K;
+const c = cv.getContext('2d'); c.scale(K, K); c.fillStyle = '#121a44'; c.fillRect(0, 0, cv.width, cv.height);
+ids.flatMap((id) => times.map((t) => [id, t])).forEach(([id, t], i) => {
+  const s = all[id], x = (i % cols) * cell, y = Math.floor(i / cols) * (cell + LINE), k = fit ? cell / Math.max(s.w, s.h) / s.r : +(q.get('z') ?? 1);
+  c.save(); c.translate(x + cell / 2, y + cell / 2 + (fit ? (s.cy - 0.5) * s.h * s.r * k : 0)); c.scale(k, k);
+  if (q.get('box')) { c.strokeStyle = '#445'; c.lineWidth = 1 / k; c.strokeRect((-s.w * s.r) / 2, -s.h * s.r * s.cy, s.w * s.r, s.h * s.r); }
+  s.paint(c, t, K * k, huesOf(s.color), s.r); c.restore();
+  c.fillStyle = '#aab6e8'; c.font = '13px sans-serif'; c.textAlign = 'center'; c.fillText(id, x + cell / 2, y + cell + 12);
+});
+window.done = 1;
+</script>

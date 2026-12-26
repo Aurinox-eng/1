@@ -1,5 +1,12 @@
 import type Phaser from 'phaser';
 
+/** Вид камеры: приближение и точка мира в середине окна карты. */
+interface Shot {
+  zoom: number;
+  cx: number;
+  cy: number;
+}
+
 /**
  * «Камера» карты: сдвиг и приближение. Устроена просто — двигается и масштабируется контейнер с миром;
  * полосы интерфейса (верхняя и нижняя) лежат поверх и никуда не двигаются. Центр окна карты (cx, cy) задаётся в пикселях мира.
@@ -13,6 +20,8 @@ export class CameraRig {
   private shakeTotal = 0;
   private shakeAmp = { x: 0, y: 0 };
   private shakeOffset = { x: 0, y: 0 };
+  /** Пролёт камеры: сколько ещё стоять на месте, сколько лететь (мс) и откуда куда. */
+  private flight: { waitMs: number; leftMs: number; ms: number; from: Shot; to: Shot } | null = null;
 
   /**
    * @param view окно, через которое видна карта (экран без верхней и нижней полос), пикселей экрана: левый верхний угол (x, y) и размер (w, h)
@@ -31,6 +40,41 @@ export class CameraRig {
     this.cy = cy;
     this.clampCenter();
     this.apply();
+  }
+
+  /** Пролёт: постоять `waitMs`, затем за `ms` плавно прийти к нужному виду. Любое движение карты рукой его прерывает. */
+  flyTo(zoom: number, cx: number, cy: number, waitMs: number, ms: number): void {
+    const from: Shot = { zoom: this.zoom, cx: this.cx, cy: this.cy };
+    this.set(zoom, cx, cy);
+    const to: Shot = { zoom: this.zoom, cx: this.cx, cy: this.cy };
+    this.set(from.zoom, from.cx, from.cy);
+    this.flight = { waitMs, leftMs: ms, ms, from, to };
+  }
+
+  /** Игрок уже действует: остаток пролёта — быстро, за `ms`. Ответ — идёт ли сейчас пролёт. */
+  landSoon(ms: number): boolean {
+    const f = this.flight;
+    if (!f) return false;
+    if (f.waitMs > 0 || f.leftMs > ms) this.flight = { waitMs: 0, leftMs: ms, ms, from: { zoom: this.zoom, cx: this.cx, cy: this.cy }, to: f.to };
+    return true;
+  }
+
+  /** Шаг пролёта (каждый кадр, реальное время, мс). Приближение меняется в одинаковое число раз за равное время, точка, к которой летим, не дёргается. */
+  tickFlight(deltaMs: number): void {
+    const f = this.flight;
+    if (!f) return;
+    if (f.waitMs > 0) {
+      f.waitMs -= deltaMs;
+      return;
+    }
+    f.leftMs = Math.max(0, f.leftMs - deltaMs);
+    const t = 1 - f.leftMs / f.ms;
+    const eased = t < 0.5 ? 4 * t ** 3 : 1 - (2 - 2 * t) ** 3 / 2;
+    const zoom = f.from.zoom * (f.to.zoom / f.from.zoom) ** eased;
+    const same = Math.abs(f.to.zoom - f.from.zoom) < 1e-4;
+    const k = same ? eased : (1 / f.from.zoom - 1 / zoom) / (1 / f.from.zoom - 1 / f.to.zoom);
+    this.set(zoom, f.from.cx + (f.to.cx - f.from.cx) * k, f.from.cy + (f.to.cy - f.from.cy) * k);
+    if (f.leftMs === 0) this.flight = null;
   }
 
   /** Запустить тряску карты: размах — доля размеров окна карты (как у `cameras.main.shake`: 0,012 ≈ 15 px по ширине). */
@@ -66,6 +110,7 @@ export class CameraRig {
 
   /** Сдвиг карты за пальцем: dsx, dsy — на сколько сместился палец на экране. */
   panBy(dsx: number, dsy: number): void {
+    this.flight = null;
     this.cx -= dsx / this.zoom;
     this.cy -= dsy / this.zoom;
     this.clampCenter();
@@ -74,6 +119,7 @@ export class CameraRig {
 
   /** Приближение в factor раз так, чтобы точка мира под (sx, sy) осталась на месте. */
   zoomAt(factor: number, sx: number, sy: number): void {
+    this.flight = null;
     const anchor = this.screenToWorld(sx, sy);
     this.zoom = Math.max(this.limits.min, Math.min(this.limits.max, this.zoom * factor));
     this.cx = anchor.x - (sx - this.view.x - this.view.w / 2) / this.zoom;

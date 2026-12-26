@@ -1,5 +1,7 @@
 import Phaser from 'phaser';
-import { artImage, bakeArt, shCirc, shRR, type ArtBox } from '../art';
+import { artImage, bakeArt, bakeCanvasArt, shCirc, shRR, type ArtBox } from '../art';
+import { hasLook } from '../look/battleArt';
+import { paintPlaster } from '../look/propArt';
 import { COLORS, TOWER_ART } from '../theme';
 import type { Bacterium } from './Bacterium';
 
@@ -29,7 +31,8 @@ export class Trap {
     const len = plasterLength(target.radius);
     const th = Math.round(len * 0.46);
     const box: ArtBox = { x: -len / 2 - 3, y: -th / 2 - 3, w: len + 6, h: th + 6 };
-    const key = bakeArt(scene, `trap-${len}`, box, (g) => {
+    const look = hasLook(scene) ? bakeCanvasArt(scene, `flat-plaster-${len}`, box, (c) => paintPlaster(c, len)) : null;
+    const key = look ?? bakeArt(scene, `trap-${len}`, box, (g) => {
       // липкая полоса
       shRR(g, -len / 2, -th / 2, len, th, th / 2.4, COLORS.patch, COLORS.patchEdge, 3);
       // дырочки для воздуха по краям

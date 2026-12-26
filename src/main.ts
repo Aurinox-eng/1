@@ -6,6 +6,8 @@ import { CONFIG } from './config';
 import { ART_SHEET, QA_MODE, QA_NORENDER, TREE_MOCK } from './debug';
 import { t } from './i18n';
 import { getLang, setLang } from './lang';
+import { loadFonts } from './look/fonts';
+import { sharpen } from './look/sharp';
 import { startInMenu } from './progress';
 import { initSdk, onGameHold, sdkReady } from './sdk';
 import { settleUnfinished } from './unfinished';
@@ -25,6 +27,9 @@ async function boot(): Promise<void> {
   // Облачное сохранение: прогресс с другого устройства — до засчитывания прерванных попыток и до меню
   await initCloud();
 
+  // Шрифты нужны до первой надписи: движок рисует её один раз тем, что есть
+  await loadFonts();
+
   // Язык страницы (для тега <html lang> и заголовка вкладки)
   setLang(getLang());
   document.title = t('gameTitle');
@@ -42,6 +47,7 @@ async function boot(): Promise<void> {
     parent: 'game',
     width: CONFIG.screen.width,
     height: CONFIG.screen.height,
+    // Цвет вокруг карты и под всеми экранами. Сценам свой фон камеры не задавать: это ещё один полный экран закраски каждый кадр
     backgroundColor: COLOR.night,
     scale: {
       // FIT: игровой экран целиком помещается на любом устройстве, пропорции 16:9 сохраняются
@@ -54,12 +60,18 @@ async function boot(): Promise<void> {
     // предупреждение «AudioContext was not allowed to start». На этапе 3 эту строку уберём.
     audio: { noAudio: true },
     render: { antialias: true, powerPreference: 'high-performance' },
+    // Эффекты движка (размытие, свечение и другие) игра не использует. Без них запуск быстрее: не собираются 14 шейдеров и не заводятся около 70 запасных картинок в памяти видеокарты
+    disablePreFX: true,
+    disablePostFX: true,
     // Боты без рисования (?qa&norender): цикл кадров по таймеру (не по requestAnimationFrame), до 120 кадров в секунду
     ...(QA_NORENDER ? { fps: { target: 120, forceSetTimeOut: true } } : {}),
     banner: false,
     // Первая сцена в списке запускается сама: меню или, при адресе с `?level=N` (и в режиме проверки без `&menu`), сразу партия
     scene: ART_SHEET || TREE_MOCK ? [] : startInMenu() ? [MenuScene, LevelsScene, GameScene, UpgradesScene, AlmanacScene] : [GameScene, MenuScene, LevelsScene, UpgradesScene, AlmanacScene],
   });
+
+  // Холст плотнее на больших экранах: кадр не растягивается браузером
+  game.events.once(Phaser.Core.Events.READY, () => sharpen(game));
 
   // Перечень надписей с размерами шрифта для проверок (только `?qa`; этап 8, п. 1)
   installFontAudit(game);
@@ -72,7 +84,8 @@ async function boot(): Promise<void> {
   // Площадка: `LoadingAPI.ready()` после второго шага цикла (меню нарисовано и принимает ввод); пауза и возобновление (требование 1.3) и реклама глушат и возвращают звук, пауза ставит партию на паузу
   let steps = 0;
   game.events.on(Phaser.Core.Events.STEP, function onStep() {
-    if (++steps < 2) return;
+    // пока первая сцена загружает картинки, меню ещё нет
+    if (game.scene.getScenes(true).length === 0 || ++steps < 2) return;
     game.events.off(Phaser.Core.Events.STEP, onStep);
     sdkReady();
   });

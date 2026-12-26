@@ -158,6 +158,7 @@ export function qaSnapshot(s: GameSceneInternals): DebugSnapshot {
     toast: s.panel.toastInfo(),
     bossBar: s.bossBarRect(),
     selected: s.selected,
+    spots: s.stage?.spotMode ?? null,
     towers: s.towers.map((tw: any) => ({
       id: tw.id,
       col: tw.col,
@@ -313,7 +314,8 @@ export function qaSnapshot(s: GameSceneInternals): DebugSnapshot {
       hits: b.hits,
       absorbed: b.absorbed,
       leaps: b.leaps,
-      bodyKey: b.bodyKey,
+      bar: b.barShare,
+      crust: b.crustLayers,
       freezeLeft: b.frozenFor,
       trapLeft: b.trapLeft,
       holdLeft: b.holdLeft,
