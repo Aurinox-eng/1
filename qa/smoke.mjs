@@ -115,6 +115,10 @@
  *   treemock               макеты древа «Атом» и «PoE» (?qa&treemock=atom|poe): снимки 1280×720 и 844×390 с начальным масштабом и обзор ×0,5
  *   almanac-pause          «Альманах» с паузы партии (компьютер ru, телефон en): на паузе есть pauseAlmanacButton и pauseMenuButton, тап открывает альманах (сцена 'almanac'), «Назад» возвращает на паузу
  *                          (state 'paused', getState отвечает), тап по экрану возобновляет игру
+ *   novice                 правки по прогону глазами новичка (решение владельца 27 декабря 2026, 22:37 UTC; компьютер ru, телефон en): закрытая карточка башни возвращает вид карты, сдвинутый
+ *                          игроком вид остаётся за ним; только что вставшие карточки свойств нажатий не ловят; числа выбора — со звездой башни; замок на «Слить» и на кнопке древа; «×N» — сколько копий
+ *                          работает; условие уровня в окне паузы; строка клавиш только на компьютере; древо открывается на том, что можно купить; «Играть» в древе после проигрыша начинает бой;
+ *                          фразы проигрыша подряд не повторяются
  *   damage-numbers         числа урона над бактериями: после попаданий башни effects.damageNumbers растёт
  *   sell-gap               карточка башни: между «Слить» и «Продать» по горизонтали зазор ≥ 40 px; в режиме слияния кнопка «Продать» скрыта (sell.w = 0), отмена слияния её возвращает
  *   menu-exit              «В меню» с паузы (20 октября 2026): до первой пройденной волны ДНК и попытки не меняются; «Заново» на паузе ничего не начисляет; после N ≥ 1 волн — ДНК ровно за N волн
@@ -184,7 +188,7 @@ if (['stage-1', 'stage-1b', 'stage-1b-qa', 'td-1-mockup', 'tmp'].includes(tag)) 
   process.exit(2);
 }
 
-const SCENARIOS = ['desktop-ru', 'phone-ru', 'desktop-en', 'phone-en', 'rules', 'graph', 'combat', 'dash', 'split', 'spore', 'armored', 'intro', 'lose-ru', 'lose-en', 'win-ru', 'win-en', 'towers', 'card', 'merge', 'mutations', 'sell', 'special', 'danger', 'rotate', 'production', 'fullgame', 'locked', 'strip', 'almanac', 'almanac-pause', 'damage-numbers', 'sell-gap', 'restart-button', 'deflation', 'camera-fit', 'colors', 'meta-save', 'meta-dna', 'meta-shop', 'meta-effects', 'tree-effects', 'tree-shop', 'tree-result', 'level-waves', 'progress-save', 'stars', 'menu-flow', 'menu-spare', 'menu-reset', 'levels-lock', 'step-dps', 'sound', 'sound-events', 'sdk', 'sdk-ads', 'sdk-cloud', 'lose-line', 'attempt-line', 'toast-queue', 'toast-boss', 'keys', 'settings', 'fonts', 'shake', 'bosses', 'level2', 'wards', 'spots', 'spiral-cap', 'marks', 'menu-exit', 'resume-tap', 'two-tabs', 'treemock', 'faces', 'real-game', 'dna-cap', 'xp', 'names', 'ranks', ...Object.keys(MECHANICS).map((section) => `mech-${section}`)]
+const SCENARIOS = ['desktop-ru', 'phone-ru', 'novice', 'desktop-en', 'phone-en', 'rules', 'graph', 'combat', 'dash', 'split', 'spore', 'armored', 'intro', 'lose-ru', 'lose-en', 'win-ru', 'win-en', 'towers', 'card', 'merge', 'mutations', 'sell', 'special', 'danger', 'rotate', 'production', 'fullgame', 'locked', 'strip', 'almanac', 'almanac-pause', 'damage-numbers', 'sell-gap', 'restart-button', 'deflation', 'camera-fit', 'colors', 'meta-save', 'meta-dna', 'meta-shop', 'meta-effects', 'tree-effects', 'tree-shop', 'tree-result', 'level-waves', 'progress-save', 'stars', 'menu-flow', 'menu-spare', 'menu-reset', 'levels-lock', 'step-dps', 'sound', 'sound-events', 'sdk', 'sdk-ads', 'sdk-cloud', 'lose-line', 'attempt-line', 'toast-queue', 'toast-boss', 'keys', 'settings', 'fonts', 'shake', 'bosses', 'level2', 'wards', 'spots', 'spiral-cap', 'marks', 'menu-exit', 'resume-tap', 'two-tabs', 'treemock', 'faces', 'real-game', 'dna-cap', 'xp', 'names', 'ranks', ...Object.keys(MECHANICS).map((section) => `mech-${section}`)]
 const only = args.only === undefined ? null : String(args.only);
 if (only !== null && !SCENARIOS.includes(only)) {
   console.error(`Неизвестный сценарий --only=${only}. Есть: ${SCENARIOS.join(', ')}`);
@@ -3411,6 +3415,188 @@ async function runLevel2(browser, baseUrl) {
   check(`${p} финальный босс «${bossWaves.at(-1)[1]}» дошёл до организма — поражение сразу (жизней было ${final?.damage ?? '?'} из 5000, стало ${s.lives})`, s.state === 'lost' && s.lives === 0 && Boolean(final), `состояние ${s.state}, жизней ${s.lives}, утечек боссов ${leaks.length}`);
   await game.page.close();
   await context.close();
+}
+
+/** Правки по прогону глазами новичка (решение владельца 27 декабря 2026, 22:37 UTC, «Внести все 15»; список — docs/decisions.md). Порядок записей Альманаха, кнопки после победы и числа в описаниях проверяют свои сценарии. */
+async function runNovice(browser, baseUrl) {
+  const cam = (s) => [s.camera.zoom, s.camera.cx, s.camera.cy].map((x) => x.toFixed(2)).join('/');
+  for (const [deviceKey, lang] of [['desktop', 'ru'], ['phone', 'en']]) {
+    const device = VIEWPORTS[deviceKey];
+    const li = lang === 'ru' ? 0 : 1;
+    const num = (x) => (li === 0 ? String(x).replace('.', ',') : String(x));
+    const p = `[правки новичка, ${device.label}, ${lang}]`;
+    const context = await newDeviceContext(browser, device, lang);
+
+    // ---- (А) обзор: карточка поднимает карту и возвращает; выбор свойства не ловит нажатие, начатое до него (срок увеличен: сервер медленный)
+    const game = await openGame(context, baseUrl, p, { isTouch: device.hasTouch, cfg: 'waves.firstDelaySec:900,economy.startCoins:5000,ui.pickLockMs:8000', query: ALL_TOWERS });
+    // две соседние свободные клетки у нижнего края окна карты: карточка закрыла бы их
+    const pair = await game.page.evaluate(() => {
+      const { map } = window.__pvb.lab();
+      const busy = new Set([...map.path, ...map.blocked, ...map.teeth, ...map.cartilage]);
+      const free = (c, r) => c >= 0 && r >= 0 && c < map.spec.cols && r < map.spec.rows && !busy.has(`${c},${r}`);
+      const o = window.__pvb.gameToClient(0, 0);
+      const e = window.__pvb.gameToClient(1280, 720);
+      const seen = [];
+      for (let c = 0; c < map.spec.cols; c++)
+        for (let r = 0; r < map.spec.rows; r++) {
+          if (!free(c, r) || !free(c + 1, r)) continue;
+          const q = window.__pvb.cellToClient(c, r);
+          const [x, y] = [((q.x - o.x) / (e.x - o.x)) * 1280, ((q.y - o.y) / (e.y - o.y)) * 720];
+          if (x > 200 && x < 1000 && y > 470 && y < 575) seen.push({ c, r, y });
+        }
+      const low = seen.sort((a, b) => b.y - a.y)[0];
+      return low ? [[low.c, low.r], [low.c + 1, low.r]] : null;
+    });
+    if (!pair) throw new Error('у нижнего края карты нет двух соседних свободных клеток');
+    const [low, near] = pair;
+    await placeAt(game, 'pill', low);
+    let s = await placeAt(game, 'pill', near);
+    const home = cam(s);
+    s = await selectPlaced(game, low);
+    check(`${p} карточка башни у нижнего края: карта поднялась (${home} → ${cam(s)})`, s.ui.card.visible && cam(s) !== home, cam(s));
+    s = await tapCard(game, 'close');
+    check(`${p} карточка закрыта: вид прежний (${cam(s)})`, !s.ui.card.visible && cam(s) === home, `${home} → ${cam(s)}`);
+    s = await mergeInto(game, low, near);
+    const [r0] = s.ui.card.picks;
+    await game.input.tap(game.g(r0.x, r0.y));
+    await sleep(400);
+    s = await game.state();
+    const early = await game.page.evaluate((at) => performance.now() < at, s.pickUnlockAt);
+    check(`${p} нажатие сразу после слияния свойства не выбирает (взято ${towerIn(s, near)?.picks.length}, ждёт выбора: ${towerIn(s, near)?.pending !== null})`, !early || (towerIn(s, near)?.picks.length === 0 && towerIn(s, near)?.pending !== null), JSON.stringify(towerIn(s, near)?.picks));
+    s = await tapCard(game, 'pick', 0);
+    check(`${p} когда карточки постояли, нажатие выбирает свойство (${towerIn(s, near)?.picks.join()})`, towerIn(s, near)?.picks.length === 1, JSON.stringify(towerIn(s, near)?.picks));
+    s = await tapCard(game, 'close');
+    check(`${p} после слияния и выбора закрытая карточка возвращает вид (${cam(s)})`, cam(s) === home, `${home} → ${cam(s)}`);
+    await placeAt(game, 'pill', low);
+    await selectPlaced(game, low);
+    s = await tapCard(game, 'sell');
+    check(`${p} продажа возвращает вид (${cam(s)})`, cam(s) === home && s.towers.length === 1, `${home} → ${cam(s)}`);
+    await selectPlaced(game, near);
+    await game.input.drag(game.g(700, 200), game.g(620, 270), { steps: 8, stepMs: 20 });
+    await sleep(300);
+    const mine = cam(await game.state());
+    s = await tapCard(game, 'close');
+    check(`${p} игрок сдвинул карту сам: закрытая карточка его вид не трогает (${mine})`, mine !== home && cam(s) === mine, `${mine} → ${cam(s)}`);
+
+    // ---- (Б) карточка: числа выбора со звездой, замок на пределе слияния, «×N» по работающим копиям
+    const spots = await game.page.evaluate(() => {
+      const { map, scene } = window.__pvb.lab();
+      const busy = new Set([...map.path, ...map.blocked, ...map.teeth, ...map.cartilage, ...scene.towers.map((t) => `${t.col},${t.row}`)]);
+      const out = [];
+      for (let c = 0; c < map.spec.cols; c++) for (let r = 0; r < map.spec.rows; r++) if (!busy.has(`${c},${r}`)) out.push([c, r]);
+      return out;
+    });
+    const card = async (id, level, { xp = 0, picks = null } = {}) => {
+      const cell = spots.pop();
+      await game.page.evaluate(([i, c, r, n, x, pk]) => {
+        window.__pvb.placeTower(i, c, r, n);
+        if (x > 0) window.__pvb.setTowerXp(c, r, x);
+        if (pk) window.__pvb.upgradeTower(c, r, pk);
+        const { scene } = window.__pvb.lab();
+        scene.selectTower(scene.towers.find((t) => t.col === c && t.row === r));
+      }, [id, cell[0], cell[1], level, xp, picks]);
+      const st = await game.state();
+      return { card: st.ui.card, tower: towerIn(st, cell) };
+    };
+    const star = await card('syringe', 1, { xp: 1e6, picks: [] });
+    const shown = num(Math.round(star.tower.stats.damage * 10) / 10);
+    check(`${p} выбор свойства у Шприца со звездой (ранг ${star.tower.rank}): урон «было» — как у самой башни, ${shown}`, star.tower.rank > 0 && star.tower.pending !== null && star.card.lines.changes.some((x) => x.includes(` ${shown} →`)), JSON.stringify(star.card.lines.changes));
+    const top = await card('pill', 5);
+    check(`${p} предел слияния уровня 1 (башня V): на «Слить» замок, кнопка не нажимается`, top.card.merge.capped === true && top.card.merge.enabled === false, JSON.stringify(top.card.merge));
+    const works = S4.copyShares.indexOf(0) < 0 ? 6 : Math.min(6, S4.copyShares.indexOf(0));
+    const many = await card('pill', 4, { picks: Array(6).fill('pillRapid') });
+    const rapid = `${readI18n('mutPillRapid')[li]} ×${works}`;
+    check(`${p} шесть «Скорострелов»: на карточке столько, сколько работает, «${rapid}»`, many.card.lines.mutations.endsWith(rapid), many.card.lines.mutations);
+    await shot(game.page, `novice-card-${deviceKey}-${lang}`);
+
+    // ---- (В) пауза: условие уровня под названием, между ним и кнопкой есть просвет; без условия строки нет
+    const pauses = await game.page.evaluate(() => {
+      const lab = window.__pvb.lab();
+      const { scene } = lab;
+      const ids = [null, ...Object.values(lab.config.conditions.byLevel)];
+      const out = [];
+      for (const id of ids) {
+        lab.setCondition(id);
+        scene.togglePause();
+        const st = window.__pvb.getState();
+        const texts = scene.overlay.list.filter((x) => x.type === 'Text').map((x) => x.text);
+        out.push({ id, texts, bottom: st.overlayBox.bottom, wide: st.overlayBox.maxWidth, top: st.pauseResumeButton.y - st.pauseResumeButton.h / 2, low: st.pauseMenuButton.y + st.pauseMenuButton.h / 2 });
+        scene.togglePause();
+      }
+      lab.setCondition(null);
+      return out;
+    });
+    const badPause = pauses.filter((x) => x.texts.length !== (x.id === null ? 2 : 3) || x.bottom > x.top - 8 || x.wide > 730 || x.low > 660 || x.texts.some((line) => /undefined|cond[A-Z]|\{/.test(line)));
+    check(`${p} окно паузы: у ${pauses.length - 1} особых условий под названием уровня стоит строка условия, на обычном уровне её нет, на кнопки ничего не заходит`, pauses.length === 29 && badPause.length === 0, JSON.stringify(badPause.slice(0, 3)));
+    await game.page.close();
+
+    // ---- (Г) настройки: клавиши называются только там, где они есть
+    let app = await openMenu(context, baseUrl, p, { isTouch: device.hasTouch });
+    await app.tapRect((await app.ui()).buttons.settings);
+    await app.waitButton('menu', 'volumeTrack', 'окно «Настройки»');
+    const names = await app.page.evaluate(() => window.__pvbSettings.get().texts);
+    check(`${p} строка клавиш в «Настройках»: ${device.hasTouch ? 'на телефоне её нет' : 'на компьютере есть'}`, names.includes(readI18n('settingsKeys')[li]) === !device.hasTouch, JSON.stringify(names));
+    await shot(app.page, `novice-settings-${deviceKey}-${lang}`);
+    await app.page.close();
+
+    // ---- (Д) древо открывается на том, что можно купить, иначе на самом дешёвом; закрытое кольцо — замок; «Станет …» у некупленной паузы; что делает башня — до покупки
+    const tree = async (query) => {
+      app = await openMenu(context, baseUrl, p, { isTouch: device.hasTouch, query });
+      await app.tapRect((await app.ui()).buttons.upgrades);
+      await app.waitUi('upgrades', 'экран «Улучшения»');
+      return waitMeta(app.page, (x) => x.screen.visible, 5000);
+    };
+    const UP = readMetaTable().upgrades;
+    const syrup = towerNodeId('syrup');
+    for (const [dna, want, why] of [[0, syrup, 'купить нечего: самое дешёвое'], [UP[syrup].prices[0], syrup, 'хватает только на Сироп'], [3000, 'damage', 'хватает на рекомендуемое']]) {
+      const m = await tree(`&meta=dna:${dna}`);
+      const d = m.screen.detail;
+      check(`${p} древо при ${dna} ДНК открывается на «${upgName(want, li)}» (${why}), на кнопке цена`, m.screen.selected === want && d.texts[4] === i18nText('upgBuy', li, { n: UP[want].prices[0] }) && !d.lock, JSON.stringify([m.screen.selected, d.texts]));
+      if (dna === 0) check(`${p} до покупки Сиропа древо говорит, что он делает: «${d.texts[2]}»`, d.texts[2].replace(/\n/g, ' ').includes(readI18n('almTowerSyrup')[li].split('. ')[0]) && d.fits, d.texts[2]);
+      await app.page.close();
+    }
+    let m = await tree('&meta=dna:500,damage:4,coins:2,reward:2,pillPower:2,towerSyrup:1');
+    m = await selectNode(app, 'reward');
+    check(`${p} следующий уровень в закрытом кольце: на кнопке замок без текста`, m.screen.selected === 'reward' && m.screen.detail.lock === true && m.screen.detail.texts[4] === '', JSON.stringify([m.screen.selected, m.screen.detail]));
+    await shot(app.page, `novice-lock-${deviceKey}-${lang}`);
+    m = await selectNode(app, 'pillRate');
+    const first = i18nText('upgFirst', li, { next: '@' }).split('@')[0];
+    check(`${p} некупленное ускорение: «${first}…» без «${li === 0 ? 'Сейчас в 1 раза' : 'Now …'}»`, m.screen.selected === 'pillRate' && m.screen.detail.texts[2].includes(first) && !m.screen.detail.texts[2].includes(i18nText('upgNowNext', li, { now: '@', next: '@' }).split('@')[0]), m.screen.detail.texts[2]);
+    await app.page.close();
+
+    // ---- (Е) в древо заходили из меню, потом проиграли: «Играть» в древе начинает бой, а не выбор уровня; фраза второго проигрыша другая
+    app = await openMenu(context, baseUrl, p, { isTouch: device.hasTouch, query: ',levels.starDna:0,lives.start:1,waves.firstDelaySec:1,bacteria.baseSpeed:600&levelwaves' });
+    await app.tapRect((await app.ui()).buttons.upgrades);
+    let u = await app.waitUi('upgrades', 'древо из меню');
+    await sleep(400);
+    await app.tapRect(u.buttons.menu);
+    u = await app.waitUi('menu', 'обратно в меню');
+    await sleep(400);
+    await app.tapRect(u.buttons.play);
+    u = await app.waitUi('levels', 'выбор уровня');
+    await sleep(400);
+    await app.tapRect(u.buttons.play);
+    const lines = [];
+    let back = null;
+    for (let k = 0; k < 2; k++) {
+      await waitFor(app.page, (x) => x.state === 'lost', WAIT_MS, `проигрыш ${k + 1}`);
+      await endUnlocked(app.page);
+      s = await getState(app.page);
+      lines.push(await app.page.evaluate(() => window.__pvb.lab().scene.overlay.list.filter((x) => x.type === 'Text')[1].text));
+      if (k === 1) break;
+      await app.input.tap(app.g(s.upgradesButton.x, s.upgradesButton.y));
+      u = await app.waitUi('upgrades', 'древо после проигрыша');
+      await sleep(400);
+      await app.tapRect(u.buttons.play);
+      back = await waitFreshRun(app.page, 'бой после «Играть» в древе').catch(() => null);
+      const where = await app.ui();
+      check(`${p} «Играть» в древе после проигрыша начинает бой (уровень ${back?.level}), хотя раньше в древо заходили из меню`, back?.level === 1 && where?.scene !== 'levels', JSON.stringify({ scene: where?.scene, level: back?.level }));
+      if (!back) break;
+    }
+    const joke = (line) => (line ?? '').replace(/^[^.]*\. /, '');
+    check(`${p} два проигрыша подряд: фразы разные («${joke(lines[0])}», «${joke(lines[1])}»)`, lines.length === 2 && joke(lines[0]) !== '' && joke(lines[0]) !== joke(lines[1]), JSON.stringify(lines));
+    await context.close();
+  }
 }
 
 /** Места под башни видны в начале боя и при выбранной башне; после постановки гаснут, выбор на панели снимается, вторая башня ставится новым нажатием карточки. */
@@ -9993,6 +10179,8 @@ async function tapCard(game, which, i = 0) {
   await frames(game.page, 3);
   const s = await game.state();
   const r = which === 'pick' ? s.ui.card.picks[i] : s.ui.card[which];
+  // карточки свойств первые полсекунды нажатий не принимают (`ui.pickLockMs`)
+  if (which === 'pick') await game.page.waitForFunction((at) => performance.now() > at, s.pickUnlockAt, { polling: 50, timeout: WAIT_MS });
   await game.input.tap(game.g(r.x, r.y));
   return settleAfter(game, s, `карточка: ${which}`);
 }
@@ -10116,12 +10304,11 @@ function cardTexts() {
   const ru = (n) => String(n).replace('.', ',');
   const M = (id) => Object.values(S4.mutations).flat(2).find((m) => m.id === id);
   // (таблица п. 3.3, принята владельцем 26 октября 2026) пауза — «в k раза чаще» (k = 1 / множитель паузы, один знак); множители — «в N раза»; «вдвое» / «twice»;
-  // «Едкая», «Липкая», «Кислота» (время), «Больше ударов» и угол Лампы — без чисел (п. 4.3; угол — через множитель ширины)
+  // «Едкая», «Липкая», «Кислота» (время), «Больше ударов» и угол Лампы — без чисел (п. 4.3; угол — через множитель ширины); «Охотник» — тоже (решение владельца 27 декабря 2026, 22:37 UTC)
   const rate = (v) => ru(Math.round((1 / v) * 10) / 10);
   const mentions = [
     ['pillRapid', 'cooldownMul', rate],
     ['fizzFast', 'cooldownMul', rate],
-    ['pillHunter', 'damageMul', (v) => ru(v)],
     ['syrupSticky', 'puddleSecMul', (v) => ru(v)],
     ['syrupWide', 'puddleRadiusMul', (v) => ru(v)],
     ['fizzBig', 'blastMul', (v) => ru(v)],
@@ -12059,6 +12246,7 @@ async function runLevelsLock(browser, baseUrl) {
   await endUnlocked(win.page);
   const btns = [s.endButton, s.upgradesButton, s.nextButton, s.menuButton];
   check(`${p} после победы на уровне 1 есть все четыре кнопки («Заново», «Улучшения», «Следующий уровень», «В меню»), внутри экрана и не налезают друг на друга`, btns.every((b) => b && insideScreen(b)) && btns.every((a, i) => btns.every((b, j) => i === j || !overlaps(a, b))), JSON.stringify(btns));
+  check(`${p} после победы «Следующий уровень» — главная: в первом ряду, рядом с «Улучшения», а «Заново» под ней`, s.nextButton.y === s.upgradesButton.y && s.nextButton.x < s.upgradesButton.x && s.endButton.x === s.nextButton.x && s.endButton.y > s.nextButton.y, JSON.stringify(btns));
   await shot(win.page, 'levels-win-buttons');
   await win.input.tap(win.g(s.nextButton.x, s.nextButton.y));
   s = await waitFreshRun(win.page, 'партия уровня 2 после «Следующий уровень»', { level: 2 });
@@ -12505,6 +12693,7 @@ async function runTreeShop(browser, baseUrl) {
         if (!sectorGated && !n.open && d.texts[3] === '') problems.push(`${id}: закрыт, а условия в карточке нет`);
         if (n.open && d.texts[3] !== '') problems.push(`${id}: открыт, а условие написано («${d.texts[3]}»)`);
         if (!insideScreen(d.buy)) problems.push(`${id}: кнопка покупки вне экрана`);
+        if (d.lock !== (d.texts[4] === '')) problems.push(`${id}: на кнопке ${d.lock ? `и замок, и «${d.texts[4]}»` : 'ни надписи, ни замка'}`);
       }
       return problems;
     };
@@ -13065,12 +13254,13 @@ const AREA_BOSS_IDS = new Set([...fs.readFileSync(path.join(ROOT, 'src/config.ts
 /**
  * Строки альманаха, которые должна показать игра (решения владельца 25 октября 2026, сообщение 5, п. 2, и 26 октября 2026, сообщение 1, п. 2): открытая башня — «Название: описание»,
  * открытая бактерия — «Название: описание» с предложениями о купленных башнях и « | строка свойства», если её башня куплена; босс — «Имя: описание»;
- * закрытая запись — только «Ещё не встречалось». `open(id)` — открыта ли запись, `owned(tower)` — куплена ли башня.
+ * закрытая запись — только «Ещё не встречалось». `open(id)` — открыта ли запись, `owned(tower)` — куплена ли башня. Открытые стоят вверху, порядок внутри — как в таблице.
  */
 /** Башни, на которые аура Витамина не действует (`mutationCaps.auraExcluded` в config.ts, порядок — как в строке Альманаха). */
 const AURA_EXCLUDED = /auraExcluded:\s*\[([^\]]*)\]/.exec(fs.readFileSync(path.join(ROOT, 'src', 'config.ts'), 'utf8'))[1].split(',').map((x) => x.trim().replace(/'/g, '')).filter(Boolean);
 function almanacRows(tab, li, open = () => true, owned = () => true) {
-  const ids = tab === 'towers' ? TOWER_ORDER : tab === 'bacteria' ? KINDS : BOSS_IDS;
+  const all = tab === 'towers' ? TOWER_ORDER : tab === 'bacteria' ? KINDS : BOSS_IDS;
+  const ids = [...all.filter((id) => open(id)), ...all.filter((id) => !open(id))];
   const closed = readI18n('almBacClosed')[li];
   return ids.map((id) => {
     if (!open(id)) return closed;
@@ -13982,6 +14172,7 @@ try {
   if (wants('almanac-pause')) await safe('[альманах с паузы]', () => runAlmanacPause(browser, qaServer.url));
   if (wants('treemock')) await safe('[макет древа]', () => runTreeMock(browser, qaServer.url));
   if (wants('faces')) await safe('[лист без лиц]', () => runFaces(browser, qaServer.url));
+  if (wants('novice')) await safe('[правки новичка]', () => runNovice(browser, qaServer.url));
   if (wants('damage-numbers')) await safe('[числа урона]', () => runDamageNumbers(browser, qaServer.url));
   if (wants('sell-gap')) await safe('[зазор Слить и Продать]', () => runSellGap(browser, qaServer.url));
   if (wants('menu-spare')) await safe('[запасной вид заставки]', () => runMenuSpare(browser, qaServer.url));
