@@ -3419,6 +3419,7 @@ async function runLevel2(browser, baseUrl) {
 
 /** Правки по прогону глазами новичка (решение владельца 27 декабря 2026, 22:37 UTC, «Внести все 15»; список — docs/decisions.md). Порядок записей Альманаха, кнопки после победы и числа в описаниях проверяют свои сценарии. */
 async function runNovice(browser, baseUrl) {
+  prepareStage4();
   const cam = (s) => [s.camera.zoom, s.camera.cx, s.camera.cy].map((x) => x.toFixed(2)).join('/');
   for (const [deviceKey, lang] of [['desktop', 'ru'], ['phone', 'en']]) {
     const device = VIEWPORTS[deviceKey];
