@@ -17,7 +17,6 @@ on:
     paths-ignore:
       - 'docs/**'
       - '**.md'
-      - '.github/step-trial.json' # временно: замеры этой ветки игру не меняют
   workflow_dispatch:
     inputs:
       ref:
