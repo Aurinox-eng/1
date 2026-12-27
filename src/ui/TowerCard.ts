@@ -57,7 +57,7 @@ export interface CardGeometry {
   rotateRight: Rect & { visible: boolean };
   close: Rect;
   /** Что написано на карточке: строки чисел башни и строка выбранных мутаций (для проверок: показанное должно совпадать с боем). */
-  lines: { stats: string[]; mutations: string; pending: string[]; changes: string[] };
+  lines: { stats: string[]; mutations: string; pending: string[]; changes: string[]; merge: string };
   /** Верхний край карточки на экране и размер шрифта описания и строки «было → станет» (для проверок: строка не мельче описания, не сжата, умещается в кнопке выбора). */
   top: number;
   pickText: { descSize: number; changeSize: number; changeScale: number[]; fits: boolean[] };
@@ -473,7 +473,7 @@ export class TowerCard {
       close: r('close'),
       top: this.shown ? this.cardTopY : this.area.y,
       pickText: { descSize: PICK_FONT, changeSize: PICK_FONT, changeScale: this.pickChanges.map((c) => c.scaleX), fits: [...this.pickFits] },
-      lines: { stats: this.shown ? [...this.shownStats] : [], mutations: this.shown ? this.shownMutations : '', pending: this.shown ? [...this.shownPending] : [], changes: this.shown ? [...this.shownChanges] : [] },
+      lines: { stats: this.shown ? [...this.shownStats] : [], mutations: this.shown ? this.shownMutations : '', pending: this.shown ? [...this.shownPending] : [], changes: this.shown ? [...this.shownChanges] : [], merge: this.shown && this.mergeSub.visible ? this.mergeSub.text : '' },
     };
   }
 

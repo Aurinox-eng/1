@@ -2347,6 +2347,21 @@ async function runLoseLine(browser, baseUrl) {
     await game.page.close();
     await context.close();
   }
+  // босс стоит под своим именем, а не под именем вида, из которого он сделан; у главного босса сказано, что он забирает все жизни сразу
+  for (const [lang, li] of [['ru', 0], ['en', 1]]) {
+    const context = await newDeviceContext(browser, VIEWPORTS.desktop, lang);
+    for (const [id, level, main] of [['giantColony', 1, true], ['sporeMother', 2, false]]) {
+      const name = readI18n(`boss${capital(id)}`)[li];
+      const p = `[строка проигрыша: ${name}, уровень ${level}, ${lang}]`;
+      const game = await openGame(context, baseUrl, p, { speed: 4, cfg: 'waves.firstDelaySec:900,bacteria.baseSpeed:3000,lives.start:3', query: `&levelwaves&level=${level}` });
+      await game.page.evaluate((boss) => window.__pvb.spawnBoss(boss), id);
+      const lost = await waitFor(game.page, (x) => x.state === 'lost', WAIT_MS, 'босс дошёл до организма');
+      const head = i18nText(main ? 'loseBoss' : 'loseLeakOnly', li, main ? { name, n: '' } : { kind: name, n: '' }).trim();
+      check(`${p} на экране проигрыша «${head}${main ? '' : ' …'}»`, (lost.endDnaLines ?? []).some((line) => (main ? line === head : line.startsWith(head))), JSON.stringify(lost.endDnaLines));
+      await game.page.close();
+    }
+    await context.close();
+  }
 }
 
 /**
@@ -3455,6 +3470,7 @@ async function runNovice(browser, baseUrl) {
     const home = cam(s);
     s = await selectPlaced(game, low);
     check(`${p} карточка башни у нижнего края: карта поднялась (${home} → ${cam(s)})`, s.ui.card.visible && cam(s) !== home, cam(s));
+    check(`${p} под «Слить» сказано, что выйдет: «${s.ui.card.lines.merge}»`, s.ui.card.lines.merge === i18nText('cardMergeTo', li, { n: 1, to: 2 }), JSON.stringify(s.ui.card.lines));
     s = await tapCard(game, 'close');
     check(`${p} карточка закрыта: вид прежний (${cam(s)})`, !s.ui.card.visible && cam(s) === home, `${home} → ${cam(s)}`);
     s = await mergeInto(game, low, near);
@@ -3502,6 +3518,13 @@ async function runNovice(browser, baseUrl) {
     const star = await card('syringe', 1, { xp: 1e6, picks: [] });
     const shown = num(Math.round(star.tower.stats.damage * 10) / 10);
     check(`${p} выбор свойства у Шприца со звездой (ранг ${star.tower.rank}): урон «было» — как у самой башни, ${shown}`, star.tower.rank > 0 && star.tower.pending !== null && star.card.lines.changes.some((x) => x.includes(` ${shown} →`)), JSON.stringify(star.card.lines.changes));
+    check(`${p} сливать не с чем: под «Слить» строки нет`, star.card.merge.enabled === false && star.card.lines.merge === '', JSON.stringify(star.card.lines.merge));
+    // «Заложенность» урезает радиус: в карточке свойства он такой же, как в строке самой башни
+    await game.page.evaluate(() => window.__pvb.lab().setCondition('congestion'));
+    const vitamin = await card('vitamin', 1, { picks: [] });
+    const seen = String(Math.round(vitamin.tower.stats.range));
+    check(`${p} «Заложенность»: в карточке свойства радиус Витамина «было» — как у самой башни, ${seen}`, vitamin.card.lines.changes.some((x) => x.includes(` ${seen} →`)), JSON.stringify(vitamin.card.lines.changes));
+    await game.page.evaluate(() => window.__pvb.lab().setCondition(null));
     const top = await card('pill', 5);
     check(`${p} предел слияния уровня 1 (башня V): на «Слить» замок, кнопка не нажимается`, top.card.merge.capped === true && top.card.merge.enabled === false, JSON.stringify(top.card.merge));
     const works = S4.copyShares.indexOf(0) < 0 ? 6 : Math.min(6, S4.copyShares.indexOf(0));
@@ -12200,6 +12223,12 @@ async function runLevelsLock(browser, baseUrl) {
         check(`${q} карточек ${cards.length} из ${LEVEL_COUNT}, открыто ${open.length}, с «Лучшей волной» ${withBest.length}; строка условия есть на каждой открытой карточке с уровня 3`,
           cards.length === LEVEL_COUNT && open.length === wantOpen && withBest.length === wantBest && noCond.length === 0, `ждали открытых ${wantOpen}, «Лучшая волна» ${wantBest}; без условия: ${noCond.join(', ')}`);
         check(`${q} строки помещаются в карточку на каждом уровне`, tight.length === 0, tight.join('; '));
+        // правило трёх звёзд — на пройденных уровнях, где звёзд меньше трёх; у самых длинных условий ему нет места, на остальных карточках оно есть
+        const rule = i18nText('levelStars3', lang === 'ru' ? 0 : 1, { n: 2 });
+        const told = cards.filter((c) => c.texts.includes(rule));
+        const beatenCount = tag === 'all' ? LEVEL_COUNT : LEVEL_COUNT / 2;
+        const early = told.some((c) => c.level === (tag === 'best-odd' ? 2 : 1));
+        check(`${q} «${rule}» стоит только на пройденных уровнях: ${told.length} карточек из ${beatenCount}, на первой есть`, early && told.length >= beatenCount * 0.8 && told.length <= beatenCount && told.every((c) => c.open && !c.texts.includes(bestText)), told.map((c) => c.level).join());
         // дробные числа: по-английски с точкой («×1.5»), по-русски с запятой (сообщение владельца N от 22 декабря 2026, 20:53 UTC, п. 1)
         if (tag !== 'all') {
           const [good, bad] = lang === 'ru' ? [/\d,\d/, /\d\.\d/] : [/\d\.\d/, /\d,\d/];
@@ -13644,6 +13673,7 @@ async function runAlmanac(browser, baseUrl) {
         const want = almanacRows(tab, li, (id) => open(tab, id), owned);
         check(`${p} ${label}, вкладка «${tab}»: ${want.filter((r) => r !== readI18n('almBacClosed')[li]).length} открытых записей из ${want.length}, закрытые — только «${readI18n('almBacClosed')[li]}», чисел нет`,
           u.scene === 'almanac' && rowsMatch(u.texts, want) && !u.texts.some((r) => /\d/.test(r)), `экран ${u.scene}: ${JSON.stringify(u.texts).slice(0, 400)}`);
+        if (tab === 'towers') check(`${p} ${label}: вверху вкладки «Башни» строка о звезде с цифрой`, u.hint === readI18n('almStarHint')[li], String(u.hint));
         if (tab === 'bacteria') {
           check(`${p} ${label}: вверху вкладки «Бактерии» строка о щите`, u.hint === readI18n('almShieldHint')[li], String(u.hint));
           const marksBad = marksProblems(u.marks ?? {}, (id) => open(tab, id), owned);
