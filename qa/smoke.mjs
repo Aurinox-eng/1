@@ -3507,7 +3507,7 @@ async function runNovice(browser, baseUrl) {
     const works = S4.copyShares.indexOf(0) < 0 ? 6 : Math.min(6, S4.copyShares.indexOf(0));
     const many = await card('pill', 4, { picks: Array(6).fill('pillRapid') });
     const rapid = `${readI18n('mutPillRapid')[li]} ×${works}`;
-    check(`${p} шесть «Скорострелов»: на карточке столько, сколько работает, «${rapid}»`, many.card.lines.mutations.endsWith(rapid), many.card.lines.mutations);
+    check(`${p} шесть «Скорострелов»: на карточке столько, сколько работает, «${rapid}»`, many.card.lines.mutations.split(/: |, /).includes(rapid), many.card.lines.mutations);
     await shot(game.page, `novice-card-${deviceKey}-${lang}`);
 
     // ---- (В) пауза: условие уровня под названием, между ним и кнопкой есть просвет; без условия строки нет
@@ -3527,8 +3527,10 @@ async function runNovice(browser, baseUrl) {
       lab.setCondition(null);
       return out;
     });
-    const badPause = pauses.filter((x) => x.texts.length !== (x.id === null ? 2 : 3) || x.bottom > x.top - 8 || x.wide > 730 || x.low > 660 || x.texts.some((line) => /undefined|cond[A-Z]|\{/.test(line)));
-    check(`${p} окно паузы: у ${pauses.length - 1} особых условий под названием уровня стоит строка условия, на обычном уровне её нет, на кнопки ничего не заходит`, pauses.length === 29 && badPause.length === 0, JSON.stringify(badPause.slice(0, 3)));
+    // в окне лежат и подписи кнопок: условие — одна лишняя надпись сразу под названием уровня, остальные те же
+    const plain = pauses[0].texts;
+    const badPause = pauses.filter((x) => JSON.stringify(x.id === null ? x.texts : x.texts.filter((_, i) => i !== 2)) !== JSON.stringify(plain) || x.bottom > x.top - 8 || x.wide > 730 || x.low > 660 || x.texts.some((line) => /undefined|cond[A-Z]|\{/.test(line)));
+    check(`${p} окно паузы: у ${pauses.length - 1} особых условий под названием уровня стоит строка условия, на обычном уровне её нет, на кнопки ничего не заходит`, pauses.length === 29 && plain.length === 7 && badPause.length === 0, JSON.stringify(badPause.slice(0, 3)));
     await game.page.close();
 
     // ---- (Г) настройки: клавиши называются только там, где они есть
