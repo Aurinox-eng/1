@@ -11408,7 +11408,9 @@ async function runRestartButton(browser, baseUrl) {
       await frames(game.page, 3);
       await shot(game.page, `restart-${deviceKey}-${lang}-${outcome}`);
       const b = s.endButton;
-      const misses = [game.g(b.x, b.y - b.h / 2 - 40), game.g(b.x - b.w / 2 - 60, b.y), game.g(200, 120), game.g(1180, 650)]; // справа от «Заново» лежит кнопка «Улучшения» (этап 6а), поэтому промах — слева
+      // после победы «Заново» во втором ряду, над ней «Следующий уровень» (решение владельца 27 декабря 2026): промах сверху — выше обоих рядов
+      const rowsTop = Math.min(...[b, s.upgradesButton, s.nextButton].filter(Boolean).map((x) => x.y - x.h / 2));
+      const misses = [game.g(b.x, rowsTop - 40), game.g(b.x - b.w / 2 - 60, b.y), game.g(200, 120), game.g(1180, 650)]; // справа от «Заново» лежит кнопка «Улучшения» (этап 6а), поэтому промах — слева
       for (const pt of misses) await game.input.tap(pt);
       await sleep(500);
       s = await game.state();
