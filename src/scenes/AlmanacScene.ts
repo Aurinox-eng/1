@@ -8,7 +8,7 @@ import type { TowerId } from '../objects/Tower';
 import { isLevelOpen, wasMet } from '../meta';
 import { isTowerOpen, levelKinds } from '../progress';
 import { addButton, setScreenInfo, textStyle, type Rect, type ScreenInfo } from '../screens';
-import { COLORS, SMALL_FONT, TEXT_COLORS, fitText, fs } from '../theme';
+import { COLORS, SMALL_FONT, TEXT_COLORS, evenWrap, fitText, fs } from '../theme';
 import { pageTitle, Sky } from '../ui/atomUi';
 import { buttonImage, rowImage } from '../ui/skin';
 
@@ -267,7 +267,9 @@ export class AlmanacScene extends Phaser.Scene {
       y = HINT_H;
     }
     const ids: string[] = tab === 'towers' ? TOWERS : tab === 'bacteria' ? KINDS : BOSSES;
-    for (const id of ids) y += this.addRow(tab, id, y);
+    // встреченные — вверху, порядок внутри прежний: новую запись не приходится искать среди закрытых
+    const met = ids.filter((id) => isOpenEntry(tab, id));
+    for (const id of [...met, ...ids.filter((id) => !met.includes(id))]) y += this.addRow(tab, id, y);
     this.maxScroll = Math.max(0, y - LIST.h);
   }
 
@@ -350,14 +352,10 @@ export class AlmanacScene extends Phaser.Scene {
     return rowH;
   }
 
-  /** Текст записи не шире `width`. Переносится по наименьшей ширине, при которой строк столько же: последняя строка не остаётся из одного слова. */
+  /** Текст записи не шире `width`, перенос ровными строками. */
   private addLines(line: string, size: number, color: string, width: number): Phaser.GameObjects.Text {
     const text = this.add.text(LINE_X, 0, line, { ...textStyle(size, color, false), fontStyle: 'normal' });
-    const count = (w: number): number => text.basicWordWrap(line, text.context, w).split('\n').length;
-    const lines = count(width);
-    let w = width;
-    while (lines > 1 && w > width / 2 && count(w - 10) === lines) w -= 10;
-    text.setWordWrapWidth(w);
+    evenWrap(text, width);
     this.list.add(text);
     return text;
   }

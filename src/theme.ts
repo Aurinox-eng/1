@@ -38,6 +38,15 @@ export function fitText(text: Phaser.GameObjects.Text, maxW: number, center = tr
   text.setScale(Math.max(least, Math.min(1, maxW / text.width)));
 }
 
+/** Перенос по словам не шире `width` ровными строками: берётся наименьшая ширина, при которой строк столько же, и последняя строка не остаётся из одного слова. */
+export function evenWrap(text: Phaser.GameObjects.Text, width: number): void {
+  const count = (w: number): number => text.basicWordWrap(text.text, text.context, w).split('\n').length;
+  const lines = count(width);
+  let w = width;
+  while (lines > 1 && w > width / 2 && count(w - 10) === lines) w -= 10;
+  text.setWordWrapWidth(w);
+}
+
 type Kind = keyof typeof CONFIG.types;
 
 /** Цвета и шрифт (внешний вид). Баланс игры здесь не меняется — он в config.ts. */

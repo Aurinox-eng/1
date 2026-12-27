@@ -7,6 +7,7 @@ import { fullscreenAvailable, fullscreenOn, onFullscreenChange, toggleFullscreen
 import { t } from '../i18n';
 import { inLook } from '../look/battleArt';
 import { fontOf, TITLE_FONT } from '../look/fonts';
+import { isTouchScreen } from '../orientation';
 import { clampVolume, setCalm, setMusic, setVolume, settings } from '../settings';
 import { sfx } from '../sound';
 import { TEXT_COLORS } from '../theme';
@@ -65,6 +66,8 @@ const LEFT = PLATE.x - PLATE.w / 2 + 60;
 const RIGHT = PLATE.x + PLATE.w / 2 - 60;
 // два ползунка — «Звуки» и «Музыка» (план звука 4 декабря 2026, вариант Б)
 const ROW = { title: PLATE.y - 285, volume: PLATE.y - 215, slider: PLATE.y - 150, music: PLATE.y - 80, musicSlider: PLATE.y - 15, calm: PLATE.y + 70, keys: PLATE.y + 150, close: PLATE.y + 260 };
+/** Без строки клавиш переключатель стоит ниже: посередине между ползунком музыки и кнопками, пикселей. */
+const CALM_SHIFT = 35;
 /** Кнопки «−» и «+» у ползунка: видимый радиус и зона касания. */
 const STEP_R = 34;
 const HIT = 84;
@@ -115,6 +118,8 @@ export class SettingsWindow {
   /** Указатель, который тянет ползунок (null — никто). */
   private dragId: number | null = null;
   private closed = false;
+  /** Высота строки «Без вспышек и тряски». */
+  private readonly calmY = ROW.calm + (isTouchScreen() ? CALM_SHIFT : 0);
   /** Кнопка «На весь экран» (null — браузер полный экран не поддерживает) и отписка от смены режима. */
   private full: { on: Phaser.GameObjects.Image; off: Phaser.GameObjects.Image } | null = null;
   private readonly offFullscreen: () => void;
@@ -188,10 +193,10 @@ export class SettingsWindow {
     scene.input.on('pointerupoutside', this.onUp, this);
 
     // «Без вспышек и тряски»: подпись и переключатель; нажимается вся строка
-    items.push(this.label(LEFT, ROW.calm, t('settingsCalm'), 34, TEXT_COLORS.main, 0));
+    items.push(this.label(LEFT, this.calmY, t('settingsCalm'), 34, TEXT_COLORS.main, 0));
     this.switchGfx = scene.add.graphics();
     items.push(this.switchGfx);
-    const calmRect: Rect = { x: PLATE.x, y: ROW.calm, w: RIGHT - LEFT, h: HIT };
+    const calmRect: Rect = { x: PLATE.x, y: this.calmY, w: RIGHT - LEFT, h: HIT };
     items.push(
       scene.add
         .zone(calmRect.x, calmRect.y, calmRect.w, calmRect.h)
@@ -205,9 +210,8 @@ export class SettingsWindow {
     );
     this.rects.calm = calmRect;
 
-    // Клавиши (п. 2): в бою подсказок нет, поэтому список — здесь
-    const keys = this.label(PLATE.x, ROW.keys, t('settingsKeys'), 24, TEXT_COLORS.soft, 0.5).setWordWrapWidth(PLATE.w - 50).setAlign('center');
-    items.push(keys);
+    // Клавиши (п. 2): в бою подсказок нет, поэтому список — здесь; на телефоне и планшете клавиш нет, и строки нет
+    if (!isTouchScreen()) items.push(this.label(PLATE.x, ROW.keys, t('settingsKeys'), 24, TEXT_COLORS.soft, 0.5).setWordWrapWidth(PLATE.w - 50).setAlign('center'));
 
     // «На весь экран»: включает и возвращает обычный экран
     const full = fullscreenAvailable();
@@ -352,11 +356,11 @@ export class SettingsWindow {
     const s = this.switchGfx.clear();
     const on = settings.calm;
     const sx = RIGHT - SWITCH.w;
-    const sy = ROW.calm - SWITCH.h / 2;
+    const sy = this.calmY - SWITCH.h / 2;
     s.fillStyle(on ? SKIN.green : SKIN.glass, 1).fillRoundedRect(sx, sy, SWITCH.w, SWITCH.h, SWITCH.h / 2);
     s.lineStyle(2.6, on ? SKIN.gold : SKIN.bronze, 1).strokeRoundedRect(sx, sy, SWITCH.w, SWITCH.h, SWITCH.h / 2);
     const r = SWITCH.h / 2 - 9;
-    s.fillStyle(on ? SKIN.cream : SKIN.dust, 1).fillCircle(on ? sx + SWITCH.w - SWITCH.h / 2 : sx + SWITCH.h / 2, ROW.calm, r);
+    s.fillStyle(on ? SKIN.cream : SKIN.dust, 1).fillCircle(on ? sx + SWITCH.w - SWITCH.h / 2 : sx + SWITCH.h / 2, this.calmY, r);
   }
 
   /** Ползунок: полоса, пройденная часть золотом, отметки шагов 0, 10, …, 100 %, ручка — маленькое солнце. */

@@ -234,6 +234,8 @@ export interface DebugSnapshot {
   menuButton: { x: number; y: number; w: number; h: number } | null;
   /** Когда кнопки экрана конца начнут принимать нажатия (часы страницы `performance.now()`, мс); null — экран ещё не показан или партия идёт. */
   endUnlockAt: number | null;
+  /** Когда карточки свойств начнут принимать нажатия (часы страницы, мс). */
+  pickUnlockAt: number;
   /** «Скопировать итог» на экране конца уровня (или null). */
   copyButton: { x: number; y: number; w: number; h: number } | null;
   /** Реклама с вознаграждением на экране конца попытки (этап 9): кнопка (null — нет SDK или попытка идёт). */
@@ -455,7 +457,7 @@ export interface DebugSnapshot {
     /** Карточка выбранной башни: видна ли и где её кнопки (центры и размеры на экране игры). */
     card: {
       visible: boolean;
-      merge: { x: number; y: number; w: number; h: number; enabled: boolean };
+      merge: { x: number; y: number; w: number; h: number; enabled: boolean; capped: boolean };
       sell: { x: number; y: number; w: number; h: number };
       picks: { x: number; y: number; w: number; h: number; visible: boolean }[];
       rotateLeft: { x: number; y: number; w: number; h: number; visible: boolean };

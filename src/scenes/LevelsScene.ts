@@ -1,7 +1,7 @@
 import Phaser from 'phaser';
 import { artImage, bakeCanvasArt, squareBox } from '../art';
 import { COLOR } from '../atomParts';
-import { conditionLine, levelCondition } from '../conditions';
+import { conditionText, levelCondition } from '../conditions';
 import { CONFIG } from '../config';
 import { QA_MODE } from '../debug';
 import { t, type TextKey } from '../i18n';
@@ -36,9 +36,6 @@ const TEXT_LIMIT = DETAIL.y + DETAIL.h - 18;
 
 /** Выбранный уровень и самый дальний открытый в момент выбора: запоминаются до перезапуска игры; открылся новый уровень — выбран он. */
 let chosen: { level: number; far: number } | null = null;
-
-/** Число и единица не расходятся по строкам: «20 %», «8 с» (неразрывный пробел). */
-const keepUnits = (text: string): string => text.replace(/(\d) (?=(%|с|s|секунд[ыу]?|seconds?)(\s|$|,))/g, '$1\u00a0');
 
 function farthestOpen(): number {
   let far = 1;
@@ -234,7 +231,7 @@ export class LevelsScene extends Phaser.Scene {
       if (cond) {
         this.lines.push(conditionIconImage(this, cond, COND_ICON_R).setPosition(DETAIL_MID, y + COND_ICON_R));
         y += COND_ICON_R * 2 + 10;
-        card.condition = keepUnits(conditionLine(cond));
+        card.condition = conditionText(cond);
         add(card.condition, 22, TEXT_COLORS.main, 0);
       }
     }

@@ -331,6 +331,11 @@ export function attemptNumber(level: number): number {
   return (state.attempts[level - 1] ?? 0) + 1;
 }
 
+/** Сколько попыток засчитано на всех уровнях вместе. */
+export function totalAttempts(): number {
+  return state.attempts.reduce((sum, n) => sum + (n ?? 0), 0);
+}
+
 /** Улучшения, купленные после конца прошлой попытки: id → сколько уровней (в порядке первой покупки). */
 export function boughtSinceLast(): [UpgradeId, number][] {
   const out = new Map<UpgradeId, number>();
@@ -679,7 +684,7 @@ export interface MetaScreenInfo {
   appear?: number;
   nodes: { id: UpgradeId; level: number; max: number; price: number | null; canBuy: boolean; open: boolean; /** Нарисован ли узел (древо открывается постепенно). */ visible: boolean; onScreen: boolean; rect: Rect; /** Подпись под кружком (название узла): центр и размер на экране игры. */ label: Rect; recommended: boolean }[];
   /** Карточка выбранного узла: тексты (название, уровень, что даст дальше, условие, кнопка), кнопка покупки, помещаются ли тексты. */
-  detail: { texts: string[]; /** Итог башни до и после покупки («урон Шприца 3 → 3,2»; у «Связки» — две строки); пусто — нечего показать. */ result: string; buy: Rect; fits: boolean; /** «★ рекомендуем» у узла с меткой (иначе пусто). */ hint: string } | null;
+  detail: { texts: string[]; /** Итог башни до и после покупки («урон Шприца 3 → 3,2»; у «Связки» — две строки); пусто — нечего показать. */ result: string; buy: Rect; /** На кнопке покупки замок вместо надписи. */ lock: boolean; fits: boolean; /** «★ рекомендуем» у узла с меткой (иначе пусто). */ hint: string } | null;
   play: Rect | null;
 }
 

@@ -212,8 +212,13 @@ export function canSell(): boolean {
   return active !== 'nosell';
 }
 
-/** Строка условия для экрана выбора уровня (числа — из `CONFIG.conditions`). */
-export function conditionLine(id: ConditionId): string {
+/** Число и единица не расходятся по строкам: «20 %», «8 с» (неразрывный пробел). */
+const keepUnits = (text: string): string => text.replace(/(\d) (?=(%|с|s|секунд[ыу]?|seconds?)(\s|$|,))/g, '$1\u00a0');
+
+/** Строка условия для карточки уровня и окна паузы (числа — из `CONFIG.conditions`). */
+export const conditionText = (id: ConditionId): string => keepUnits(conditionLine(id));
+
+function conditionLine(id: ConditionId): string {
   if (id === 'sweet') {
     const { speedMul, rewardMul } = CONFIG.conditions.sweet;
     return t('condSweet', { speed: Math.round((speedMul - 1) * 100), reward: Math.round((rewardMul - 1) * 100) });
