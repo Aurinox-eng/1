@@ -16,9 +16,6 @@ const BADGE_W = 24;
 /** Сколько секунд щит появляется, вспыхивает, раскалывается и сколько его нет после прошедшего удара. */
 const TIME = { rise: 0.18, flash: 0.3, split: 0.42, open: 0.7, peek: 0.55, gap: 0.45 };
 
-/** Приглашение нажать на бактерию: сколько длится одно кольцо, сколько их и во сколько раз оно вырастает. */
-const CALL = { sec: 0.9, times: 4, grow: 0.9 };
-
 function shieldPath(c: Pen): void {
   c.beginPath();
   c.moveTo(0, -15);
@@ -96,9 +93,6 @@ const arcImage = (scene: Phaser.Scene, r: number): Phaser.GameObjects.Image => {
 const shieldKey = (scene: Phaser.Scene): string => bakeCanvasArt(scene, 'flat-shield', SHIELD, paintShield, DENSITY);
 const halfKey = (scene: Phaser.Scene, side: -1 | 1): string => bakeCanvasArt(scene, `flat-shield-${side}`, SHIELD, (c) => paintHalf(c, side), DENSITY);
 
-/** Щит отдельно: для карточки бактерии. */
-export const shieldImage = (scene: Phaser.Scene): Phaser.GameObjects.Image => artImage(scene, shieldKey(scene), SHIELD);
-
 export class BugSigns {
   private readonly badges = new Map<TowerKey, Phaser.GameObjects.Image>();
   private readonly on = new Set<TowerKey>();
@@ -106,7 +100,6 @@ export class BugSigns {
   private halves: Phaser.GameObjects.Image[] = [];
   private arc: Phaser.GameObjects.Image | null = null;
   private arcR = 0;
-  private ringMark: Phaser.GameObjects.Image | null = null;
   /** Щит: виден ли, стоит ли постоянно, сколько ещё появляется, вспыхивает, раскалывается, закрыт после прошедшего удара, показан на миг. */
   private up = false;
   private firm = false;
@@ -120,8 +113,6 @@ export class BugSigns {
   private top = 0;
   /** Щит стоит неподвижно: пока так, его не пересчитываем. */
   private still = false;
-  private call: { image: Phaser.GameObjects.Image; base: number; left: number } | null = null;
-  private called = false;
 
   constructor(
     private readonly scene: Phaser.Scene,
@@ -169,14 +160,6 @@ export class BugSigns {
     this.open = TIME.open;
   }
 
-  /** Приглашение нажать: от тела несколько раз расходится кольцо `image`. */
-  invite(image: Phaser.GameObjects.Image): void {
-    if (this.called) return image.destroy();
-    this.called = true;
-    this.call = { image, base: image.scaleX, left: CALL.sec * CALL.times };
-    this.layer.add(image);
-  }
-
   /** Виден ли щит. */
   get shielded(): boolean {
     return this.up;
@@ -189,15 +172,7 @@ export class BugSigns {
 
   /** Есть ли что считать в этом кадре: у бактерии без знаков кадр ничего не стоит. */
   get busy(): boolean {
-    return this.up || this.badged || this.dirty || this.split > 0 || this.flash > 0 || this.open > 0 || this.peek > 0 || this.quiet > 0 || this.call !== null;
-  }
-
-  /** Бактерия выбрана нажатием. */
-  pick(image: Phaser.GameObjects.Image | null): void {
-    if (this.call && image) this.call.left = 0;
-    this.ringMark?.destroy();
-    this.ringMark = image;
-    if (image) this.layer.add(image);
+    return this.up || this.badged || this.dirty || this.split > 0 || this.flash > 0 || this.open > 0 || this.peek > 0 || this.quiet > 0;
   }
 
   /** `guarded` — сейчас её не ранить; `top` — сколько от середины тела до его верхнего края. */
@@ -216,7 +191,7 @@ export class BugSigns {
       if (up) {
         this.rise = TIME.rise;
         if (!this.shield) {
-          this.shield = shieldImage(this.scene);
+          this.shield = artImage(this.scene, shieldKey(this.scene), SHIELD);
           this.layer.add(this.shield);
         }
       }
@@ -236,16 +211,6 @@ export class BugSigns {
       this.flash -= dt;
       this.arc?.setAlpha(Math.max(0, this.flash / TIME.flash));
       if (this.flash <= 0) this.arc?.setVisible(false);
-    }
-    if (this.call) {
-      const { image, base } = this.call;
-      this.call.left -= dt;
-      const p = 1 - (Math.max(0, this.call.left) % CALL.sec) / CALL.sec;
-      image.setScale(base * (1 + p * CALL.grow)).setAlpha(1 - p);
-      if (this.call.left <= 0) {
-        image.destroy();
-        this.call = null;
-      }
     }
     if (this.split > 0) {
       this.split -= dt;

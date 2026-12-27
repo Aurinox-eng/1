@@ -199,8 +199,8 @@ export interface DebugSnapshot {
   filmsCleared: number;
   /** Сколько выстрелов сделано башнями. */
   shots: number;
-  /** Знаки над бактериями: сколько было холостых выстрелов, чья карточка открыта и где её крестик. */
-  signs: { blanks: number; card: string | null; close: { x: number; y: number } | null };
+  /** Сколько холостых выстрелов сделано по неуязвимым бактериям. */
+  blanks: number;
   /** Скорость игры, выбранная игроком кнопкой (1, 2, 3). */
   speed: number;
   elapsed: number;

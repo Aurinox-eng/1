@@ -29,7 +29,7 @@ const MARKS_X = 830;
 /** Место значка в ряду «Сильна против», «Боится», пикселей; две строки значков — на столько выше и ниже середины ряда (вниз меньше: у значков есть свисающие части). */
 const MARK = 40;
 const MARK_LINES = [-23, 19];
-/** Высота строки о сером кольце над списком бактерий. */
+/** Высота строки о щите над списком бактерий. */
 const HINT_H = 40;
 
 type Tab = 'towers' | 'bacteria' | 'bosses';
@@ -151,12 +151,6 @@ const AREA_BOSSES: ReadonlySet<BossId> = new Set(CONFIG.levels.specs.flatMap(({ 
 /** Примечание под строкой босса: показывается, только когда обе башни куплены (правило 26 октября 2026, сообщение 1, п. 2.1), без чисел. */
 const bossNote = (id: BossId): string => (AREA_BOSSES.has(id) && isTowerOpen('fizz') && isTowerOpen('syringe') ? t('almBossAreaNote') : '');
 
-/** Запись бактерии или босса для карточки в бою: те же имя и строки, что в Альманахе. */
-export function battleEntry(kind: BacteriumKind, boss: BossId | null): { name: string; line: string; rule: string } {
-  if (boss) return { name: t(`boss${cap(boss)}` as TextKey), line: t(`almBoss${cap(boss)}` as TextKey), rule: bossNote(boss) };
-  return { name: t(`bacName${cap(kind)}` as TextKey), line: kindLine(kind), rule: wardNote(kind) };
-}
-
 /**
  * «Альманах» (решение владельца 8 октября 2026, docs/expert-plan.md, раздел 3): вместо плашек с автопаузой — один экран со списком башен и бактерий.
  * Запись: рисунок, название, одна короткая строка и значки (против кого башня сильна и слаба; какие башни бьют бактерию). Без заголовков и подписей-абзацев.
@@ -267,8 +261,8 @@ export class AlmanacScene extends Phaser.Scene {
     this.hint = '';
     let y = 0;
     if (tab === 'bacteria') {
-      // строка вверху вкладки: что значит серое кольцо в бою (решение владельца 22 декабря 2026, сообщение N, п. 2.4)
-      this.hint = t('almRingHint');
+      // строка вверху вкладки: что значит щит на бактерии в бою (решение владельца 22 декабря 2026, сообщение N, п. 2.4; щит вместо серого кольца с 27 декабря 2026)
+      this.hint = t('almShieldHint');
       this.list.add(this.add.text(LIST.w / 2, HINT_H / 2, this.hint, textStyle(22, TEXT_COLORS.main, false)).setOrigin(0.5));
       y = HINT_H;
     }

@@ -198,7 +198,7 @@ export class Bacterium {
   memory2: string | null = null;
   /** Глава 10, Резистентная: сколько слоёв оболочки на рисунке (сколько раз её вид привык к башне к её выходу, 0…`resistRules.maxSteps`); выставляет сцена. */
   private resistLayers = 0;
-  /** Жёсткое свойство на этом уровне (`HardWalls`, выставляет сцена при выходе): чем бактерию не ранить; null — нет. Пока свойство действует, вокруг тела серое кольцо. */
+  /** Жёсткое свойство на этом уровне (`HardWalls`, выставляет сцена при выходе): чем бактерию не ранить; null — нет. Пока свойство действует, на теле щит (`look/signs.ts`), в прежнем виде боя (`?look=0`) серое кольцо. */
   ward: Ward | null = null;
   private wardRing: Phaser.GameObjects.Image | null = null;
   /** Знаки над телом вместо колец (null — прежний рисунок): щит и лекарства, которые сейчас действуют. */
@@ -795,7 +795,7 @@ export class Bacterium {
     return count > 0 && this.phaseIndex >= count;
   }
 
-  /** Действует ли сейчас жёсткое свойство (для серого кольца): бегун вне лужи, бронированный с бронёй, слизень, босс в последней фазе. */
+  /** Действует ли сейчас жёсткое свойство (для щита): бегун вне лужи, бронированный с бронёй, слизень, босс в последней фазе. */
   get guarded(): boolean {
     switch (this.ward) {
       case 'slow': return !this.puddleSlowed;
@@ -1235,16 +1235,6 @@ export class Bacterium {
   /** Виден ли на бактерии щит «сейчас не ранить». */
   get wardShown(): boolean {
     return this.signs?.shielded ?? false;
-  }
-
-  /** Удар впервые не прошёл: золотые кольца приглашают нажать на бактерию (без слов). */
-  invite(): void {
-    this.signs?.invite(ringImage(this.scene, 0, 0, this.radius + 6, 5, COLORS.gold, 1));
-  }
-
-  /** Бактерия выбрана нажатием: тонкое золотое кольцо, пока открыта её карточка. */
-  setPicked(on: boolean): void {
-    this.signs?.pick(on ? ringImage(this.scene, 0, 0, this.radius + 9, 4, COLORS.gold, 1) : null);
   }
 
   /** Чьё лекарство сейчас действует: значок стоит над телом, пока держится хотя бы одно действие этой башни. */

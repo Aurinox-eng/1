@@ -35,8 +35,6 @@ import { Bacterium, setBranchPicker, setTunnelPicker, type BacteriumExtra, type 
 import { GroundShot } from '../objects/GroundShot';
 import { Projectile } from '../objects/Projectile';
 import { BlankShot } from '../look/blank';
-import { BugCard } from '../ui/BugCard';
-import { battleEntry } from './AlmanacScene';
 import { Cloud } from '../objects/Cloud';
 import { FilmPatch } from '../objects/FilmPatch';
 import { Plaque } from '../objects/Plaque';
@@ -278,12 +276,6 @@ export class GameScene extends Phaser.Scene {
   private bacteria: Bacterium[] = [];
   private towers: Tower[] = [];
   private projectiles: Projectile[] = [];
-  /** Карточка бактерии, на которую нажали, и сама бактерия. */
-  private bugCard: BugCard | null = null;
-  private picked: Bacterium | null = null;
-  /** Виды и боссы, которые в этом бою уже приглашали нажать, и те, на которых игрок уже нажимал (до закрытия страницы). */
-  private readonly called = new Set<string>();
-  private static readonly tapped = new Set<string>();
   /** Холостые выстрелы по неуязвимым: только рисунок. */
   private blanks: BlankShot[] = [];
   private blanksMade = 0;
@@ -784,9 +776,6 @@ export class GameScene extends Phaser.Scene {
       onRotate: (dir) => this.rotateSelected(dir),
       onCardClose: () => this.deselectTower(),
     });
-    this.bugCard = this.stage ? new BugCard(this, VIEW.y + VIEW.h - 4, 104, () => this.dropBug()) : null;
-    this.picked = null;
-    this.called.clear();
     this.bindKeys();
     this.panel.init(this.maxLives());
     this.panel.setSpeed(this.userSpeed);
@@ -802,7 +791,7 @@ export class GameScene extends Phaser.Scene {
       onTap: (sx, sy) => this.onTap(sx, sy),
       onHover: (sx, sy) => this.onHover(sx, sy),
       onHoverEnd: () => this.ghost.setVisible(false),
-      isCovered: (sx, sy) => this.panel.coversPoint(sx, sy) || this.bugCard?.coversPoint(sx, sy) === true || (this.feverGfx !== null && Math.hypot(sx - FEVER_BTN.x, sy - FEVER_BTN.y) <= FEVER_BTN.r + 6),
+      isCovered: (sx, sy) => this.panel.coversPoint(sx, sy) || (this.feverGfx !== null && Math.hypot(sx - FEVER_BTN.x, sy - FEVER_BTN.y) <= FEVER_BTN.r + 6),
     });
     this.input.on('pointerdown', this.onScreenTap, this);
     if (STRESS) setupStress(this);
@@ -1578,20 +1567,11 @@ export class GameScene extends Phaser.Scene {
       if (!wardBlocks(target, st)) return false;
       target.blocked(angle);
       sfx.hit('armored');
-      this.inviteOnce(target);
       return true;
     }));
     this.blanksMade++;
     sfx.shoot(tower.id);
     tower.kick();
-  }
-
-  /** Первый отскок от каждого вида за бой: кольца вокруг бактерии приглашают нажать на неё; кого уже нажимали, тот не зовёт. */
-  private inviteOnce(bug: Bacterium): void {
-    const id = bug.bossId ?? bug.kind;
-    if (!this.bugCard || this.called.has(id) || GameScene.tapped.has(id)) return;
-    this.called.add(id);
-    bug.invite();
   }
 
   private updateBlanks(dt: number): void {
@@ -3138,13 +3118,6 @@ export class GameScene extends Phaser.Scene {
       else this.cancelMerge();
       return;
     }
-    const bug = own || this.selected ? null : this.bugAt(world.x, world.y);
-    if (bug) {
-      GameScene.tapped.add(bug.bossId ?? bug.kind);
-      this.pickBug(bug);
-      return;
-    }
-    this.dropBug();
     if (own) {
       if (own === this.selectedTower && own.isBeam) {
         own.rotateAim(world.x < own.x ? -1 : 1);
@@ -3168,44 +3141,11 @@ export class GameScene extends Phaser.Scene {
     this.tryPlace(this.selected, cell[0], cell[1]);
   }
 
-  /** Бактерия под пальцем: ближайшая из тех, до которых от точки не дальше её радиуса (на телефоне зона не меньше 44 точек). */
-  private bugAt(x: number, y: number): Bacterium | null {
-    if (!this.bugCard) return null;
-    let best: Bacterium | null = null;
-    let near = Infinity;
-    for (const b of this.bacteria) {
-      if (b.hp <= 0 || b.hidden) continue;
-      const d = Math.hypot(b.x - x, b.y - y);
-      if (d <= Math.max(b.radius + 6, 40 / this.rig.zoom) && d < near) {
-        near = d;
-        best = b;
-      }
-    }
-    return best;
-  }
-
-  /** Нажали на бактерию: внизу её карточка, вокруг неё тонкое золотое кольцо. Бой идёт дальше. */
-  private pickBug(bug: Bacterium): void {
-    this.dropBug();
-    if (this.selectedTower) this.deselectTower();
-    this.picked = bug;
-    bug.setPicked(true);
-    this.bugCard?.show({ id: bug.bossId ?? bug.kind, ...battleEntry(bug.kind, bug.bossId) });
-    sfx.select();
-  }
-
-  private dropBug(): void {
-    if (this.picked && this.picked.hp > 0) this.picked.setPicked(false);
-    this.picked = null;
-    this.bugCard?.hide();
-  }
-
   // ---------------------------------------------------------------- выбор башни, слияние, мутации, продажа
 
   /** Выбрать поставленную башню: золотое кольцо, карточка в панели; выбор башни для постройки на панели снимается. */
   private selectTower(tower: Tower): void {
     if (this.selected) this.clearPick();
-    this.dropBug();
     if (this.selectedTower && this.selectedTower !== tower) this.selectedTower.setSelected(false);
     this.cancelMerge(false);
     this.selectedTower = tower;
@@ -3649,8 +3589,6 @@ export class GameScene extends Phaser.Scene {
         if (performance.now() >= this.resumeAllowedAt) this.togglePause();
       } else if (this.state === 'playing' && this.panel.cardVisible) {
         this.deselectTower();
-      } else if (this.state === 'playing' && this.bugCard?.visible) {
-        this.dropBug();
       }
     }
   }
@@ -3990,7 +3928,6 @@ export class GameScene extends Phaser.Scene {
     this.bursts = [];
     this.chains = [];
     this.deselectTower();
-    this.dropBug();
     // Какая башня стояла на поле больше всех — на экране «Улучшения» её ветка получает метку «рекомендуем»
     const built: Record<string, number> = {};
     for (const tower of this.towers) built[tower.id] = (built[tower.id] ?? 0) + 2 ** (tower.level - 1);

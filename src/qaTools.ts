@@ -109,7 +109,7 @@ export function qaSnapshot(s: GameSceneInternals): DebugSnapshot {
     filmsCleared: s.filmsCleared,
     latches: s.latches,
     shots: s.shots,
-    signs: { blanks: s.blanksMade, card: s.bugCard?.visible ? (s.picked?.bossId ?? s.picked?.kind ?? '') : null, close: s.bugCard?.closeAt ?? null },
+    blanks: s.blanksMade,
     speed: s.userSpeed,
     elapsed: s.elapsed,
     clock: { frames: s.qaFrames, baseSec: s.qaBaseSec },
