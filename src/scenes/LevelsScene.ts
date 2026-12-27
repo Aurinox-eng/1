@@ -226,6 +226,7 @@ export class LevelsScene extends Phaser.Scene {
     if (!open) add(t(isLevelReady(level) ? 'levelLocked' : 'levelSoon', { n: level - 1 }), 22, TEXT_COLORS.main, 0);
     else {
       if (!beaten && best > 0) add(t('levelBest', { n: best }), 22, TEXT_COLORS.bad, 12);
+      if (beaten && levelStars(level) < 3) add(t('levelStars3', { n: CONFIG.levels.stars.maxLostFor3 }), 22, TEXT_COLORS.soft, 12);
       // особое условие уровня (с 3-го; план docs/content-plan-2026-10-26.md, раздел 5)
       const cond = levelCondition(level);
       if (cond) {

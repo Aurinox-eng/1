@@ -28,6 +28,8 @@ export interface CardModel {
   sell: number | null;
   /** Подсказка режима слияния (рисуется в узкой полосе вместо полной карточки); null — не режим слияния. */
   mergeHint: string | null;
+  /** Что выйдет из слияния: строка под «Слить»; null — сливать не с чем. */
+  mergeTo: string | null;
 }
 
 export interface CardCallbacks {
@@ -353,9 +355,10 @@ export class TowerCard {
     this.mergeText.setText(mergeLabel).setColor(this.mergeEnabled ? TEXT_COLORS.main : TEXT_COLORS.dim);
     // длинная надпись («Рядом нет пары») — в две строки, а не мельче 21 px (этап 8, п. 1)
     fitText(this.mergeText, BTN_W - 16);
-    this.mergeText.setPosition(mergeX, cy);
+    this.mergeText.setPosition(mergeX, m.mergeTo ? cy - 13 : cy);
     if (this.mergeCapped) padlock(this.btns, mergeX, cy, 1.9, LOCK, GLASS.shut);
-    this.mergeSub.setVisible(false);
+    this.mergeSub.setText(m.mergeTo ?? '').setPosition(mergeX, cy + 15).setVisible(m.mergeTo !== null);
+    fitText(this.mergeSub, BTN_W - 16);
     this.zones.merge.setPosition(mergeX, cy);
     this.rects.merge = { x: mergeX, y: cy, w: BTN_W, h: BTN_H };
     if (this.sellVisible) {

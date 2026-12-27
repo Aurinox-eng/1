@@ -260,9 +260,9 @@ export class AlmanacScene extends Phaser.Scene {
     this.marks = {};
     this.hint = '';
     let y = 0;
-    if (tab === 'bacteria') {
+    if (tab !== 'bosses') {
       // строка вверху вкладки: что значит щит на бактерии в бою (решение владельца 22 декабря 2026, сообщение N, п. 2.4; щит вместо серого кольца с 27 декабря 2026)
-      this.hint = t('almShieldHint');
+      this.hint = t(tab === 'towers' ? 'almStarHint' : 'almShieldHint');
       this.list.add(this.add.text(LIST.w / 2, HINT_H / 2, this.hint, textStyle(22, TEXT_COLORS.main, false)).setOrigin(0.5));
       y = HINT_H;
     }
