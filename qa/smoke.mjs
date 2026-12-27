@@ -3516,6 +3516,19 @@ async function runWards(browser, baseUrl) {
     // Сироп и Таблетка: лужа ложится и под незамедленного бегуна (Сироп не трогаем), в луже Таблетка его бьёт
     const both = await run('Сироп и Таблетка', { runner: 1 }, [['syrup', FREE.a], ['pill', FREE.b]]);
     const puddled = both.samples.some((st) => st.puddles.length > 0 && st.bacteria.some((b) => b.kind === 'runner' && !b.slowed));
+    // Знаки (docs/flat-look-2026-12-25.md, «Знаки на бактериях»): вне лужи на бегуне щит, Таблетка стреляет вхолостую; в луже щита нет
+    const late = (st, prev) => prev && st.elapsed - prev.elapsed < 0.5;
+    const steady = both.samples.flatMap((st, i) => {
+      const prev = both.samples[i - 1];
+      const b = st.bacteria.find((x) => x.kind === 'runner');
+      const was = prev?.bacteria.find((x) => x.id === b?.id);
+      return b && was && late(st, prev) && b.slowed === was.slowed ? [b] : [];
+    });
+    const dry = steady.filter((b) => !b.slowed);
+    const wet = steady.filter((b) => b.slowed);
+    const share = (list, on) => (list.length ? list.filter((b) => b.ward === on).length / list.length : 0);
+    check(`${p} вне лужи на бегуне щит (замеров ${dry.length}, со щитом ${(share(dry, true) * 100).toFixed(0)} %), в луже щита нет (замеров ${wet.length}, без щита ${(share(wet, false) * 100).toFixed(0)} %)`, dry.length > 3 && wet.length > 3 && share(dry, true) > 0.8 && share(wet, false) > 0.8);
+    check(`${p} Таблетка стреляет по бегуну вхолостую: холостых ${pillOnly.last.blanks}, настоящих ${pillOnly.last.shots}`, pillOnly.last.blanks > 0 && pillOnly.last.shots === 0);
     check(`${p} Сироп кладёт лужу под незамедленного бегуна (${puddled}); в луже Таблетка стреляет (выстрелов ${both.last.shots}) и ранит бегуна (мин. доля HP ${minHp(both).toFixed(2)})`, both.seen && puddled && both.last.shots > 0 && minHp(both) < 1 - 1e-6, `лужа до замедления ${puddled}, выстрелов ${both.last.shots}, мин. доля ${minHp(both).toFixed(2)}`);
   } finally {
     GRAPH = saved.graph;
@@ -13437,7 +13450,7 @@ async function runAlmanac(browser, baseUrl) {
         check(`${p} ${label}, вкладка «${tab}»: ${want.filter((r) => r !== readI18n('almBacClosed')[li]).length} открытых записей из ${want.length}, закрытые — только «${readI18n('almBacClosed')[li]}», чисел нет`,
           u.scene === 'almanac' && rowsMatch(u.texts, want) && !u.texts.some((r) => /\d/.test(r)), `экран ${u.scene}: ${JSON.stringify(u.texts).slice(0, 400)}`);
         if (tab === 'bacteria') {
-          check(`${p} ${label}: вверху вкладки «Бактерии» строка о сером кольце`, u.hint === readI18n('almRingHint')[li], String(u.hint));
+          check(`${p} ${label}: вверху вкладки «Бактерии» строка о щите`, u.hint === readI18n('almShieldHint')[li], String(u.hint));
           const marksBad = marksProblems(u.marks ?? {}, (id) => open(tab, id), owned);
           check(`${p} ${label}: ряды «${readI18n('almBeatenBy')[li]}» и «${readI18n('almResists')[li]}» — купленные башни по таблице; у Бронированной — «${readI18n('almAllOthers')[li]}»`, marksBad.length === 0, marksBad.slice(0, 4).join('; '));
         }

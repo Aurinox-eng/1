@@ -298,6 +298,13 @@ export class BugView {
     return Math.sqrt(ca * ca + sa * sa);
   }
 
+  /** Сколько от середины тела до его края в сторону `angle` при повороте тела `rotation`. */
+  edge(angle: number, rotation: number): number {
+    const [long, wide] = this.half;
+    const a = angle - rotation;
+    return (long * wide) / Math.hypot(Math.sin(a) * wide, Math.cos(a) * long);
+  }
+
   /** Попадание: тело вспыхивает. */
   hit(): void {
     if (this.wait > 0 || settings.calm) return;

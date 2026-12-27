@@ -29,7 +29,7 @@ const MARKS_X = 830;
 /** Место значка в ряду «Сильна против», «Боится», пикселей; две строки значков — на столько выше и ниже середины ряда (вниз меньше: у значков есть свисающие части). */
 const MARK = 40;
 const MARK_LINES = [-23, 19];
-/** Высота строки о сером кольце над списком бактерий. */
+/** Высота строки о щите над списком бактерий. */
 const HINT_H = 40;
 
 type Tab = 'towers' | 'bacteria' | 'bosses';
@@ -261,8 +261,8 @@ export class AlmanacScene extends Phaser.Scene {
     this.hint = '';
     let y = 0;
     if (tab === 'bacteria') {
-      // строка вверху вкладки: что значит серое кольцо в бою (решение владельца 22 декабря 2026, сообщение N, п. 2.4)
-      this.hint = t('almRingHint');
+      // строка вверху вкладки: что значит щит на бактерии в бою (решение владельца 22 декабря 2026, сообщение N, п. 2.4; щит вместо серого кольца с 27 декабря 2026)
+      this.hint = t('almShieldHint');
       this.list.add(this.add.text(LIST.w / 2, HINT_H / 2, this.hint, textStyle(22, TEXT_COLORS.main, false)).setOrigin(0.5));
       y = HINT_H;
     }
