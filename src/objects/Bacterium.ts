@@ -541,7 +541,7 @@ export class Bacterium {
     return this.freezeLeft;
   }
 
-  /** Сколько секунд босса ещё можно продержать на месте: пока он идёт, запас растёт (`bossRules.stopPerWalk`), пока стоит, и замороженный тоже, — тратится. */
+  /** Сколько секунд босса ещё можно продержать на месте: пока он идёт, запас растёт (`bossRules.stopPerWalk`), пока приклеен или под антителом — тратится. */
   private stopLeft: number = CONFIG.bossRules.stopMaxSec;
 
   /** Можно ли сейчас остановить бактерию на `seconds` секунд: босса, которого только что держали, — нет, он сначала идёт. Пластырь ждёт или клеит другую, антитело летит дальше. */
@@ -1029,7 +1029,8 @@ export class Bacterium {
     const held = this.freezeLeft > 0 || this.trapLeft > 0 || this.holdLeft > 0;
     if (this.boss) {
       const { stopPerWalk, stopMaxSec } = CONFIG.bossRules;
-      this.stopLeft = held ? Math.max(0, this.stopLeft - dt) : Math.min(stopMaxSec, this.stopLeft + dt * stopPerWalk);
+      if (this.trapLeft > 0 || this.holdLeft > 0) this.stopLeft = Math.max(0, this.stopLeft - dt);
+      else if (!held) this.stopLeft = Math.min(stopMaxSec, this.stopLeft + dt * stopPerWalk); // лёд Холода запас не тратит и не копит: у него свой предел (`thawGap`)
     }
     if (this.markLeft > 0) {
       this.markLeft -= dt;

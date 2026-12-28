@@ -419,6 +419,7 @@
         k.clear();
         const b = k.spawn(foe.kind, { x: 2000, hp: HP, speed: 20, ward: null, ...foe });
         k.frame();
+        if (foe.boss) b.stopLeft = Infinity; // сколько босса можно держать, меряет «Босса не удержать на месте дольше, чем он шёл» в fixes.js
         stop(b);
         const { travel } = b;
         let dived = 0;
