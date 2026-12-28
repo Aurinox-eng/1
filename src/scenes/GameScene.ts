@@ -30,6 +30,7 @@ import { drawBossBar } from '../look/glassUi';
 import { fontOf, TITLE_FONT } from '../look/fonts';
 import { DRUG } from '../look/towerSigns';
 import { addMap } from '../mapArt';
+import { skipOffScreen } from '../offScreen';
 import { MapGestures } from '../mapGestures';
 import { Bacterium, setBranchPicker, setTunnelPicker, type BacteriumExtra, type BacteriumKind } from '../objects/Bacterium';
 import { GroundShot } from '../objects/GroundShot';
@@ -765,6 +766,7 @@ export class GameScene extends Phaser.Scene {
 
     this.threads = this.add.graphics();
     this.projectileLayer.add(this.threads);
+    skipOffScreen(this, this.world);
     this.effects = new (this.stage ? LookEffects : Effects)(this, this.fxLayer, (ms, intensity) => this.rig.shake(ms, intensity));
     this.bossBarGfx = this.add.graphics().setDepth(99).setVisible(false);
     this.bossBarText = this.add.text(BOSS_BAR.x, BOSS_BAR.y - BOSS_BAR.h / 2 - 2, '', this.textStyle(fs(18, 22))).setOrigin(0.5, 1).setDepth(99).setVisible(false);
