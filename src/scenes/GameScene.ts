@@ -1015,7 +1015,7 @@ export class GameScene extends Phaser.Scene {
       const item = this.waveQueue[this.waveSpawned];
       this.spawnBacterium(item);
       this.waveSpawned++;
-      // «Обострение» (уровень 20): с волны `exacerbation.fromWave` бактерии волны выходят чаще
+      // «Обезвоживание», «Аритмия» и «Обострение» (уровни 18, 27 и 20): бактерии волны выходят чаще
       this.spawnTimer += item.gapSec * conditionSpawnGapMul(this.waveIdx);
       count++;
     }
@@ -1473,12 +1473,13 @@ export class GameScene extends Phaser.Scene {
       this.marked += hits.length;
       this.effects.markPulse(tower.x, tower.y, st.range);
     } else if (st.targeting === 'pull') {
-      // Сорбент: все в радиусе (кроме боссов и мини-боссов) встают в точку дорожки бактерии, ближайшей к организму, и стоят trapSec секунд; облака токсина в радиусе исчезают
+      // Сорбент: все в радиусе (кроме боссов и мини-боссов) встают в точку дорожки бактерии из середины пачки и стоят trapSec секунд; облака токсина в радиусе исчезают
       const hits = tower.inRange(this.bacteria).filter((b) => !b.hidden && !b.boss);
       if (hits.length === 0) return false;
-      const lead = hits.reduce((a, b) => (b.remaining < a.remaining ? b : a));
+      // середина, а не самая передняя: отставшие не прыгают к организму (решение владельца 28 декабря 2026)
+      const middle = [...hits].sort((a, b) => a.remaining - b.remaining)[Math.floor(hits.length / 2)];
       for (const b of hits) {
-        if (b !== lead) b.moveTo(lead);
+        if (b !== middle) b.moveTo(middle);
         b.hold(st.trapSec, st.pullDamageMul, 'sorbent');
         if (st.spongeSec > 0 && CONFIG.types[b.kind].slowImmune === 0) b.slow(st.spongeFactor, st.trapSec + st.spongeSec, false, 'sorbent');
         if (st.absorbSec > 0) b.mark(st.trapSec + st.absorbSec, st.absorbMul, 'sorbent');
@@ -1500,7 +1501,7 @@ export class GameScene extends Phaser.Scene {
       }
       this.pullsMade++;
       this.pulled += hits.length;
-      this.effects.pull(tower.x, tower.y, lead.x, lead.y, st.range);
+      this.effects.pull(tower.x, tower.y, middle.x, middle.y, st.range);
     } else if (st.targeting === 'drip') {
       // Капельница: капля падает на самую плотную группу бактерий в любой точке карты; с «Дозатором» — вторая, на другую группу вне круга первой
       const spots = this.dripSpots(st.blastRadius, st.drops);
@@ -2707,7 +2708,7 @@ export class GameScene extends Phaser.Scene {
       return false;
     }
     const exposed = acid && st.acidSec > 0 && st.acidMul > 1;
-    if (exposed) bacterium.expose(st.acidMul, st.acidSec);
+    if (exposed) bacterium.expose(st.acidMul, st.acidSec, st.towerId);
     // Чем сильнее удар относительно прочности бактерии, тем крупнее вспышка: до полуторных размеров обычной
     const strength = Math.min(1, (bacterium.lastDealt / bacterium.maxHp) * 2);
     this.effects.flash(bacterium.x, bacterium.y, bacterium.radius * 0.6 * (1 + 0.5 * strength), st.targeting === 'beam' ? COLORS.needle : COLORS.hit);

@@ -2,6 +2,7 @@ import Phaser from 'phaser';
 import { artImage, bakeArt, bakeCanvasArt, shCirc, shRR, type ArtBox } from '../art';
 import { hasLook } from '../look/battleArt';
 import { paintPlaster } from '../look/propArt';
+import { pointAt } from '../pathing';
 import { COLORS, TOWER_ART } from '../theme';
 import type { Bacterium } from './Bacterium';
 
@@ -54,10 +55,11 @@ export class Trap {
     scene.tweens.add({ targets: this.container, scale: 1, duration: 160, ease: 'Back.easeOut' });
   }
 
-  /** Жива ли ловушка: бактерия ещё приклеена. Последние мгновения пластырь бледнеет. */
+  /** Жива ли ловушка: бактерия ещё приклеена. Сдвинули бактерию (Спрей, Сорбент, «Аспирация») — пластырь едет с ней; последние мгновения он бледнеет. */
   update(): boolean {
-    const left = this.target.trapLeft;
-    if (this.target.hp <= 0 || left <= 0) return false;
+    const { x, y, edge, s, hp, trapLeft: left } = this.target;
+    if (hp <= 0 || left <= 0) return false;
+    if (this.container.x !== x || this.container.y !== y) this.container.setPosition(x, y).setRotation(pointAt(edge, s).angle);
     if (left < FADE_SEC) this.container.setAlpha(0.95 * Math.max(0, left / FADE_SEC));
     return true;
   }
