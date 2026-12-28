@@ -431,7 +431,7 @@
       let knock = 0;
       const pause = k.pause(() => s.knocks, { n: 2, after: () => {
         if (Math.abs(b.x - (X - 80)) < 0.01) return;
-        knock = b.x - (X - 80);
+        knock ||= b.x - (X - 80); // первый отброс: каждый следующий слабее
         k.move(b, X - 80);
       } });
       return { pause, knock, range: k.reach(make, { count: () => s.knocks, edge: 0.5 }), cone: coneAngle(k, make, want.cone, (p) => p.b.x !== p.x, 0.1) };
