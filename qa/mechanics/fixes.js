@@ -1,6 +1,7 @@
 /* global window */
 /**
- * Пять ошибок механик, исправленных 25 декабря 2026 (пункты 22–26 списка перепроверки): у каждой свой опыт с тем, что было видно в игре.
+ * Пять ошибок механик, исправленных 25 декабря 2026 (пункты 22–26 списка перепроверки), и пять ошибок в рисунках, исправленных 28 декабря 2026 (docs/expert-fixes-2026-12-28.md;
+ * остальные одиннадцать того же списка проверяют разделы «свойства башен», «приёмы» и «условия»): у каждой свой опыт с тем, что было видно в игре.
  */
 (() => {
   const { test } = window.__mech;
@@ -136,6 +137,89 @@
       const coins = k.s.coins;
       k.wave(wave);
       k.same(`волна ${wave}: монет от десяти Пробиотиков`, k.s.coins - coins + k.s.incomePool, count * k.c.towers.probiotic.incomeBase * share(wave), 1e-6);
+    }
+  });
+
+  // ---------------------------------------------------------------- рисунки
+
+  /** Виден ли вокруг бактерии круг радиуса r. */
+  const circle = (b, r) => b.container.list.some((o) => o.visible && Math.abs(o.displayWidth / 2 - r) < 8);
+
+  test(section, 'Круг лечения только у того, кто лечит', (k) => {
+    k.start({ level: 2 });
+    const { healRadius } = k.c.types.healer;
+    k.same('у Лекаря', circle(k.spawn('healer', { x: 1400, speed: 0 }), healRadius) ? 'есть' : 'нет', 'есть');
+    const herbalist = k.spawn(null, { boss: 'shaman', x: 1100, speed: 0, tune: { spawnCount: 0 } });
+    const hurt = k.dummy(1180, 700, { hp: 1000 });
+    hurt.hp = 500;
+    k.run(2);
+    k.same('Знахарь вылечил соседа на', hurt.hp - 500, 0);
+    k.same('у Знахаря', circle(herbalist, healRadius) ? 'есть' : 'нет', 'нет');
+  });
+
+  test(section, 'Круг ускорения Нарыва гаснет вместе с ускорением', (k) => {
+    k.start({ level: 7 });
+    const { hasteRadius, hasteFactor, phases } = k.c.bosses.abscess;
+    const b = k.spawn(null, { boss: 'abscess', x: 1200, speed: 0, hp: 1e6, tune: { spawnCount: 0 }, ward: null });
+    const near = k.dummy(1200 + hasteRadius / 2);
+    const now = () => {
+      k.run(0.1);
+      return `сосед ×${k.show(near.haste)}, круг ${circle(b, hasteRadius) ? 'есть' : 'нет'}`;
+    };
+    k.same('первая фаза', now(), `сосед ×${k.show(hasteFactor)}, круг есть`);
+    b.hp = b.maxHp * (phases[0].below - 0.01);
+    k.same('вторая фаза', now(), 'сосед ×1, круг нет');
+    b.hp = b.maxHp * (phases[1].below - 0.01);
+    k.same('третья фаза', now(), 'сосед ×1, круг нет');
+  });
+
+  test(section, 'После хода Бурильщик и Крот снова стоят прямо', (k) => {
+    k.start({ level: 25 });
+    const { edges, closed } = k.h.map;
+    const fork = edges.find((e) => !closed.has(e.id) && edges.filter((o) => o.from === e.to && !closed.has(o.id)).length > 1);
+    for (const [name, kind, boss] of [['Бурильщик', 'driller'], ['Крот', null, 'mole']]) {
+      k.clear();
+      const b = k.spawn(kind, { boss, edge: fork, at: fork.length - 40, hp: 1e6, ward: null });
+      let tilt = 0;
+      k.until(() => {
+        if (b.tunnel) tilt = Math.max(tilt, Math.abs(b.container.rotation));
+        return b.tunnelsDug > 0 && !b.tunnel;
+      }, 40);
+      k.yes(`${name}: в ходе наклонён к выходу`, tilt > 0.01, `на ${k.show((tilt * 180) / Math.PI)}°`);
+      k.same(`${name}: наклон после хода`, b.container.rotation, 0);
+    }
+  });
+
+  test(section, 'Пластырь едет за сдвинутой бактерией', (k) => {
+    k.start({ level: 1 });
+    /** Приклеивает бактерию, сдвигает её move; ответ — сколько пикселей от неё до пластыря. */
+    const gap = (move) => {
+      k.clear();
+      const b = k.dummy(1100);
+      const t = k.tower('patch', 1000, 700);
+      k.until(() => k.s.traps.length > 0, 5);
+      t.disable(1e3);
+      const { x } = b;
+      move(b);
+      k.run(0.05);
+      const [plaster] = k.s.traps;
+      return { moved: Math.abs(b.x - x), left: Math.hypot(plaster.container.x - b.x, plaster.container.y - b.y) };
+    };
+    for (const [name, move] of [['Спрей', (b) => b.pushBack(60)], ['Сорбент', (b) => b.moveTo(k.dummy(1200))], ['«Аспирация»', (b) => b.moveForward(200)]]) {
+      const { moved, left } = gap(move);
+      k.yes(`${name}: бактерия сдвинута`, moved > 50, `на ${k.show(moved)}`);
+      k.same(`${name}: от бактерии до пластыря, пикселей`, left, 0);
+    }
+  });
+
+  test(section, 'Над бактерией значок той башни, что облила её кислотой', (k) => {
+    k.start({ level: 1 });
+    for (const [name, id, pick] of [['Шипучка', 'fizz', 'fizzAcid'], ['Капельница', 'drip', 'dripSting']]) {
+      k.clear();
+      const b = k.dummy(1100);
+      k.tower(id, 1000, 700, { level: 4, picks: [pick] });
+      k.until(() => b.acidLeft > 0, 8);
+      k.same(`${name}: значок`, [...b.signBy.values()].join(', '), id);
     }
   });
 })();

@@ -370,6 +370,18 @@ export function graphLayout({ graph, map, cols, rows, ranges, beam, toothRadius 
     const best = pickCell(a1, inZone(ranges.patch, (pos) => 0.5 + pos));
     if (best) put('patchA', best.c, `Пластырь: у выхода зоны Таблеток (${routeName(a1.routes)})`);
   }
+  // 6в. Поздние башни (fx:late6, замер 28 декабря 2026). Вакцина (метит всех в радиусе) — над зоной Таблеток главной обороны. Капельница бьёт по всей карте: ей важна только аура Витамина
+  if (ranges.vaccine) {
+    const best = pickCell(a1, inZone(ranges.vaccine, () => 1));
+    if (best) put('vaccineA', best.c, `Вакцина: метка в зоне Таблеток (${routeName(a1.routes)})`);
+  }
+  if (ranges.drip) {
+    const vit = groups.vitaminA ? center(groups.vitaminA.cell[0], groups.vitaminA.cell[1]) : null;
+    for (const key of ['dripA', 'dripB']) {
+      const best = pickCell(a1, (c) => (vit && dist(c, vit) <= ranges.vitamin ? 2 : 1));
+      if (best) put(key, best.c, vit && dist(best.c, vit) <= ranges.vitamin ? 'Капельница: в ауре Витамина' : 'Капельница: свободная клетка у главной обороны');
+    }
+  }
   // 7. Каналы групп (правка бота К1): длина путей каждого канала в охвате группы
   const anchorSegs = anchors.map((a) => new Set(a.routes.flatMap((i) => [...routes[i].segs])));
   const channels = {};

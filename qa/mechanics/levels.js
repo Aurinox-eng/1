@@ -815,6 +815,8 @@
       out[`прочность ${name}`] = b.maxHp;
       out[`скорость ${name}`] = k.speed(b, 0.5);
     }
+    fresh();
+    out['прочность Бронированной'] = k.spawn('armored').maxHp;
     const plate = (kind, id) => 1000 - k.strike(k.spawn(kind, { boss: id, hp: 1e6, ward: null }), { damage: 1000 });
     out['броня бактерий'] = plate('armored');
     out['броня боссов'] = plate(null, 'armadillo');
@@ -939,17 +941,17 @@
     congestion: (v, r) => ({ 'радиус Таблетки': v['радиус Таблетки'] * r.rangeMul, ...coins(v, r.rewardMul) }),
     reserve: (v, r) => ({ 'башен на поле из 14': r.maxTowers }),
     swelling: (v, r) => ({ 'цена всех 16 башен': v['цена всех 16 башен'] * r.priceMul, 'монет за продажу Таблетки': Math.round(c.towers.pill.price * r.priceMul * c.economy.sellRefund), ...coins(v, r.rewardMul) }),
-    crust: (v, r) => ({ 'броня бактерий': v['броня бактерий'] * r.armorMul, 'броня боссов': v['броня боссов'] * r.armorMul, 'стартовых монет': v['стартовых монет'] + r.startCoins }),
+    crust: (v, r) => ({ 'прочность Бронированной': v['прочность Бронированной'] * r.armoredHpMul, 'стартовых монет': v['стартовых монет'] + r.startCoins }),
     sneeze: (v, r) => ({ 'сдвиг вперёд за 65 с, пикселей': Math.floor(65 / r.everySec) * r.pushPx }),
     breath: () => ({}),
     acidic: (v, r) => ({ 'лужа Сиропа, с': v['лужа Сиропа, с'] * r.puddleSecMul }),
     hunger: (v, r) => ({ ...coins(v, r.rewardMul), 'стартовых монет': v['стартовых монет'] + r.startCoins }),
-    flora: (v, r) => ({ 'прочность бактерий': v['прочность бактерий'] * r.hpMul, 'прочность мини-боссов': v['прочность мини-боссов'] * r.hpMul, 'прочность боссов уровня': v['прочность боссов уровня'] * r.hpMul, 'доход Пробиотика на 8-й волне': v['доход Пробиотика на 8-й волне'] * r.incomeMul }),
+    flora: (v, r) => ({ 'прочность бактерий': v['прочность бактерий'] * r.hpMul, 'прочность Бронированной': v['прочность Бронированной'] * r.hpMul, 'прочность мини-боссов': v['прочность мини-боссов'] * r.hpMul, 'прочность боссов уровня': v['прочность боссов уровня'] * r.hpMul, 'доход Пробиотика на 8-й волне': v['доход Пробиотика на 8-й волне'] * r.incomeMul }),
     peristalsis: (v, r) => faster(v, r.speedMul),
     flush: () => ({}),
     resistance: (v, r) => ({ 'яд Антибиотика в секунду': v['яд Антибиотика в секунду'] * r.damageMul }),
     filter: (v, r) => ({ 'жизней отнимает кокк': v['жизней отнимает кокк'] + r.extraLives, 'жизней отнимает рой': 0 }),
-    dehydration: (v, r) => ({ 'пауза перед 13-й волной, с': v['пауза перед 13-й волной, с'] * r.pauseMul, 'пауза перед 46-й волной, с': v['пауза перед 46-й волной, с'] * r.pauseMul }),
+    dehydration: (v, r) => ({ 'пауза перед 13-й волной, с': v['пауза перед 13-й волной, с'] * r.pauseMul, 'пауза перед 46-й волной, с': v['пауза перед 46-й волной, с'] * r.pauseMul, 'промежутки выхода 45-й волны ×': r.pauseMul }),
     detox: (v, r) => ({ 'яд Антибиотика в секунду': v['яд Антибиотика в секунду'] * r.poisonMul, 'лечение за секунду, %': r.healShare * 100 }),
     exacerbation: (v, r) => ({ 'пауза перед 46-й волной, с': v['пауза перед 46-й волной, с'] * r.pauseMul, 'промежутки выхода 45-й волны ×': r.pauseMul }),
     heat: (v, r) => ({ ...faster(v, r.speedMul), 'пауза Таблетки, с': v['пауза Таблетки, с'] / r.towerMul }),
@@ -958,7 +960,10 @@
     immune: (v, r) => ({ 'жизней на старте': v['жизней на старте'] + r.lives, ...coins(v, r.rewardMul) }),
     fragility: (v, r) => ({ 'лёд Холода, с': v['лёд Холода, с'] * r.freezeMul, ...faster(v, r.speedMul) }),
     fracture: (v, r) => ({ 'стартовых монет': v['стартовых монет'] * r.startCoinsMul }),
-    arrhythmia: (v, r, got) => Object.fromEntries(['пауза перед 13-й волной, с', 'пауза перед 46-й волной, с'].map((name) => [name, within(got[name], r.pauseMinSec, r.pauseMaxSec + 0.05)])),
+    arrhythmia: (v, r, got) => ({
+      ...Object.fromEntries(['пауза перед 13-й волной, с', 'пауза перед 46-й волной, с'].map((name) => [name, within(got[name], r.pauseMinSec, r.pauseMaxSec + 0.05)])),
+      'промежутки выхода 45-й волны ×': within(got['промежутки выхода 45-й волны ×'], r.gapMinMul - 0.01, 1.01),
+    }),
     tachycardia: (v, r) => ({ ...faster(v, r.speedMul), ...coins(v, r.rewardMul) }),
     barrier: (v, r) => ({ 'урон удара 1 на 5-й волне': v['урон удара 1 на 5-й волне'] * r.damageMul }),
     migraine: (v, r) => ({ 'башни молчат за 65 с, с': r.sec }),
@@ -1052,13 +1057,19 @@
     k.all('мини-боссы', Object.fromEntries(minis.map((id) => [boss(id), [bite(null, id), c.bosses[id].base === 'carrier' ? 0 : c.bosses[id].lifeDamage]])));
   });
 
-  test(RULES, 'Аритмия: паузы между волнами', (k) => {
+  test(RULES, 'Аритмия: паузы между волнами и быстрые волны', (k) => {
     k.start({ level: 27, progress: MET });
     const { s } = k;
-    const { pauseMinSec: low, pauseMaxSec: high } = c.conditions.arrhythmia;
+    const { pauseMinSec: low, pauseMaxSec: high, gapMinMul } = c.conditions.arrhythmia;
     const pauses = [];
+    const gaps = [];
     for (let i = 0; i < 120; i++) {
-      k.wave(5);
+      // первые бактерии волны: за сколько вышли к тому, за сколько вышли бы без условия
+      const plan = [...k.wave(5)];
+      const from = s.elapsed;
+      const n = s.waveSpawned + 6;
+      k.until(() => s.waveSpawned >= n, 60);
+      gaps.push((s.elapsed - from) / plan.slice(0, s.waveSpawned - 1).reduce((sum, item) => sum + item.gapSec, 0));
       s.waveSpawned = s.waveCount;
       k.sweep('bacteria');
       pauses.push(k.until(() => s.phase === 'spawning', 30));
@@ -1067,6 +1078,7 @@
     const [min, max] = [Math.min(...pauses), Math.max(...pauses)];
     const mean = pauses.reduce((sum, x) => sum + x, 0) / pauses.length;
     k.all(`120 пауз, с`, { 'самая короткая': [min, low, 0, 0.3], 'самая длинная': [max, high, 0, 0.3], 'в среднем': [mean, (low + high) / 2, 0, 0.6] });
+    k.all('120 волн, промежутки между бактериями ×', { 'самая быстрая': [Math.min(...gaps), gapMinMul, 0, 0.04], 'самая медленная': [Math.max(...gaps), 1, 0, 0.04], 'в среднем': [gaps.reduce((sum, x) => sum + x, 0) / gaps.length, (1 + gapMinMul) / 2, 0, 0.06] });
   });
 
   test(RULES, 'Мигрень: как часто, сколько и кого не глушит', (k) => {

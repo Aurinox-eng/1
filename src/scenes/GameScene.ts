@@ -311,6 +311,8 @@ export class GameScene extends Phaser.Scene {
   private cardLatch = 1;
   /** Множитель паузы от ауры Витамина, с которым нарисована карточка (чтобы перерисовать её, когда он изменился). */
   private cardAura = 1;
+  /** Прибавка к урону от соседей, показанная в карточке. */
+  private cardDamage = 1;
   /** На какой волне нарисована карточка: доход Пробиотика меняется от волны к волне. */
   private cardWave = 0;
   private bursts: BeamBurst[] = [];
@@ -511,6 +513,7 @@ export class GameScene extends Phaser.Scene {
     this.filmsCleared = 0;
     this.cardLatch = 1;
     this.cardAura = 1;
+    this.cardDamage = 1;
     this.cardWave = 0;
     this.spawned = 0;
     this.lifePool = 0;
@@ -1015,7 +1018,7 @@ export class GameScene extends Phaser.Scene {
       const item = this.waveQueue[this.waveSpawned];
       this.spawnBacterium(item);
       this.waveSpawned++;
-      // «Обострение» (уровень 20): с волны `exacerbation.fromWave` бактерии волны выходят чаще
+      // «Обезвоживание», «Аритмия» и «Обострение» (уровни 18, 27 и 20): бактерии волны выходят чаще
       this.spawnTimer += item.gapSec * conditionSpawnGapMul(this.waveIdx);
       count++;
     }
@@ -1473,15 +1476,16 @@ export class GameScene extends Phaser.Scene {
       this.marked += hits.length;
       this.effects.markPulse(tower.x, tower.y, st.range);
     } else if (st.targeting === 'pull') {
-      // Сорбент: все в радиусе (кроме боссов и мини-боссов) встают в точку дорожки бактерии, ближайшей к организму, и стоят trapSec секунд; облака токсина в радиусе исчезают
+      // Сорбент: все в радиусе (кроме боссов и мини-боссов) встают в точку дорожки бактерии из середины пачки и стоят trapSec секунд (повторно — меньше, `pullTo`); облака токсина в радиусе исчезают
       const hits = tower.inRange(this.bacteria).filter((b) => !b.hidden && !b.boss);
       if (hits.length === 0) return false;
-      const lead = hits.reduce((a, b) => (b.remaining < a.remaining ? b : a));
+      // середина, а не самая передняя: отставшие не прыгают к организму (решение владельца 28 декабря 2026)
+      const middle = [...hits].sort((a, b) => a.remaining - b.remaining)[Math.floor(hits.length / 2)];
       for (const b of hits) {
-        if (b !== lead) b.moveTo(lead);
-        b.hold(st.trapSec, st.pullDamageMul, 'sorbent');
-        if (st.spongeSec > 0 && CONFIG.types[b.kind].slowImmune === 0) b.slow(st.spongeFactor, st.trapSec + st.spongeSec, false, 'sorbent');
-        if (st.absorbSec > 0) b.mark(st.trapSec + st.absorbSec, st.absorbMul, 'sorbent');
+        const stay = b.pullTo(middle, st.trapSec);
+        b.hold(stay, st.pullDamageMul, 'sorbent');
+        if (st.spongeSec > 0 && CONFIG.types[b.kind].slowImmune === 0) b.slow(st.spongeFactor, stay + st.spongeSec, false, 'sorbent');
+        if (st.absorbSec > 0) b.mark(stay + st.absorbSec, st.absorbMul, 'sorbent');
       }
       const inside = (x: number, y: number): boolean => Math.hypot(x - tower.x, y - tower.y) <= st.range;
       this.clouds = this.clouds.filter((cloud) => {
@@ -1500,7 +1504,7 @@ export class GameScene extends Phaser.Scene {
       }
       this.pullsMade++;
       this.pulled += hits.length;
-      this.effects.pull(tower.x, tower.y, lead.x, lead.y, st.range);
+      this.effects.pull(tower.x, tower.y, middle.x, middle.y, st.range);
     } else if (st.targeting === 'drip') {
       // Капельница: капля падает на самую плотную группу бактерий в любой точке карты; с «Дозатором» — вторая, на другую группу вне круга первой
       const spots = this.dripSpots(st.blastRadius, st.drops);
@@ -1847,10 +1851,10 @@ export class GameScene extends Phaser.Scene {
       for (const vitamin of vitamins) {
         if (vitamin === tower || Math.hypot(vitamin.x - tower.x, vitamin.y - tower.y) > vitamin.stats.range) continue;
         if (vitamin.stats.immunity) immune = true;
-        // Аура не действует на Лампу, Витамин, Сироп, Холод и Пластырь (документ дизайна, п. 4.2)
-        if (excluded.includes(tower.id)) continue;
-        // «Сильное усиление»: урон сильнее, между Витаминами не складывается — наибольшее (сообщение 3 от 28 октября 2026, п. 5)
+        // «Сильное усиление»: урон сильнее у каждой башни рядом, между Витаминами не складывается — наибольшее (сообщение 3 от 28 октября 2026, п. 5; Лампа и Пластырь — 28 декабря 2026)
         dmg = Math.max(dmg, vitamin.stats.auraDamageMul);
+        // Ускорение не действует на Лампу, Витамин, Сироп, Холод и Пластырь (документ дизайна, п. 4.2)
+        if (excluded.includes(tower.id)) continue;
         // Присосавшийся к Витамину паразит ослабляет его прибавку в latchMul раз (пауза соседей ближе к 1)
         const aura = vitamin.latchMul > 1 ? 1 - (1 - vitamin.stats.auraMul) / vitamin.latchMul : vitamin.stats.auraMul;
         mul = Math.min(mul, aura);
@@ -1859,8 +1863,9 @@ export class GameScene extends Phaser.Scene {
       tower.immune = immune;
       tower.auraDamageMul = dmg;
     }
-    // Карточка выбранной башни показывает урон в секунду с учётом ауры: перерисовать, когда она изменилась
-    if (this.selectedTower && this.selectedTower.auraMul !== this.cardAura) this.refreshCard();
+    // Карточка выбранной башни показывает паузу и урон с учётом соседей: перерисовать, когда они изменились
+    const shown = this.selectedTower;
+    if (shown && (shown.auraMul !== this.cardAura || shown.auraDamageMul !== this.cardDamage)) this.refreshCard();
   }
 
   /** Паразиты: подойдя ближе latchRadius к башне, паразит присасывается к ближайшей и держится, пока жив и не дошёл до организма (исчезнувшую башню меняет на другую); пауза присосанной башни ×latchMul
@@ -1921,7 +1926,7 @@ export class GameScene extends Phaser.Scene {
     if (this.traps.length === 0) return;
     let died: Bacterium[] | null = null;
     for (const bacterium of this.bacteria) {
-      if (bacterium.trapLeft > 0 && bacterium.tickTrap(dt)) (died ??= []).push(bacterium);
+      if (bacterium.trapLeft > 0 && bacterium.tickTrap(dt, this.vaccineMemory(bacterium.kind))) (died ??= []).push(bacterium);
     }
     if (died) for (const bacterium of died) this.killBacterium(bacterium);
     this.traps = this.traps.filter((trap) => {
@@ -2017,12 +2022,12 @@ export class GameScene extends Phaser.Scene {
     for (const k of add) if (k) this.vaccineKills[k] = (this.vaccineKills[k] ?? 0) + 1;
   }
 
-  /** Бьют ли башни этот вид сильнее («сильнее против вида» Вакцины): на поле есть Вакцина и убитых вида набралось до порога. */
-  private vaccineMemory(kind: string): boolean {
+  /** Во сколько раз сильнее все башни бьют этот вид («сильнее против вида» Вакцины): на поле есть Вакцина и убитых вида набралось достаточно; 1 — прибавки нет. */
+  private vaccineMemory(kind: string): number {
     const n = this.vaccineKills[kind];
-    if (!n) return false;
+    if (!n) return 1;
     const rule = this.vaccineRule();
-    return rule !== null && n >= rule.kills;
+    return rule !== null && n >= rule.kills ? CONFIG.vaccine.memoryMul : 1;
   }
 
   /** Капли Капельниц в полёте: по истечении времени падения — удар по кругу (как взрыв Шипучки, без цепи и осколков). */
@@ -2108,7 +2113,7 @@ export class GameScene extends Phaser.Scene {
   private applyPoison(dt: number): void {
     let died: Bacterium[] | null = null;
     for (const bacterium of this.bacteria) {
-      if (bacterium.poisonLeft > 0 && bacterium.tickPoison(dt)) (died ??= []).push(bacterium);
+      if (bacterium.poisonLeft > 0 && bacterium.tickPoison(dt, this.vaccineMemory(bacterium.kind))) (died ??= []).push(bacterium);
     }
     if (died) for (const bacterium of died) this.killBacterium(bacterium);
   }
@@ -2665,7 +2670,7 @@ export class GameScene extends Phaser.Scene {
     // умения ранга Ампулы: по мини-боссам и боссу удар сильнее (жёсткое свойство уровня проверено выше — неуязвимую фазу умение не пробивает)
     if (st.bossMul !== 1 && bacterium.bossId) damage *= st.bossMul;
     // Вакцина «сильнее против вида»: набрано убитых этого вида за попытку — все башни бьют его сильнее
-    if (this.vaccineMemory(bacterium.kind)) damage *= CONFIG.vaccine.memoryMul;
+    damage *= this.vaccineMemory(bacterium.kind);
     // «Резистентность» (уровень 16): удар одной башни (Антибиотика) слабее
     damage *= conditionTowerDamageMul(st.towerId);
     // плёнка на дорожке (глава 2): снаряд Таблетки, Ампулы и Антибиотика по бактерии на плёнке слабее; взрыв, луч и конус — полностью
@@ -2707,7 +2712,7 @@ export class GameScene extends Phaser.Scene {
       return false;
     }
     const exposed = acid && st.acidSec > 0 && st.acidMul > 1;
-    if (exposed) bacterium.expose(st.acidMul, st.acidSec);
+    if (exposed) bacterium.expose(st.acidMul, st.acidSec, st.towerId);
     // Чем сильнее удар относительно прочности бактерии, тем крупнее вспышка: до полуторных размеров обычной
     const strength = Math.min(1, (bacterium.lastDealt / bacterium.maxHp) * 2);
     this.effects.flash(bacterium.x, bacterium.y, bacterium.radius * 0.6 * (1 + 0.5 * strength), st.targeting === 'beam' ? COLORS.needle : COLORS.hit);
@@ -3407,7 +3412,7 @@ export class GameScene extends Phaser.Scene {
    * у яда и ловушки — урон за одно применение (решение владельца 25 октября 2026, сообщение 5, п. 3.2).
    */
   private cardStats(tower: Tower): string[] {
-    const st = tower.stats;
+    const st = tower.fireStats;
     const n = (x: number): string => num(Math.round(x * 10) / 10);
     const pause = this.pauseLine(tower);
     const hit = t('statHit', { n: hitNum(st.damage) });
@@ -3457,6 +3462,7 @@ export class GameScene extends Phaser.Scene {
     };
     this.cardLatch = tower.latchMul;
     this.cardAura = tower.auraMul;
+    this.cardDamage = tower.auraDamageMul;
     this.cardWave = this.waveIdx;
     const tier = tower.pendingTier;
     const merge = tower.level >= MAX_TOWER_LEVEL ? 'max' : tower.level >= mergeCap(currentLevel()) ? 'cap' : this.mergeMode ? 'active' : this.mergeCandidates(tower).length > 0 ? 'ready' : 'none';

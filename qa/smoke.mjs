@@ -7456,7 +7456,7 @@ async function typesCh3(browser, baseUrl) {
 /**
  * Глава 4 (docs/chapter4-build-2026-12-09.md): (А) Воришка у организма крадёт долю монет `thiefRules.stealShare`, жизни целы; (Б) на уровне 7 убитая Воришка стоит вдвое больше кокка той же волны;
  * (В) Генерал ускоряет соседей в своём кольце; (Г) Казначей на половине прочности один раз крадёт и ускоряется; (Д) Нарыв по фазам выпускает воришек;
- * (Е) карта «Кожа»: на рубец башня не ставится, в зоне темноты радиус × `darkness.rangeMul`; (Ж) «Отёк»: цена × priceMul; (З) «Корка»: броня × armorMul и монет на старте больше на startCoins.
+ * (Е) карта «Кожа»: на рубец башня не ставится, в зоне темноты радиус × `darkness.rangeMul`; (Ж) «Отёк»: цена × priceMul; (З) «Корка»: прочность Бронированных × armoredHpMul и монет на старте больше на startCoins.
  */
 async function typesCh4(browser, baseUrl) {
   const p = '[глава 4 «Кожа»]';
@@ -7571,19 +7571,20 @@ async function typesCh4(browser, baseUrl) {
   const enough = await tryBuy(want);
   check(`${p} «Отёк»: условие ${enough.cond}; Таблетка стоит ${want} (${TW.pill.price} × ${priceMul}): при ${want - 1} монетах не ставится (${short.ok}), при ${want} ставится (${enough.ok}), осталось ${enough.coins}`, enough.cond === 'swelling' && short.ok === false && enough.ok === true && enough.coins === 0);
 
-  // ---- З. «Корка»: броня и монеты на старте
-  const armorMul = readConfigNumber('crust', 'armorMul');
+  // ---- З. «Корка»: прочность Бронированных и монеты на старте
+  const crustMul = readConfigNumber('crust', 'armoredHpMul');
   const crustCoins = readConfigNumber('crust', 'startCoins');
-  const armorWith = async (cond) => {
-    const g = await openGame(context, baseUrl, `${p} броня ${cond || 'без условия'}`, { query: `${ALL_TOWERS}${cond ? `&cond=${cond}` : ''}`, speed: 4, cfg: base({ armored: 1 }, 0.5, 300, ['types.armored.hp:100000']) });
+  const armoredWith = async (cond) => {
+    const g = await openGame(context, baseUrl, `${p} бронированная ${cond || 'без условия'}`, { query: `${ALL_TOWERS}${cond ? `&cond=${cond}` : ''}`, speed: 4, cfg: base({ armored: 1 }, 0.5, 300, ['types.armored.hp:100000']) });
     const st = await pollUntil(g, (x) => x.bacteria.some((b) => b.kind === 'armored'), 60000, 50);
     const s0 = await g.state();
     await g.page.close();
-    return { armor: st.bacteria.find((b) => b.kind === 'armored').armor, coins: s0.coins, cond: st.condition, startCoins: st.coins };
+    const { maxHp, armor } = st.bacteria.find((b) => b.kind === 'armored');
+    return { maxHp, armor, coins: s0.coins, cond: st.condition, startCoins: st.coins };
   };
-  const plainArm = await armorWith('');
-  const crustArm = await armorWith('crust');
-  check(`${p} «Корка»: условие ${crustArm.cond}; броня бронированной ${f2(crustArm.armor)} против ${f2(plainArm.armor)} — ×${f2(crustArm.armor / plainArm.armor)} (в таблице ×${armorMul})`, crustArm.cond === 'crust' && plainArm.armor > 0 && Math.abs(crustArm.armor / plainArm.armor - armorMul) < 0.01);
+  const plainArm = await armoredWith('');
+  const crustArm = await armoredWith('crust');
+  check(`${p} «Корка»: условие ${crustArm.cond}; прочность бронированной ${f2(crustArm.maxHp)} против ${f2(plainArm.maxHp)} — ×${f2(crustArm.maxHp / plainArm.maxHp)} (в таблице ×${crustMul}), броня прежняя: ${f2(crustArm.armor)} и ${f2(plainArm.armor)}`, crustArm.cond === 'crust' && Math.abs(crustArm.maxHp / plainArm.maxHp - crustMul) < 0.01 && plainArm.armor > 0 && crustArm.armor === plainArm.armor);
   const gH = await openGame(context, baseUrl, `${p} «Корка» монеты`, { query: '&levelwaves&ready=8&level=8&towers=all', speed: 1, cfg: 'waves.firstDelaySec:900' });
   const sH = await gH.state();
   await gH.page.close();
@@ -8122,19 +8123,21 @@ async function typesCh9(browser, baseUrl) {
   check(`${p} «Фильтр»: дошёл кокк — отнял ${coccusLeak.map((e) => e.damage)} (ждали 2), дошёл рой (${swarmLeak.length}) — отнял ${[...new Set(swarmLeak.map((e) => e.damage))]} (ждали 0)`,
     coccusLeak.length === 1 && coccusLeak[0].damage === 2 && swarmLeak.length >= 1 && swarmLeak.every((e) => e.damage === 0), JSON.stringify(leaks));
 
-  // ---- Е. «Обезвоживание»: пауза между волнами короче на 30 %
+  // ---- Е. «Обезвоживание»: пауза между волнами и промежутки между бактериями короче на 30 % (в первой волне пять кокков)
   const pauseGap = async (cond) => {
     const g = await openGame(context, baseUrl, `${p} пауза ${cond}`, { query: `&levelwaves&ready=18&level=18&towers=all&cond=${cond}`, speed: 4, cfg: ['waves.firstDelaySec:1', 'bacteria.speedSpread:0', NO_LIFE_LOSS].join(',') });
     await pollUntil(g, (x) => x.spawned >= 6, 150000, 30);
     const t = (await g.events('spawn')).slice(0, 6).map((e) => e.t);
     await g.page.close();
-    return t[5] - t[4];
+    return { rest: t[5] - t[4], gaps: t[4] - t[0] };
   };
   const dry = await pauseGap('dehydration');
   const wet = await pauseGap('nosell');
   const pauseSec = readConfigNumber('plan', 'pauseSec');
-  const cut = pauseSec * (1 - readConfigNumber('dehydration', 'pauseMul'));
-  check(`${p} «Обезвоживание»: между волнами 1 и 2 — ${f1(dry)} с против ${f1(wet)} с без условия (ждали короче на ${f1(cut)} ± 0,4 с)`, wet > 0 && Math.abs(wet - dry - cut) <= 0.4);
+  const dryMul = readConfigNumber('dehydration', 'pauseMul');
+  const cut = pauseSec * (1 - dryMul);
+  check(`${p} «Обезвоживание»: между волнами 1 и 2 — ${f1(dry.rest)} с против ${f1(wet.rest)} с без условия (ждали короче на ${f1(cut)} ± 0,4 с)`, wet.rest > 0 && Math.abs(wet.rest - dry.rest - cut) <= 0.4);
+  check(`${p} «Обезвоживание»: пять бактерий первой волны вышли за ${f1(dry.gaps)} с против ${f1(wet.gaps)} с без условия — ×${f2(dry.gaps / wet.gaps)} (ждали ×${dryMul} ± 0,05)`, wet.gaps > 0 && Math.abs(dry.gaps / wet.gaps - dryMul) <= 0.05);
 
   // ---- Ж. уровень 17: карта, перегородки, условие
   const g17 = await openGame(context, baseUrl, `${p} уровень 17`, { query: L17, speed: 4, cfg: ['waves.firstDelaySec:600'].join(',') });
@@ -8357,8 +8360,8 @@ async function typesCh11(browser, baseUrl) {
   };
   const hot = await heatRun('heat');
   const cold = await heatRun('nosell');
-  check(`${p} «Жар»: скорость бактерии ×${f2(hot.speed / cold.speed)} (ждали ×${heat.speed}), выстрелов в секунду ×${f2(hot.rate / cold.rate)} (ждали ×${heat.tower} ± 0,1)`,
-    Math.abs(hot.speed / cold.speed - heat.speed) < 0.01 && Math.abs(hot.rate / cold.rate - heat.tower) <= 0.1, JSON.stringify({ hot, cold }));
+  check(`${p} «Жар»: скорость бактерии ×${f2(hot.speed / cold.speed)} (ждали ×${heat.speed}), выстрелов в секунду ×${f2(hot.rate / cold.rate)} (ждали ×${heat.tower} ± 0,06)`,
+    Math.abs(hot.speed / cold.speed - heat.speed) < 0.01 && Math.abs(hot.rate / cold.rate - heat.tower) <= 0.06, JSON.stringify({ hot, cold }));
 
   // ---- Е. уровень 21: карта, течение, эритроциты
   const rbcR = readConfigNumber('rbc', 'radiusPx');
@@ -8579,12 +8582,12 @@ async function typesCh15(browser, baseUrl) {
   const barrierMul = readConfigNumber('barrier', 'damageMul');
   const [weak, full] = [await hitOf('barrier'), await hitOf('nosell')];
   check(`${p} «Барьер»: удар ${f2(weak)} против ${f2(full)} (ждали ×${barrierMul})`, Math.abs(weak / full - barrierMul) < 0.02);
-  const gM = await openGame(context, baseUrl, `${p} «Мигрень»`, { query: `${ALL_TOWERS}&cond=migraine`, speed: 2, cfg: [...wavesOnly({}), 'waves.firstDelaySec:900', ...FIXED_NO_TOWERS, `economy.startCoins:${TW.pill.price}`, ...base, 'conditions.migraine.everySec:4'].join(',') });
+  const gM = await openGame(context, baseUrl, `${p} «Мигрень»`, { query: `${ALL_TOWERS}&cond=migraine`, speed: 2, cfg: [...wavesOnly({}), 'waves.firstDelaySec:900', ...FIXED_NO_TOWERS, `economy.startCoins:${TW.pill.price}`, ...base, 'conditions.migraine.everySec:6'].join(',') });
   await gM.placeTowersOf('pill', [[FREE.a[0], FREE.a[1]]]);
   await pollUntil(gM, async () => (await events(gM, 'migraine')).filter((e) => e.towers === 1).length >= 2, 60000, 50);
   const pains = await events(gM, 'migraine');
   await gM.page.close();
-  check(`${p} «Мигрень»: между приступами ${f2(pains[1].t - pains[0].t)} с (в проверке ждали 4), заглушено башен ${pains[pains.length - 1].towers} из 1`, Math.abs(pains[1].t - pains[0].t - 4) < 0.3);
+  check(`${p} «Мигрень»: между приступами ${f2(pains[1].t - pains[0].t)} с (в проверке ждали 6), заглушено башен ${pains[pains.length - 1].towers} из 1`, Math.abs(pains[1].t - pains[0].t - 6) < 0.3);
 
   // ---- Д. уровни 29 и 30: карта, условие, входы, извилины
   for (const [level, map, cond, entrances] of [[29, 'brain29', 'barrier', 1], [30, 'brain30', 'migraine', 2]]) {
@@ -8611,8 +8614,8 @@ async function typesCh14(browser, baseUrl) {
   const hatchSec = readConfigNumber('eggRules', 'hatchSec');
   const hatchCount = readConfigNumber('eggRules', 'hatchCount');
 
-  // ---- А. Наседка (первая волна уровня 27 подменена: одна Наседка): первое яйцо — через everySec, вылупление — через hatchSec, кокков — hatchCount
-  const gA = await openGame(context, baseUrl, `${p} Наседка`, { query: '&levelwaves&ready=28&level=27&towers=all', speed: 2, cfg: ['waves.firstDelaySec:1', ...base, 'types.nester.speedFactor:0.1', 'levels.specs.26.plan.waves.0.mix.coccus:0', 'levels.specs.26.plan.waves.0.mix.nester:1', 'levels.specs.26.plan.waves.1.mix.coccus:0', 'levels.specs.26.plan.waves.1.mix.rod:0'].join(',') });
+  // ---- А. Наседка (первая волна уровня 27 подменена: одна Наседка; вторая в проверку не выходит: у «Аритмии» пауза перед ней бывает нулевой): первое яйцо — через everySec, вылупление — через hatchSec, кокков — hatchCount
+  const gA = await openGame(context, baseUrl, `${p} Наседка`, { query: '&levelwaves&ready=28&level=27&towers=all', speed: 2, cfg: ['waves.firstDelaySec:1', ...base, 'types.nester.speedFactor:0.1', 'levels.specs.26.plan.waves.0.mix.coccus:0', 'levels.specs.26.plan.waves.0.mix.nester:1', 'conditions.arrhythmia.pauseMinSec:900', 'conditions.arrhythmia.pauseMaxSec:900'].join(',') });
   const logA = [];
   await pollUntil(gA, (st) => { logA.push(st); return st.bacteria.some((b) => b.kind === 'coccus'); }, 90000, 30);
   const eggs = await events(gA, 'egg');
