@@ -3613,8 +3613,9 @@ async function runNovice(browser, baseUrl) {
       await app.input.tap(app.g(s.upgradesButton.x, s.upgradesButton.y));
       u = await app.waitUi('upgrades', 'древо после проигрыша');
       await sleep(400);
+      const fresh = waitFreshRun(app.page, 'бой после «Играть» в древе').catch(() => null); // ждать начинаем до нажатия: начало боя узнаётся только по первым трём кадрам
       await app.tapRect(u.buttons.play);
-      back = await waitFreshRun(app.page, 'бой после «Играть» в древе').catch(() => null);
+      back = await fresh;
       const where = await app.ui();
       check(`${p} «Играть» в древе после проигрыша начинает бой (уровень ${back?.level}), хотя раньше в древо заходили из меню`, back?.level === 1 && where?.scene !== 'levels', JSON.stringify({ scene: where?.scene, level: back?.level }));
       if (!back) break;
