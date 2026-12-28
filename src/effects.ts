@@ -561,6 +561,11 @@ export class Effects {
     this.spawnFx(key, Phaser.BlendModes.NORMAL, color, x, y, x, y, s0, s0 * grow, 1, ms, linear);
   }
 
+  /** Виден ли сейчас эффект с этой картинкой: пока виден, убирать её из памяти нельзя. */
+  shows(key: string): boolean {
+    return this.fxPool.some(({ busy, img }) => busy && img.texture.key === key);
+  }
+
   /**
    * Картинка из общего запаса колец, кругов и искр: стартует в (x0, y0) с масштабом s0 и прозрачностью a0, за dur мс по кривой ease доходит до (x1, y1), масштаба s1 и
    * полной прозрачности. Если все картинки заняты и предел `feedback.ringMax` достигнут, заменяется самая старая (по доле пройденного времени).

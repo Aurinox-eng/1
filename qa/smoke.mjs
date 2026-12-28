@@ -14171,6 +14171,69 @@ async function runCrowd(browser, baseUrl) {
   await context.close();
 }
 
+/**
+ * Последний на поле погиб, и в тот же миг вышла следующая волна («Автостарт волны» или кнопка «Начать волну»). В начале волны игра убирает из памяти картинки тех, кого больше не ждёт,
+ * а вспышка гибели ещё показывает картинку погибшего: с 26 по 28 декабря 2026 экран на этом застывал навсегда (docs/performance.md, «Толпа на поле»). Мини-боссы уровня 1 и обычная бактерия: её картинку
+ * игра меняет, когда холст стал другой плотности (окно изменилось, на медленном телефоне игра сама снизила чёткость).
+ */
+async function runLastKill(browser, baseUrl) {
+  const p = '[последний погиб, волна вышла]';
+  const context = await newDeviceContext(browser, VIEWPORTS.desktop, 'ru');
+  const { page } = await openGame(context, baseUrl, p, { query: '&levelwaves&level=1' });
+  const problems = consoleProblems.length;
+  const lastDies = (boss) =>
+    page.evaluate(async (boss) => {
+      const lab = window.__pvb.lab();
+      const { scene } = lab;
+      const { loop } = scene.game;
+      /** Ждёт `n` кадров игры, но не дольше 10 секунд: застывшая игра кадров не считает. Ответ — сколько кадров прошло. */
+      const drawn = async (n) => {
+        const [from, until] = [loop.frame, performance.now() + 10000];
+        while (loop.frame < from + n && performance.now() < until) await new Promise((next) => requestAnimationFrame(next));
+        return loop.frame - from;
+      };
+      lab.setProgress({ autoWave: 1 }, {});
+      const clear = () => [...scene.bacteria].forEach((b) => scene.removeBacterium(b));
+      clear();
+      Object.assign(scene, { phase: 'pause', phaseTimer: 1000, waveIdx: 1 });
+      if (boss) window.__pvb.spawnBoss(boss);
+      else scene.spawnBacterium({ kind: 'coccus', edge: null, gapSec: 0, reward: 1 });
+      await drawn(2);
+      const last = scene.bacteria[0];
+      const { key } = last.look.body.texture;
+      scene.killBacterium(last);
+      // бактерии, выпущенные боссом при гибели: пока они на поле, волна сама не выйдет
+      clear();
+      const shown = scene.fxLayer.list.some((item) => item.visible && item.texture?.key === key);
+      return { shown, frames: await drawn(5), wave: scene.waveIdx };
+    }, boss);
+  const minis = await page.evaluate(() => window.__pvb.lab().scene.params.plan.waves.slice(0, -1).flatMap(({ boss }) => boss ?? []));
+  const rows = [];
+  for (const boss of minis) rows.push([boss, await lastDies(boss)]);
+  // мельче 1,5 точки на пиксель игры картинки бактерий не бывают: окно должно стать больше чем в полтора раза
+  await page.setViewportSize({ width: 2048, height: 1152 });
+  await frames(page, 3);
+  rows.push(['обычная бактерия, холст стал плотнее', await lastDies(null)]);
+  for (const [who, r] of rows) check(`${p} ${who}: вспышка гибели видна, волна вышла сама, игра идёт дальше (кадров ${r.frames})`, r.shown && r.wave === 2 && r.frames >= 5, JSON.stringify(r));
+  check(`${p} ошибок в консоли нет`, consoleProblems.length === problems, consoleProblems.slice(problems).join(' | '));
+
+  // вспышки погасли, началась ещё одна волна: картинок мини-боссов в памяти нет, картинка бактерии нарисована заново под новый холст
+  await page.waitForFunction(() => !window.__pvb.lab().scene.fxLayer.list.some((item) => item.visible && item.texture?.key.startsWith('flat-bug-')), null, { timeout: WAIT_MS });
+  const later = await page.evaluate(async (minis) => {
+    const { scene } = window.__pvb.lab();
+    const { loop, textures } = scene.game;
+    const density = () => (textures.exists('flat-bug-coccus') ? textures.get('flat-bug-coccus').customData.density : 0);
+    const was = density();
+    [...scene.bacteria].forEach((b) => scene.removeBacterium(b));
+    Object.assign(scene, { phase: 'pause', phaseTimer: 0, waveIdx: 1 });
+    const from = loop.frame;
+    while ((scene.waveIdx === 1 || !density()) && loop.frame < from + 10) await new Promise((next) => requestAnimationFrame(next));
+    return { left: minis.filter((id) => textures.exists(`flat-bug-${id}`)), was, now: density() };
+  }, minis);
+  check(`${p} когда вспышки погасли, картинки мини-боссов убраны из памяти, картинка бактерии стала плотнее: ${later.was} → ${later.now}`, minis.length === 4 && later.left.length === 0 && later.was < later.now, JSON.stringify(later));
+  await context.close();
+}
+
 /** Карточка башни: зазор между «Слить» и «Продать» ≥ 20 px; в режиме слияния «Продать» скрыта (sell.w = 0), отмена слияния её возвращает. Компьютер ru, телефон en. */
 async function runSellGap(browser, baseUrl) {
   const MIN_GAP = 40;
@@ -14296,6 +14359,7 @@ try {
   if (wants('novice')) await safe('[правки новичка]', () => runNovice(browser, qaServer.url));
   if (wants('damage-numbers')) await safe('[числа урона]', () => runDamageNumbers(browser, qaServer.url));
   if (wants('crowd')) await safe('[толпа на поле]', () => runCrowd(browser, qaServer.url));
+  if (wants('crowd')) await safe('[последний погиб, волна вышла]', () => runLastKill(browser, qaServer.url));
   if (wants('sell-gap')) await safe('[зазор Слить и Продать]', () => runSellGap(browser, qaServer.url));
   if (wants('menu-spare')) await safe('[запасной вид заставки]', () => runMenuSpare(browser, qaServer.url));
   if (wants('menu-reset')) await safe('[сброс прогресса]', () => runMenuReset(browser, qaServer.url));

@@ -149,11 +149,15 @@ export function warmBugs(scene: Phaser.Scene, cast: readonly BugId[]): boolean {
   return false;
 }
 
-/** Убирает из памяти рисунки тех, кого нет в `keep` и на поле, и нарисованные для экрана другого размера. */
-export function dropBugs(scene: Phaser.Scene, keep: readonly BugId[]): void {
+/**
+ * Убирает из памяти рисунки тех, кого нет в `keep` и на поле, и нарисованные для экрана другого размера.
+ * `flashing` — видна ли ещё вспышка гибели с такой картинкой: волна может начаться в тот же миг, когда погиб последний, а рисовать удалённую картинку движок не может.
+ */
+export function dropBugs(scene: Phaser.Scene, keep: readonly BugId[], flashing: (key: string) => boolean): void {
   for (const texture of sheets(scene)) {
     const { id, density, users } = sheetData(texture);
-    if (users === 0 && (!keep.includes(id) || density !== densityFor(scene, BUGS[id].r))) scene.textures.remove(texture.key);
+    const free = users === 0 && !flashing(texture.key);
+    if (free && (!keep.includes(id) || density !== densityFor(scene, BUGS[id].r))) scene.textures.remove(texture.key);
   }
 }
 

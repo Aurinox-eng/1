@@ -1047,17 +1047,20 @@ export class GameScene extends Phaser.Scene {
     for (const tower of this.towers) if (this.glowFor.has(tower.id)) tower.glowBought();
   }
 
-  /** Готовит рисунки бактерий и боссов волны, которая начинается, и следующей; виды уровня остаются в памяти до другого уровня, боссы — пока они на поле. */
-  private prepareBugs(): void {
+  /**
+   * Готовит рисунки бактерий и боссов волны, которая начинается, и следующей; виды уровня остаются в памяти до другого уровня, боссы — пока они на поле.
+   * `flashing` — видна ли ещё вспышка гибели с такой картинкой (при сборке поля вспышек нет).
+   */
+  private prepareBugs(flashing: (key: string) => boolean = () => false): void {
     const kinds = Object.keys(this.firstWaves) as BacteriumKind[];
     const next = this.waveIdx + 2;
     const bosses = (this.params.plan?.waves ?? []).slice(this.waveIdx, next).flatMap(({ boss }) => boss ?? []);
-    this.stage?.prepare(castOf(kinds.filter((kind) => this.firstWaves[kind] <= next), bosses), castOf(kinds, []));
+    this.stage?.prepare(castOf(kinds.filter((kind) => this.firstWaves[kind] <= next), bosses), castOf(kinds, []), flashing);
   }
 
   private startWave(): void {
     this.glowBought();
-    this.prepareBugs();
+    this.prepareBugs((key) => this.effects.shows(key));
     const w = CONFIG.waves;
     this.dissolveThrombus(this.waveIdx + 1);
     this.turnValve(this.waveIdx + 1);
