@@ -671,7 +671,11 @@ const pctGain = (step, share = 1) => (l) => (1 + step * share * l) / (1 + step *
  *  «Автостарт волны» сюда не входит: он только сокращает паузу между волнами. */
 const SPARE_EFFECTS = ['lives', 'shield', 'waveCoins', 'sellRefund'];
 /** Доля башни в уроне обороны эксперта (для веток башен; как в модели): Таблетка — основа, Сироп — лужа (замедление), Витамин — аура на всех. */
-const BRANCH_SHARE = { pill: 0.5, syrup: 0.6, fizz: 0.3, syringe: 0.3, ampule: 0.2, antibiotic: 0.2, lamp: 0.08, vitamin: 1, frost: 0.25, patch: 0.1 };
+const BRANCH_SHARE = {
+  pill: 0.5, syrup: 0.6, fizz: 0.3, syringe: 0.3, ampule: 0.2, antibiotic: 0.2, lamp: 0.08, vitamin: 1, frost: 0.25, patch: 0.1,
+  // поздние башни: Капельница бьёт сама, метка Вакцины действует на весь урон, ветки остальных бот не качает
+  drip: 0.3, vaccine: 1, serum: 0, spray: 0, probiotic: 0, sorbent: 0,
+};
 /** Крупные узлы (башни, умения, ключевые узлы) и их оценка силы (модель, раздел 5 документа дизайна): покупаются первыми, как только хватает очков. */
 const BIG_GAIN = {
   towerSyrup: 1.2, towerFizz: 1.2, towerSyringe: SYRINGE_GAIN, towerAmpule: 1.12, towerLamp: 1.06, towerAntibiotic: 1.1, towerVitamin: 1.1, towerFrost: 1.07, towerPatch: 1.05,

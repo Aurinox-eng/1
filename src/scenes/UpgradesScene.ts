@@ -74,7 +74,7 @@ const INFO_VARS: Partial<Record<UpgradeId, () => Record<string, string | number>
   fizzKey: () => ({ n: CONFIG.keyNodes.fizz.shards, pct: Math.round(CONFIG.keyNodes.fizz.damageShare * 100) }),
   syringeKey: () => ({ sec: seconds(CONFIG.keyNodes.syringe.armorBreakSec) }),
   probioticKey: () => ({ n: num(Math.round(CONFIG.keyNodes.probiotic.perNeighbor * firstWaveIncome() * 10) / 10) }),
-  vaccineKey: () => ({ kills: CONFIG.keyNodes.vaccine.kills, was: CONFIG.vaccine.memoryKills, mul: num(CONFIG.vaccine.memoryMul) }),
+  vaccineKey: () => ({ kills: CONFIG.keyNodes.vaccine.kills, was: CONFIG.vaccine.memoryKills, pct: Math.round((CONFIG.vaccine.memoryMul - 1) * 100) }),
 };
 
 /** Имя башни ветки: именительный падеж («Таблетка») и родительный («Таблетки»). */

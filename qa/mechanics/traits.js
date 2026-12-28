@@ -87,13 +87,23 @@
   test(section, `${boss('rodLeader')}: палочки рядом делают рывки чаще`, (k) => {
     k.start({ level: 15 });
     const { rallyRadius, rallyDashMul } = c.bosses.rodLeader;
-    const { dashEverySec } = c.types.rod;
-    const every = (dist) => {
+    const { dashEverySec, dashSec, dashFactor } = c.types.rod;
+    const run = (dist) => {
       k.clear();
       k.spawn(null, { boss: 'rodLeader', x: X, hp: HP, speed: 0, ward: null });
-      return dashes(k, k.spawn('rod', { x: X, y: Y + dist, hp: HP, speed: 0.01 }), 24).every;
+      const b = k.spawn('rod', { x: X, y: Y + dist, hp: HP, speed: 0.01 });
+      const from = b.travel;
+      const found = dashes(k, b, 24);
+      return { ...found, pace: (b.travel - from) / 24 / 0.01 };
     };
-    k.all('рывок раз в, с', { [`ближе ${rallyRadius}`]: [every(rallyRadius - 1), dashEverySec / rallyDashMul], дальше: [every(rallyRadius + 1), dashEverySec] });
+    const near = run(rallyRadius - 1);
+    const far = run(rallyRadius + 1);
+    const tag = `ближе ${rallyRadius}`;
+    /** Средняя скорость с рывками, раз в every секунд, к обычной. */
+    const pace = (every) => 1 + ((dashFactor - 1) * dashSec) / every;
+    k.all('рывок раз в, с', { [tag]: [near.every, dashEverySec / rallyDashMul], дальше: [far.every, dashEverySec] });
+    k.all('рывок длится полностью, с', { [tag]: [near.sec, dashSec, 0, 0.03], дальше: [far.sec, dashSec, 0, 0.03] });
+    k.all('в среднем идёт быстрее ×', { [tag]: [near.pace, pace(dashEverySec / rallyDashMul), 0.02], дальше: [far.pace, pace(dashEverySec), 0.02] });
   });
 
   test(section, `${boss('motor')}: удар сердца ускоряет всех на поле`, (k) => {
@@ -265,6 +275,7 @@
     let [front] = two(touch - 1);
     k.frame();
     k.all('коснулись', { осталось: [k.s.bacteria.length, 1], прочность: [front.hp, 150], 'скорость медленной': [front.baseSpeed, 1] });
+    k.same('слипшаяся из двух отнимает жизней', front.lifeDamage, c.types.merger.lifeDamage * 2);
     const money = k.s.coins + k.s.rewardPool;
     k.s.killBacterium(front);
     k.same('монет за соединившуюся', k.s.coins + k.s.rewardPool - money, 7, 1e-6);
@@ -284,6 +295,16 @@
     for (let i = 0; i <= maxCount; i++) k.spawn('merger', { x: X + i * 5, hp: 10, speed: 0 });
     k.run(1);
     k.same(`${maxCount + 1} рядом: прочность оставшихся`, k.s.bacteria.map((b) => b.hp).sort((a, b) => b - a).join(' и '), `${maxCount * 10} и 10`);
+    /** Сколько жизней потеряно, когда n бактерий дошли до организма: рядом (по дороге слиплись) или порознь. */
+    const bite = (n, gap) => {
+      k.clear();
+      Object.assign(k.s, { lives: 1000, lifePool: 0 });
+      for (let i = 0; i < n; i++) k.spawn('merger', { x: 400 + i * gap, hp: 1e6, speed: 600, ward: null });
+      k.run(4);
+      return 1000 - k.s.lives + k.s.lifePool;
+    };
+    k.all(`${maxCount} бактерии отнимают жизней`, { порознь: [bite(maxCount, seekPx + 100), maxCount], слипшись: [bite(maxCount, 5), maxCount] });
+    k.s.lives = c.lives.start;
   });
 
   test(section, `${who('resistant')} и ${boss('shell')}: привыкают к башне`, (k) => {
