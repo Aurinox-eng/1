@@ -450,17 +450,19 @@
     k.same(`${tower('pill')} рядом с Витамином ×`, hit('pill', [vitamin]), strong, 1e-6);
     k.same(`${tower('pill')} рядом с Пробиотиком ×`, hit('pill', [probiotic]), symbiosis, 1e-6);
     k.same('рядом с обоими действует одна прибавка ×', hit('pill', [vitamin, probiotic]), Math.max(strong, symbiosis), 1e-6);
-    /** Лампа: урон в секунду с помощником и без. */
-    const lamp = (helper) => {
-      k.clear();
-      if (helper) k.tower(helper[0], X, Y + 80, { level: helper[1], picks: helper[2] });
-      k.tower('lamp');
-      const b = k.dummy(X - 100, Y);
-      k.run(10);
-      return k.lost(b);
-    };
-    const dark = lamp(null);
-    k.all('Лампа', { 'рядом с Витамином ×': [lamp(vitamin) / dark, 1, 0.015], 'рядом с Пробиотиком ×': [lamp(probiotic) / dark, symbiosis, 0.015] });
+    // Лампу и Пластырь Витамин не ускоряет, а бьют они рядом с ним сильнее, как все
+    for (const id of ['lamp', 'patch']) {
+      const loss = (helper) => {
+        k.clear();
+        if (helper) k.tower(helper[0], X, Y + 80, { level: helper[1], picks: helper[2] });
+        k.tower(id);
+        const b = k.dummy(X - 100, Y);
+        k.run(10);
+        return k.lost(b);
+      };
+      const alone = loss(null);
+      k.all(tower(id), { 'рядом с Витамином ×': [loss(vitamin) / alone, strong, 0.015], 'рядом с Пробиотиком ×': [loss(probiotic) / alone, symbiosis, 0.015] });
+    }
     const radius = c.towers.probiotic.range * c.towerLevels[1].reachMul;
     const at = (d) => volley(k, () => {
       k.tower('probiotic', X, Y + d, { level: 2, picks: ['probioticSymbiosis'] });
@@ -1084,10 +1086,17 @@
       [mut('fizzAcid')]: [(b) => b.expose(1.5, 1), 1.5],
       'метка Вакцины': [(b) => b.mark(1, 1.25), 1.25],
       [keyNode('lamp')]: [(b) => b.spotlight(1.2, 1), 1.2],
+      [keyNode('frost')]: [(b) => b.freeze(1e6, 0, c.keyNodes.frost.damageMul), c.keyNodes.frost.damageMul],
+      'восьмая звезда Сыворотки': [(b) => b.hold(0.5, 1.2, 'serum'), 1.2],
+      'восьмая звезда Сорбента': [(b) => b.hold(0.5, 1.2, 'sorbent'), 1.2],
+      [keyNode('vaccine')]: [(b) => { while (k.s.vaccineMemory(b.kind) === 1) k.s.countVaccineKill(b.kind); }, c.vaccine.memoryMul],
     };
     const loss = (id, boost) => {
       k.clear();
       const b = k.dummy(X + 100, Y);
+      b.sinceThaw = 1e9;
+      k.s.vaccineKills = {};
+      if (boost === BOOSTS[keyNode('vaccine')][0]) k.tower('vaccine', X + 900, Y);
       k.tower(id, X, Y, { aim: id === 'syringe' ? 0 : undefined });
       boost?.(b);
       k.run(6, () => void boost?.(b));

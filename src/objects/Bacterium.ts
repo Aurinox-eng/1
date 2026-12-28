@@ -486,19 +486,21 @@ export class Bacterium {
   }
 
   /**
-   * Во сколько раз сильнее любой урон по бактерии сейчас: кислота (Шипучка, «Жгучая капля» Капельницы), «Прожектор» Лампы, метка (Вакцина, «Поглощение» Сорбента).
-   * Действует на удары, на яд Антибиотика и на урон Пластыря (решение владельца 28 декабря 2026; прежде — только на удары).
+   * Во сколько раз сильнее любой урон по бактерии сейчас: кислота (Шипучка, «Жгучая капля» Капельницы), «Прожектор» Лампы, метка (Вакцина, «Поглощение» Сорбента),
+   * «Хрупкость» Холода, пока бактерия во льду, и умения восьмой звезды Сыворотки и Сорбента, пока они её держат.
+   * Действует на удары, на яд Антибиотика и на урон Пластыря (решения владельца 28 декабря 2026; прежде — только на удары).
    */
   private get weakness(): number {
-    return (this.acidLeft > 0 ? this.acidBy : 1) * this.spotMul * (this.markLeft > 0 ? this.markMul : 1);
+    const marks = (this.acidLeft > 0 ? this.acidBy : 1) * this.spotMul * (this.markLeft > 0 ? this.markMul : 1);
+    return marks * (this.freezeLeft > 0 ? this.brittleMul : 1) * (this.holdLeft > 0 ? this.holdMul : 1);
   }
 
-  /** Один кадр яда: снимает HP за прошедшее время (не больше оставшегося времени яда). Возвращает true, если бактерия погибла от яда. */
-  tickPoison(dt: number): boolean {
+  /** Один кадр яда: снимает HP за прошедшее время (не больше оставшегося времени яда); `mul` — память Вакцины о виде. Возвращает true, если бактерия погибла от яда. */
+  tickPoison(dt: number, mul = 1): boolean {
     if (this.poisonLeft <= 0) return false;
     const step = Math.min(dt, this.poisonLeft);
     this.poisonLeft -= dt;
-    const died = this.drain(this.poisonDps * step * this.weakness);
+    const died = this.drain(this.poisonDps * step * this.weakness * mul);
     if (this.poisonLeft <= 0) {
       this.poisonLeft = 0;
       this.poisonDps = 0;
@@ -670,12 +672,12 @@ export class Bacterium {
     return this.trapLeft > 0;
   }
 
-  /** Один кадр ловушки: снимает HP за прошедшее время (не больше оставшегося). Возвращает true, если бактерия погибла. */
-  tickTrap(dt: number): boolean {
+  /** Один кадр ловушки: снимает HP за прошедшее время (не больше оставшегося); `mul` — память Вакцины о виде. Возвращает true, если бактерия погибла. */
+  tickTrap(dt: number, mul = 1): boolean {
     if (this.trapLeft <= 0) return false;
     const step = Math.min(dt, this.trapLeft);
     this.trapLeft -= dt;
-    const died = this.drain(this.trapDps * step * this.weakness);
+    const died = this.drain(this.trapDps * step * this.weakness * mul);
     if (this.trapLeft <= 0) {
       this.trapLeft = 0;
       this.trapDps = 0;
@@ -1257,7 +1259,7 @@ export class Bacterium {
         return false;
       }
     }
-    const raw = damage * this.weakness * (this.freezeLeft > 0 ? this.brittleMul : 1) * (this.holdLeft > 0 ? this.holdMul : 1);
+    const raw = damage * this.weakness;
     const dealt = armor > 0 && !pierce ? Math.max(raw * CONFIG.combat.armorMinShare, raw - armor) : raw;
     this.lastDealt = Math.min(dealt, this.hp);
     this.hp = Math.max(0, this.hp - dealt);

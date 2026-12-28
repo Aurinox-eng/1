@@ -311,6 +311,8 @@ export class GameScene extends Phaser.Scene {
   private cardLatch = 1;
   /** Множитель паузы от ауры Витамина, с которым нарисована карточка (чтобы перерисовать её, когда он изменился). */
   private cardAura = 1;
+  /** Прибавка к урону от соседей, показанная в карточке. */
+  private cardDamage = 1;
   /** На какой волне нарисована карточка: доход Пробиотика меняется от волны к волне. */
   private cardWave = 0;
   private bursts: BeamBurst[] = [];
@@ -511,6 +513,7 @@ export class GameScene extends Phaser.Scene {
     this.filmsCleared = 0;
     this.cardLatch = 1;
     this.cardAura = 1;
+    this.cardDamage = 1;
     this.cardWave = 0;
     this.spawned = 0;
     this.lifePool = 0;
@@ -1848,10 +1851,10 @@ export class GameScene extends Phaser.Scene {
       for (const vitamin of vitamins) {
         if (vitamin === tower || Math.hypot(vitamin.x - tower.x, vitamin.y - tower.y) > vitamin.stats.range) continue;
         if (vitamin.stats.immunity) immune = true;
-        // Аура не действует на Лампу, Витамин, Сироп, Холод и Пластырь (документ дизайна, п. 4.2)
-        if (excluded.includes(tower.id)) continue;
-        // «Сильное усиление»: урон сильнее, между Витаминами не складывается — наибольшее (сообщение 3 от 28 октября 2026, п. 5)
+        // «Сильное усиление»: урон сильнее у каждой башни рядом, между Витаминами не складывается — наибольшее (сообщение 3 от 28 октября 2026, п. 5; Лампа и Пластырь — 28 декабря 2026)
         dmg = Math.max(dmg, vitamin.stats.auraDamageMul);
+        // Ускорение не действует на Лампу, Витамин, Сироп, Холод и Пластырь (документ дизайна, п. 4.2)
+        if (excluded.includes(tower.id)) continue;
         // Присосавшийся к Витамину паразит ослабляет его прибавку в latchMul раз (пауза соседей ближе к 1)
         const aura = vitamin.latchMul > 1 ? 1 - (1 - vitamin.stats.auraMul) / vitamin.latchMul : vitamin.stats.auraMul;
         mul = Math.min(mul, aura);
@@ -1860,8 +1863,9 @@ export class GameScene extends Phaser.Scene {
       tower.immune = immune;
       tower.auraDamageMul = dmg;
     }
-    // Карточка выбранной башни показывает урон в секунду с учётом ауры: перерисовать, когда она изменилась
-    if (this.selectedTower && this.selectedTower.auraMul !== this.cardAura) this.refreshCard();
+    // Карточка выбранной башни показывает паузу и урон с учётом соседей: перерисовать, когда они изменились
+    const shown = this.selectedTower;
+    if (shown && (shown.auraMul !== this.cardAura || shown.auraDamageMul !== this.cardDamage)) this.refreshCard();
   }
 
   /** Паразиты: подойдя ближе latchRadius к башне, паразит присасывается к ближайшей и держится, пока жив и не дошёл до организма (исчезнувшую башню меняет на другую); пауза присосанной башни ×latchMul
@@ -1922,7 +1926,7 @@ export class GameScene extends Phaser.Scene {
     if (this.traps.length === 0) return;
     let died: Bacterium[] | null = null;
     for (const bacterium of this.bacteria) {
-      if (bacterium.trapLeft > 0 && bacterium.tickTrap(dt)) (died ??= []).push(bacterium);
+      if (bacterium.trapLeft > 0 && bacterium.tickTrap(dt, this.vaccineMemory(bacterium.kind))) (died ??= []).push(bacterium);
     }
     if (died) for (const bacterium of died) this.killBacterium(bacterium);
     this.traps = this.traps.filter((trap) => {
@@ -2018,12 +2022,12 @@ export class GameScene extends Phaser.Scene {
     for (const k of add) if (k) this.vaccineKills[k] = (this.vaccineKills[k] ?? 0) + 1;
   }
 
-  /** Бьют ли башни этот вид сильнее («сильнее против вида» Вакцины): на поле есть Вакцина и убитых вида набралось до порога. */
-  private vaccineMemory(kind: string): boolean {
+  /** Во сколько раз сильнее все башни бьют этот вид («сильнее против вида» Вакцины): на поле есть Вакцина и убитых вида набралось достаточно; 1 — прибавки нет. */
+  private vaccineMemory(kind: string): number {
     const n = this.vaccineKills[kind];
-    if (!n) return false;
+    if (!n) return 1;
     const rule = this.vaccineRule();
-    return rule !== null && n >= rule.kills;
+    return rule !== null && n >= rule.kills ? CONFIG.vaccine.memoryMul : 1;
   }
 
   /** Капли Капельниц в полёте: по истечении времени падения — удар по кругу (как взрыв Шипучки, без цепи и осколков). */
@@ -2109,7 +2113,7 @@ export class GameScene extends Phaser.Scene {
   private applyPoison(dt: number): void {
     let died: Bacterium[] | null = null;
     for (const bacterium of this.bacteria) {
-      if (bacterium.poisonLeft > 0 && bacterium.tickPoison(dt)) (died ??= []).push(bacterium);
+      if (bacterium.poisonLeft > 0 && bacterium.tickPoison(dt, this.vaccineMemory(bacterium.kind))) (died ??= []).push(bacterium);
     }
     if (died) for (const bacterium of died) this.killBacterium(bacterium);
   }
@@ -2666,7 +2670,7 @@ export class GameScene extends Phaser.Scene {
     // умения ранга Ампулы: по мини-боссам и боссу удар сильнее (жёсткое свойство уровня проверено выше — неуязвимую фазу умение не пробивает)
     if (st.bossMul !== 1 && bacterium.bossId) damage *= st.bossMul;
     // Вакцина «сильнее против вида»: набрано убитых этого вида за попытку — все башни бьют его сильнее
-    if (this.vaccineMemory(bacterium.kind)) damage *= CONFIG.vaccine.memoryMul;
+    damage *= this.vaccineMemory(bacterium.kind);
     // «Резистентность» (уровень 16): удар одной башни (Антибиотика) слабее
     damage *= conditionTowerDamageMul(st.towerId);
     // плёнка на дорожке (глава 2): снаряд Таблетки, Ампулы и Антибиотика по бактерии на плёнке слабее; взрыв, луч и конус — полностью
@@ -3408,7 +3412,7 @@ export class GameScene extends Phaser.Scene {
    * у яда и ловушки — урон за одно применение (решение владельца 25 октября 2026, сообщение 5, п. 3.2).
    */
   private cardStats(tower: Tower): string[] {
-    const st = tower.stats;
+    const st = tower.fireStats;
     const n = (x: number): string => num(Math.round(x * 10) / 10);
     const pause = this.pauseLine(tower);
     const hit = t('statHit', { n: hitNum(st.damage) });
@@ -3458,6 +3462,7 @@ export class GameScene extends Phaser.Scene {
     };
     this.cardLatch = tower.latchMul;
     this.cardAura = tower.auraMul;
+    this.cardDamage = tower.auraDamageMul;
     this.cardWave = this.waveIdx;
     const tier = tower.pendingTier;
     const merge = tower.level >= MAX_TOWER_LEVEL ? 'max' : tower.level >= mergeCap(currentLevel()) ? 'cap' : this.mergeMode ? 'active' : this.mergeCandidates(tower).length > 0 ? 'ready' : 'none';
