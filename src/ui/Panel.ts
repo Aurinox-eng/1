@@ -183,6 +183,8 @@ export class Panel {
     if (this.look) this.nextWaveText.setOrigin(1, 0.5).setX(474);
     this.coin(512, TOP_H / 2, 9);
     this.coinsText = this.text(530, TOP_H / 2, '0', fs(20, 24), TEXT_COLORS.accent, 0, 0.5);
+    scene.events.on(Phaser.Scenes.Events.POST_UPDATE, this.showCoins, this);
+    scene.events.once(Phaser.Scenes.Events.SHUTDOWN, () => scene.events.off(Phaser.Scenes.Events.POST_UPDATE, this.showCoins, this));
     this.hearts = scene.add.graphics().setDepth(D.item);
     this.heart = this.look?.heart(LIVES_X + 25, TOP_H / 2, 25).setDepth(D.item) ?? null;
     this.livesText = this.text(LIVES_X + 46, TOP_H / 2, '', fs(20, 24), TEXT_COLORS.main, 0, 0.5);
@@ -297,8 +299,12 @@ export class Panel {
   /** Число монет; цена башни красная, а карточка тусклая с полоской «сколько уже есть», если монет не хватает. */
   setCoins(n: number): void {
     this.coins = n;
-    this.coinsText.setText(String(n));
     for (const c of this.cards) this.drawCard(c);
+  }
+
+  /** Надпись с монетами — раз за кадр: монеты приходят за каждую убитую бактерию, а смена надписи каждый раз рисует её заново. */
+  private showCoins(): void {
+    this.coinsText.setText(String(this.coins));
   }
 
   /** Красным мигает число монет, если на башню не хватило. */

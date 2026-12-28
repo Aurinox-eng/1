@@ -9,7 +9,7 @@ import { COLORS, TOWER_MARK } from '../theme';
 import { artDensity, artImage, bakeArt, bakeCanvasArt, discImage, ringImage, setArt, squareBox, type ArtBox } from '../art';
 import type { FxFrame } from '../effects';
 import { hasLook } from '../look/battleArt';
-import { BugBar, BugView } from '../look/bugs';
+import { type BugBar, BugView } from '../look/bugs';
 import { BugSigns } from '../look/signs';
 import type { TowerKey } from '../towerStats';
 import { paintIce } from '../look/propArt';
@@ -1574,7 +1574,7 @@ export class Bacterium {
     }
     if (this.look) {
       if (!this.lookBar) {
-        this.lookBar = new BugBar(this.scene, Phaser.Math.Clamp(this.radius * 1.25, 26, 60), this.look.color);
+        this.lookBar = this.look.bar(Phaser.Math.Clamp(this.radius * 1.25, 26, 60));
         this.lookBar.place(this.look.below(this.shape.rotation) * this.shape.scaleY);
         this.container.add(this.lookBar.parts);
       }

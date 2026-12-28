@@ -2543,6 +2543,9 @@ export class Tower {
     const { range, side, toughest, targeting } = this.stats;
     const found: Bacterium[] = [];
     for (const b of bacteria) {
+      // Дальше полного радиуса башня не видит никого: быстрый отсев до точной проверки, она ниже (запас в пиксель — на округление)
+      const [dx, dy, out] = [b.x - this.x, b.y - this.y, range + b.radius + 1];
+      if (dx * dx + dy * dy > out * out) continue;
       if (b.hp <= 0 || b.hidden) continue;
       // Скрытную башня видит только на доле радиуса (b.stealth); конус Лампы видит полностью; подсвеченную Лампой (b.lit) видят на полном радиусе
       const reach = b.stealth > 0 && targeting !== 'cone' && !b.lit ? range * b.stealth : range;

@@ -1,5 +1,5 @@
 import type Phaser from 'phaser';
-import { artImage, bakeCanvasArt, squareBox, type ArtBox } from '../art';
+import { artImage, bakeCanvasArt, squareBox } from '../art';
 import { CONFIG, type BossId, type KindId } from '../config';
 import { settings } from '../settings';
 import { ADD, hasLook } from './battleArt';
@@ -14,6 +14,11 @@ const DENSITY = { least: 1.5, small: 2.25, boss: 1.5, bossFrom: 40, row: 2048 };
 const PREFIX = 'flat-bug-';
 /** Ореол под телом: радиус в долях тела и яркость. */
 const HALO = { size: 2.5, alpha: 0.2, bossAlpha: 0.3 };
+/**
+ * Ореол и полоска прочности лежат на листе кадров вида, справа от кадров: видеокарта рисует всю бактерию из одной картинки. На телефоне движок держит одну картинку
+ * на вызов отрисовки, а у каждой бактерии их было три (28 декабря 2026, `docs/performance.md`). Вокруг каждого рисунка пустая кромка в точку: соседи не просвечивают.
+ */
+const EXTRA = { w: 130, h: 144, halo: { y: 1, size: 128 }, bar: { y: 131, w: 96, h: 12 } };
 /** Вспышка тела от попадания, секунд; чаще этого не повторяется. */
 const HIT_SEC = 0.13;
 const HIT_GAP_SEC = 0.11;
@@ -68,8 +73,8 @@ function sheetOf(scene: Phaser.Scene, id: BugId, limit = Infinity): { key: strin
   const had = scene.textures.exists(key);
   const density = had ? sheetData(scene.textures.get(key)).density : densityFor(scene, r);
   const [fw, fh] = [Math.ceil(w * r * density), Math.ceil(h * r * density)];
-  const cols = Math.min(frames, Math.floor(DENSITY.row / fw));
-  const [width, height] = [cols * fw, Math.ceil(frames / cols) * fh];
+  const cols = Math.min(frames, Math.floor((DENSITY.row - EXTRA.w) / fw));
+  const [width, height] = [cols * fw + EXTRA.w, Math.max(EXTRA.h, Math.ceil(frames / cols) * fh)];
   const texture = (had ? scene.textures.get(key) : scene.textures.createCanvas(key, width, height)) as Phaser.Textures.CanvasTexture;
   if (!had) {
     texture.customData = { id, density, drawn: 0, users: 0 } satisfies Sheet;
@@ -78,7 +83,10 @@ function sheetOf(scene: Phaser.Scene, id: BugId, limit = Infinity): { key: strin
   const sheet = sheetData(texture);
   if (sheet.drawn === frames) return { key, sheet, ready: true };
   const c = texture.getContext();
-  if (sheet.drawn === 0) [texture.canvas.width, texture.canvas.height] = [width, height];
+  if (sheet.drawn === 0) {
+    [texture.canvas.width, texture.canvas.height] = [width, height];
+    paintExtra(scene, texture, cols * fw + 1);
+  }
   for (const end = Math.min(frames, sheet.drawn + limit); sheet.drawn < end; sheet.drawn++) {
     const [x, y] = [(sheet.drawn % cols) * fw, Math.floor(sheet.drawn / cols) * fh];
     c.save();
@@ -98,6 +106,22 @@ function sheetOf(scene: Phaser.Scene, id: BugId, limit = Infinity): { key: strin
     texture.canvas.width = texture.canvas.height = 1;
   }
   return { key, sheet, ready };
+}
+
+/** Ореол и полоска прочности на листе вида; `x` — откуда справа от кадров. */
+function paintExtra(scene: Phaser.Scene, texture: Phaser.Textures.CanvasTexture, x: number): void {
+  const { halo, bar } = EXTRA;
+  const c = texture.getContext();
+  c.drawImage(scene.textures.get(softDot(scene)).getSourceImage() as HTMLCanvasElement, x, halo.y);
+  c.fillStyle = '#ffffff';
+  c.beginPath();
+  c.roundRect(x, bar.y, bar.w, bar.h, bar.h / 2);
+  // полоска на поле втрое тоньше рисунка: запас в точку сверху и снизу, иначе её края вышли бы тусклее
+  c.rect(x + bar.h / 2, bar.y - 1, bar.w - bar.h, bar.h + 2);
+  c.fill();
+  if (texture.has('halo')) return;
+  texture.add('halo', 0, x, halo.y, halo.size, halo.size);
+  texture.add('bar', 0, x, bar.y, bar.w, bar.h);
 }
 
 /** Браузер может отобрать у страницы видеокарту (свёрнутая вкладка на телефоне); когда вернёт, кадры рисуются заново. */
@@ -168,8 +192,8 @@ function crackImage(scene: Phaser.Scene): Phaser.GameObjects.Image {
   return artImage(scene, key, box);
 }
 
-/** Полоска прочности: рамка картинки, толщина на поле, отступ под телом, доля прочности, с которой она красная. */
-const BAR = { box: { x: 0, y: -6, w: 96, h: 12 } as ArtBox, thick: 4, gap: 7, low: 0.25, red: 0xff5a4a, back: 0x02040c };
+/** Полоска прочности: толщина на поле, отступ под телом, доля прочности, с которой она красная. */
+const BAR = { thick: 4, gap: 7, low: 0.25, red: 0xff5a4a, back: 0x02040c };
 
 /** Полоска прочности плоского боя: тонкая, со скруглёнными концами, цвета самой бактерии; на исходе — красная. */
 export class BugBar {
@@ -177,19 +201,16 @@ export class BugBar {
   private readonly back: Phaser.GameObjects.Image;
   private readonly fill: Phaser.GameObjects.Image;
 
+  /** @param sheet лист кадров вида, на нём лежит и полоска */
   constructor(
     scene: Phaser.Scene,
+    sheet: string,
     private readonly width: number,
     private readonly color: number,
   ) {
-    const key = bakeCanvasArt(scene, 'flat-bar', BAR.box, (c) => {
-      c.fillStyle = '#ffffff';
-      c.beginPath();
-      c.roundRect(0, -6, 96, 12, 6);
-      c.fill();
-    }, 1);
-    const make = (): Phaser.GameObjects.Image => scene.add.image(-width / 2, 0, key).setOrigin(0, 0.5);
-    this.back = make().setTint(BAR.back).setAlpha(0.72).setX(-width / 2 - 1.5).setScale((width + 3) / 96, (BAR.thick + 3) / 12);
+    const { w, h } = EXTRA.bar;
+    const make = (): Phaser.GameObjects.Image => scene.add.image(-width / 2, 0, sheet, 'bar').setOrigin(0, 0.5);
+    this.back = make().setTint(BAR.back).setAlpha(0.72).setX(-width / 2 - 1.5).setScale((width + 3) / w, (BAR.thick + 3) / h);
     this.fill = make();
     this.parts = [this.back, this.fill];
   }
@@ -202,12 +223,12 @@ export class BugBar {
   show(share: number | null): void {
     for (const part of this.parts) part.setVisible(share !== null);
     if (share === null) return;
-    this.fill.setScale((this.width * Math.max(share, 0.06)) / 96, BAR.thick / 12).setTint(share > BAR.low ? this.color : BAR.red);
+    this.fill.setScale((this.width * Math.max(share, 0.06)) / EXTRA.bar.w, BAR.thick / EXTRA.bar.h).setTint(share > BAR.low ? this.color : BAR.red);
   }
 
   /** Какая доля закрашена сейчас; null — полоски не видно (для режима проверки). */
   get shown(): number | null {
-    return this.fill.visible ? (this.fill.scaleX * 96) / this.width : null;
+    return this.fill.visible ? (this.fill.scaleX * EXTRA.bar.w) / this.width : null;
   }
 }
 
@@ -251,7 +272,7 @@ export class BugView {
     const { key, sheet } = sheetOf(scene, id);
     const make = (): Phaser.GameObjects.Image => scene.add.image(0, 0, key, 'f0').setOrigin(0.5, cy).setScale(radius / r / sheet.density);
     // ореол кладётся обычным слоем: на тёмном поле это тот же свет, а видеокарта не переключает наложение перед каждым телом
-    this.halo = scene.add.image(0, 0, softDot(scene)).setTint(color).setAlpha(boss ? HALO.bossAlpha : HALO.alpha).setScale((radius * HALO.size) / 64);
+    this.halo = scene.add.image(0, 0, key, 'halo').setTint(color).setAlpha(boss ? HALO.bossAlpha : HALO.alpha).setScale((radius * HALO.size * 2) / EXTRA.halo.size);
     this.body = make();
     sheet.users++;
     this.body.once('destroy', () => sheet.users--);
@@ -263,6 +284,11 @@ export class BugView {
 
   get parts(): Phaser.GameObjects.Image[] {
     return [this.halo, this.body, ...(this.next ? [this.next] : []), this.flash];
+  }
+
+  /** Полоска прочности такой ширины, ещё не положенная на бактерию. */
+  bar(width: number): BugBar {
+    return new BugBar(this.scene, this.body.texture.key, width, this.color);
   }
 
   /** Обод брони или заряда у босса; null — снят. `shape` — контейнер тела. */
