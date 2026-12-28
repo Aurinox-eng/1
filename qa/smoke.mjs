@@ -8614,8 +8614,8 @@ async function typesCh14(browser, baseUrl) {
   const hatchSec = readConfigNumber('eggRules', 'hatchSec');
   const hatchCount = readConfigNumber('eggRules', 'hatchCount');
 
-  // ---- А. Наседка (первая волна уровня 27 подменена: одна Наседка): первое яйцо — через everySec, вылупление — через hatchSec, кокков — hatchCount
-  const gA = await openGame(context, baseUrl, `${p} Наседка`, { query: '&levelwaves&ready=28&level=27&towers=all', speed: 2, cfg: ['waves.firstDelaySec:1', ...base, 'types.nester.speedFactor:0.1', 'levels.specs.26.plan.waves.0.mix.coccus:0', 'levels.specs.26.plan.waves.0.mix.nester:1', 'levels.specs.26.plan.waves.1.mix.coccus:0', 'levels.specs.26.plan.waves.1.mix.rod:0'].join(',') });
+  // ---- А. Наседка (первая волна уровня 27 подменена: одна Наседка; вторая в проверку не выходит: у «Аритмии» пауза перед ней бывает нулевой): первое яйцо — через everySec, вылупление — через hatchSec, кокков — hatchCount
+  const gA = await openGame(context, baseUrl, `${p} Наседка`, { query: '&levelwaves&ready=28&level=27&towers=all', speed: 2, cfg: ['waves.firstDelaySec:1', ...base, 'types.nester.speedFactor:0.1', 'levels.specs.26.plan.waves.0.mix.coccus:0', 'levels.specs.26.plan.waves.0.mix.nester:1', 'conditions.arrhythmia.pauseMinSec:900', 'conditions.arrhythmia.pauseMaxSec:900'].join(',') });
   const logA = [];
   await pollUntil(gA, (st) => { logA.push(st); return st.bacteria.some((b) => b.kind === 'coccus'); }, 90000, 30);
   const eggs = await events(gA, 'egg');
