@@ -716,13 +716,28 @@ export class Bacterium {
     this.markRing.setVisible(true);
   }
 
-  /** Стянута Сорбентом: встаёт в ту же точку дорожки, что и бактерия `to` (ребро, место на нём и пройденный путь). */
+  /** Встаёт в ту же точку дорожки, что и бактерия `to` (ребро, место на нём и пройденный путь). */
   moveTo(to: Bacterium): void {
     if (this.hp <= 0 || to === this || this.tunnel || to.tunnel) return;
     this.edge = to.edge;
     this.s = to.s;
     this.travel = to.travel;
     this.place();
+  }
+
+  /** Сколько раз бактерию уже стягивал Сорбент и тянул ли он её назад, от организма. */
+  private pulls = 0;
+  private pulledBack = false;
+
+  /**
+   * Стягивание Сорбентом: бактерия встаёт в точку `to`. Возвращает, сколько секунд ей стоять: каждая следующая стоянка той же бактерии короче прошлой в `sorbent.repeatMul` раз.
+   * Назад, от организма, её тянет только один раз, дальше она стоит там, где её застали: иначе прокачанный Сорбент держал бы бактерий на дорожке вечно.
+   */
+  pullTo(to: Bacterium, seconds: number): number {
+    const back = this.remaining < to.remaining;
+    if (!back || !this.pulledBack) this.moveTo(to);
+    this.pulledBack ||= back;
+    return seconds * CONFIG.sorbent.repeatMul ** this.pulls++;
   }
 
   /** Сколько раз бактерию уже отбросил Спрей. */

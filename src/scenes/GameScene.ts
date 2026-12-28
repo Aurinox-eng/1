@@ -1473,16 +1473,16 @@ export class GameScene extends Phaser.Scene {
       this.marked += hits.length;
       this.effects.markPulse(tower.x, tower.y, st.range);
     } else if (st.targeting === 'pull') {
-      // Сорбент: все в радиусе (кроме боссов и мини-боссов) встают в точку дорожки бактерии из середины пачки и стоят trapSec секунд; облака токсина в радиусе исчезают
+      // Сорбент: все в радиусе (кроме боссов и мини-боссов) встают в точку дорожки бактерии из середины пачки и стоят trapSec секунд (повторно — меньше, `pullTo`); облака токсина в радиусе исчезают
       const hits = tower.inRange(this.bacteria).filter((b) => !b.hidden && !b.boss);
       if (hits.length === 0) return false;
       // середина, а не самая передняя: отставшие не прыгают к организму (решение владельца 28 декабря 2026)
       const middle = [...hits].sort((a, b) => a.remaining - b.remaining)[Math.floor(hits.length / 2)];
       for (const b of hits) {
-        if (b !== middle) b.moveTo(middle);
-        b.hold(st.trapSec, st.pullDamageMul, 'sorbent');
-        if (st.spongeSec > 0 && CONFIG.types[b.kind].slowImmune === 0) b.slow(st.spongeFactor, st.trapSec + st.spongeSec, false, 'sorbent');
-        if (st.absorbSec > 0) b.mark(st.trapSec + st.absorbSec, st.absorbMul, 'sorbent');
+        const stay = b.pullTo(middle, st.trapSec);
+        b.hold(stay, st.pullDamageMul, 'sorbent');
+        if (st.spongeSec > 0 && CONFIG.types[b.kind].slowImmune === 0) b.slow(st.spongeFactor, stay + st.spongeSec, false, 'sorbent');
+        if (st.absorbSec > 0) b.mark(stay + st.absorbSec, st.absorbMul, 'sorbent');
       }
       const inside = (x: number, y: number): boolean => Math.hypot(x - tower.x, y - tower.y) <= st.range;
       this.clouds = this.clouds.filter((cloud) => {

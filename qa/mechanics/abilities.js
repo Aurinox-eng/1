@@ -831,6 +831,25 @@
     const two = [120, -100].map((d) => k.dummy(X + d, Y));
     k.run(0.05);
     k.all('из двух — к той, что дальше от организма', { отставшая: [two[0].x, X + 120, 0, 0.01], ближайшая: [two[1].x, X + 120, 0, 0.01] });
+    k.clear();
+    k.tower('sorbent');
+    const again = k.spawn('coccus', { x: X + 100, y: Y, hp: 1e9, speed: 5 });
+    const stays = [1, 2, 3, 4].map(() => {
+      k.until(() => again.held, 10);
+      return lasts(k, () => again.held);
+    });
+    k.all('каждая следующая стоянка той же бактерии короче, с', Object.fromEntries(stays.map((sec, i) => [`${i + 1}-я`, [sec, trapSec * c.sorbent.repeatMul ** i, 0, 0.05]])));
+    k.clear();
+    k.tower('sorbent');
+    const crowd = [140, 40, -60].map((d) => k.dummy(X + d, Y));
+    const spots = [1, 2].map(() => {
+      crowd.forEach((b, i) => k.move(b, X + [140, 40, -60][i]));
+      const made = k.s.pullsMade;
+      k.until(() => k.s.pullsMade > made, 10);
+      return crowd.map((b) => Math.round(b.x - X)).join(', ');
+    });
+    k.same('отставшая, средняя, передняя после первого стягивания', spots[0], '40, 40, 40');
+    k.same('после второго: назад ту же бактерию больше не тянет', spots[1], '40, 40, -60');
     /** Облако токсина и плёнка в радиусе: остались ли после стягивания. */
     const swept = (picks) => {
       k.clear();
