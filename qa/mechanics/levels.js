@@ -1135,6 +1135,8 @@
     const jumps = [];
     let last = new Map(Object.values(flock).map((b) => [b, b.travel]));
     k.run(everySec * 3 + 1, () => {
+      // бактерии, которых выпускают боссы, доходят до организма и кончают партию раньше третьего чиха
+      k.alone(...Object.values(flock));
       const now = new Map(Object.values(flock).map((b) => [b, b.travel]));
       const steps = Object.values(flock).map((b) => now.get(b) - last.get(b));
       if (Math.max(...steps) > 5) jumps.push({ t: s.elapsed, steps });
