@@ -324,6 +324,8 @@ export class GameScene extends Phaser.Scene {
   private mergeMode = false;
   /** Сколько жизней отняла каждая порода бактерий за партию (то, что реально списано; поглощённое щитом не считается): для строки на экране проигрыша. */
   private livesLostByKind: Partial<Record<BacteriumKind, number>> = {};
+  /** То же у боссов и мини-боссов: у них своё имя, вид-основа к ним не относится. */
+  private livesLostByBoss: Partial<Record<BossId, number>> = {};
   /** Следующая волна — с боссом: таймер волны красный (п. 3.1 сообщения владельца 1 от 26 октября 2026). */
   private bossNext = false;
   private merges = 0;
@@ -478,6 +480,7 @@ export class GameScene extends Phaser.Scene {
     this.disables = 0;
     this.leaked = 0;
     this.livesLostByKind = {};
+    this.livesLostByBoss = {};
     this.shots = 0;
     this.slows = 0;
     this.poisons = 0;
@@ -3013,6 +3016,12 @@ export class GameScene extends Phaser.Scene {
     bacterium.destroy();
   }
 
+  /** Кто сколько жизней отнял: босс и мини-босс — под своим именем, остальные — по виду. */
+  private blame(b: Bacterium, lives: number): void {
+    if (b.bossId) this.livesLostByBoss[b.bossId] = (this.livesLostByBoss[b.bossId] ?? 0) + lives;
+    else this.livesLostByKind[b.kind] = (this.livesLostByKind[b.kind] ?? 0) + lives;
+  }
+
   /** Бактерии, дошедшие до красной линии организма, исчезают и отнимают жизни. Дробный урон (рой) копится: целая жизнь списывается, когда набралась. */
   private resolveArrivals(): void {
     let damage = 0;
@@ -3023,7 +3032,7 @@ export class GameScene extends Phaser.Scene {
       this.leaked++;
       if (bacterium.lifeDamage < 0) {
         // Дошедший босс уровня — поражение сразу (документ дизайна, раздел 7.1)
-        this.livesLostByKind[bacterium.kind] = (this.livesLostByKind[bacterium.kind] ?? 0) + this.lives;
+        this.blame(bacterium, this.lives);
         if (QA_MODE) qaLog(this, 'leak', { id: bacterium.id, kind: bacterium.kind, wave: this.waveIdx, damage: this.lives, absorbed: false, boss: bacterium.bossId });
         this.removeBacterium(bacterium);
         if (!STRESS) this.lives = 0;
@@ -3064,7 +3073,7 @@ export class GameScene extends Phaser.Scene {
         sfx.place();
       } else {
         damage += lifeDamage;
-        this.livesLostByKind[bacterium.kind] = (this.livesLostByKind[bacterium.kind] ?? 0) + lifeDamage;
+        this.blame(bacterium, lifeDamage);
       }
       this.removeBacterium(bacterium);
     }
@@ -3329,6 +3338,8 @@ export class GameScene extends Phaser.Scene {
   private mutationChange(tower: Tower, pickId: string): string {
     const a = computeStats(tower.id, tower.level, tower.picks, tower.rank);
     const b = computeStats(tower.id, tower.level, [...tower.picks, pickId], tower.rank);
+    // радиус — как на карточке башни: с условием уровня, тёмной клеткой и слизью
+    const near = a.range > 0 ? tower.stats.range / a.range : 1;
     const n = (x: number): string => num(Math.round(x * 10) / 10);
     const n2 = (x: number): string => num(Math.round(x * 100) / 100);
     const spiralMul = CONFIG.towerLevels[Math.min(Math.max(1, tower.level), MAX_TOWER_LEVEL) - 1].damageMul;
@@ -3350,7 +3361,7 @@ export class GameScene extends Phaser.Scene {
       ['chgDotSec', a.dotSec, b.dotSec, n],
       ['chgAcid', a.acidMul, b.acidMul, n2],
       ['chgCone', a.coneDeg, b.coneDeg, (x) => String(Math.round(x))],
-      ['chgRange', a.range, b.range, (x) => String(Math.round(x))],
+      ['chgRange', a.range * near, b.range * near, (x) => String(Math.round(x))],
       ['chgAura', a.auraMul, b.auraMul, n2],
       ['chgFreeze', a.freezeSec, b.freezeSec, n],
       ['chgThawSlow', a.thawSlowSec, b.thawSlowSec, n],
@@ -4027,22 +4038,17 @@ export class GameScene extends Phaser.Scene {
     this.addEndButtons(won);
   }
 
-  /** Строка проигрыша: порода, отнявшая больше всего жизней; null — жизни никто не отнял. Советов, чем бить, нет: механики игрок изучает в альманахе. */
+  /** Строка проигрыша: кто отнял больше всего жизней, порода или босс под своим именем; null — жизни никто не отнял. Советов, чем бить, нет: механики игрок изучает в альманахе. */
   private leakLine(): string | null {
-    let top: BacteriumKind | null = null;
-    let most = 0;
-    for (const kind of KINDS) {
-      const n = this.livesLostByKind[kind] ?? 0;
-      if (n > most) {
-        most = n;
-        top = kind;
-      }
-    }
-    if (top === null) return null;
     const cap = (id: string): string => id.charAt(0).toUpperCase() + id.slice(1);
-    const kind = t(`bacName${cap(top)}` as TextKey);
+    const all = [
+      ...KINDS.map((id) => ({ key: `bacName${cap(id)}`, n: this.livesLostByKind[id] ?? 0 })),
+      ...(Object.entries(this.livesLostByBoss) as [BossId, number][]).map(([id, n]) => ({ key: `boss${cap(id)}`, n })),
+    ];
+    const top = all.reduce((best, x) => (x.n > best.n ? x : best));
+    if (top.n <= 0) return null;
     // дробные потери (рой отнимает по 0,25) — точно, до двух знаков (находка аудита MASTER-0103, решение владельца 28 октября 2026, сообщение 2, п. 5)
-    return t('loseLeakOnly', { kind, n: num(Math.round(most * 100) / 100) });
+    return t('loseLeakOnly', { kind: t(top.key as TextKey), n: num(Math.round(top.n * 100) / 100) });
   }
 
   /**

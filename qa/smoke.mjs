@@ -2347,6 +2347,21 @@ async function runLoseLine(browser, baseUrl) {
     await game.page.close();
     await context.close();
   }
+  // босс и мини-босс стоят под своим именем, а не под именем вида, из которого сделаны
+  for (const [lang, li] of [['ru', 0], ['en', 1]]) {
+    const context = await newDeviceContext(browser, VIEWPORTS.desktop, lang);
+    for (const [id, level] of [['giantColony', 1], ['sporeMother', 2]]) {
+      const name = readI18n(`boss${capital(id)}`)[li];
+      const p = `[строка проигрыша: ${name}, уровень ${level}, ${lang}]`;
+      const game = await openGame(context, baseUrl, p, { speed: 4, cfg: 'waves.firstDelaySec:900,bacteria.baseSpeed:3000,lives.start:3', query: `&levelwaves&level=${level}` });
+      await game.page.evaluate((boss) => window.__pvb.spawnBoss(boss), id);
+      const lost = await waitFor(game.page, (x) => x.state === 'lost', WAIT_MS, 'босс дошёл до организма');
+      const head = i18nText('loseLeakOnly', li, { kind: name, n: '' });
+      check(`${p} на экране проигрыша «${head}…» и число`, (lost.endDnaLines ?? []).some((line) => line.startsWith(head) && /^\d+$/.test(line.slice(head.length))), JSON.stringify(lost.endDnaLines));
+      await game.page.close();
+    }
+    await context.close();
+  }
 }
 
 /**
@@ -3502,6 +3517,12 @@ async function runNovice(browser, baseUrl) {
     const star = await card('syringe', 1, { xp: 1e6, picks: [] });
     const shown = num(Math.round(star.tower.stats.damage * 10) / 10);
     check(`${p} выбор свойства у Шприца со звездой (ранг ${star.tower.rank}): урон «было» — как у самой башни, ${shown}`, star.tower.rank > 0 && star.tower.pending !== null && star.card.lines.changes.some((x) => x.includes(` ${shown} →`)), JSON.stringify(star.card.lines.changes));
+    // «Заложенность» урезает радиус: в карточке свойства он такой же, как у самой башни
+    await game.page.evaluate(() => window.__pvb.lab().setCondition('congestion'));
+    const vitamin = await card('vitamin', 1, { picks: [] });
+    const seen = String(Math.round(vitamin.tower.stats.range));
+    check(`${p} «Заложенность»: в карточке свойства радиус Витамина «было» — как у самой башни, ${seen}`, vitamin.card.lines.changes.some((x) => x.includes(` ${seen} →`)), JSON.stringify(vitamin.card.lines.changes));
+    await game.page.evaluate(() => window.__pvb.lab().setCondition(null));
     const top = await card('pill', 5);
     check(`${p} предел слияния уровня 1 (башня V): на «Слить» замок, кнопка не нажимается`, top.card.merge.capped === true && top.card.merge.enabled === false, JSON.stringify(top.card.merge));
     const works = S4.copyShares.indexOf(0) < 0 ? 6 : Math.min(6, S4.copyShares.indexOf(0));
@@ -3590,8 +3611,9 @@ async function runNovice(browser, baseUrl) {
       await app.input.tap(app.g(s.upgradesButton.x, s.upgradesButton.y));
       u = await app.waitUi('upgrades', 'древо после проигрыша');
       await sleep(400);
+      const fresh = waitFreshRun(app.page, 'бой после «Играть» в древе').catch(() => null); // ждать начинаем до нажатия: начало боя узнаётся только по первым трём кадрам
       await app.tapRect(u.buttons.play);
-      back = await waitFreshRun(app.page, 'бой после «Играть» в древе').catch(() => null);
+      back = await fresh;
       const where = await app.ui();
       check(`${p} «Играть» в древе после проигрыша начинает бой (уровень ${back?.level}), хотя раньше в древо заходили из меню`, back?.level === 1 && where?.scene !== 'levels', JSON.stringify({ scene: where?.scene, level: back?.level }));
       if (!back) break;
