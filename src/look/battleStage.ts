@@ -190,9 +190,9 @@ export class BattleStage {
     wound.glow.setPosition(x, y).setVisible(true);
   }
 
-  /** Готовит рисунки тех, кто скоро выйдет (`soon`); рисунки тех, кого нет ни там, ни в `keep`, убираются из памяти. */
-  prepare(soon: readonly BugId[], keep: readonly BugId[]): void {
-    dropBugs(this.scene, [...soon, ...keep]);
+  /** Готовит рисунки тех, кто скоро выйдет (`soon`); рисунки тех, кого нет ни там, ни в `keep`, ни на экране, убираются из памяти. `flashing` — видна ли ещё вспышка гибели с такой картинкой. */
+  prepare(soon: readonly BugId[], keep: readonly BugId[], flashing: (key: string) => boolean): void {
+    dropBugs(this.scene, [...soon, ...keep], flashing);
     this.cast = soon;
     this.warming = true;
   }

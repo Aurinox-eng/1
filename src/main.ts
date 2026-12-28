@@ -4,6 +4,7 @@ import { COLOR } from './atomParts';
 import { initCloud } from './cloud';
 import { CONFIG } from './config';
 import { ART_SHEET, QA_MODE, QA_NORENDER, TREE_MOCK } from './debug';
+import { dropPixelCopies, keepRunning } from './engine';
 import { t } from './i18n';
 import { getLang, setLang } from './lang';
 import { loadFonts } from './look/fonts';
@@ -69,6 +70,9 @@ async function boot(): Promise<void> {
     // Первая сцена в списке запускается сама: меню или, при адресе с `?level=N` (и в режиме проверки без `&menu`), сразу партия
     scene: ART_SHEET || TREE_MOCK ? [] : startInMenu() ? [MenuScene, LevelsScene, GameScene, UpgradesScene, AlmanacScene] : [GameScene, MenuScene, LevelsScene, UpgradesScene, AlmanacScene],
   });
+
+  keepRunning(game);
+  dropPixelCopies(game);
 
   // Холст плотнее на больших экранах: кадр не растягивается браузером
   game.events.once(Phaser.Core.Events.READY, () => sharpen(game));

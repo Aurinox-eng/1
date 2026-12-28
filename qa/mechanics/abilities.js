@@ -281,6 +281,8 @@
       t.disable(1e3);
       k.s.removeBacterium(bait);
       const b = k.dummy(k.s.puddles[0].x, Y, foe);
+      // Прыгун выходит со случайным временем до прыжка: за секунду замера он не должен выпрыгнуть из лужи
+      b.leapClock = 0;
       k.run(1);
       return k.lost(b);
     };
