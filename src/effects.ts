@@ -3,6 +3,7 @@ import { ART_DENSITY, artDensity, bakeArt, ringArt, squareBox } from './art';
 import { CONFIG } from './config';
 import type { BacteriumKind } from './objects/Bacterium';
 import { num } from './i18n';
+import { lettersOf, NumberText, type Letters } from './numberText';
 import { settings } from './settings';
 import { COLORS, FONT, TEXT_COLORS } from './theme';
 
@@ -23,6 +24,8 @@ import { COLORS, FONT, TEXT_COLORS } from './theme';
  * Надписи, вспышки, кольца и лучи двигаются вручную в обработчике кадра (как прежние анимации: в реальном времени, и на паузе тоже).
  */
 
+/** Цвет «+монеты» и самых крупных чисел урона. */
+const ACCENT = parseInt(TEXT_COLORS.accent.slice(1), 16);
 /** Кружок для частиц и вспышек (белый, цвет задаётся оттенком), радиус в пикселях мира. */
 const DOT_R = 16;
 const DISC_R = 32;
@@ -118,7 +121,7 @@ export interface FxFrame {
 }
 
 interface PopupAnim {
-  label: Phaser.GameObjects.Text;
+  label: NumberText;
   fromY: number;
   toY: number;
   ms: number;
@@ -127,8 +130,7 @@ interface PopupAnim {
 
 /** Число урона над бактерией: чья, сколько набрано, доля прочности, цвет, когда начато (мс с последнего удара) и на какой высоте стартует. */
 interface DamageAnim {
-  label: Phaser.GameObjects.Text;
-  key: string;
+  label: NumberText;
   target: number;
   value: number;
   share: number;
@@ -196,6 +198,9 @@ export class Effects {
   private readonly popupPool: PopupAnim[] = [];
   private readonly flashPool: FlashAnim[] = [];
   private readonly damagePool: DamageAnim[] = [];
+  /** Готовые буквы «+монеты» и чисел урона. */
+  private readonly popupLetters: Letters;
+  private readonly damageLetters: Letters;
   /** Запас колец, кругов и искр и запас лучей Шприца. */
   private readonly fxPool: FxAnim[] = [];
   private readonly beamPool: BeamAnim[] = [];
@@ -212,6 +217,8 @@ export class Effects {
     this.emitter = scene.add.particles(0, 0, art.dot.key, { emitting: false, speed: 0, lifespan: CONFIG.feedback.particleLifeMs, blendMode: art.glow ? 'ADD' : 'NORMAL' });
     this.emitter.addParticleProcessor(new BurstMotion(art.glow));
     layer.add(this.emitter);
+    this.popupLetters = lettersOf(scene, { family: art.font, size: 34, stroke: 6 });
+    this.damageLetters = lettersOf(scene, { family: art.digits, size: 30, stroke: 5 });
     scene.events.on(Phaser.Scenes.Events.UPDATE, this.tick, this);
     scene.events.once(Phaser.Scenes.Events.SHUTDOWN, () => scene.events.off(Phaser.Scenes.Events.UPDATE, this.tick, this));
   }
@@ -330,26 +337,13 @@ export class Effects {
   /** Всплывающая надпись «+монеты» над местом, где погибла бактерия. Надписи берутся из готового запаса; если все заняты — не показывается. */
   popup(x: number, y: number, text: string): void {
     this.popups++;
-    // свободная надпись с тем же текстом (не нужно перерисовывать буквы), иначе любая свободная, иначе новая — пока не достигнут предел
-    let a = this.popupPool.find((p) => !p.busy && p.label.text === text) ?? this.popupPool.find((p) => !p.busy);
+    let a = this.popupPool.find((p) => !p.busy);
     if (!a) {
       if (this.popupPool.length >= CONFIG.feedback.popupMax) return;
-      const label = this.scene.add
-        .text(0, 0, text, {
-          fontFamily: this.art.font,
-          fontSize: '34px',
-          fontStyle: 'bold',
-          color: TEXT_COLORS.accent,
-          stroke: TEXT_COLORS.stroke,
-          strokeThickness: 6,
-          resolution: 2,
-        })
-        .setOrigin(0.5);
-      this.layer.add(label);
-      a = { label, fromY: 0, toY: 0, ms: 0, busy: false };
+      a = { label: this.newNumber(this.popupLetters), fromY: 0, toY: 0, ms: 0, busy: false };
       this.popupPool.push(a);
     }
-    if (a.label.text !== text) a.label.setText(text);
+    a.label.show(text, ACCENT);
     a.busy = true;
     a.ms = 0;
     a.fromY = y - 20 - Math.random() * 26;
@@ -396,13 +390,7 @@ export class Effects {
     a.ms = 0;
     a.busy = true;
     const big = a.share >= damageNumSteps[damageNumSteps.length - 1] * 1.6;
-    const shown = a.value < 10 ? num(Math.round(a.value * 10) / 10) : String(Math.round(a.value));
-    const hex = big ? '#ffd84d' : '#' + color.toString(16).padStart(6, '0');
-    const key = `${shown}|${hex}`;
-    if (key !== a.key) {
-      a.key = key;
-      a.label.setText(shown).setColor(hex);
-    }
+    a.label.show(a.value < 10 ? num(Math.round(a.value * 10) / 10) : String(Math.round(a.value)), big ? ACCENT : color);
     let level = 0;
     while (level < damageNumSteps.length && a.share >= damageNumSteps[level]) level++;
     a.scale = damageNumSizes[Math.min(level, damageNumSizes.length - 1)];
@@ -435,25 +423,22 @@ export class Effects {
     a.ms = 0;
     a.busy = true;
     a.scale = damageNumSizes[1];
-    const hex = '#' + color.toString(16).padStart(6, '0');
-    const key = `${text}|${hex}`;
-    if (key !== a.key) {
-      a.key = key;
-      a.label.setText(text).setColor(hex);
-    }
-    a.label.setPosition(x, y).setScale(a.scale).setAlpha(1).setVisible(true);
+    a.label.show(text, color).setPosition(x, y).setScale(a.scale).setAlpha(1).setVisible(true);
     this.layer.bringToTop(a.label);
   }
 
-  /** Новая надпись для запаса чисел урона (уже в слое эффектов, скрыта до первого показа). */
+  /** Новая надпись для запаса чисел урона (скрыта до первого показа). */
   private newDamageLabel(target: number, y: number): DamageAnim {
-    const label = this.scene.add
-      .text(0, 0, '', { fontFamily: this.art.digits, fontSize: '30px', fontStyle: 'bold', color: '#ffffff', stroke: TEXT_COLORS.stroke, strokeThickness: 5, resolution: 2 })
-      .setOrigin(0.5);
-    this.layer.add(label);
-    const a: DamageAnim = { label, key: '', target, value: 0, share: 0, fromY: y, ms: 0, scale: 1, busy: false };
+    const a: DamageAnim = { label: this.newNumber(this.damageLetters), target, value: 0, share: 0, fromY: y, ms: 0, scale: 1, busy: false };
     this.damagePool.push(a);
     return a;
+  }
+
+  /** Пустая надпись из готовых букв в слое эффектов. */
+  private newNumber(letters: Letters): NumberText {
+    const label = this.scene.add.existing(new NumberText(this.scene, letters));
+    this.layer.add(label);
+    return label;
   }
 
   /** Облачко у дула пилотной башни при выстреле: два светлых кружка из общего запаса картинок (предел feedback.ringMax) разлетаются вперёд по стволу и гаснут за 120–140 мс. */
