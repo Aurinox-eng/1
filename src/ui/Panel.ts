@@ -8,7 +8,7 @@ import { towerPrice } from '../towerStats';
 import { COLORS, TEXT_COLORS, BIG_TEXT, SMALL_FONT, fitText, fs } from '../theme';
 import { fontOf, TITLE_FONT } from '../look/fonts';
 import { PanelLook, towerIcon, WAVE_EXTRA } from '../look/panelLook';
-import { cutPlate, drawPlate, GLASS } from './panelArt';
+import { cutPlate, drawPlate, GLASS, padlock } from './panelArt';
 import { fillRounded, strokeRounded } from './rounded';
 import { buttonImage, roundImage } from './skin';
 import { TowerCard, type CardGeometry, type CardModel } from './TowerCard';
@@ -754,12 +754,7 @@ export class Panel {
   /** Замок закрытой башни: корпус и дужка (рисуется кодом). */
   private lockIcon(x: number, y: number): Phaser.GameObjects.Graphics {
     const g = this.scene.add.graphics();
-    g.lineStyle(3, 0xc9d6f2, 1);
-    g.beginPath();
-    g.arc(x, y - 3, 6, Math.PI, 0, false);
-    g.strokePath();
-    g.fillStyle(0xc9d6f2, 1).fillRoundedRect(x - 9, y - 3, 18, 14, 3);
-    g.fillStyle(GLASS.shut, 1).fillCircle(x, y + 4, 2.4);
+    padlock(g, x, y, 1, 0xc9d6f2, GLASS.shut);
     return g;
   }
 

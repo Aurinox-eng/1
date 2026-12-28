@@ -268,10 +268,16 @@
     const two = grow(2, 0);
     s.selectedTower = two;
     const waits = two.pendingTier;
+    // карточки свойств встали под палец: первые полсекунды нажатий не ловят (часы страницы; игра идёт вдвое быстрее их)
+    const settle = () => k.run((c.ui.pickLockMs / 1000) * 2 + 0.1);
+    s.pickMutation(1);
+    const early = two.picks.length;
+    settle();
     s.pickMutation(1);
     const picked = [...two.picks];
+    settle();
     s.pickMutation(0);
-    k.all('второй уровень', { 'ждёт выбора, порог': [waits, 0], 'после выбора вариантов взято': [picked.length, 1], 'второй раз выбрать нельзя, вариантов': [two.picks.length, 1] });
+    k.all('второй уровень', { 'ждёт выбора, порог': [waits, 0], 'нажатие сразу после слияния, вариантов взято': [early, 0], 'после выбора вариантов взято': [picked.length, 1], 'второй раз выбрать нельзя, вариантов': [two.picks.length, 1] });
     k.same('взят тот вариант, что нажат', picked[0], c.mutations.pill[0][1].id);
     const steps = [];
     for (const level of [1, 2, 3, 4, 5, 8]) {

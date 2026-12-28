@@ -1,7 +1,7 @@
 import type Phaser from 'phaser';
 
 /** Вид камеры: приближение и точка мира в середине окна карты. */
-interface Shot {
+export interface Shot {
   zoom: number;
   cx: number;
   cy: number;
@@ -33,6 +33,16 @@ export class CameraRig {
     private readonly world: { w: number; h: number },
     private readonly limits: { min: number; max: number },
   ) {}
+
+  /** Вид сейчас. */
+  get shot(): Shot {
+    return { zoom: this.zoom, cx: this.cx, cy: this.cy };
+  }
+
+  /** Карта всё ещё в этом виде: с тех пор её никто не двигал и не приближал. */
+  isAt(shot: Shot): boolean {
+    return this.zoom === shot.zoom && this.cx === shot.cx && this.cy === shot.cy;
+  }
 
   set(zoom: number, cx: number, cy: number): void {
     this.zoom = Math.max(this.limits.min, Math.min(this.limits.max, zoom));

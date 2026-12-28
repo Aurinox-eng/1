@@ -6,7 +6,7 @@ import { bileTileImage } from '../objects/chapter10Art';
 import { bloodCurrentTileImage, rbcSchoolImage } from '../objects/chapter11Art';
 import { CH7_COLORS, villiImage } from '../objects/chapter7Art';
 import { CH8_COLORS } from '../objects/chapter8Art';
-import { CameraRig } from '../cameraRig';
+import { CameraRig, type Shot } from '../cameraRig';
 import { CONFIG, type BossId, type BossSpec, type Ward } from '../config';
 import { COPY_ENABLED, exposeDebug, QA_ENABLED, QA_ENTRANCE, QA_FLIGHT, QA_MODE, QA_NORENDER, QA_START_WAVE, STRESS, STRESS_FIZZ, STRESS_HIGH, TIME_SCALE, type QaEvent } from '../debug';
 import { labHandle, placeTowerQa, qaLog, qaSnapshot, setupStress, stressFrame } from '../qaTools';
@@ -14,7 +14,7 @@ import { Effects } from '../effects';
 import { COLOR } from '../atomParts';
 import { paintCrest } from '../levelsArt';
 import { setScreenInfo } from '../screens';
-import { attemptNumber, autoWaveOwned, awardDna, boughtSinceLast, dnaParts, coinsBonus, exposeMetaDebug, feverOwned, finishAttempt, HIDDEN_SCREEN, isLevelBeaten, isLevelOpen, livesBonus, markSeen, wasMet, metaDna, metaLevels, nextBigNode, recordResult, refundBonus, replaceAttempt, towersBoughtSinceLast, rewardMul, shieldCharges, starsForLoss, waveCoinsBonus, type DnaInput, type DnaParts } from '../meta';
+import { attemptNumber, autoWaveOwned, awardDna, boughtSinceLast, dnaParts, coinsBonus, exposeMetaDebug, feverOwned, finishAttempt, HIDDEN_SCREEN, isLevelBeaten, isLevelOpen, livesBonus, markSeen, wasMet, metaDna, metaLevels, nextBigNode, recordResult, refundBonus, replaceAttempt, towersBoughtSinceLast, rewardMul, shieldCharges, starsForLoss, totalAttempts, waveCoinsBonus, type DnaInput, type DnaParts } from '../meta';
 import { attemptLine, copyText, type AttemptRecord } from '../attempt';
 import { num, t, type TextKey } from '../i18n';
 import { ACID_TILES, aimAngle, BLOCKED_TILES, CARTILAGE_TILES, DARK_TILES, SEPTUM_TILES, BONE_TILES, tunnelExit, setValve, VALVE_CLOSED, VALVE_EDGES, FLOW_TILES, SCAR_TILES, CLOSED_EDGES, closePlugs, EDGES, ENTRANCE_EDGES, LEVEL, MAP_ID, openPlug, PATH_TILES, PLAQUES, PLUG_LOCKED, TOOTH_TILES, WORLD, cellKey, toothCut, useLevelMap, worldToCell } from '../level';
@@ -44,7 +44,7 @@ import { septumImage } from '../objects/chapter9Art';
 import { boneImage, tunnelMoundImage, tunnelMouthImage } from '../objects/chapter13Art';
 import { CH15_COLORS, gyrusImage } from '../objects/chapter15Art';
 import { CH14_COLORS, pulseRingImage, valveImage } from '../objects/chapter14Art';
-import { activeCondition, canSell, conditionFlush, conditionIncomeMul, conditionHealShare, conditionLifeDamage, conditionLives, conditionFreezeMul, conditionStartCoinsMul, conditionPauseMul, conditionRandomPause, conditionPoisonMul, conditionTowerDamageMul, conditionBarrierMul, conditionMigraine, setConditionWave, conditionRangeMul, conditionPuddleSecMul, conditionRewardMul, conditionSneeze, conditionSpawnGapMul, conditionStartCoins, conditionThrombusUntil, conditionTowerSpeedMul, conditionWaveMul, levelCondition, setActiveCondition, towerLimit } from '../conditions';
+import { activeCondition, canSell, conditionFlush, conditionIncomeMul, conditionHealShare, conditionLifeDamage, conditionLives, conditionFreezeMul, conditionStartCoinsMul, conditionPauseMul, conditionRandomPause, conditionPoisonMul, conditionTowerDamageMul, conditionBarrierMul, conditionMigraine, setConditionWave, conditionRangeMul, conditionPuddleSecMul, conditionRewardMul, conditionSneeze, conditionSpawnGapMul, conditionStartCoins, conditionText, conditionThrombusUntil, conditionTowerSpeedMul, conditionWaveMul, levelCondition, setActiveCondition, towerLimit } from '../conditions';
 import { conditionIconImage, toothImage } from '../objects/chapter2Art';
 import { Trap } from '../objects/Trap';
 import { Antibody } from '../objects/Antibody';
@@ -60,8 +60,8 @@ import { settings } from '../settings';
 import { sfx } from '../sound';
 import { chapterOfLevel, music } from '../music';
 import { wardBlocks } from '../ward';
-import { computeStats, copiesWork, MAX_TOWER_LEVEL, mergeCap, rankCap, mutationById, mutationOptions, towerPrice, type TowerStats } from '../towerStats';
-import { COLORS, TEXT_COLORS, fitText, fs } from '../theme';
+import { computeStats, MAX_TOWER_LEVEL, mergeCap, rankCap, mutationById, mutationOptions, towerPrice, workingCopies, type TowerStats } from '../towerStats';
+import { COLORS, TEXT_COLORS, evenWrap, fitText, fs } from '../theme';
 import { FPS_ENABLED, FpsMeter, frameReport, installFrameStats } from '../perf';
 import { CONDITION_ICON, Panel, TOP_H, VIEW } from '../ui/Panel';
 import { sceneCanvas } from '../ui/atomUi';
@@ -76,7 +76,7 @@ const WIN_JOKES: TextKey[] = ['winJoke1', 'winJoke2', 'winJoke3', 'winJoke4', 'w
 const { width: W, height: H } = CONFIG.screen;
 /**
  * Окно паузы и конца попытки, пикселей экрана: верхний край (над ним угловые кнопки конца попытки), радиус круга волн эмблемы и половина её картинки, ширина и низ окна,
- * высоты строк — заголовок, вторая строка, четыре строки ДНК — без звёзд и со звёздами.
+ * высоты строк — заголовок, вторая строка, четыре строки ДНК — без звёзд и со звёздами; пауза на уровне с особым условием: высоты строк (третья — условие) и насколько ниже кнопки и низ окна.
  */
 const WINDOW = {
   top: 106,
@@ -86,6 +86,8 @@ const WINDOW = {
   end: { w: 1040, bottom: 708 },
   lines: [226, 286, 338, 384, 420, 456],
   starLines: [274, 326, 367, 406, 439, 471],
+  pauseLines: [222, 268, 322],
+  pauseShift: 28,
 };
 /** Самое сильное отдаление камеры: карта помещается целиком и по ширине, и по высоте (≈ 0,499). */
 const ZOOM_MIN = Math.min(VIEW.w / WORLD.w, VIEW.h / WORLD.h);
@@ -402,6 +404,10 @@ export class GameScene extends Phaser.Scene {
   private resumeFrame = -1;
   /** Кнопки экрана конца не срабатывают раньше этого момента (реальные часы, мс) — чтобы не нажать случайно, продолжая тапать. Infinity — экран ещё не показан: отсчёт начнётся в `update`. */
   private restartAllowedAt = 0;
+  /** Карточки свойств не срабатывают раньше этого момента (реальные часы, мс): они появляются прямо под пальцем, а отменить выбор нельзя. */
+  private pickAllowedAt = 0;
+  /** Карта поднята над карточкой башни: вид до этого и вид после; null — не поднята. */
+  private lifted: { before: Shot; after: Shot } | null = null;
 
   private world!: Phaser.GameObjects.Container;
   private puddleLayer!: Phaser.GameObjects.Container;
@@ -631,6 +637,8 @@ export class GameScene extends Phaser.Scene {
     this.pausedByPlatform = false;
     this.resumeFrame = -1;
     this.restartAllowedAt = 0;
+    this.pickAllowedAt = 0;
+    this.lifted = null;
     this.overlay = null;
 
     this.input.mouse?.disableContextMenu();
@@ -3152,12 +3160,30 @@ export class GameScene extends Phaser.Scene {
     this.selectedTower = tower;
     tower.setSelected(true);
     sfx.select();
+    this.lockPicks();
     this.refreshCard();
     this.updateHint();
-    // Карточка лежит на карте внизу: если башня оказалась под ней или вплотную, камера сдвигается вверх, чтобы башня осталась на виду
-    const onScreen = this.rig.worldToScreen(tower.x, tower.y);
-    const limit = this.panel.cardTop() - 46;
-    if (onScreen.y > limit) this.rig.panBy(0, limit - onScreen.y);
+    // Карточка лежит на карте внизу: башня, которая оказалась под ней или вплотную, поднимается над ней вместе с картой
+    this.liftMap(this.rig.worldToScreen(tower.x, tower.y).y, this.panel.cardTop() - 46);
+  }
+
+  /** Карта поднимается так, чтобы точка экрана `y` оказалась не ниже черты `limit`. Вид до карточки запоминается: закроется она, и карта вернётся. */
+  private liftMap(y: number, limit: number): void {
+    if (y <= limit) return;
+    // карту уже поднимали и игрок её с тех пор не двигал: возвращаться всё равно к самому первому виду
+    const before = this.lifted && this.rig.isAt(this.lifted.after) ? this.lifted.before : this.rig.shot;
+    this.rig.panBy(0, limit - y);
+    this.lifted = { before, after: this.rig.shot };
+  }
+
+  /**
+   * Карточка закрыта: карта сразу встаёт так, как стояла до неё. Иначе следующая башня попадала не в ту клетку, на которую игрок смотрел.
+   * Если он сам сдвинул или приблизил карту, вид остаётся за ним.
+   */
+  private lowerMap(): void {
+    const lift = this.lifted;
+    this.lifted = null;
+    if (lift && this.rig.isAt(lift.after)) this.rig.set(lift.before.zoom, lift.before.cx, lift.before.cy);
   }
 
   /** Снять выбор башни на панели. */
@@ -3179,6 +3205,7 @@ export class GameScene extends Phaser.Scene {
     this.selectedTower?.setSelected(false);
     this.selectedTower = null;
     this.panel.hideCard();
+    this.lowerMap();
     this.updateHint();
   }
 
@@ -3210,11 +3237,8 @@ export class GameScene extends Phaser.Scene {
     sfx.select();
     this.refreshCard();
     this.updateHint();
-    // Полная карточка сменилась узкой полосой: башня и все кандидаты должны остаться выше неё (камера сдвигается вверх, если кто-то оказался под полосой)
-    const limit = this.panel.cardTop() - 40;
-    let lowest = -Infinity;
-    for (const tower of [this.selectedTower, ...candidates]) lowest = Math.max(lowest, this.rig.worldToScreen(tower.x, tower.y).y);
-    if (lowest > limit) this.rig.panBy(0, limit - lowest);
+    // Полная карточка сменилась узкой полосой: башня и все кандидаты должны остаться выше неё
+    this.liftMap(Math.max(...[this.selectedTower, ...candidates].map((tower) => this.rig.worldToScreen(tower.x, tower.y).y)), this.panel.cardTop() - 40);
   }
 
   private cancelMerge(update = true): void {
@@ -3269,15 +3293,22 @@ export class GameScene extends Phaser.Scene {
     this.effects.popup(tower.x, tower.y - 30, t('coinsPopup', { n: value }));
     this.effects.placed(tower.x, tower.y);
     this.removeTower(tower);
+    this.lowerMap();
     sfx.sell();
     this.panel.setCoins(this.coins);
     this.updateHint();
     for (const other of this.towers) other.setMergeCandidate(false);
   }
 
+  /** Карточки свойств только что появились: нажатие, начатое до них, ничего не выбирает. */
+  private lockPicks(): void {
+    this.pickAllowedAt = performance.now() + CONFIG.ui.pickLockMs;
+  }
+
   private pickMutation(index: number): void {
-    if (this.state !== 'playing' || !this.selectedTower) return;
+    if (this.state !== 'playing' || !this.selectedTower || performance.now() < this.pickAllowedAt) return;
     if (!this.selectedTower.pickMutation(index)) return;
+    this.lockPicks(); // за первым выбором на том же месте может сразу встать второй
     this.mutationsPicked++;
     this.effects.merged(this.selectedTower.x, this.selectedTower.y);
     sfx.mutation();
@@ -3292,12 +3323,12 @@ export class GameScene extends Phaser.Scene {
   }
 
   /**
-   * Вариант мутации на карточке выбора (решение владельца 20 октября 2026, сообщение 2, п. 3.1): что изменится — «было → станет» по `computeStats` (числа без ауры, паразита и «Лихорадки»),
+   * Вариант мутации на карточке выбора (решение владельца 20 октября 2026, сообщение 2, п. 3.1): что изменится — «было → станет» по `computeStats` (числа с рангом башни, без ауры, паразита и «Лихорадки»),
    * и потолок, в который числа упрутся после выбора (документ дизайна, п. 4.2). Ничего не меняется (копия с долей 0, второй «включатель») — «такая уже есть».
    */
   private mutationChange(tower: Tower, pickId: string): string {
-    const a = computeStats(tower.id, tower.level, tower.picks);
-    const b = computeStats(tower.id, tower.level, [...tower.picks, pickId]);
+    const a = computeStats(tower.id, tower.level, tower.picks, tower.rank);
+    const b = computeStats(tower.id, tower.level, [...tower.picks, pickId], tower.rank);
     const n = (x: number): string => num(Math.round(x * 10) / 10);
     const n2 = (x: number): string => num(Math.round(x * 100) / 100);
     const spiralMul = CONFIG.towerLevels[Math.min(Math.max(1, tower.level), MAX_TOWER_LEVEL) - 1].damageMul;
@@ -3425,9 +3456,10 @@ export class GameScene extends Phaser.Scene {
       maxLevel: MAX_TOWER_LEVEL,
       stats: this.cardStats(tower),
       pending: tier === null ? null : mutationOptions(tower.id, tier).map((m) => ({ ...label(m.id), change: this.mutationChange(tower, m.id) })),
-      picked: [...new Map(tower.picks.map((id) => [id, tower.picks.filter((p) => p === id).length] as const))].map(([id, n]) => {
+      picked: [...new Set(tower.picks)].map((id) => {
         const l = label(id);
-        return n > 1 && copiesWork(tower.id, tower.level, tower.picks, id) ? { ...l, name: `${l.name} ×${n}` } : l;
+        const n = workingCopies(tower.id, tower.level, tower.picks, id);
+        return n > 1 ? { ...l, name: `${l.name} ×${n}` } : l;
       }),
       beam: tower.isBeam,
       merge,
@@ -3749,17 +3781,20 @@ export class GameScene extends Phaser.Scene {
       this.state = 'paused';
       this.resumeAllowedAt = performance.now() + 250;
       this.ghost.setVisible(false);
-      this.showOverlay(t('paused'), `${t(`levelName${currentLevel()}` as TextKey)} · ${t('levelLabel', { n: currentLevel() })}`);
+      // Особое условие уровня — строкой под его названием: в бою от условия виден только значок, а кнопка «Следующий уровень» ведёт в бой мимо карточки уровня
+      const cond = activeCondition();
+      this.showOverlay(t('paused'), `${t(`levelName${currentLevel()}` as TextKey)} · ${t('levelLabel', { n: currentLevel() })}`, cond ? [{ row: 0, text: conditionText(cond) }] : []);
       // Меню паузы: «Продолжить» по центру, ниже два ряда по 76 px — «Альманах» и «Настройки» (на месте прежней кнопки «Звук»), затем «Заново» и «В меню»; тап по свободному месту экрана тоже продолжает игру
-      this.pauseResumeButton = this.addEndButton(W / 2, H / 2 + 20, 320, 76, t('resumeBtn'), 'go', () => {
+      const top = H / 2 + (cond ? WINDOW.pauseShift : 0);
+      this.pauseResumeButton = this.addEndButton(W / 2, top + 20, 320, 76, t('resumeBtn'), 'go', () => {
         if (performance.now() >= this.resumeAllowedAt) this.togglePause();
       });
-      this.pauseAlmanacButton = this.addEndButton(W / 2 - 180, H / 2 + 110, 320, 76, t('almanacBtn'), 'calm', () => this.openAlmanac());
-      this.pauseSettingsButton = this.addEndButton(W / 2 + 180, H / 2 + 110, 320, 76, t('settingsTitle'), 'calm', () => this.openSettings(), 30);
-      this.pauseRestartButton = this.addEndButton(W / 2 - 180, H / 2 + 200, 320, 76, t('restart'), 'calm', () => {
+      this.pauseAlmanacButton = this.addEndButton(W / 2 - 180, top + 110, 320, 76, t('almanacBtn'), 'calm', () => this.openAlmanac());
+      this.pauseSettingsButton = this.addEndButton(W / 2 + 180, top + 110, 320, 76, t('settingsTitle'), 'calm', () => this.openSettings(), 30);
+      this.pauseRestartButton = this.addEndButton(W / 2 - 180, top + 200, 320, 76, t('restart'), 'calm', () => {
         if (performance.now() >= this.resumeAllowedAt) this.scene.restart();
       });
-      this.pauseMenuButton = this.addEndButton(W / 2 + 180, H / 2 + 200, 320, 76, t('toMenu'), 'calm', () => this.leaveToMenu());
+      this.pauseMenuButton = this.addEndButton(W / 2 + 180, top + 200, 320, 76, t('toMenu'), 'calm', () => this.leaveToMenu());
     } else if (this.state === 'paused') {
       // Пробел на паузе продолжает игру и при открытом окне «Настройки»: окно закрывается вместе с паузой
       this.settingsWindow?.close(false);
@@ -3986,8 +4021,8 @@ export class GameScene extends Phaser.Scene {
     if (total > 0) sfx.dnaGain(won ? 650 : 700);
     music.duck(true);
     music.setBoss(false);
-    const jokes = won ? WIN_JOKES : LOSE_JOKES;
-    const joke = t(jokes[(currentLevel() + attemptNumber(currentLevel())) % jokes.length]);
+    // фразы проигрыша идут по кругу по всем попыткам игрока: два проигрыша подряд, даже на разных уровнях, фразу не повторяют
+    const joke = t(won ? WIN_JOKES[(currentLevel() + attemptNumber(currentLevel())) % WIN_JOKES.length] : LOSE_JOKES[totalAttempts() % LOSE_JOKES.length]);
     this.showOverlay(won ? t('victory') : t('gameOver'), t('killed', { n: this.kills, joke }), rows, won ? this.stars : null);
     this.addEndButtons(won);
   }
@@ -4011,24 +4046,25 @@ export class GameScene extends Phaser.Scene {
   }
 
   /**
-   * Кнопки экрана конца уровня: первый ряд «Заново» (перезапуск только ею: тап мимо кнопки уровень не перезапускает) и «Улучшения» (экран трат очков ДНК);
-   * второй ряд — «Следующий уровень» (только после победы и не на последнем уровне) и «В меню».
+   * Кнопки экрана конца уровня: красная — главный следующий шаг, рядом «Улучшения» (экран трат очков ДНК). После проигрыша главная «Заново» (перезапуск только ею: тап мимо кнопки уровень
+   * не перезапускает), после победы — «Следующий уровень», а «Заново» уходит во второй ряд, к «В меню». Следующего уровня нет — главная снова «Заново».
    */
   private addEndButtons(won: boolean): void {
     const w = 320;
     const h = 76;
     const y = H / 2 + 200;
     const y2 = y + h + 14;
+    const hasNext = won && currentLevel() < CONFIG.levels.count && isLevelOpen(currentLevel() + 1);
     // «Заново» и «В меню» — после полноэкранной рекламы, если она есть (раздел 2.4 плана этапа 9: только здесь, во время попытки — никогда)
-    const restart = this.addEndButton(W / 2 - 180, y, w, h, t('restart'), 'go', () => {
+    const restart = this.addEndButton(W / 2 - 180, hasNext ? y2 : y, w, h, t('restart'), hasNext ? 'calm' : 'go', () => {
       if (performance.now() >= this.restartAllowedAt) this.leaveAfterAd(() => this.scene.restart());
     });
     const upgrades = this.addEndButton(W / 2 + 180, y, w, h, t('upgradesBtn'), 'main', () => {
-      if (performance.now() >= this.restartAllowedAt) this.scene.start('Upgrades');
+      // откуда пришли, говорится всегда: без данных Phaser отдаёт прежние, и «Играть» вела на выбор уровня, если в древо хоть раз заходили из меню
+      if (performance.now() >= this.restartAllowedAt) this.scene.start('Upgrades', { from: 'game' });
     });
-    const hasNext = won && currentLevel() < CONFIG.levels.count && isLevelOpen(currentLevel() + 1);
     if (hasNext) {
-      this.nextButton = this.addEndButton(W / 2 - 180, y2, w, h, t('nextLevel'), 'go', () => {
+      this.nextButton = this.addEndButton(W / 2 - 180, y, w, h, t('nextLevel'), 'go', () => {
         if (performance.now() < this.restartAllowedAt) return;
         // прогресс мог измениться в другой вкладке: уровень закрыт — экран выбора уровней (находка аудита MASTER-0063)
         if (isLevelOpen(currentLevel() + 1)) this.scene.start('Game', { level: currentLevel() + 1 });
@@ -4118,7 +4154,9 @@ export class GameScene extends Phaser.Scene {
    */
   private showOverlay(title: string, line2: string, extra: { row: number; text: string }[] = [], stars: number | null = null): void {
     const paused = this.state === 'paused';
-    const { w, bottom: edge } = paused ? WINDOW.pause : WINDOW.end;
+    const withCondition = paused && extra.length > 0;
+    const { w, bottom: low } = paused ? WINDOW.pause : WINDOW.end;
+    const edge = low + (withCondition ? WINDOW.pauseShift : 0);
     const waves = this.waveTotal();
     const cleared = this.state === 'won' ? waves : Math.max(0, this.waveIdx - 1);
     const size = WINDOW.crest * 2;
@@ -4130,7 +4168,7 @@ export class GameScene extends Phaser.Scene {
     c.translate(WINDOW.crest, WINDOW.crest);
     paintCrest(c, WINDOW.seal, { organ: organOf(currentLevel()), closed: false, waves, cleared }, stars);
     crest.refresh();
-    const [titleY, line2Y, ...rowY] = stars === null ? WINDOW.lines : WINDOW.starLines;
+    const [titleY, line2Y, ...rowY] = withCondition ? WINDOW.pauseLines : stars === null ? WINDOW.lines : WINDOW.starLines;
     const head = this.add.text(W / 2, titleY, title, this.textStyle(58, COLOR.gold)).setOrigin(0.5);
     if (this.stage) head.setFontFamily(TITLE_FONT).setFontSize(46);
     const line2Text = this.add.text(W / 2, line2Y, line2, this.textStyle(paused ? 26 : 30, paused ? TEXT_COLORS.soft : TEXT_COLORS.main)).setOrigin(0.5);
@@ -4143,16 +4181,19 @@ export class GameScene extends Phaser.Scene {
       head,
       line2Text,
     ];
-    const rows = [
-      { size: 30, color: COLOR.gold },
-      { size: 24, color: TEXT_COLORS.main },
-      { size: 24, color: TEXT_COLORS.main },
-      { size: fs(20, 22), color: TEXT_COLORS.soft },
-    ];
+    const rows = paused
+      ? [{ size: 22, color: TEXT_COLORS.main }]
+      : [
+          { size: 30, color: COLOR.gold },
+          { size: 24, color: TEXT_COLORS.main },
+          { size: 24, color: TEXT_COLORS.main },
+          { size: fs(20, 22), color: TEXT_COLORS.soft },
+        ];
     for (const { row, text } of extra) {
       const r = rows[row];
       const line = this.add.text(W / 2, rowY[row], text, this.textStyle(r.size, r.color)).setOrigin(0.5);
-      fitText(line, w - 70); // длинная строка (названия бактерий и башен) сжимается, но не мельче 21 px, дальше переносится — не выходит за окно
+      if (paused) evenWrap(line.setAlign('center'), w - 90);
+      else fitText(line, w - 70); // длинная строка (названия бактерий и башен) сжимается, но не мельче 21 px, дальше переносится — не выходит за окно
       items.push(line);
     }
     let bottom = 0;

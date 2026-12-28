@@ -1642,7 +1642,8 @@ async function playGame(browser, baseUrl, run, metaLevels = null, salt = '', lev
   let levelGrowth = null;
   const realStart = Date.now();
   try {
-    await page.goto(`${baseUrl}?qa&speed=${SPEED}${args.canvas ? '&canvas' : ''}${args.norender ? '&norender' : ''}${CFG_STRING ? `&cfg=${CFG_STRING}` : ''}&level=${level}&levelwaves${metaLevels ? `&meta=${Object.entries(metaLevels).map(([id, n]) => `${id}:${n}`).join(',')}` : ''}${extraQuery}`, { waitUntil: 'load' });
+    // `ui.pickLockMs:0` — выбор свойства без задержки: она от случайных нажатий пальцем, по часам страницы, и на ускоренной партии сдвинула бы игру бота против прежних замеров
+    await page.goto(`${baseUrl}?qa&speed=${SPEED}${args.canvas ? '&canvas' : ''}${args.norender ? '&norender' : ''}&cfg=${[CFG_STRING, 'ui.pickLockMs:0'].filter(Boolean).join(',')}&level=${level}&levelwaves${metaLevels ? `&meta=${Object.entries(metaLevels).map(([id, n]) => `${id}:${n}`).join(',')}` : ''}${extraQuery}`, { waitUntil: 'load' });
     // В начале уровня игра сама встаёт на паузу и показывает плашки (башни уровня и бактерии 1-й волны): state 'info'. Бот закрывает их тапом (раньше 0,4 с после показа плашка тап не принимает)
     let s = await pollUntil(page, (x) => x && (x.state === 'playing' || x.state === 'info'), 20000, 100);
     checkConsole();
