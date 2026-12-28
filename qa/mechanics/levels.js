@@ -270,6 +270,7 @@
       k.h.setCondition(null);
       k.mute('deny');
       const { s } = k;
+      s.unfinishedWaves = c.obstacles.plugWaves; // раньше капсула молчит: «Капсула из пробки платит…» в fixes.js
       const all = [...s[list]];
       all.forEach((item, i) => {
         const cells = item.keys.map((id) => id.split(',').map(Number));

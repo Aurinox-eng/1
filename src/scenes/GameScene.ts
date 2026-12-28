@@ -353,8 +353,8 @@ export class GameScene extends Phaser.Scene {
   private adLeaving = false;
   /** Награда за рекламу, с которой началась попытка, уже потрачена (`spendAdStart`). */
   private adCoinsSpent = false;
-  /** Номер партии этой страницы: ответ рекламы, запрошенной на экране конца прошлой партии, новую не трогает. */
-  private runId = 0;
+  /** Метка партии, у каждой своя: ответ рекламы, запрошенной на экране конца прошлой партии, новую не трогает. */
+  private run = {};
   /** Сколько пройденных волн записано в запись прерванной попытки (src/unfinished.ts). */
   private unfinishedWaves = 0;
 
@@ -481,7 +481,7 @@ export class GameScene extends Phaser.Scene {
     this.rewardButton = null;
     this.adReward = 'idle';
     this.adLeaving = false;
-    this.runId++;
+    this.run = {};
     // запись прерванной попытки (раздел 2.2 плана этапа 9): новая попытка этой вкладки
     beginUnfinished();
     this.unfinishedWaves = 0;
@@ -4188,9 +4188,9 @@ export class GameScene extends Phaser.Scene {
     this.adLeaving = true;
     if (QA_MODE) qaLog(this, 'adFullscreen', {});
     // пока ждали рекламу, игрок мог уйти в «Улучшения» и даже начать новую партию: тогда прежний переход отменён
-    const run = this.runId;
+    const { run } = this;
     void showFullscreenAd().then(() => {
-      if (run === this.runId) leaveOnce(this, go);
+      if (run === this.run) leaveOnce(this, go);
     });
   }
 

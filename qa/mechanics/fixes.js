@@ -269,14 +269,31 @@
       k.clear();
       const boss = k.spawn(null, { boss: 'rodLeader', x: 960, hp: 1e7, speed: 0, ward: null });
       const rod = k.dummy(1060, 700, { kind: 'rod' });
-      boss.hold(k.c.bossRules.stopMaxSec);
-      k.until(() => boss.holdLeft <= 0, 10);
+      const { stopMaxSec } = k.c.bossRules;
+      boss.hold(stopMaxSec);
+      k.until(() => boss.holdLeft <= 0, stopMaxSec + 1);
       k.tower(id, 1000, 700);
       let first = null;
       k.until(() => (first = boss.trapped || boss.holdLeft > 0 ? 'босс' : rod.trapped || rod.holdLeft > 0 ? 'бактерия' : null), 1.5);
       return first;
     };
     for (const id of ['patch', 'serum']) k.same(`${k.name('tower', id)} остановил`, caught(id), 'бактерия');
+  });
+
+  test(section, 'Пластырю рядом с Холодом запаса босса хватает', (k) => {
+    k.start({ level: 1 });
+    /** За сколько секунд босс проходит мимо Холода II и Пластыря II; endless — без предела. */
+    const walk = (endless) => {
+      k.clear();
+      const b = k.spawn(null, { boss: 'mind', x: 1400, hp: 1e9, speed: 20, ward: null });
+      k.tower('frost', 1050, 700, { level: 2, picks: ['frostDeep'] });
+      k.tower('patch', 950, 700, { level: 2, picks: ['patchSticky'] });
+      return k.until(() => {
+        if (endless) b.stopLeft = Infinity;
+        return b.x < 700;
+      }, 300);
+    };
+    k.same('босс прошёл мимо них, с', walk(false), walk(true), 0.03);
   });
 
   test(section, 'Пять Пластырей или Сывороток не держат финального босса без конца', (k) => {
