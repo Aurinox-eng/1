@@ -12199,6 +12199,11 @@ async function runLevelsLock(browser, baseUrl) {
   check(`${p} выбран самый дальний открытый уровень 3`, u.card.level === 3, JSON.stringify(u.card));
   check(`${p} на узлах звёзды уровней 1–3: 1, 3, 0`, u.levels[0].stars === 1 && u.levels[1].stars === 3 && u.levels[2].stars === 0, u.levels.slice(0, 3).map((c) => c.stars).join());
   await shot(app.page, 'levels-stars');
+  {
+    const rule = i18nText('levelStars3', 0, { n: 2 });
+    const has = await app.page.evaluate((line) => [1, 2, 3].map((n) => window.__pvbLevels.show(n).texts.includes(line)), rule);
+    check(`${p} «${rule}» есть на уровне 1 (звезда одна), нет на уровне 2 (звёзд три) и на непройденном уровне 3`, has.join() === 'true,false,false', has.join());
+  }
   // Карточки всех уровней с условиями (`&levelwaves`; сообщение владельца N от 22 декабря 2026, п. 7), RU и EN: строки не заходят за нижний край и не шире карточки.
   // «Лучшая волна» есть только у открытого уровня без звёзд, а он открыт, когда пройден предыдущий, поэтому проходов три: все со звёздами, без звёзд чётные, без звёзд нечётные.
   {
@@ -12224,12 +12229,14 @@ async function runLevelsLock(browser, baseUrl) {
         check(`${q} карточек ${cards.length} из ${LEVEL_COUNT}, открыто ${open.length}, с «Лучшей волной» ${withBest.length}; строка условия есть на каждой открытой карточке с уровня 3`,
           cards.length === LEVEL_COUNT && open.length === wantOpen && withBest.length === wantBest && noCond.length === 0, `ждали открытых ${wantOpen}, «Лучшая волна» ${wantBest}; без условия: ${noCond.join(', ')}`);
         check(`${q} строки помещаются в карточку на каждом уровне`, tight.length === 0, tight.join('; '));
-        // правило трёх звёзд — на пройденных уровнях, где звёзд меньше трёх; у самых длинных условий ему нет места, на остальных карточках оно есть
+        // правило трёх звёзд — на открытых пройденных уровнях, где звёзд меньше трёх; у самых длинных условий ему нет места, на остальных карточках оно есть.
+        // Пройденный уровень после непройденного закрыт (в настоящей игре так не бывает), поэтому у чётных и нечётных таких карточек одна и ни одной
         const rule = i18nText('levelStars3', lang === 'ru' ? 0 : 1, { n: 2 });
-        const told = cards.filter((c) => c.texts.includes(rule));
-        const beatenCount = tag === 'all' ? LEVEL_COUNT : LEVEL_COUNT / 2;
-        const early = told.some((c) => c.level === (tag === 'best-odd' ? 2 : 1));
-        check(`${q} «${rule}» стоит только на пройденных уровнях: ${told.length} карточек из ${beatenCount}, на первой есть`, early && told.length >= beatenCount * 0.8 && told.length <= beatenCount && told.every((c) => c.open && !c.texts.includes(bestText)), told.map((c) => c.level).join());
+        const starsOf = stars.split(',').map(Number);
+        const may = cards.filter((c) => c.open && starsOf[c.level - 1] > 0).map((c) => c.level);
+        const told = cards.filter((c) => c.texts.includes(rule)).map((c) => c.level);
+        check(`${q} «${rule}» стоит только на открытых пройденных уровнях: карточек ${told.length} из ${may.length}`,
+          told.every((n) => may.includes(n)) && told.length >= may.length * 0.8 && told[0] === may[0], `строка на уровнях ${told.join()}; могла быть на ${may.join()}`);
         // дробные числа: по-английски с точкой («×1.5»), по-русски с запятой (сообщение владельца N от 22 декабря 2026, 20:53 UTC, п. 1)
         if (tag !== 'all') {
           const [good, bad] = lang === 'ru' ? [/\d,\d/, /\d\.\d/] : [/\d\.\d/, /\d,\d/];
