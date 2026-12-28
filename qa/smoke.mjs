@@ -7340,7 +7340,7 @@ async function typesCh2Obstacles(browser, baseUrl) {
  * (А) Плевун плюёт слизью в башню рядом: плевки летят, башня под слизью видит ближе в spit.rangeMul раз, через spit.sec после последнего плевка слизь сходит;
  * (Б) Живучий: пока его не бьют дольше calmSec, лечится на calmRegenShare прочности в секунду — заметно быстрее, чем сразу после удара;
  * (В) карта «Ухо» (уровень 5): на хрящ и на клетки за пробкой башню не поставить; Таблетка рядом с пробкой без бактерий разбивает её за obstacles.plugHits ударов — ветка открыта (закрытых рёбер
- * на одно меньше), клетки за пробкой открыты, капсула дала obstacles.plugDna ДНК; (Г) «Заложенность» — радиус башни ×conditions.congestion.rangeMul (сравнение с той же картой без условия);
+ * на одно меньше), клетки за пробкой открыты, капсула дала obstacles.plugDna ДНК (порог волн снят, его проверяет раздел механик «исправленные ошибки»); (Г) «Заложенность» — радиус башни ×conditions.congestion.rangeMul (сравнение с той же картой без условия);
  * (Д) «Запас» — 13-я башня не ставится, строка «Не больше 12 башен».
  */
 async function typesCh3(browser, baseUrl) {
@@ -7405,7 +7405,7 @@ async function typesCh3(browser, baseUrl) {
   // ---- В. карта «Ухо»: хрящ и пробка
   const plugHits = readConfigNumber('obstacles', 'plugHits');
   const plugDna = readConfigNumber('obstacles', 'plugDna');
-  const gC = await openGame(context, baseUrl, `${p} пробка`, { query: '&levelwaves&ready=6&level=5&towers=all', speed: 4, cfg: ['waves.firstDelaySec:900', 'economy.startCoins:0', 'towers.pill.cooldownMs:50', 'lives.start:5000'].join(',') });
+  const gC = await openGame(context, baseUrl, `${p} пробка`, { query: '&levelwaves&ready=6&level=5&towers=all', speed: 4, cfg: ['waves.firstDelaySec:900', 'economy.startCoins:0', 'towers.pill.cooldownMs:50', 'lives.start:5000', 'obstacles.plugWaves:0'].join(',') });
   const sC0 = await gC.state();
   const cartBlock = await gC.page.evaluate((k) => window.__pvb.placeTower('pill', ...k.split(',').map(Number), 1), sC0.cartilage[0]);
   check(`${p} карта «Ухо» уровня 5: хряща ${sC0.cartilage.length} клеток, пробок ${sC0.plugs.length} (капсула в первой: ${sC0.plugs[0]?.capsule}), закрытых рёбер ${sC0.closedEdges.length}; на хрящ (${cartBlock}) башня не ставится, закрытых пробками клеток ${sC0.plugTiles.length} (ждали 0: рядом с обеими ветками есть открытая дорожка); условие ${sC0.condition}`, sC0.mapId === 'ear5' && sC0.cartilage.length > 0 && sC0.plugs.length === 2 && sC0.plugs[0].capsule === true && sC0.closedEdges.length === 2 && cartBlock === false && sC0.plugTiles.length === 0 && sC0.condition === 'congestion');

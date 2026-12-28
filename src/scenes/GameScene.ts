@@ -300,6 +300,8 @@ export class GameScene extends Phaser.Scene {
   private plugs: Plug[] = [];
   private plugTiles = new Set<string>();
   /** (читает снимок режима проверки, qaTools) */ capsuleDna = 0;
+  /** Где лежали капсулы пробок, разбитых раньше срока (`obstacles.plugWaves`): их ДНК придёт, когда столько волн пройдено. */
+  private earlyCapsules: { x: number; y: number }[] = [];
   private plugsBroken = 0;
   /** Комки слизи в полёте (плевки Плевуна, Мортиры, Отита) и счётчики плевков и попаданий для проверок. */
   private spits: { img: Phaser.GameObjects.Image; tower: Tower; x: number; y: number }[] = [];
@@ -594,6 +596,7 @@ export class GameScene extends Phaser.Scene {
     this.plugs = [];
     this.plugTiles = new Set();
     this.capsuleDna = 0;
+    this.earlyCapsules = [];
     this.plugsBroken = 0;
     this.spits = [];
     this.spitsMade = 0;
@@ -1441,7 +1444,7 @@ export class GameScene extends Phaser.Scene {
       this.effects.frost(tower.x, tower.y, st.range);
     } else if (st.targeting === 'trap') {
       // Пластырь: ловушка на дорожке под этой бактерией (первой из подходящих; с мутацией «Две ловушки» — и под следующей)
-      if (target.trapped || CONFIG.types[target.kind].trapImmune > 0) return false;
+      if (target.trapped || CONFIG.types[target.kind].trapImmune > 0 || !target.canStop(st.trapSec)) return false;
       target.trap(st.trapSec, st.trapDps * conditionBarrierMul()); // «Барьер» (уровень 29): слабее и ловушка
       this.traps.push(new Trap(this, this.puddleLayer, target.x, target.y, pointAt(target.edge, target.s).angle, target));
       this.trapsMade++;
@@ -1754,6 +1757,7 @@ export class GameScene extends Phaser.Scene {
         if (other === boss || other.hp <= 0) continue;
         if (other.boss && (!plan.miniBosses || other.lifeDamage < 0)) continue;
         if (Math.hypot(other.x - boss.x, other.y - boss.y) > boss.radius + other.radius) continue;
+        if (!boss.engulfPlan) break; // вырос до предела на прошлой бактерии
         boss.engulf(other);
         this.engulfsMade++;
         this.effects.flash(other.x, other.y, other.radius, bugGlow(this, 'merger') ?? CH7_COLORS.lumpRing);
@@ -2059,10 +2063,11 @@ export class GameScene extends Phaser.Scene {
     if (this.antibodies.length === 0) return;
     const reach = CONFIG.antibody.radiusPx;
     const small = CONFIG.antibody.smallKinds;
+    const holdSec = (ab: Antibody, b: Bacterium): number => ab.holdSec * (b.boss ? CONFIG.antibody.bossHoldMul : 1);
     this.antibodies = this.antibodies.filter((ab) => {
       let alive = ab.update(dt) && (ab.antitoxin || !this.clouds.some((cloud) => cloud.covers(ab.x, ab.y)));
       if (alive) {
-        const hit = this.bacteria.find((b) => b.hp > 0 && !b.hidden && b.holdLeft <= 0 && Math.hypot(b.x - ab.x, b.y - ab.y) <= reach + b.radius);
+        const hit = this.bacteria.find((b) => b.hp > 0 && !b.hidden && b.holdLeft <= 0 && Math.hypot(b.x - ab.x, b.y - ab.y) <= reach + b.radius && b.canStop(holdSec(ab, b)));
         if (hit) {
           alive = false;
           if (!hit.boss && small.includes(hit.kind)) {
@@ -2078,7 +2083,7 @@ export class GameScene extends Phaser.Scene {
             }
           } else {
             this.antibodyHolds++;
-            hit.hold(ab.holdSec * (hit.boss ? CONFIG.antibody.bossHoldMul : 1), ab.holdDamageMul);
+            hit.hold(holdSec(ab, hit), ab.holdDamageMul);
             this.effects.flash(hit.x, hit.y, hit.radius * 0.8, COLORS.serum);
           }
         }
@@ -2415,8 +2420,8 @@ export class GameScene extends Phaser.Scene {
       openPlug(plaque.index);
       for (const key of plaque.keys) this.plugTiles.delete(key);
       if (plaque.capsule) {
-        this.capsuleDna += CONFIG.obstacles.plugDna;
-        this.effects.popup(plaque.x, plaque.y - 20, t('dnaPopup', { n: CONFIG.obstacles.plugDna }));
+        this.earlyCapsules.push({ x: plaque.x, y: plaque.y });
+        this.openCapsules(this.unfinishedWaves);
       }
       sfx.plugBreak();
       if (QA_MODE) qaLog(this, 'plugBroken', { index: plaque.index, capsule: plaque.capsule });
@@ -2434,6 +2439,17 @@ export class GameScene extends Phaser.Scene {
       this.effects.popup(plaque.x, plaque.y - 20, t('coinsPopup', { n: prize }));
       if (QA_MODE) qaLog(this, 'stone', { x: plaque.x, y: plaque.y, prize, coins: this.coins });
     }
+  }
+
+  /** ДНК капсул из пробок — к очкам партии и надписью на месте пробки, когда пройдено `obstacles.plugWaves` волн: иначе её набирали бы короткими попытками. */
+  private openCapsules(cleared: number): void {
+    const { plugDna, plugWaves } = CONFIG.obstacles;
+    if (cleared < plugWaves) return;
+    for (const { x, y } of this.earlyCapsules) {
+      this.capsuleDna += plugDna;
+      this.effects.popup(x, y - 20, t('dnaPopup', { n: plugDna }));
+    }
+    this.earlyCapsules = [];
   }
 
   /**
@@ -3756,6 +3772,7 @@ export class GameScene extends Phaser.Scene {
     const cleared = Math.max(0, this.phase === 'pause' && this.bacteria.length === 0 ? this.waveIdx : this.waveIdx - 1);
     if (cleared > this.unfinishedWaves) {
       this.unfinishedWaves = cleared;
+      this.openCapsules(cleared);
       writeUnfinished(currentLevel(), cleared, this.attemptRecord(false, false, cleared));
       if (QA_MODE) qaLog(this, 'unfinished', { waves: cleared });
     } else keepUnfinishedAlive();

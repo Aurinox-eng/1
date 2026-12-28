@@ -541,8 +541,22 @@ export class Bacterium {
     return this.freezeLeft;
   }
 
-  /** Ловушка: бактерия приклеена на `seconds` секунд и теряет `dps` HP в секунду (броню не учитывает). Не действует на тех, кто не липнет (`trapImmune`). */
+  /** Сколько секунд босса ещё можно продержать на месте: пока он идёт, запас растёт (`bossRules.stopPerWalk`), пока стоит, и замороженный тоже, — тратится. */
+  private stopLeft: number = CONFIG.bossRules.stopMaxSec;
+
+  /** Можно ли сейчас остановить бактерию на `seconds` секунд: босса, которого только что держали, — нет, он сначала идёт. Пластырь ждёт или клеит другую, антитело летит дальше. */
+  canStop(seconds: number): boolean {
+    return !this.boss || this.stopLeft >= Math.min(seconds, CONFIG.bossRules.stopMaxSec);
+  }
+
+  /** Сколько из `seconds` секунд простоит эта бактерия (ловушка Пластыря, антитело Сыворотки, оглушение Спрея, стоянка у Сорбента): обычная — все, босс — не больше своего запаса. */
+  private stopFor(seconds: number): number {
+    return this.boss ? Math.min(seconds, this.stopLeft) : seconds;
+  }
+
+  /** Ловушка: бактерия приклеена на `seconds` секунд (босс — не дольше запаса, `stopFor`) и теряет `dps` HP в секунду (броню не учитывает). Не действует на тех, кто не липнет (`trapImmune`). */
   trap(seconds: number, dps: number): void {
+    seconds = this.stopFor(seconds);
     if (seconds <= 0 || this.hp <= 0 || this.tunnel || CONFIG.types[this.kind].trapImmune > 0) return;
     this.trapLeft = Math.max(this.trapLeft, seconds);
     this.trapDps = Math.max(this.trapDps, dps);
@@ -591,6 +605,8 @@ export class Bacterium {
   /** Сливающаяся (глава 7): сколько Сливающихся в этой (1 — одна); сколько бактерий вобрал босс (Ком, Слиток). */
   merges = 1;
   engulfed = 0;
+  /** Сколько прочности босс вобрал. */
+  private swallowed = 0;
   /** Сливающаяся догоняет другую впереди (`mergerRules.seekMul`; 1 — нет): сцена выставляет каждый кадр. */
   mergeSeek = 1;
 
@@ -653,12 +669,18 @@ export class Bacterium {
   get engulfPlan(): { miniBosses: boolean } | null {
     if (!this.boss || this.hp <= 0) return null;
     const on = this.phase()?.engulf ?? this.boss.engulf ?? false;
-    return on ? { miniBosses: this.boss.engulfMiniBosses ?? false } : null;
+    return on && this.engulfRoom > 0 ? { miniBosses: this.boss.engulfMiniBosses ?? false } : null;
+  }
+
+  /** Сколько прочности босс ещё может вобрать, HP: до `engulfMaxMul` начальных (у строки босса нет предела — без него). */
+  private get engulfRoom(): number {
+    return (this.maxHp - this.swallowed) * ((this.boss?.engulfMaxMul ?? Infinity) - 1) - this.swallowed;
   }
 
   /** Вобрать бактерию (глава 7): её оставшаяся прочность прибавляется к прочности босса (и к полной тоже). Другую сцена убирает с поля без награды. */
   engulf(other: Bacterium): void {
-    const add = Math.max(0, other.hp);
+    const add = Math.min(this.engulfRoom, Math.max(0, other.hp));
+    this.swallowed += add;
     this.maxHp += add;
     this.hp += add;
     this.engulfed++;
@@ -694,6 +716,7 @@ export class Bacterium {
 
   /** Удержание: бактерия стоит на месте `seconds` секунд (антитело Сыворотки, оглушение Спрея); `damageMul` — во сколько раз сильнее удары по ней, пока стоит. */
   hold(seconds: number, damageMul = 1, by: TowerKey = 'serum'): void {
+    seconds = this.stopFor(seconds);
     if (seconds <= 0 || this.hp <= 0) return;
     this.holdLeft = Math.max(this.holdLeft, seconds);
     this.holdMul = Math.max(this.holdMul, damageMul);
@@ -1004,6 +1027,10 @@ export class Bacterium {
     if (this.freezeLeft <= 0 && this.sinceThaw < Infinity) this.sinceThaw += dt;
     // Заморожена или приклеена: стоит на месте, часы рывков и прыжков не идут
     const held = this.freezeLeft > 0 || this.trapLeft > 0 || this.holdLeft > 0;
+    if (this.boss) {
+      const { stopPerWalk, stopMaxSec } = CONFIG.bossRules;
+      this.stopLeft = held ? Math.max(0, this.stopLeft - dt) : Math.min(stopMaxSec, this.stopLeft + dt * stopPerWalk);
+    }
     if (this.markLeft > 0) {
       this.markLeft -= dt;
       if (this.markLeft <= 0) {
