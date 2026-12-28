@@ -13,9 +13,10 @@ import { MenuStage, SUN } from '../look/menuStage';
 import { attemptLog, dnaAtCap, hasProgress, metaDna, resetProgress } from '../meta';
 import { music } from '../music';
 import { setCurrentLevel } from '../progress';
-import { addButton, setScreenInfo, textStyle, type Rect } from '../screens';
+import { addButton, leaveOnce, rebuildOnSave, setScreenInfo, textStyle, type Rect } from '../screens';
 import { sfx } from '../sound';
 import { MIN_FONT, TEXT_COLORS } from '../theme';
+import { dropUnfinished } from '../unfinished';
 import { SettingsWindow } from '../ui/SettingsWindow';
 import { panelImage, SHADE } from '../ui/skin';
 
@@ -55,9 +56,9 @@ export class MenuScene extends Phaser.Scene {
     // на пределе счёта ДНК — серый, без текста (сообщение 2 от 28 октября 2026, п. 3)
     const balance = this.add.text(SUN.x, DNA_Y, t('dnaBalance', { n: metaDna() }), { fontFamily: UI_FONT, fontSize: '24px', fontStyle: '700', color: dnaAtCap() ? TEXT_COLORS.dim : '#ffd58a', resolution: 2 }).setOrigin(0.5);
     balance.setShadow(0, 1, '#02040c', 6, false, true);
-    const play = this.addPill(PLAY, 'btn-play', t('menuPlay'), 36, () => this.scene.start('Levels'));
-    const upgrades = this.addPill({ ...SECTION, x: SUN.x - SECTION.x }, 'btn-small', t('upgradesBtn'), 21, () => this.scene.start('Upgrades', { from: 'menu' }));
-    const almanac = this.addPill({ ...SECTION, x: SUN.x + SECTION.x }, 'btn-small', t('almanacBtn'), 21, () => this.scene.start('Almanac', { from: 'menu' }));
+    const play = this.addPill(PLAY, 'btn-play', t('menuPlay'), 36, () => leaveOnce(this, () => this.scene.start('Levels')));
+    const upgrades = this.addPill({ ...SECTION, x: SUN.x - SECTION.x }, 'btn-small', t('upgradesBtn'), 21, () => leaveOnce(this, () => this.scene.start('Upgrades', { from: 'menu' })));
+    const almanac = this.addPill({ ...SECTION, x: SUN.x + SECTION.x }, 'btn-small', t('almanacBtn'), 21, () => leaveOnce(this, () => this.scene.start('Almanac', { from: 'menu' })));
     // «Настройки» (этап 8: громкость, режим без вспышек, клавиши): окно поверх меню
     let settingsWin: SettingsWindow | null = null;
     const settingsBtn = this.addLink('right', t('settingsTitle'), () => {
@@ -82,6 +83,8 @@ export class MenuScene extends Phaser.Scene {
       const status = this.add.text(FOOT_X, FOOT_Y - 74, '', { ...textStyle(MIN_FONT, TEXT_COLORS.soft, false), fontFamily: UI_FONT }).setOrigin(0, 0.5);
       copyAll = link;
     }
+
+    rebuildOnSave(this);
 
     // Знак авторского права внизу по центру
     const copyright = this.add.text(W / 2, FOOT_Y, t('copyright'), { fontFamily: UI_FONT, fontSize: `${MIN_FONT}px`, fontStyle: '600', color: '#8b97b8', resolution: 2 }).setOrigin(0.5);
@@ -168,6 +171,7 @@ export class MenuScene extends Phaser.Scene {
       tone: 'stop',
       onTap: () => {
         resetProgress();
+        dropUnfinished();
         setCurrentLevel(1);
         close();
       },

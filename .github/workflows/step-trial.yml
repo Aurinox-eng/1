@@ -6,7 +6,7 @@ run-name: Проба пошагового режима · ${{ github.sha }}
 
 on:
   push:
-    branches: ['claude/project-thread-37nztz']
+    branches: ['claude/project-thread-pn0o7x']
     paths: ['docs/step-trial.json']
 
 permissions:

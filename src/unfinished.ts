@@ -162,9 +162,11 @@ function settledPart(x: unknown): SettledPart | null {
   return { attempt, dna, line: p.line, waves };
 }
 
-/** Отметка «засчитано» для попытки этой вкладки: забрать (запомнить засчитанную часть) и стереть. */
+/** Попытку этой вкладки уже засчитали? Другое устройство: запись об этом пришла с прогрессом из облака, пока вкладка была свёрнута. Другая вкладка: её отметку «засчитано» забрать и стереть. */
 function takeMark(): void {
   if (!ownId) return;
+  const known = settledOf(ownId);
+  if (known && known.waves > (settled?.waves ?? 0)) settled = { ...known, line: settled?.line ?? '' };
   const key = UNFINISHED_PREFIX + ownId + SETTLED_SUFFIX;
   try {
     const text = store()?.getItem(key);
@@ -244,6 +246,17 @@ export function takeSettled(): SettledPart | null {
 export function endUnfinished(): void {
   forget();
   ownId = null;
+}
+
+/** Прогресс сброшен: записи закрытых попыток стираются, иначе следующий запуск засчитал бы их в новую игру. */
+export function dropUnfinished(): void {
+  const s = store();
+  if (!s) return;
+  try {
+    for (const key of Object.keys(s)) if (key.startsWith(UNFINISHED_PREFIX)) s.removeItem(key);
+  } catch {
+    /* хранилище недоступно: записей и не было */
+  }
 }
 
 /** Запись идущей попытки этой вкладки (для проверок): пройдено волн и уровень в записи (0 — записи нет), сколько волн засчитала другая вкладка; null — ни записи, ни засчитанной части. */

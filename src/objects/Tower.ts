@@ -2543,6 +2543,9 @@ export class Tower {
     const { range, side, toughest, targeting } = this.stats;
     const found: Bacterium[] = [];
     for (const b of bacteria) {
+      // Дальше полного радиуса башня не видит никого: быстрый отсев до точной проверки, она ниже (запас в пиксель — на округление)
+      const [dx, dy, out] = [b.x - this.x, b.y - this.y, range + b.radius + 1];
+      if (dx * dx + dy * dy > out * out) continue;
       if (b.hp <= 0 || b.hidden) continue;
       // Скрытную башня видит только на доле радиуса (b.stealth); конус Лампы видит полностью; подсвеченную Лампой (b.lit) видят на полном радиусе
       const reach = b.stealth > 0 && targeting !== 'cone' && !b.lit ? range * b.stealth : range;
@@ -2570,7 +2573,7 @@ export class Tower {
   /** Подействует ли выстрел на бактерию: Холод — если она может замёрзнуть (не заморожена, вид замерзает, окно после оттаивания прошло); Пластырь — если может прилипнуть и ещё не приклеена; остальные башни бьют всех. */
   private canAffect(b: Bacterium): boolean {
     if (this.cfg.targeting === 'freeze') return b.freezable;
-    if (this.cfg.targeting === 'trap') return !b.trapped && CONFIG.types[b.kind].trapImmune === 0;
+    if (this.cfg.targeting === 'trap') return !b.trapped && CONFIG.types[b.kind].trapImmune === 0 && b.canStop(this.stats.trapSec);
     // «по радиусу», «снайпер» и «по площади» не выбирают цель, которую удар не ранит (жёсткое свойство уровня), вовсе — и когда других целей в зоне нет, выстрела нет; лужа Сиропа ложится и под бегуна, которого ещё не замедлили
     if (WARD_AWARE.has(this.cfg.targeting)) return !wardBlocks(b, this.stats) && !this.capsuleOnArrival(b);
     return true;
