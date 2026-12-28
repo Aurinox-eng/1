@@ -102,6 +102,7 @@ jobs:
           REPLAYS: ${{ matrix.replays || 3 }}
           TO: ${{ matrix.to || matrix.level }}
           CHAIN: ${{ matrix.chain || 0 }}
+          FXMORE: ${{ matrix.fx || '' }}
         run: |
           set +e
           start=$(date +%s)
@@ -110,7 +111,7 @@ jobs:
             for L in $(seq "$LEVEL" "$TO"); do
               # shellcheck disable=SC2086
               node qa/bot.mjs --strategy=review --runs=1 --run-offset=$(($1 - 1)) --speed=2 --canvas --norender $EXTRA \
-                --ladder="$GAMES" --ladder-total="$GAMES" --ladder-budget-sec=9000 --from-level="$L" --to-level="$L" --mut="fx:v;replays:$REPLAYS" \
+                --ladder="$GAMES" --ladder-total="$GAMES" --ladder-budget-sec=9000 --from-level="$L" --to-level="$L" --mut="fx:v;${FXMORE}replays:$REPLAYS" \
                 $ST --state-out="state-out-$1-L$L.json" --max-real-sec=7200 --tag="chain-L$L-lane$1" >> "lane-$1.log" 2>&1 || { echo "дорожка $1: остановка на уровне $L"; break; }
               ST="--state-in=state-out-$1-L$L.json"
               # не победила за GAMES партий: уровень засчитан как пройденный без ДНК за победу, чтобы замерить следующие
@@ -123,7 +124,7 @@ jobs:
             ST=""; [ "$PREV" = 0 ] || ST="--state-in=state-in/ladder-state-L${PREV}-lane$1-b/state-out.json"
             # shellcheck disable=SC2086
             node qa/bot.mjs --strategy=review --runs=1 --run-offset=$(($1 - 1)) --speed=2 --canvas --norender $EXTRA \
-              --ladder="$GAMES" --ladder-total=24 --ladder-budget-sec=9000 --from-level="$LEVEL" --to-level="$TO" --mut="fx:v;replays:$REPLAYS" \
+              --ladder="$GAMES" --ladder-total=24 --ladder-budget-sec=9000 --from-level="$LEVEL" --to-level="$TO" --mut="fx:v;${FXMORE}replays:$REPLAYS" \
               $ST --state-out="state-out-$1.json" --max-real-sec=7200 \
               --tag="trial-L${LEVEL}-lane$1" > "lane-$1.log" 2>&1
             echo "дорожка $1: код $?, прошло $(($(date +%s) - start)) с"
