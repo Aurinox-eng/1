@@ -3410,7 +3410,7 @@ export const CONFIG = {
     drip: {
       price: 220,
       range: 4000,
-      damage: 14,
+      damage: 6,
       cooldownMs: 4500,
       targeting: 'drip' as Targeting,
       blastRadius: 70,
@@ -3468,7 +3468,7 @@ export const CONFIG = {
       trapDps: 0,
       blastRestMul: 1,
       lightSec: 0,
-      markMul: 1.25,
+      markMul: 1.06,
       markSec: 5,
     },
     /** Сорбент (этап 7, глава 13) — не бьёт: раз в cooldownMs стягивает бактерий в радиусе range (кроме боссов и мини-боссов) в одну точку дорожки — к той, что ближе всех к организму;
@@ -3662,7 +3662,7 @@ export const CONFIG = {
     // Вакцина: «Широкий охват» / «Долгая метка» (II), «Бустер» / «Перекрёстная» (IV)
     vaccine: [
       [{ id: 'vaccineWide', markRadiusMul: 1.4 }, { id: 'vaccineLong', markSec: 8 }],
-      [{ id: 'vaccineBooster', markMul: 1.4 }, { id: 'vaccineCross', crossKinds: true }],
+      [{ id: 'vaccineBooster', markMul: 1.05 }, { id: 'vaccineCross', crossKinds: true }],
     ],
     // Сорбент: «Сильная тяга» / «Резкая тяга» (было «Частая», переименовано: сообщение 2 от 4 декабря 2026, п. 2.6) (II), «Губка» / «Очистка» (было «Фильтр») (IV)
     sorbent: [
@@ -4262,7 +4262,7 @@ export const CONFIG = {
     sorbent: { absorbSec: 2, damageMul: 1.3 },
   },
   /** Вакцина: memoryKills — сколько убитых одного вида за попытку (пока на поле есть Вакцина) нужно, чтобы все башни били этот вид ×memoryMul. */
-  vaccine: { memoryKills: 30, memoryMul: 1.15 },
+  vaccine: { memoryKills: 30, memoryMul: 1.03 },
   /** Капельница: fallMs — сколько летит капля до удара; doubleDelayMs — «Двойная доза»: второй удар по той же точке через столько мс. */
   drip: { fallMs: 600, doubleDelayMs: 1000 },
   /** Антитела Сыворотки: smallKinds — кого поглощают (остальных держат); bossHoldMul — удержание босса и мини-босса × это число; radiusPx — радиус антитела (встреча — касание тел);
@@ -4647,7 +4647,7 @@ export const CONFIG = {
       dripRange: { branch: 'drip', effect: 'range', perLevel: 0.03, prices: [77, 108, 154, 216], requires: ['dripPower', 2] },
       dripCheap: { branch: 'drip', effect: 'price', perLevel: -0.03, prices: [92, 123, 169, 231], requires: ['dripRate', 2] },
       dripKey: { branch: 'drip', effect: 'key', perLevel: 1, prices: [462], requires: ['dripPower', 3] },
-      vaccinePower: { branch: 'vaccine', effect: 'towerDamage', perLevel: 0.04, prices: [84, 118, 151, 202, 269, 336, 420, 430], requires: ['towerVaccine', 1] },
+      vaccinePower: { branch: 'vaccine', effect: 'towerDamage', perLevel: 0.01, prices: [84, 118, 151, 202, 269, 336, 420, 430], requires: ['towerVaccine', 1] },
       vaccineRate: { branch: 'vaccine', effect: 'cooldown', perLevel: -0.04, prices: [101, 134, 185, 252, 336, 420, 430], requires: ['vaccinePower', 2] },
       vaccineRange: { branch: 'vaccine', effect: 'range', perLevel: 0.03, prices: [84, 118, 168, 235], requires: ['vaccinePower', 2] },
       vaccineCheap: { branch: 'vaccine', effect: 'price', perLevel: -0.03, prices: [101, 134, 185, 252], requires: ['vaccineRate', 2] },
