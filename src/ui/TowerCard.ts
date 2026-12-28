@@ -28,8 +28,6 @@ export interface CardModel {
   sell: number | null;
   /** Подсказка режима слияния (рисуется в узкой полосе вместо полной карточки); null — не режим слияния. */
   mergeHint: string | null;
-  /** Что выйдет из слияния: строка под «Слить»; null — сливать не с чем. */
-  mergeTo: string | null;
 }
 
 export interface CardCallbacks {
@@ -57,7 +55,7 @@ export interface CardGeometry {
   rotateRight: Rect & { visible: boolean };
   close: Rect;
   /** Что написано на карточке: строки чисел башни и строка выбранных мутаций (для проверок: показанное должно совпадать с боем). */
-  lines: { stats: string[]; mutations: string; pending: string[]; changes: string[]; merge: string };
+  lines: { stats: string[]; mutations: string; pending: string[]; changes: string[] };
   /** Верхний край карточки на экране и размер шрифта описания и строки «было → станет» (для проверок: строка не мельче описания, не сжата, умещается в кнопке выбора). */
   top: number;
   pickText: { descSize: number; changeSize: number; changeScale: number[]; fits: boolean[] };
@@ -355,10 +353,9 @@ export class TowerCard {
     this.mergeText.setText(mergeLabel).setColor(this.mergeEnabled ? TEXT_COLORS.main : TEXT_COLORS.dim);
     // длинная надпись («Рядом нет пары») — в две строки, а не мельче 21 px (этап 8, п. 1)
     fitText(this.mergeText, BTN_W - 16);
-    this.mergeText.setPosition(mergeX, m.mergeTo ? cy - 13 : cy);
+    this.mergeText.setPosition(mergeX, cy);
     if (this.mergeCapped) padlock(this.btns, mergeX, cy, 1.9, LOCK, GLASS.shut);
-    this.mergeSub.setText(m.mergeTo ?? '').setPosition(mergeX, cy + 15).setVisible(m.mergeTo !== null);
-    fitText(this.mergeSub, BTN_W - 16);
+    this.mergeSub.setVisible(false);
     this.zones.merge.setPosition(mergeX, cy);
     this.rects.merge = { x: mergeX, y: cy, w: BTN_W, h: BTN_H };
     if (this.sellVisible) {
@@ -473,7 +470,7 @@ export class TowerCard {
       close: r('close'),
       top: this.shown ? this.cardTopY : this.area.y,
       pickText: { descSize: PICK_FONT, changeSize: PICK_FONT, changeScale: this.pickChanges.map((c) => c.scaleX), fits: [...this.pickFits] },
-      lines: { stats: this.shown ? [...this.shownStats] : [], mutations: this.shown ? this.shownMutations : '', pending: this.shown ? [...this.shownPending] : [], changes: this.shown ? [...this.shownChanges] : [], merge: this.shown && this.mergeSub.visible ? this.mergeSub.text : '' },
+      lines: { stats: this.shown ? [...this.shownStats] : [], mutations: this.shown ? this.shownMutations : '', pending: this.shown ? [...this.shownPending] : [], changes: this.shown ? [...this.shownChanges] : [] },
     };
   }
 

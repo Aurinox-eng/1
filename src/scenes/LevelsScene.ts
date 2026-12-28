@@ -209,15 +209,6 @@ export class LevelsScene extends Phaser.Scene {
     if (open) for (const i of [-1, 0, 1]) paintStar(c, i * CARD_STARS.step, 0, CARD_STARS.r, i + 1 < levelStars(level));
     this.emblem.refresh();
 
-    // «Три звезды: …» — пока звёзд меньше трёх; у уровня с длинным условием места для неё нет, там карточка без неё
-    const hint = beaten && levelStars(level) < 3;
-    const card = this.fillCard(level, open, hint);
-    return hint && card.bottom > card.limit ? this.fillCard(level, open, false) : card;
-  }
-
-  /** Строки карточки под печатью. */
-  private fillCard(level: number, open: boolean, starHint: boolean): LevelCardInfo {
-    const best = levelBest(level);
     for (const line of this.lines) line.destroy();
     this.lines = [];
     const card: LevelCardInfo = { level, texts: [], condition: null, width: 0, bottom: 0, limit: TEXT_LIMIT };
@@ -234,8 +225,7 @@ export class LevelsScene extends Phaser.Scene {
     add(t('levelLabel', { n: level }), 22, TEXT_COLORS.soft, 12);
     if (!open) add(t(isLevelReady(level) ? 'levelLocked' : 'levelSoon', { n: level - 1 }), 22, TEXT_COLORS.main, 0);
     else {
-      if (!isLevelBeaten(level) && best > 0) add(t('levelBest', { n: best }), 22, TEXT_COLORS.bad, 12);
-      if (starHint) add(t('levelStars3', { n: CONFIG.levels.stars.maxLostFor3 }), 22, TEXT_COLORS.soft, 12);
+      if (!beaten && best > 0) add(t('levelBest', { n: best }), 22, TEXT_COLORS.bad, 12);
       // особое условие уровня (с 3-го; план docs/content-plan-2026-10-26.md, раздел 5)
       const cond = levelCondition(level);
       if (cond) {

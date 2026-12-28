@@ -326,8 +326,6 @@ export class GameScene extends Phaser.Scene {
   private livesLostByKind: Partial<Record<BacteriumKind, number>> = {};
   /** То же у боссов и мини-боссов: у них своё имя, вид-основа к ним не относится. */
   private livesLostByBoss: Partial<Record<BossId, number>> = {};
-  /** Главный босс дошёл до организма: он забирает все жизни сразу. */
-  private bossArrived: BossId | null = null;
   /** Следующая волна — с боссом: таймер волны красный (п. 3.1 сообщения владельца 1 от 26 октября 2026). */
   private bossNext = false;
   private merges = 0;
@@ -483,7 +481,6 @@ export class GameScene extends Phaser.Scene {
     this.leaked = 0;
     this.livesLostByKind = {};
     this.livesLostByBoss = {};
-    this.bossArrived = null;
     this.shots = 0;
     this.slows = 0;
     this.poisons = 0;
@@ -3036,7 +3033,6 @@ export class GameScene extends Phaser.Scene {
       if (bacterium.lifeDamage < 0) {
         // Дошедший босс уровня — поражение сразу (документ дизайна, раздел 7.1)
         this.blame(bacterium, this.lives);
-        this.bossArrived = bacterium.bossId;
         if (QA_MODE) qaLog(this, 'leak', { id: bacterium.id, kind: bacterium.kind, wave: this.waveIdx, damage: this.lives, absorbed: false, boss: bacterium.bossId });
         this.removeBacterium(bacterium);
         if (!STRESS) this.lives = 0;
@@ -3479,7 +3475,6 @@ export class GameScene extends Phaser.Scene {
       beam: tower.isBeam,
       merge,
       sell: canSell() ? this.sellValue(tower) : null,
-      mergeTo: merge === 'ready' ? t('cardMergeTo', { n: tower.level, to: tower.level + 1 }) : null,
       mergeHint: null,
     });
   }
@@ -4043,10 +4038,7 @@ export class GameScene extends Phaser.Scene {
     this.addEndButtons(won);
   }
 
-  /**
-   * Строка проигрыша: кто отнял больше всего жизней, вид или босс под своим именем; null — жизни никто не отнял. Дошёл главный босс — строка о нём: он забирает все жизни сразу.
-   * Советов, чем бить, нет: механики игрок изучает в альманахе.
-   */
+  /** Строка проигрыша: кто отнял больше всего жизней, порода или босс под своим именем; null — жизни никто не отнял. Советов, чем бить, нет: механики игрок изучает в альманахе. */
   private leakLine(): string | null {
     const cap = (id: string): string => id.charAt(0).toUpperCase() + id.slice(1);
     const all = [
@@ -4054,7 +4046,6 @@ export class GameScene extends Phaser.Scene {
       ...(Object.entries(this.livesLostByBoss) as [BossId, number][]).map(([id, n]) => ({ key: `boss${cap(id)}`, n })),
     ];
     const top = all.reduce((best, x) => (x.n > best.n ? x : best));
-    if (this.bossArrived) return t('loseBoss', { name: t(`boss${cap(this.bossArrived)}` as TextKey) });
     if (top.n <= 0) return null;
     // дробные потери (рой отнимает по 0,25) — точно, до двух знаков (находка аудита MASTER-0103, решение владельца 28 октября 2026, сообщение 2, п. 5)
     return t('loseLeakOnly', { kind: t(top.key as TextKey), n: num(Math.round(top.n * 100) / 100) });
