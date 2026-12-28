@@ -88,7 +88,6 @@ export class Letters {
     c.font = this.css;
     c.textBaseline = 'alphabetic';
     c.lineCap = c.lineJoin = 'round';
-    c.lineWidth = stroke;
     c.strokeStyle = TEXT_COLORS.stroke;
     c.fillStyle = '#ffffff';
     for (const [i, char] of this.chars.entries()) {
@@ -96,7 +95,7 @@ export class Letters {
       for (const [cell, put] of [[cells[i * 2], OUTLINE + i], [cells[i * 2 + 1], code]] as const) {
         c.setTransform(DENSITY, 0, 0, DENSITY, cell.x + pad * DENSITY, cell.y + pad * DENSITY);
         if (put === code) c.fillText(char, 0, ascent);
-        else c.strokeText(char, 0, ascent);
+        else this.paintOutline(c, char, ascent);
         this.set(put, cell, h, -pad * DENSITY, own[i] * DENSITY, y + h);
       }
       this.set(BACK + i, { x: 0, y: 0, w: 0 }, 0, 0, -own[i] * DENSITY, y + h);
@@ -110,6 +109,17 @@ export class Letters {
     }
     c.setTransform(1, 0, 0, 1, 0, 0);
     texture.refresh();
+  }
+
+  /** Обводка пустая внутри: гаснущее число полупрозрачно, и тёмная обводка под заливкой была бы видна. Край буквы обведён ещё раз тонко, чтобы между обводкой и заливкой не было щели. */
+  private paintOutline(c: CanvasRenderingContext2D, char: string, ascent: number): void {
+    c.lineWidth = this.look.stroke;
+    c.strokeText(char, 0, ascent);
+    c.globalCompositeOperation = 'destination-out';
+    c.fillText(char, 0, ascent);
+    c.globalCompositeOperation = 'source-over';
+    c.lineWidth = 2 / DENSITY;
+    c.strokeText(char, 0, ascent);
   }
 
   /** Знак с местом в картинке; прежний объект знака остаётся (на него ссылаются уже показанные числа). */

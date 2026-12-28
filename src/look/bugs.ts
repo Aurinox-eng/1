@@ -98,6 +98,8 @@ function sheetOf(scene: Phaser.Scene, id: BugId, limit = Infinity): { key: strin
     paintBug(c, id, sheet.drawn / frames, density);
     c.restore();
     if (!texture.has(`f${sheet.drawn}`)) texture.add(`f${sheet.drawn}`, 0, x, y, fw, fh);
+    // после первого кадра тела: движок считает первый добавленный кадр главным и берёт по нему размер
+    if (!texture.has('halo')) cutExtra(texture, cols * fw + 1);
   }
   const ready = sheet.drawn === frames;
   if (ready) {
@@ -119,7 +121,10 @@ function paintExtra(scene: Phaser.Scene, texture: Phaser.Textures.CanvasTexture,
   // полоска на поле втрое тоньше рисунка: запас в точку сверху и снизу, иначе её края вышли бы тусклее
   c.rect(x + bar.h / 2, bar.y - 1, bar.w - bar.h, bar.h + 2);
   c.fill();
-  if (texture.has('halo')) return;
+}
+
+function cutExtra(texture: Phaser.Textures.CanvasTexture, x: number): void {
+  const { halo, bar } = EXTRA;
   texture.add('halo', 0, x, halo.y, halo.size, halo.size);
   texture.add('bar', 0, x, bar.y, bar.w, bar.h);
 }
