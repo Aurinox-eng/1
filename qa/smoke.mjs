@@ -120,6 +120,8 @@
  *                          работает; условие уровня в окне паузы; строка клавиш только на компьютере; древо открывается на том, что можно купить; «Играть» в древе после проигрыша начинает бой;
  *                          фразы проигрыша подряд не повторяются
  *   damage-numbers         числа урона над бактериями: после попаданий башни effects.damageNumbers растёт
+ *   crowd                  толпа на поле (поручение владельца 28 декабря 2026, docs/performance.md): 200 бактерий и 40 башен на ×3. Числа урона не рисуются заново (картинок для видеокарты — не больше
+ *                          3 на кадр, до правки здесь было 16); отсев рисунков за краем экрана не меняет ни одной точки; вспышка гибели берёт размер своего кадра; ошибка в одном кадре игру не останавливает
  *   sell-gap               карточка башни: между «Слить» и «Продать» по горизонтали зазор ≥ 40 px; в режиме слияния кнопка «Продать» скрыта (sell.w = 0), отмена слияния её возвращает
  *   menu-exit              «В меню» с паузы (20 октября 2026): до первой пройденной волны ДНК и попытки не меняются; «Заново» на паузе ничего не начисляет; после N ≥ 1 волн — ДНК ровно за N волн
  *                          (настоящий meta.dna, без доплаты), попытка засчитана, строка журнала «выход в меню N/30»
@@ -188,7 +190,7 @@ if (['stage-1', 'stage-1b', 'stage-1b-qa', 'td-1-mockup', 'tmp'].includes(tag)) 
   process.exit(2);
 }
 
-const SCENARIOS = ['desktop-ru', 'phone-ru', 'novice', 'desktop-en', 'phone-en', 'rules', 'graph', 'combat', 'dash', 'split', 'spore', 'armored', 'intro', 'lose-ru', 'lose-en', 'win-ru', 'win-en', 'towers', 'card', 'merge', 'mutations', 'sell', 'special', 'danger', 'rotate', 'production', 'fullgame', 'locked', 'strip', 'almanac', 'almanac-pause', 'damage-numbers', 'sell-gap', 'restart-button', 'deflation', 'camera-fit', 'colors', 'meta-save', 'meta-dna', 'meta-shop', 'meta-effects', 'tree-effects', 'tree-shop', 'tree-result', 'level-waves', 'progress-save', 'stars', 'menu-flow', 'menu-spare', 'menu-reset', 'levels-lock', 'step-dps', 'sound', 'sound-events', 'sdk', 'sdk-ads', 'sdk-cloud', 'lose-line', 'attempt-line', 'toast-queue', 'toast-boss', 'keys', 'settings', 'fonts', 'shake', 'bosses', 'level2', 'wards', 'spots', 'spiral-cap', 'marks', 'menu-exit', 'resume-tap', 'two-tabs', 'treemock', 'faces', 'real-game', 'dna-cap', 'xp', 'names', 'ranks', ...Object.keys(MECHANICS).map((section) => `mech-${section}`)]
+const SCENARIOS = ['desktop-ru', 'phone-ru', 'novice', 'desktop-en', 'phone-en', 'rules', 'graph', 'combat', 'dash', 'split', 'spore', 'armored', 'intro', 'lose-ru', 'lose-en', 'win-ru', 'win-en', 'towers', 'card', 'merge', 'mutations', 'sell', 'special', 'danger', 'rotate', 'production', 'fullgame', 'locked', 'strip', 'almanac', 'almanac-pause', 'damage-numbers', 'crowd', 'sell-gap', 'restart-button', 'deflation', 'camera-fit', 'colors', 'meta-save', 'meta-dna', 'meta-shop', 'meta-effects', 'tree-effects', 'tree-shop', 'tree-result', 'level-waves', 'progress-save', 'stars', 'menu-flow', 'menu-spare', 'menu-reset', 'levels-lock', 'step-dps', 'sound', 'sound-events', 'sdk', 'sdk-ads', 'sdk-cloud', 'lose-line', 'attempt-line', 'toast-queue', 'toast-boss', 'keys', 'settings', 'fonts', 'shake', 'bosses', 'level2', 'wards', 'spots', 'spiral-cap', 'marks', 'menu-exit', 'resume-tap', 'two-tabs', 'treemock', 'faces', 'real-game', 'dna-cap', 'xp', 'names', 'ranks', ...Object.keys(MECHANICS).map((section) => `mech-${section}`)]
 const only = args.only === undefined ? null : String(args.only);
 if (only !== null && !SCENARIOS.includes(only)) {
   console.error(`Неизвестный сценарий --only=${only}. Есть: ${SCENARIOS.join(', ')}`);
@@ -14080,6 +14082,95 @@ async function runDamageNumbers(browser, baseUrl) {
   await context.close();
 }
 
+/**
+ * Толпа на поле (поручение владельца 28 декабря 2026; docs/performance.md): стресс-сцена уровня 25, 200 бактерий и 40 башен на скорости ×3. Кадры в секунду здесь не меряются (сервер без видеокарты),
+ * проверяется то, от чего они зависят, и то, что толпа и ошибка в кадре игру не останавливают.
+ */
+async function runCrowd(browser, baseUrl) {
+  const p = '[толпа на поле]';
+  const PLANNED = 'проверка: ошибка в одном кадре';
+  const context = await newDeviceContext(browser, VIEWPORTS.desktop, 'ru');
+  const { page } = await openGame(context, baseUrl, p, { cfg: 'lives.start:500', query: '&levelwaves&level=25&towers=all&stress=high' });
+  // Первые кадры рисуют буквы, башни и тела бактерий: счёт — после них
+  await frames(page, 60);
+  const load = await page.evaluate(async () => {
+    const scene = window.__pvb.lab().scene;
+    const { loop, renderer } = scene.game;
+    const names = ['texImage2D', 'texSubImage2D'];
+    let sent = 0;
+    for (const name of names) {
+      const send = renderer.gl[name].bind(renderer.gl);
+      renderer.gl[name] = (...a) => {
+        sent++;
+        send(...a);
+      };
+    }
+    const from = { frame: loop.frame, numbers: scene.effects.damageNumbers };
+    while (loop.frame < from.frame + 90) await new Promise((next) => requestAnimationFrame(next));
+    for (const name of names) delete renderer.gl[name];
+    const count = loop.frame - from.frame;
+    return { count, perFrame: sent / count, numbers: scene.effects.damageNumbers - from.numbers, bacteria: scene.bacteria.length, towers: scene.towers.length };
+  });
+  check(`${p} на поле ${load.bacteria} бактерий и ${load.towers} башен, за ${load.count} кадров показано чисел урона ${load.numbers}`, load.bacteria >= 180 && load.towers === 40 && load.numbers >= 100);
+  check(`${p} числа не рисуются заново: картинок для видеокарты ${load.perFrame.toFixed(2)} на кадр, не больше 3`, load.perFrame <= 3);
+  await shot(page, 'crowd');
+
+  // Один и тот же кадр с отсевом и без него; вид карты — разные приближения и места
+  const same = await page.evaluate(() => {
+    const { scene } = window.__pvb.lab();
+    const { renderer, scene: scenes } = scene.game;
+    const { gl } = renderer;
+    const skip = scene.events.listeners('prerender').slice();
+    const items = () => scene.world.list.flatMap((layer) => layer.list);
+    const draw = () => {
+      renderer.preRender();
+      scenes.render(renderer);
+      renderer.postRender();
+      const points = new Uint8Array(gl.drawingBufferWidth * gl.drawingBufferHeight * 4);
+      gl.readPixels(0, 0, gl.drawingBufferWidth, gl.drawingBufferHeight, gl.RGBA, gl.UNSIGNED_BYTE, points);
+      return points;
+    };
+    return [[1, 400, 300], [0.7, 900, 500], [1.5, 1300, 700]].map(([zoom, x, y]) => {
+      scene.rig.set(zoom, x, y);
+      const a = draw();
+      const hidden = items().filter((item) => item.visible && item.cameraFilter !== 0).length;
+      scene.events.off('prerender');
+      for (const item of items()) item.cameraFilter = 0;
+      const b = draw();
+      for (const fn of skip) scene.events.on('prerender', fn);
+      return { hidden, differ: a.reduce((n, v, i) => n + (v === b[i] ? 0 : 1), 0), lit: a.some((v, i) => i % 4 !== 3 && v > 128) };
+    });
+  });
+  check(`${p} рисунки за краем экрана пропускаются, картинка та же: пропущено ${same.map((x) => x.hidden).join(' / ')}, отличий ${same.map((x) => x.differ).join(' / ')}`, same.every((x) => x.hidden > 0 && x.differ === 0 && x.lit));
+
+  const flash = await page.evaluate(() => {
+    const { scene } = window.__pvb.lab();
+    const dying = scene.bacteria.find((b) => !b.boss);
+    const { key } = dying.look.body.texture;
+    scene.killBacterium(dying);
+    const image = scene.fxLayer.list.find((item) => item.visible && item.texture?.key === key);
+    return image && { size: [image.width, image.height], frame: [image.frame.width, image.frame.height], body: /^f\d+$/.test(image.frame.name) };
+  });
+  check(`${p} вспышка гибели — кадр тела в своём размере (${flash?.size.join('×')}), стоит на месте бактерии`, flash?.body === true && flash.size.join() === flash.frame.join());
+
+  const before = await page.evaluate((text) => {
+    const { scene } = window.__pvb.lab();
+    scene.events.once('update', () => {
+      throw new Error(text);
+    });
+    return { frame: scene.game.loop.frame, elapsed: scene.elapsed };
+  }, PLANNED);
+  await page.waitForFunction((frame) => window.__pvb.lab().scene.game.loop.frame > frame + 20, before.frame, { timeout: WAIT_MS }).catch(() => null);
+  const after = await page.evaluate(() => {
+    const { scene } = window.__pvb.lab();
+    return { frame: scene.game.loop.frame, elapsed: scene.elapsed };
+  });
+  const planned = consoleProblems.filter((line) => line.includes(PLANNED));
+  for (const line of planned) consoleProblems.splice(consoleProblems.indexOf(line), 1);
+  check(`${p} ошибка в одном кадре игру не останавливает: после неё ${after.frame - before.frame} кадров, в консоли она одна (${planned.length})`, after.frame > before.frame + 20 && after.elapsed > before.elapsed && planned.length === 1);
+  await context.close();
+}
+
 /** Карточка башни: зазор между «Слить» и «Продать» ≥ 20 px; в режиме слияния «Продать» скрыта (sell.w = 0), отмена слияния её возвращает. Компьютер ru, телефон en. */
 async function runSellGap(browser, baseUrl) {
   const MIN_GAP = 40;
@@ -14204,6 +14295,7 @@ try {
   if (wants('faces')) await safe('[лист без лиц]', () => runFaces(browser, qaServer.url));
   if (wants('novice')) await safe('[правки новичка]', () => runNovice(browser, qaServer.url));
   if (wants('damage-numbers')) await safe('[числа урона]', () => runDamageNumbers(browser, qaServer.url));
+  if (wants('crowd')) await safe('[толпа на поле]', () => runCrowd(browser, qaServer.url));
   if (wants('sell-gap')) await safe('[зазор Слить и Продать]', () => runSellGap(browser, qaServer.url));
   if (wants('menu-spare')) await safe('[запасной вид заставки]', () => runMenuSpare(browser, qaServer.url));
   if (wants('menu-reset')) await safe('[сброс прогресса]', () => runMenuReset(browser, qaServer.url));
