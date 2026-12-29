@@ -4139,7 +4139,7 @@ export class GameScene extends Phaser.Scene {
     if (COPY_ENABLED) {
       const copyW = 340;
       const copy = this.addLabeledButton(W - copyW / 2 - 24, 56, copyW, 60, t('copyAttempt'), 'calm', () => {
-        void copyText(this.attemptText).then((ok) => copy.label.setText(t(ok ? 'copyAttemptDone' : 'copyAttemptFail')));
+        void copyText(this.attemptText).then((ok) => copy.label.active && copy.label.setText(t(ok ? 'copyAttemptDone' : 'copyAttemptFail'))); // экран могли закрыть раньше ответа
       }, 26);
       this.copyButton = copy.rect;
     }
