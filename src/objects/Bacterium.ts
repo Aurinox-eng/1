@@ -341,6 +341,7 @@ export class Bacterium {
     const cfg = CONFIG.types[kind];
     this.bossId = extra.boss ?? null;
     this.boss = this.bossId ? (extra.bossTune ? { ...CONFIG.bosses[this.bossId], ...extra.bossTune } : CONFIG.bosses[this.bossId]) : null;
+    this.stopLeft = this.boss ? CONFIG.bossRules.stopMaxSec : CONFIG.combat.stopTotalSec;
     this.armorMul = extra.armorMul ?? 1;
     this.reward = extra.reward ?? cfg.reward;
     this.visual = this.boss ? CONFIG.bossRules.scale * (this.boss.sizeMul ?? 1) : 1;
@@ -541,20 +542,20 @@ export class Bacterium {
     return this.freezeLeft;
   }
 
-  /** Сколько секунд босса ещё можно продержать на месте: пока он идёт, запас растёт (`bossRules.stopPerWalk`), пока приклеен или под антителом — тратится. */
-  private stopLeft: number = CONFIG.bossRules.stopMaxSec;
+  /** Сколько секунд бактерию ещё можно продержать на месте: пока приклеена или под антителом, запас тратится. У босса он на ходу растёт (`bossRules.stopPerWalk`), у обычной один на всю дорогу (`combat.stopTotalSec`). */
+  private stopLeft: number;
 
-  /** Можно ли сейчас остановить бактерию на `seconds` секунд: босса, которого только что держали, — нет, он сначала идёт. Пластырь ждёт или клеит другую, антитело летит дальше. */
+  /** Можно ли сейчас остановить бактерию на `seconds` секунд: босса, которого только что держали, — нет, он сначала идёт; обычную — пока её запас не кончился. Пластырь ждёт или клеит другую, антитело летит дальше. */
   canStop(seconds: number): boolean {
-    return !this.boss || this.stopLeft >= Math.min(seconds, CONFIG.bossRules.stopMaxSec);
+    return this.boss ? this.stopLeft >= Math.min(seconds, CONFIG.bossRules.stopMaxSec) : this.stopLeft > 0;
   }
 
-  /** Сколько из `seconds` секунд простоит эта бактерия (ловушка Пластыря, антитело Сыворотки, оглушение Спрея, стоянка у Сорбента): обычная — все, босс — не больше своего запаса. */
+  /** Сколько из `seconds` секунд простоит эта бактерия (ловушка Пластыря, антитело Сыворотки, оглушение Спрея, стоянка у Сорбента): не больше своего запаса. */
   private stopFor(seconds: number): number {
-    return this.boss ? Math.min(seconds, this.stopLeft) : seconds;
+    return Math.min(seconds, this.stopLeft);
   }
 
-  /** Ловушка: бактерия приклеена на `seconds` секунд (босс — не дольше запаса, `stopFor`) и теряет `dps` HP в секунду (броню не учитывает). Не действует на тех, кто не липнет (`trapImmune`). */
+  /** Ловушка: бактерия приклеена на `seconds` секунд (не дольше запаса, `stopFor`) и теряет `dps` HP в секунду (броню не учитывает). Не действует на тех, кто не липнет (`trapImmune`). */
   trap(seconds: number, dps: number): void {
     seconds = this.stopFor(seconds);
     if (seconds <= 0 || this.hp <= 0 || this.tunnel || CONFIG.types[this.kind].trapImmune > 0) return;
@@ -1027,11 +1028,9 @@ export class Bacterium {
     if (this.freezeLeft <= 0 && this.sinceThaw < Infinity) this.sinceThaw += dt;
     // Заморожена или приклеена: стоит на месте, часы рывков и прыжков не идут
     const held = this.freezeLeft > 0 || this.trapLeft > 0 || this.holdLeft > 0;
-    if (this.boss) {
-      const { stopPerWalk, stopMaxSec } = CONFIG.bossRules;
-      if (this.trapLeft > 0 || this.holdLeft > 0) this.stopLeft = Math.max(0, this.stopLeft - dt);
-      else if (!held) this.stopLeft = Math.min(stopMaxSec, this.stopLeft + dt * stopPerWalk); // лёд Холода запас не тратит и не копит: у него свой предел (`thawGap`)
-    }
+    // запас простоя; лёд Холода его не тратит и не копит: у него свой предел (`thawGap`)
+    if (this.trapLeft > 0 || this.holdLeft > 0) this.stopLeft = Math.max(0, this.stopLeft - dt);
+    else if (this.boss && !held) this.stopLeft = Math.min(CONFIG.bossRules.stopMaxSec, this.stopLeft + dt * CONFIG.bossRules.stopPerWalk);
     if (this.markLeft > 0) {
       this.markLeft -= dt;
       if (this.markLeft <= 0) {
