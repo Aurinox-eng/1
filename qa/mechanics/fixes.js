@@ -229,11 +229,13 @@
     const { stopPerWalk, stopMaxSec } = k.c.bossRules;
     const { stopTotalSec } = k.c.combat;
     const SEC = 60;
-    /** Сколько из SEC секунд бактерия простояла и сколько самое долгое подряд; `grab` вызывается каждый кадр. */
-    const stood = (foe, grab) => {
+    // вдвое дольше запаса обычной бактерии: видно и что она его выстояла, и что потом пошла
+    const LONG = 2 * stopTotalSec;
+    /** Сколько из `sec` секунд бактерия простояла и сколько самое долгое подряд; `grab` вызывается каждый кадр. */
+    const stood = (foe, grab, sec = SEC) => {
       const b = k.spawn(foe.kind ?? null, { x: 3000, hp: 1e7, speed: 20, ward: null, ...foe });
       let [all, row, longest, last, at] = [0, 0, 0, b.x, k.s.elapsed];
-      k.run(SEC, () => {
+      k.run(sec, () => {
         const dt = k.s.elapsed - at;
         const still = Math.abs(b.x - last) < 1e-9;
         all += still ? dt : 0;
@@ -259,7 +261,7 @@
         k.yes(`${k.name('boss', boss)}, ${name}: подряд не дольше ${stopMaxSec} с`, longest <= stopMaxSec + 0.05, `${k.show(longest)} с`);
       }
       ready();
-      k.same(`обычная бактерия, ${name}: простояла из ${SEC} с`, stood({ kind: 'coccus' }, grab).all, stopTotalSec, 0.03);
+      k.same(`обычная бактерия, ${name}: простояла из ${LONG} с`, stood({ kind: 'coccus' }, grab, LONG).all, stopTotalSec, 0.03);
     }
   });
 

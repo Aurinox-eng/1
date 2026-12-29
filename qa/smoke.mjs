@@ -3058,7 +3058,7 @@ async function runSdkCloud(browser, baseUrl) {
   const p = '[облачное сохранение]';
   const lose = 'waves.firstDelaySec:1,waves.total:1,waves.list.0.coccus:6,bacteria.baseSpeed:300,towers.pill.damage:0,lives.start:1';
   const fakeSdk = ({ data, broken }) => {
-    const cloud = (window.__cloud = { data, sets: 0 });
+    const cloud = (window.__cloud = { data, sets: 0, broken });
     window.YaGames = {
       init: async () => ({
         features: { LoadingAPI: { ready() {} }, GameplayAPI: { start() {}, stop() {} } },
@@ -3068,7 +3068,7 @@ async function runSdkCloud(browser, baseUrl) {
           getUniqueID: () => 'qa-player',
           isAuthorized: () => true,
           getData: async () => {
-            if (broken) throw new Error('нет сети');
+            if (cloud.broken) throw new Error('нет сети');
             return structuredClone(cloud.data);
           },
           setData: async (next) => {
@@ -3140,7 +3140,8 @@ async function runSdkCloud(browser, baseUrl) {
     window.__cloud.data = data;
   });
   await show(true);
-  for (let i = 0; i < 50 && (await readSave5(game.page))?.dna !== 900; i++) await sleep(100);
+  // облако читается не чаще раза в 20 с (LOOK_GAP_MS в src/cloud.ts): на медленном сервере страница только что читала его перед отправкой попытки
+  for (let i = 0; i < 300 && (await readSave5(game.page))?.dna !== 900; i++) await sleep(100);
   save = await readSave5(game.page);
   check(`${p} забытая страница вернулась на экран: прогресс другого устройства принят (ДНК ${save?.dna}, звёзды ${JSON.stringify(save?.progress?.stars?.slice(0, 3))})`, save?.dna === 900 && save?.progress?.stars?.[2] === 2, JSON.stringify(save));
   const { endButton } = await endUnlocked(game.page).then(() => game.state());
@@ -3150,6 +3151,45 @@ async function runSdkCloud(browser, baseUrl) {
   c = await waitCloud(game.page, (x) => x.data.pvb5?.meta?.attempts?.[0] === 8);
   const kept = c.data.pvb5?.meta;
   check(`${p} новая попытка прибавилась к прогрессу другого устройства: в облаке попыток ${kept?.attempts?.[0]} (было 7), ДНК ${kept?.dna} (было 900), звёзды уровня 3 ${kept?.progress?.stars?.[2]}`, kept?.attempts?.[0] === 8 && kept?.dna >= 900 && kept?.progress?.stars?.[2] === 2, JSON.stringify(kept));
+  // облако читается не чаще раза в 20 с: часы страницы переводятся на минуту вперёд
+  const later = () => game.page.evaluate(() => {
+    const real = Date.now.bind(Date);
+    Date.now = () => real() + 60000;
+  });
+  /** Запись в облаке подменена другим устройством: `stamp` — её метка. */
+  const elsewhere = (stamp, meta) => game.page.evaluate(([s, m]) => {
+    window.__cloud.data = { pvb5: { v: 1, stamp: s, meta: m } };
+  }, [stamp, meta]);
+  const ahead = { v: 5, dna: 2380, progress: { stars: [3, 3, 3, 3], best: [50, 50, 50, 50] }, attempts: [9, 3, 3, 3] };
+  // страницу не сворачивали, а прогресс на другом устройстве вырос: следующая попытка этой страницы его не затирает
+  await later();
+  await elsewhere('phone', ahead);
+  const again = await endUnlocked(game.page).then(() => game.state());
+  await game.input.tap(game.g(again.endButton.x, again.endButton.y));
+  await waitFreshRun(game.page, 'попытка, пока играли на другом устройстве');
+  await waitFor(game.page, (x) => x.state === 'lost', WAIT_MS, 'проигрыш, пока играли на другом устройстве');
+  for (let i = 0; i < 150 && (await readSave5(game.page))?.dna < 2380; i++) await sleep(100);
+  save = await readSave5(game.page);
+  c = await cloudOf(game.page);
+  check(`${p} страница открыта всё время, а уровни прошли на другом устройстве: перед записью облако прочитано заново (здесь ДНК ${save?.dna}, в облаке ${c.data.pvb5?.meta?.dna}, было 2380)`,
+    save?.dna >= 2380 && c.data.pvb5?.meta?.dna >= 2380 && save?.progress?.stars?.[3] === 3, JSON.stringify({ dna: save?.dna, cloud: c.data.pvb5?.meta }));
+  // облако затёрла старая запись (заснувший телефон): прогресс без сброса не уменьшается, запись браузера возвращается в облако
+  await show(false);
+  await later();
+  await elsewhere('stale', { v: 5, dna: 5, progress: { stars: [3], best: [50] }, attempts: [4] });
+  await show(true);
+  c = await waitCloud(game.page, (x) => x.data.pvb5?.meta?.dna >= 2380);
+  save = await readSave5(game.page);
+  check(`${p} облако затёрла старая запись: здесь ДНК ${save?.dna}, в облако вернулось ${c.data.pvb5?.meta?.dna} (было 2380)`, save?.dna >= 2380 && c.data.pvb5?.meta?.dna >= 2380, JSON.stringify({ dna: save?.dna, cloud: c.data.pvb5?.meta }));
+  // сброс прогресса на другом устройстве принимается, хотя прогресса в нём меньше; копия прежнего остаётся
+  await show(false);
+  await later();
+  await elsewhere('reset', { v: 5, dna: 0, resets: 1 });
+  await show(true);
+  for (let i = 0; i < 100 && (await readSave5(game.page))?.dna !== 0; i++) await sleep(100);
+  save = await readSave5(game.page);
+  const copy = await game.page.evaluate(() => JSON.parse(window.localStorage.getItem('pvb.meta5.other') ?? 'null'));
+  check(`${p} прогресс сбросили на другом устройстве: сброс принят (ДНК ${save?.dna}, сбросов ${save?.resets}), копия прежнего осталась (ДНК ${copy?.dna})`, save?.dna === 0 && save?.resets === 1 && copy?.dna >= 2380, JSON.stringify({ save, copy: copy?.dna }));
   await forgotten.close();
 
   // сохранение и основа прежней сборки (поля `shown` ещё нет): отпечаток записи не меняется, ложного расхождения нет
@@ -3168,6 +3208,13 @@ async function runSdkCloud(browser, baseUrl) {
   save = await readSave5(game.page);
   c = await cloudOf(game.page);
   check(`${p} облако не ответило: попытка записана в браузере (${save?.attempts?.[0]}), в облако ничего не отправлено (${c.sets})`, save?.attempts?.[0] === 5 && c.sets === 0, JSON.stringify({ attempts: save?.attempts, sets: c.sets }));
+  // связи не было в миг запуска: чтение повторяется раз в 30 с, и сеанс дальше идёт с облаком
+  await game.page.evaluate(() => {
+    window.__cloud.broken = false;
+  });
+  for (let i = 0; i < 70 && (await cloudOf(game.page)).sets === 0; i++) await sleep(1000);
+  c = await cloudOf(game.page);
+  check(`${p} связь вернулась без перезагрузки: попытка ушла в облако (отправок ${c.sets}, попыток ${c.data.pvb5?.meta?.attempts?.[0]})`, c.sets > 0 && c.data.pvb5?.meta?.attempts?.[0] === 5, JSON.stringify(c.data.pvb5?.meta));
   const blocked = await game.page.evaluate(() => !document.querySelector('canvas').dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, cancelable: true })));
   check(`${p} меню браузера по правой кнопке и долгому нажатию не открывается`, blocked, '');
   await offline.close();
@@ -3326,6 +3373,19 @@ async function runSdkAds(browser, baseUrl) {
     await game.page.close();
     await context.close();
   }
+  // ---- уровень 26, «Перелом» (стартовых монет вдвое меньше): монеты за рекламу приходят целиком
+  {
+    const context = await newDeviceContext(browser, VIEWPORTS.desktop, 'ru');
+    const game = await openGame(context, baseUrl, p, { cfg: 'waves.firstDelaySec:9999', query: '&levelwaves&level=26' });
+    const without = (await game.state()).coins;
+    await game.page.evaluate((n) => window.localStorage.setItem('pvb.adCoins5', String(n)), N);
+    await game.page.reload({ waitUntil: 'load', timeout: 90000 });
+    const s = await waitFor(game.page, (x) => x.state === 'playing', 20000, 'уровень 26 с монетами за рекламу');
+    const coins = (s ?? (await game.state())).coins;
+    check(`${p} уровень 26: монет без рекламы ${without}, с рекламой ${coins} (обещано ${N})`, coins === without + N, JSON.stringify({ without, coins }));
+    await game.page.close();
+    await context.close();
+  }
   // ---- без SDK кнопки рекламы нет
   {
     const context = await newDeviceContext(browser, VIEWPORTS.desktop, 'ru');
@@ -3343,6 +3403,10 @@ async function runSdkAds(browser, baseUrl) {
     const game = await openGame(context, baseUrl, `${p} прерывание`, { realMeta: true, speed: 4, cfg, query: '&unfinished' });
     const save0 = await readSave5(game.page);
     const dna0 = (await metaOf(game.page)).dna;
+    const capsule = 60; // очки ДНК из капсул, набранные до границы волны
+    await game.page.evaluate((n) => {
+      window.__pvb.lab().scene.capsuleDna = n;
+    }, capsule);
     const s = await waitForGame(game.page, (x) => (x.unfinished?.waves ?? 0) >= 2, 'запись «пройдено 2 волны»', { gameSec: 600 });
     const keys = (page) => page.evaluate(() => Object.keys(window.localStorage).filter((k) => k.startsWith('pvb.unf5.')));
     const k1 = await keys(game.page);
@@ -3377,11 +3441,11 @@ async function runSdkAds(browser, baseUrl) {
     const save1 = await readSave5(next);
     const dna1 = (await metaOf(next)).dna;
     const waves = rec?.waves ?? -1;
-    const want = rec ? dnaWavesReward(D, waves, rec.level) : -1;
+    const want = rec ? dnaWavesReward(D, waves, rec.level) + capsule : -1;
     const line = save1?.log?.at(-1) ?? '';
     const mark = i18nText('attemptUnfinished', 0, { w: waves, total: rec?.line?.waveTotal ?? 0 });
     const left = await next.evaluate((key) => window.localStorage.getItem(key), k1[0]);
-    check(`${p} следующий запуск засчитал прерванную попытку: ДНК ${dna0} → ${dna1} (за ${waves} волн — ${want}), попыток ${save0?.attempts?.[0] ?? 0} → ${save1?.attempts?.[0] ?? 0}, строка «${mark}», запись стёрта`,
+    check(`${p} следующий запуск засчитал прерванную попытку: ДНК ${dna0} → ${dna1} (за ${waves} волн с капсулами на ${capsule} — ${want}), попыток ${save0?.attempts?.[0] ?? 0} → ${save1?.attempts?.[0] ?? 0}, строка «${mark}», запись стёрта`,
       rec !== null && waves >= 2 && dna1 - dna0 === want && (save1?.attempts?.[0] ?? 0) === (save0?.attempts?.[0] ?? 0) + 1 && line.includes(` | ${mark} | `) && line.includes(`ДНК +${want}`) && left === null, JSON.stringify({ dna0, dna1, want, line: line.slice(0, 160), left }));
     await next.close();
     await context.close();
@@ -14061,14 +14125,20 @@ async function runMenuReset(browser, baseUrl) {
     check(`${p} в меню очки ДНК из сохранения (${balanceText(77)}), кнопка «${readI18n('resetBtn')[li]}» внутри экрана слева, не налезает на «Настройки»`,
       u.texts.includes(balanceText(77)) && u.buttons.reset && insideScreen(u.buttons.reset) && u.buttons.reset.x < W / 2 && !overlaps(u.buttons.reset, u.buttons.settings), JSON.stringify({ texts: u.texts, reset: u.buttons.reset }));
     // «Сбросить прогресс» не выделена: цвет надписи — как у «Настроек». Обе — одни надписи без заливки у края экрана, поэтому берём точки сеткой по надписи и из них самые светлые: это буквы
-    const menuPng = await shot(page, `reset-menu-${deviceKey}-${lang}`);
+    let menuPng = await shot(page, `reset-menu-${deviceKey}-${lang}`);
     const inkOf = async (r) => {
       const points = [];
       for (let x = r.x - r.w / 2 + 28; x < r.x + r.w / 2 - 28; x += 1.5) for (let y = r.y - 7; y <= r.y + 7; y += 1.5) points.push(app.g(x, y));
       const px = (await samplePixels(page, menuPng, points.map((q) => [q.x, q.y]))).map((c) => c.slice(0, 3)).sort((a, b) => b[0] + b[1] + b[2] - a[0] - a[1] - a[2]);
       return px[Math.round(px.length * 0.04)];
     };
-    const [resetInk, settingsInk] = [await inkOf(u.buttons.reset), await inkOf(u.buttons.settings)];
+    let [resetInk, settingsInk] = [await inkOf(u.buttons.reset), await inkOf(u.buttons.settings)];
+    // пока капсулы влетают (на медленном сервере до 7 с), под надписью проходит их голубой след: снимок повторяется, когда он ушёл
+    for (let i = 0; i < 5 && resetInk.some((v, n) => Math.abs(v - settingsInk[n]) > 24); i++) {
+      await sleep(2500);
+      menuPng = await shot(page, `reset-menu-${deviceKey}-${lang}`);
+      [resetInk, settingsInk] = [await inkOf(u.buttons.reset), await inkOf(u.buttons.settings)];
+    }
     check(`${p} кнопка «${readI18n('resetBtn')[li]}» того же цвета, что «${readI18n('settingsTitle')[li]}»`, resetInk.every((v, i) => Math.abs(v - settingsInk[i]) <= 24), `сброс ${resetInk}, настройки ${settingsInk}`);
     u = await openReset(u, 'окно подтверждения');
     // подложка под заголовком, текстом и кнопками непрозрачная: над солнцем «Играть» и золотыми дорогами она того же цвета, что у её края, где под ней тёмное поле

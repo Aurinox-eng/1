@@ -41,6 +41,8 @@ const ALL_WAVES = 9999;
 const SETTLED_SUFFIX = '.settled';
 /** Сколько хранится отметка, которую не забрала вкладка (её закрыли), мс: 7 суток. */
 const SETTLED_KEEP_MS = 7 * 24 * 3600 * 1000;
+/** Больше этого очков ДНК из капсул в записи быть не может (испорченная запись). */
+const CAPSULE_MAX = 100_000;
 
 /** Ведётся ли запись: в игре — всегда; в режиме проверки — только с `&unfinished`. */
 export const UNFINISHED_ON: boolean = !QA_MODE || new URLSearchParams(window.location.search).has('unfinished');
@@ -60,6 +62,8 @@ export interface UnfinishedRecord {
   waves: number;
   alive: number;
   line: Omit<AttemptRecord, 'dna' | 'attempt' | 'bought'>;
+  /** Очки ДНК из капсул, набранные к этой волне (игрок их уже видел): засчитываются, как при выходе «В меню». */
+  capsule?: number;
   settled?: SettledPart;
 }
 
@@ -145,7 +149,8 @@ function read(key: string): UnfinishedRecord | null {
     if (!Number.isInteger(waves) || waves < 0 || waves > 1000) return null;
     if (typeof r.line !== 'object' || r.line === null) return null;
     const part = settledPart(r.settled);
-    return { v: 1, level, waves, alive: Number(r.alive) || 0, line: r.line, ...(part ? { settled: part } : {}) };
+    const capsule = Math.min(CAPSULE_MAX, Math.max(0, Math.floor(Number(r.capsule) || 0)));
+    return { v: 1, level, waves, alive: Number(r.alive) || 0, line: r.line, ...(capsule > 0 ? { capsule } : {}), ...(part ? { settled: part } : {}) };
   } catch {
     return null;
   }
@@ -206,11 +211,11 @@ function forget(): void {
   settled = null;
 }
 
-/** Граница волны: пройдено `waves` волн — запись «не завершена, пройдено N» (перезаписывается). */
-export function writeUnfinished(level: number, waves: number, line: UnfinishedRecord['line']): void {
+/** Граница волны: пройдено `waves` волн, из капсул набрано `capsule` очков ДНК — запись «не завершена, пройдено N» (перезаписывается). */
+export function writeUnfinished(level: number, waves: number, line: UnfinishedRecord['line'], capsule: number): void {
   if (!ownId || waves < 1) return;
   takeMark();
-  const record: UnfinishedRecord = { v: 1, level, waves, alive: Date.now(), line, ...(settled ? { settled } : {}) };
+  const record: UnfinishedRecord = { v: 1, level, waves, alive: Date.now(), line, ...(capsule > 0 ? { capsule } : {}), ...(settled ? { settled } : {}) };
   try {
     store()?.setItem(UNFINISHED_PREFIX + ownId, JSON.stringify(record));
     lastAlive = performance.now();
@@ -317,7 +322,7 @@ export function settleUnfinished(): number {
     if (known && known.waves >= r.waves) continue;
     const prev = r.settled ?? null; // часть этой попытки уже засчитана раньше
     const paid = Math.max(prev?.dna ?? 0, known?.dna ?? 0);
-    const gained = awardDna({ level: r.level, waves: r.waves, won: false, replay: isLevelBeaten(r.level), coinsLeft: 0, bossBits: 0, flawless: false, hasBoss: false }, paid);
+    const gained = awardDna({ level: r.level, waves: r.waves, won: false, replay: isLevelBeaten(r.level), coinsLeft: 0, bossBits: 0, flawless: false, hasBoss: false, capsule: r.capsule }, paid);
     recordResult(r.level, r.waves, 0);
     const attempt = prev?.attempt ?? known?.attempt ?? attemptNumber(r.level);
     const dna = paid + gained;

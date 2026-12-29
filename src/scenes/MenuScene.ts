@@ -78,7 +78,7 @@ export class MenuScene extends Phaser.Scene {
     if (COPY_ENABLED && log.length > 0) {
       const link = this.addLink('left', t('copyAllAttempts'), () => {
         // надпись кнопки на время говорит, получилось ли скопировать
-        void copyText(log.join('\n')).then((ok) => status.setText(t(ok ? 'copyAttemptDone' : 'copyAttemptFail')));
+        void copyText(log.join('\n')).then((ok) => status.active && status.setText(t(ok ? 'copyAttemptDone' : 'copyAttemptFail'))); // экран могли закрыть раньше ответа
       }, FOOT_Y - 40);
       const status = this.add.text(FOOT_X, FOOT_Y - 74, '', { ...textStyle(MIN_FONT, TEXT_COLORS.soft, false), fontFamily: UI_FONT }).setOrigin(0, 0.5);
       copyAll = link;
