@@ -224,9 +224,10 @@
     }
   });
 
-  test(section, 'Босса не удержать на месте дольше, чем он шёл', (k) => {
+  test(section, 'Босса не удержать на месте дольше, чем он шёл, обычную бактерию дольше её запаса', (k) => {
     k.start({ level: 1 });
     const { stopPerWalk, stopMaxSec } = k.c.bossRules;
+    const { stopTotalSec } = k.c.combat;
     const SEC = 60;
     /** Сколько из SEC секунд бактерия простояла и сколько самое долгое подряд; `grab` вызывается каждый кадр. */
     const stood = (foe, grab) => {
@@ -258,7 +259,7 @@
         k.yes(`${k.name('boss', boss)}, ${name}: подряд не дольше ${stopMaxSec} с`, longest <= stopMaxSec + 0.05, `${k.show(longest)} с`);
       }
       ready();
-      k.same(`обычная бактерия, ${name}: простояла из ${SEC} с`, stood({ kind: 'coccus' }, grab).all, SEC, 0.03);
+      k.same(`обычная бактерия, ${name}: простояла из ${SEC} с`, stood({ kind: 'coccus' }, grab).all, stopTotalSec, 0.03);
     }
   });
 
@@ -304,6 +305,17 @@
       for (let i = 0; i < 5; i++) k.tower(id, 1000 - 20 * i, 700);
       const sec = k.until(() => b.x < 600, 300);
       k.yes(`${k.name('tower', id)}: босс прошёл мимо пяти башен`, sec < 300, `за ${k.show(sec)} с`);
+    }
+  });
+
+  test(section, 'Последнюю бактерию, которую некому ранить, башни не держат без конца', (k) => {
+    k.start({ level: 1 });
+    for (const id of ['patch', 'serum']) {
+      k.clear();
+      const b = k.spawn('armored', { x: 1200, hp: 1e9, ward: null });
+      for (let i = 0; i < 5; i++) k.tower(id, 1000 - 20 * i, 700);
+      const sec = k.until(() => b.x < 600, 300);
+      k.yes(`${k.name('tower', id)}: бактерия прошла мимо пяти башен`, sec < 300, `за ${k.show(sec)} с`);
     }
   });
 
