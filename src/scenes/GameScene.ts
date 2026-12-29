@@ -477,7 +477,8 @@ export class GameScene extends Phaser.Scene {
     // награда за рекламу с прошлого экрана конца попытки (раздел 2.1 плана этапа 9) — прибавка к стартовым монетам этой попытки
     this.adStartCoins = pendingAdCoins();
     this.adCoinsSpent = false;
-    this.coins = Math.floor(((this.params.plan ? this.params.plan.startCoins : CONFIG.economy.startCoins) + coinsBonus() + this.adStartCoins + conditionStartCoins(activeCondition())) * conditionStartCoinsMul(activeCondition()));
+    // она приходит целиком: условие уровня 26 «вдвое меньше монет» её не режет
+    this.coins = Math.floor(((this.params.plan ? this.params.plan.startCoins : CONFIG.economy.startCoins) + coinsBonus() + conditionStartCoins(activeCondition())) * conditionStartCoinsMul(activeCondition())) + this.adStartCoins;
     this.rewardButton = null;
     this.adReward = 'idle';
     this.adLeaving = false;
@@ -3790,7 +3791,7 @@ export class GameScene extends Phaser.Scene {
       this.unfinishedWaves = cleared;
       this.spendAdStart();
       this.openCapsules(cleared);
-      writeUnfinished(currentLevel(), cleared, this.attemptRecord(false, false, cleared));
+      writeUnfinished(currentLevel(), cleared, this.attemptRecord(false, false, cleared), this.capsuleDna);
       if (QA_MODE) qaLog(this, 'unfinished', { waves: cleared });
     } else keepUnfinishedAlive();
   }
