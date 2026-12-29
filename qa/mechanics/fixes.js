@@ -1,7 +1,8 @@
 /* global window */
 /**
  * Пять ошибок механик, исправленных 25 декабря 2026 (пункты 22–26 списка перепроверки), и пять ошибок в рисунках, исправленных 28 декабря 2026 (docs/expert-fixes-2026-12-28.md;
- * остальные одиннадцать того же списка проверяют разделы «свойства башен», «приёмы» и «условия»): у каждой свой опыт с тем, что было видно в игре.
+ * остальные одиннадцать того же списка проверяют разделы «свойства башен», «приёмы» и «условия»), и три лазейки боя, закрытые в тот же день (docs/exploit-fixes-2026-12-28.md): у каждой
+ * свой опыт с тем, что было видно в игре.
  */
 (() => {
   const { test } = window.__mech;
@@ -221,5 +222,122 @@
       k.until(() => b.acidLeft > 0, 8);
       k.same(`${name}: значок`, [...b.signBy.values()].join(', '), id);
     }
+  });
+
+  test(section, 'Босса не удержать на месте дольше, чем он шёл', (k) => {
+    k.start({ level: 1 });
+    const { stopPerWalk, stopMaxSec } = k.c.bossRules;
+    const SEC = 60;
+    /** Сколько из SEC секунд бактерия простояла и сколько самое долгое подряд; `grab` вызывается каждый кадр. */
+    const stood = (foe, grab) => {
+      const b = k.spawn(foe.kind ?? null, { x: 3000, hp: 1e7, speed: 20, ward: null, ...foe });
+      let [all, row, longest, last, at] = [0, 0, 0, b.x, k.s.elapsed];
+      k.run(SEC, () => {
+        const dt = k.s.elapsed - at;
+        const still = Math.abs(b.x - last) < 1e-9;
+        all += still ? dt : 0;
+        row = still ? row + dt : 0;
+        longest = Math.max(longest, row);
+        [last, at] = [b.x, k.s.elapsed];
+        grab(b);
+      });
+      return { all, longest };
+    };
+    /** Пять Пластырей, которые достают до любой точки дорожки. */
+    const patches = () => {
+      k.clear();
+      for (let i = 0; i < 5; i++) k.tower('patch', 1000 + 20 * i, 700).stats.range = 1e4;
+    };
+    const want = SEC - (SEC - stopMaxSec) / (1 + stopPerWalk);
+    const ways = { 'пять Пластырей': [patches, () => {}, 0.1], 'удержание каждый миг': [() => k.clear(), (b) => b.hold(3), 0.03] };
+    for (const [name, [ready, grab, tol]] of Object.entries(ways)) {
+      for (const boss of ['rodLeader', 'ingot']) {
+        ready();
+        const { all, longest } = stood({ boss, tune: { engulf: false } }, grab);
+        k.same(`${k.name('boss', boss)}, ${name}: простоял из ${SEC} с`, all, want, tol);
+        k.yes(`${k.name('boss', boss)}, ${name}: подряд не дольше ${stopMaxSec} с`, longest <= stopMaxSec + 0.05, `${k.show(longest)} с`);
+      }
+      ready();
+      k.same(`обычная бактерия, ${name}: простояла из ${SEC} с`, stood({ kind: 'coccus' }, grab).all, SEC, 0.03);
+    }
+  });
+
+  test(section, 'Пока босс не набрал запас, Пластырь клеит другую бактерию, антитело Сыворотки летит дальше', (k) => {
+    k.start({ level: 1 });
+    /** Рядом с башней босс, которого только что держали, и дальше от организма обычная бактерия: кого остановила башня. */
+    const caught = (id) => {
+      k.clear();
+      const boss = k.spawn(null, { boss: 'rodLeader', x: 960, hp: 1e7, speed: 0, ward: null });
+      const rod = k.dummy(1060, 700, { kind: 'rod' });
+      const { stopMaxSec } = k.c.bossRules;
+      boss.hold(stopMaxSec);
+      k.until(() => boss.holdLeft <= 0, stopMaxSec + 1);
+      k.tower(id, 1000, 700);
+      let first = null;
+      k.until(() => (first = boss.trapped || boss.holdLeft > 0 ? 'босс' : rod.trapped || rod.holdLeft > 0 ? 'бактерия' : null), 1.5);
+      return first;
+    };
+    for (const id of ['patch', 'serum']) k.same(`${k.name('tower', id)} остановил`, caught(id), 'бактерия');
+  });
+
+  test(section, 'Пластырю рядом с Холодом запаса босса хватает', (k) => {
+    k.start({ level: 1 });
+    /** За сколько секунд босс проходит мимо Холода II и Пластыря II; endless — без предела. */
+    const walk = (endless) => {
+      k.clear();
+      const b = k.spawn(null, { boss: 'mind', x: 1400, hp: 1e9, speed: 20, ward: null });
+      k.tower('frost', 1050, 700, { level: 2, picks: ['frostDeep'] });
+      k.tower('patch', 950, 700, { level: 2, picks: ['patchSticky'] });
+      return k.until(() => {
+        if (endless) b.stopLeft = Infinity;
+        return b.x < 700;
+      }, 300);
+    };
+    k.same('босс прошёл мимо них, с', walk(false), walk(true), 0.03);
+  });
+
+  test(section, 'Пять Пластырей или Сывороток не держат финального босса без конца', (k) => {
+    k.start({ level: 1 });
+    for (const id of ['patch', 'serum']) {
+      k.clear();
+      const b = k.spawn(null, { boss: 'mind', x: 1200, hp: 1e9, ward: null });
+      for (let i = 0; i < 5; i++) k.tower(id, 1000 - 20 * i, 700);
+      const sec = k.until(() => b.x < 600, 300);
+      k.yes(`${k.name('tower', id)}: босс прошёл мимо пяти башен`, sec < 300, `за ${k.show(sec)} с`);
+    }
+  });
+
+  test(section, '«Ком» и «Колит» вырастают не больше, чем задано', (k) => {
+    k.start({ level: 1 });
+    const HP = 100;
+    for (const boss of ['lump', 'ingot']) {
+      k.clear();
+      const { engulfMaxMul } = k.c.bosses[boss];
+      const b = k.spawn(null, { boss, x: 1100, hp: HP, speed: 0, ward: null });
+      const food = Array.from({ length: engulfMaxMul + 4 }, () => k.dummy(1100, 700, { hp: HP }));
+      k.run(0.5);
+      const name = k.name('boss', boss);
+      k.same(`${name}: прочность выросла во столько раз`, b.maxHp / HP, engulfMaxMul);
+      k.same(`${name}: сытый больше не глотает, осталось бактерий`, food.filter((x) => k.s.bacteria.includes(x)).length, food.length - (engulfMaxMul - 1));
+    }
+  });
+
+  test(section, 'Капсула из пробки даёт ДНК, когда пройдено достаточно волн', (k) => {
+    const { plugDna, plugWaves } = k.c.obstacles;
+    /** ДНК партии: пробка разбита, когда пройдено `cleared` волн; потом пройдено ещё до `later`. */
+    const dna = (cleared, later) => {
+      k.start({ level: 6, wave: Math.max(1, cleared) });
+      k.run(0.1);
+      const plug = k.s.plugs.find((x) => x.capsule);
+      k.tower('pill', plug.x + 60, plug.y, { level: 4 });
+      k.until(() => plug.broken, 600);
+      const early = k.s.capsuleDna;
+      k.hold(later);
+      k.run(0.1);
+      return [plug.broken, early, k.s.capsuleDna];
+    };
+    k.same(`разбита после 2 волн, попытка кончилась после ${plugWaves - 1}: ДНК`, String(dna(2, plugWaves - 1)), String([true, 0, 0]));
+    k.same(`разбита после 2 волн, потом пройдено ${plugWaves}: ДНК`, String(dna(2, plugWaves)), String([true, 0, plugDna]));
+    k.same(`разбита после ${plugWaves + 2} волн: ДНК сразу`, String(dna(plugWaves + 2, plugWaves + 2)), String([true, plugDna, plugDna]));
   });
 })();

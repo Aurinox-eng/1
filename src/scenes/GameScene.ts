@@ -13,7 +13,7 @@ import { labHandle, placeTowerQa, qaLog, qaSnapshot, setupStress, stressFrame } 
 import { Effects } from '../effects';
 import { COLOR } from '../atomParts';
 import { paintCrest } from '../levelsArt';
-import { setScreenInfo } from '../screens';
+import { leaveOnce, setScreenInfo } from '../screens';
 import { attemptNumber, autoWaveOwned, awardDna, boughtSinceLast, dnaParts, coinsBonus, exposeMetaDebug, feverOwned, finishAttempt, HIDDEN_SCREEN, isLevelBeaten, isLevelOpen, livesBonus, markSeen, wasMet, metaDna, metaLevels, nextBigNode, recordResult, refundBonus, replaceAttempt, towersBoughtSinceLast, rewardMul, shieldCharges, starsForLoss, totalAttempts, waveCoinsBonus, type DnaInput, type DnaParts } from '../meta';
 import { attemptLine, copyText, type AttemptRecord } from '../attempt';
 import { num, t, type TextKey } from '../i18n';
@@ -54,8 +54,8 @@ import { beamReach, createTowerArt, defaultAim, drawAimLine, Tower, type TowerId
 import { artStats, ringImage } from '../art';
 import { hasOrganArt, hasOwnBlocks } from '../organs';
 import { pointAt, tileCenter, unitCenter, type Edge } from '../pathing';
-import { adsAvailable, gameplay, showFullscreenAd, showRewardedAd } from '../sdk';
-import { grantAdCoins, takeAdCoins } from '../adReward';
+import { adsAvailable, gameHeld, gameplay, showFullscreenAd, showRewardedAd, type RewardedResult } from '../sdk';
+import { grantAdCoins, pendingAdCoins, spendAdCoins } from '../adReward';
 import { beginUnfinished, endUnfinished, keepUnfinishedAlive, takeSettled, writeUnfinished, type SettledPart } from '../unfinished';
 import { settings } from '../settings';
 import { sfx } from '../sound';
@@ -300,6 +300,8 @@ export class GameScene extends Phaser.Scene {
   private plugs: Plug[] = [];
   private plugTiles = new Set<string>();
   /** (читает снимок режима проверки, qaTools) */ capsuleDna = 0;
+  /** Где лежали капсулы пробок, разбитых раньше срока (`obstacles.plugWaves`): их ДНК придёт, когда столько волн пройдено. */
+  private earlyCapsules: { x: number; y: number }[] = [];
   private plugsBroken = 0;
   /** Комки слизи в полёте (плевки Плевуна, Мортиры, Отита) и счётчики плевков и попаданий для проверок. */
   private spits: { img: Phaser.GameObjects.Image; tower: Tower; x: number; y: number }[] = [];
@@ -349,6 +351,10 @@ export class GameScene extends Phaser.Scene {
   /** (читает снимок режима проверки, qaTools) */ adStartCoins = 0;
   /** Идёт ли переход с экрана конца попытки через полноэкранную рекламу («Заново», «В меню»): повторные нажатия не считаются. */
   private adLeaving = false;
+  /** Награда за рекламу, с которой началась попытка, уже потрачена (`spendAdStart`). */
+  private adCoinsSpent = false;
+  /** Метка партии, у каждой своя: ответ рекламы, запрошенной на экране конца прошлой партии, новую не трогает. */
+  private run = {};
   /** Сколько пройденных волн записано в запись прерванной попытки (src/unfinished.ts). */
   private unfinishedWaves = 0;
 
@@ -469,11 +475,13 @@ export class GameScene extends Phaser.Scene {
     this.qaEvents = [];
     this.qaChip = '';
     // награда за рекламу с прошлого экрана конца попытки (раздел 2.1 плана этапа 9) — прибавка к стартовым монетам этой попытки
-    this.adStartCoins = takeAdCoins();
+    this.adStartCoins = pendingAdCoins();
+    this.adCoinsSpent = false;
     this.coins = Math.floor(((this.params.plan ? this.params.plan.startCoins : CONFIG.economy.startCoins) + coinsBonus() + this.adStartCoins + conditionStartCoins(activeCondition())) * conditionStartCoinsMul(activeCondition()));
     this.rewardButton = null;
     this.adReward = 'idle';
     this.adLeaving = false;
+    this.run = {};
     // запись прерванной попытки (раздел 2.2 плана этапа 9): новая попытка этой вкладки
     beginUnfinished();
     this.unfinishedWaves = 0;
@@ -594,6 +602,7 @@ export class GameScene extends Phaser.Scene {
     this.plugs = [];
     this.plugTiles = new Set();
     this.capsuleDna = 0;
+    this.earlyCapsules = [];
     this.plugsBroken = 0;
     this.spits = [];
     this.spitsMade = 0;
@@ -899,6 +908,8 @@ export class GameScene extends Phaser.Scene {
         return true;
       },
     });
+    // реклама открылась в тот же миг, что и бой: он ждёт её закрытия
+    if (gameHeld()) this.pauseByPlatform();
   }
 
   update(time: number, deltaMs: number): void {
@@ -1441,7 +1452,7 @@ export class GameScene extends Phaser.Scene {
       this.effects.frost(tower.x, tower.y, st.range);
     } else if (st.targeting === 'trap') {
       // Пластырь: ловушка на дорожке под этой бактерией (первой из подходящих; с мутацией «Две ловушки» — и под следующей)
-      if (target.trapped || CONFIG.types[target.kind].trapImmune > 0) return false;
+      if (target.trapped || CONFIG.types[target.kind].trapImmune > 0 || !target.canStop(st.trapSec)) return false;
       target.trap(st.trapSec, st.trapDps * conditionBarrierMul()); // «Барьер» (уровень 29): слабее и ловушка
       this.traps.push(new Trap(this, this.puddleLayer, target.x, target.y, pointAt(target.edge, target.s).angle, target));
       this.trapsMade++;
@@ -1754,6 +1765,7 @@ export class GameScene extends Phaser.Scene {
         if (other === boss || other.hp <= 0) continue;
         if (other.boss && (!plan.miniBosses || other.lifeDamage < 0)) continue;
         if (Math.hypot(other.x - boss.x, other.y - boss.y) > boss.radius + other.radius) continue;
+        if (!boss.engulfPlan) break; // вырос до предела на прошлой бактерии
         boss.engulf(other);
         this.engulfsMade++;
         this.effects.flash(other.x, other.y, other.radius, bugGlow(this, 'merger') ?? CH7_COLORS.lumpRing);
@@ -2059,10 +2071,11 @@ export class GameScene extends Phaser.Scene {
     if (this.antibodies.length === 0) return;
     const reach = CONFIG.antibody.radiusPx;
     const small = CONFIG.antibody.smallKinds;
+    const holdSec = (ab: Antibody, b: Bacterium): number => ab.holdSec * (b.boss ? CONFIG.antibody.bossHoldMul : 1);
     this.antibodies = this.antibodies.filter((ab) => {
       let alive = ab.update(dt) && (ab.antitoxin || !this.clouds.some((cloud) => cloud.covers(ab.x, ab.y)));
       if (alive) {
-        const hit = this.bacteria.find((b) => b.hp > 0 && !b.hidden && b.holdLeft <= 0 && Math.hypot(b.x - ab.x, b.y - ab.y) <= reach + b.radius);
+        const hit = this.bacteria.find((b) => b.hp > 0 && !b.hidden && b.holdLeft <= 0 && Math.hypot(b.x - ab.x, b.y - ab.y) <= reach + b.radius && b.canStop(holdSec(ab, b)));
         if (hit) {
           alive = false;
           if (!hit.boss && small.includes(hit.kind)) {
@@ -2078,7 +2091,7 @@ export class GameScene extends Phaser.Scene {
             }
           } else {
             this.antibodyHolds++;
-            hit.hold(ab.holdSec * (hit.boss ? CONFIG.antibody.bossHoldMul : 1), ab.holdDamageMul);
+            hit.hold(holdSec(ab, hit), ab.holdDamageMul);
             this.effects.flash(hit.x, hit.y, hit.radius * 0.8, COLORS.serum);
           }
         }
@@ -2415,8 +2428,8 @@ export class GameScene extends Phaser.Scene {
       openPlug(plaque.index);
       for (const key of plaque.keys) this.plugTiles.delete(key);
       if (plaque.capsule) {
-        this.capsuleDna += CONFIG.obstacles.plugDna;
-        this.effects.popup(plaque.x, plaque.y - 20, t('dnaPopup', { n: CONFIG.obstacles.plugDna }));
+        this.earlyCapsules.push({ x: plaque.x, y: plaque.y });
+        this.openCapsules(this.unfinishedWaves);
       }
       sfx.plugBreak();
       if (QA_MODE) qaLog(this, 'plugBroken', { index: plaque.index, capsule: plaque.capsule });
@@ -2434,6 +2447,17 @@ export class GameScene extends Phaser.Scene {
       this.effects.popup(plaque.x, plaque.y - 20, t('coinsPopup', { n: prize }));
       if (QA_MODE) qaLog(this, 'stone', { x: plaque.x, y: plaque.y, prize, coins: this.coins });
     }
+  }
+
+  /** ДНК капсул из пробок — к очкам партии и надписью на месте пробки, когда пройдено `obstacles.plugWaves` волн: иначе её набирали бы короткими попытками. */
+  private openCapsules(cleared: number): void {
+    const { plugDna, plugWaves } = CONFIG.obstacles;
+    if (cleared < plugWaves) return;
+    for (const { x, y } of this.earlyCapsules) {
+      this.capsuleDna += plugDna;
+      this.effects.popup(x, y - 20, t('dnaPopup', { n: plugDna }));
+    }
+    this.earlyCapsules = [];
   }
 
   /**
@@ -3633,6 +3657,7 @@ export class GameScene extends Phaser.Scene {
   }
 
   private onKey(code: string): void {
+    if (gameHeld()) return; // открыта реклама: касания до игры не доходят, а клавиши доходят
     if (code === 'Space') {
       if (this.state === 'playing' || (this.state === 'paused' && performance.now() >= this.resumeAllowedAt)) this.togglePause();
     } else if (code === 'KeyF') {
@@ -3679,8 +3704,10 @@ export class GameScene extends Phaser.Scene {
   /** «Альманах» с паузы: экран альманаха ложится поверх приостановленной партии, «Назад» возвращает на паузу. */
   private openAlmanac(): void {
     if (this.state !== 'paused' || performance.now() < this.resumeAllowedAt) return;
-    this.scene.launch('Almanac', { from: 'game' });
-    this.scene.pause();
+    leaveOnce(this, () => {
+      this.scene.launch('Almanac', { from: 'game' });
+      this.scene.pause();
+    });
   }
 
   /**
@@ -3689,6 +3716,11 @@ export class GameScene extends Phaser.Scene {
    */
   private leaveToMenu(): void {
     if (this.state !== 'paused' || performance.now() < this.resumeAllowedAt) return;
+    leaveOnce(this, () => this.closeRun());
+  }
+
+  /** Попытка закончена выходом «В меню». */
+  private closeRun(): void {
     // волна засчитана, если она вся вышла и поле пустое — пауза между волнами (находка аудита MASTER-0001, решение владельца 28 октября 2026, сообщение 1, п. 7.1)
     const cleared = Math.max(0, this.phase === 'pause' && this.bacteria.length === 0 ? this.waveIdx : this.waveIdx - 1);
     const settled = takeSettled(); // часть попытки уже засчитала другая вкладка (src/unfinished.ts)
@@ -3756,9 +3788,18 @@ export class GameScene extends Phaser.Scene {
     const cleared = Math.max(0, this.phase === 'pause' && this.bacteria.length === 0 ? this.waveIdx : this.waveIdx - 1);
     if (cleared > this.unfinishedWaves) {
       this.unfinishedWaves = cleared;
+      this.spendAdStart();
+      this.openCapsules(cleared);
       writeUnfinished(currentLevel(), cleared, this.attemptRecord(false, false, cleared));
       if (QA_MODE) qaLog(this, 'unfinished', { waves: cleared });
     } else keepUnfinishedAlive();
+  }
+
+  /** Прибавка за рекламу потрачена: пройдена первая волна или попытка закончена. До этого «Заново» и обновление страницы её возвращают. */
+  private spendAdStart(): void {
+    if (this.adStartCoins <= 0 || this.adCoinsSpent) return;
+    this.adCoinsSpent = true;
+    spendAdCoins();
   }
 
   /** Итог партии для очков ДНК: пройдено волн, победа, повтор пройденного уровня, остаток монет, побеждённые боссы, «без потерь». */
@@ -3814,7 +3855,7 @@ export class GameScene extends Phaser.Scene {
       this.pauseAlmanacButton = this.addEndButton(W / 2 - 180, top + 110, 320, 76, t('almanacBtn'), 'calm', () => this.openAlmanac());
       this.pauseSettingsButton = this.addEndButton(W / 2 + 180, top + 110, 320, 76, t('settingsTitle'), 'calm', () => this.openSettings(), 30);
       this.pauseRestartButton = this.addEndButton(W / 2 - 180, top + 200, 320, 76, t('restart'), 'calm', () => {
-        if (performance.now() >= this.resumeAllowedAt) this.scene.restart();
+        if (performance.now() >= this.resumeAllowedAt) leaveOnce(this, () => this.scene.restart());
       });
       this.pauseMenuButton = this.addEndButton(W / 2 + 180, top + 200, 320, 76, t('toMenu'), 'calm', () => this.leaveToMenu());
     } else if (this.state === 'paused') {
@@ -3971,6 +4012,7 @@ export class GameScene extends Phaser.Scene {
   private endGame(won: boolean): void {
     this.state = won ? 'won' : 'lost';
     gameplay(false);
+    this.spendAdStart();
     const settled = takeSettled(); // часть попытки уже засчитала другая вкладка (src/unfinished.ts): ДНК — только сверх засчитанного, попытка не прибавляется
     endUnfinished(); // попытка закончилась: записи «не завершена» больше нет
     this.restartAllowedAt = Infinity; // отсчёт — со следующего кадра, когда экран конца уже виден (`update`): на медленном телефоне его первый кадр длится долго
@@ -4078,14 +4120,13 @@ export class GameScene extends Phaser.Scene {
     });
     const upgrades = this.addEndButton(W / 2 + 180, y, w, h, t('upgradesBtn'), 'main', () => {
       // откуда пришли, говорится всегда: без данных Phaser отдаёт прежние, и «Играть» вела на выбор уровня, если в древо хоть раз заходили из меню
-      if (performance.now() >= this.restartAllowedAt) this.scene.start('Upgrades', { from: 'game' });
+      if (performance.now() >= this.restartAllowedAt) leaveOnce(this, () => this.scene.start('Upgrades', { from: 'game' }));
     });
     if (hasNext) {
       this.nextButton = this.addEndButton(W / 2 - 180, y, w, h, t('nextLevel'), 'go', () => {
         if (performance.now() < this.restartAllowedAt) return;
         // прогресс мог измениться в другой вкладке: уровень закрыт — экран выбора уровней (находка аудита MASTER-0063)
-        if (isLevelOpen(currentLevel() + 1)) this.scene.start('Game', { level: currentLevel() + 1 });
-        else this.scene.start('Levels');
+        leaveOnce(this, () => (isLevelOpen(currentLevel() + 1) ? this.scene.start('Game', { level: currentLevel() + 1 }) : this.scene.start('Levels')));
       }, 28);
     }
     this.menuButton = this.addEndButton(hasNext ? W / 2 + 180 : W / 2, y2, w, h, t('toMenu'), 'calm', () => {
@@ -4115,14 +4156,21 @@ export class GameScene extends Phaser.Scene {
     const button = this.addLabeledButton(rewardW / 2 + 24, 56, rewardW, 60, t('adRewardBtn', { n }), 'main', () => {
       if (this.adReward !== 'idle' || this.adLeaving || performance.now() < this.restartAllowedAt) return;
       this.adReward = 'busy';
-      void showRewardedAd().then((result) => {
-        this.adReward = result;
-        if (result === 'rewarded') grantAdCoins(n);
+      const show = (result: RewardedResult): void => {
         if (QA_MODE) qaLog(this, 'adRewarded', { result, coins: result === 'rewarded' ? n : 0 });
-        if (!button.label.active) return; // экран уже закрыт
+        // экран конца уже закрыт (кнопка новой попытки — своя) или награда получена раньше, чем закрылась реклама
+        if (!button.label.active || this.adReward === 'rewarded') return;
+        this.adReward = result;
         button.label.setText(t(result === 'rewarded' ? 'adRewardDone' : result === 'closed' ? 'adRewardNone' : 'adRewardFail', { n }));
         fitText(button.label, rewardW - 24);
         button.label.setAlpha(0.75);
+      };
+      // монеты — в миг, когда площадка подтвердила просмотр: реклама могла открыться с опозданием, а страницу могут обновить, не закрыв её
+      void showRewardedAd(() => {
+        grantAdCoins(n);
+        show('rewarded');
+      }).then((result) => {
+        if (result !== 'rewarded') show(result);
       });
     }, 26);
     fitText(button.label, rewardW - 24);
@@ -4134,13 +4182,15 @@ export class GameScene extends Phaser.Scene {
     if (this.adLeaving || this.adReward === 'busy') return;
     // реклама с вознаграждением уже показана на этом экране (с наградой или без) — полноэкранной нет; не показалась (`error`) — полноэкранная может быть
     if (!adsAvailable() || this.adReward === 'rewarded' || this.adReward === 'closed') {
-      go();
+      leaveOnce(this, go);
       return;
     }
     this.adLeaving = true;
     if (QA_MODE) qaLog(this, 'adFullscreen', {});
+    // пока ждали рекламу, игрок мог уйти в «Улучшения» и даже начать новую партию: тогда прежний переход отменён
+    const { run } = this;
     void showFullscreenAd().then(() => {
-      if (this.state === 'won' || this.state === 'lost') go();
+      if (run === this.run) leaveOnce(this, go);
     });
   }
 

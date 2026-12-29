@@ -3017,6 +3017,32 @@ async function runSdk(browser, baseUrl) {
   check(`${p} пауза, поставленная игроком, после game_api_pause и game_api_resume остаётся (${kept.state}); звук возвращён (${kept.sound.state})`, kept.state === 'paused' && kept.sound.state === 'running', JSON.stringify({ sound: kept.sound.state, state: kept.state }));
   await game.page.close();
   await context.close();
+  // ---- SDK ответил через 6 с: игра открылась без него, потом подключила
+  context = await newDeviceContext(browser, VIEWPORTS.desktop, 'ru');
+  await context.addInitScript(() => {
+    const sdk = (window.__sdk = { calls: [], handlers: {} });
+    window.YaGames = {
+      init: () => new Promise((resolve) => {
+        const api = {
+          features: { LoadingAPI: { ready: () => sdk.calls.push('ready') }, GameplayAPI: { start: () => sdk.calls.push('start'), stop: () => sdk.calls.push('stop') } },
+          environment: { i18n: { lang: 'ru' } },
+          on: (event, listener) => (sdk.handlers[event] = listener),
+        };
+        setTimeout(() => resolve(api), 6000);
+      }),
+    };
+  });
+  game = await openGame(context, baseUrl, p, { speed: 1 });
+  const early = await calls();
+  for (let i = 0; i < 100 && !(await calls()).includes('ready'); i++) await sleep(100);
+  await sleep(300);
+  const late = await calls();
+  check(`${p} SDK опоздал: игра идёт без него (вызовов ${early.length}), после ответа вызваны ready один раз и start: ${late.join(', ')}`, early.length === 0 && late.filter((c) => c === 'ready').length === 1 && late.includes('start'), late.join(', '));
+  await game.page.evaluate(() => window.__sdk.handlers.game_api_pause?.());
+  await sleep(400);
+  check(`${p} SDK опоздал: пауза площадки действует (${(await game.state()).state})`, (await game.state()).state === 'paused', '');
+  await game.page.close();
+  await context.close();
   // ---- без SDK: язык браузера, вызовов нет
   context = await newDeviceContext(browser, VIEWPORTS.desktop, 'en');
   game = await openGame(context, baseUrl, p, { speed: 1 });
@@ -3096,6 +3122,35 @@ async function runSdkCloud(browser, baseUrl) {
   let save = await readSave5(game.page);
   check(`${p} первое устройство получило попытку второго (${save?.attempts?.[0]}), свой журнал попыток остался`, save?.attempts?.[0] === 5 && save?.log?.[0] === 'строка попытки', JSON.stringify(save));
   await first.close();
+
+  // страница забыта открытой на первом устройстве, играли на втором: прогресс второго не затирается, новая попытка прибавляется к нему
+  const forgotten = await device(seed);
+  game = await launch(forgotten, {}, { cfg: lose });
+  await waitFor(game.page, (x) => x.state === 'lost', WAIT_MS, 'проигрыш перед сворачиванием');
+  await waitCloud(game.page, (x) => x.data.pvb5?.meta?.attempts?.[0] === 5);
+  const show = (visible) => game.page.evaluate((v) => {
+    Object.defineProperty(document, 'visibilityState', { configurable: true, get: () => (v ? 'visible' : 'hidden') });
+    document.dispatchEvent(new Event('visibilitychange'));
+  }, visible);
+  await show(false);
+  await game.page.evaluate(() => {
+    const data = structuredClone(window.__cloud.data);
+    Object.assign(data.pvb5, { stamp: 'other-device' });
+    Object.assign(data.pvb5.meta, { dna: 900, attempts: [7, 3, 2], progress: { stars: [3, 1, 2], best: [50, 50, 50] } });
+    window.__cloud.data = data;
+  });
+  await show(true);
+  for (let i = 0; i < 50 && (await readSave5(game.page))?.dna !== 900; i++) await sleep(100);
+  save = await readSave5(game.page);
+  check(`${p} забытая страница вернулась на экран: прогресс другого устройства принят (ДНК ${save?.dna}, звёзды ${JSON.stringify(save?.progress?.stars?.slice(0, 3))})`, save?.dna === 900 && save?.progress?.stars?.[2] === 2, JSON.stringify(save));
+  const { endButton } = await endUnlocked(game.page).then(() => game.state());
+  await game.input.tap(game.g(endButton.x, endButton.y));
+  await waitFreshRun(game.page, 'попытка после возвращения страницы');
+  await waitFor(game.page, (x) => x.state === 'lost', WAIT_MS, 'проигрыш после возвращения страницы');
+  c = await waitCloud(game.page, (x) => x.data.pvb5?.meta?.attempts?.[0] === 8);
+  const kept = c.data.pvb5?.meta;
+  check(`${p} новая попытка прибавилась к прогрессу другого устройства: в облаке попыток ${kept?.attempts?.[0]} (было 7), ДНК ${kept?.dna} (было 900), звёзды уровня 3 ${kept?.progress?.stars?.[2]}`, kept?.attempts?.[0] === 8 && kept?.dna >= 900 && kept?.progress?.stars?.[2] === 2, JSON.stringify(kept));
+  await forgotten.close();
 
   // сохранение и основа прежней сборки (поля `shown` ещё нет): отпечаток записи не меняется, ложного расхождения нет
   const plain = { ...seed };
@@ -3199,11 +3254,11 @@ async function runSdkAds(browser, baseUrl) {
     await game.input.tap(game.g(s.endButton.x, s.endButton.y));
     const fresh = await waitFreshRun(game.page, 'попытка после «Заново»');
     c = await calls(game);
-    check(`${p} «Заново» после рекламы с вознаграждением — без полноэкранной; новая попытка: монет ${fresh.coins} = ${start0} + ${N}, награда забрана (ждёт ${fresh.ads.pendingCoins})`,
-      !c.includes('fullscreen') && fresh.coins === start0 + N && fresh.ads.startCoins === N && fresh.ads.pendingCoins === 0, JSON.stringify({ coins: fresh.coins, start0, ads: fresh.ads, calls: c }));
+    check(`${p} «Заново» после рекламы с вознаграждением — без полноэкранной; новая попытка: монет ${fresh.coins} = ${start0} + ${N}; до конца первой волны награда не потрачена (ждёт ${fresh.ads.pendingCoins})`,
+      !c.includes('fullscreen') && fresh.coins === start0 + N && fresh.ads.startCoins === N && fresh.ads.pendingCoins === N, JSON.stringify({ coins: fresh.coins, start0, ads: fresh.ads, calls: c }));
     // 2-я попытка: «В меню» — сначала полноэкранная реклама, переход после её закрытия
     s = await loseRun(game, 'проигрыш (2-я попытка)');
-    check(`${p} новая попытка — снова один показ: кнопка рекламы есть, показ «${s.ads.reward}»`, s.rewardButton !== null && s.ads.reward === 'idle', JSON.stringify(s.ads));
+    check(`${p} новая попытка — снова один показ: кнопка рекламы есть, показ «${s.ads.reward}»; прежняя награда потрачена (ждёт ${s.ads.pendingCoins})`, s.rewardButton !== null && s.ads.reward === 'idle' && s.ads.pendingCoins === 0, JSON.stringify(s.ads));
     await game.input.tap(game.g(s.menuButton.x, s.menuButton.y));
     await waitAd(game);
     await game.page.evaluate(() => window.__sdk.ad.onOpen());
@@ -3219,6 +3274,38 @@ async function runSdkAds(browser, baseUrl) {
       menu = false;
     }
     check(`${p} после закрытия полноэкранной рекламы — меню`, menu, '');
+    await game.page.close();
+    await context.close();
+  }
+  // ---- реклама открылась позже 3 с и досмотрена: монеты всё равно приходят; «Заново», затем «Улучшения», пока реклама не ответила, — экран один
+  {
+    const context = await newDeviceContext(browser, VIEWPORTS.desktop, 'ru');
+    await context.addInitScript(fakeSdk);
+    const game = await openGame(context, baseUrl, p, { speed: 4, cfg: lose });
+    let s = await loseRun(game, 'проигрыш (реклама опоздает)');
+    await game.input.tap(game.g(s.rewardButton.x, s.rewardButton.y));
+    await waitAd(game);
+    await sleep(3600);
+    await game.page.evaluate(() => {
+      window.__sdk.ad.onOpen();
+      window.__sdk.ad.onRewarded();
+    });
+    s = await game.state();
+    check(`${p} реклама открылась позже срока, просмотр подтверждён: награда ${s.ads.pendingCoins} монет пришла до закрытия рекламы, игра стоит (held ${s.ads.held})`, s.ads.pendingCoins === N && s.ads.held, JSON.stringify(s.ads));
+    await game.page.evaluate(() => {
+      window.__sdk.ad.onClose();
+      window.__sdk.ad = null;
+    });
+    await game.input.tap(game.g(s.endButton.x, s.endButton.y));
+    await waitFreshRun(game.page, 'попытка после опоздавшей рекламы');
+    s = await loseRun(game, 'проигрыш (переход во время рекламы)');
+    await game.input.tap(game.g(s.endButton.x, s.endButton.y));
+    await waitAd(game);
+    await game.input.tap(game.g(s.upgradesButton.x, s.upgradesButton.y));
+    await waitUiWhere(game.page, (u) => u !== null && u.scene === 'upgrades', 5000, 'древо, пока реклама не ответила').catch(() => {});
+    await sleep(3600);
+    const scenes = await game.page.evaluate(() => window.__pvb.lab().scene.scene.manager.getScenes(true).map((x) => x.sys.settings.key));
+    check(`${p} «Заново» и сразу «Улучшения»: открыт один экран (${scenes.join(', ')})`, scenes.length === 1 && scenes[0] === 'Upgrades', scenes.join(', '));
     await game.page.close();
     await context.close();
   }
@@ -7340,7 +7427,7 @@ async function typesCh2Obstacles(browser, baseUrl) {
  * (А) Плевун плюёт слизью в башню рядом: плевки летят, башня под слизью видит ближе в spit.rangeMul раз, через spit.sec после последнего плевка слизь сходит;
  * (Б) Живучий: пока его не бьют дольше calmSec, лечится на calmRegenShare прочности в секунду — заметно быстрее, чем сразу после удара;
  * (В) карта «Ухо» (уровень 5): на хрящ и на клетки за пробкой башню не поставить; Таблетка рядом с пробкой без бактерий разбивает её за obstacles.plugHits ударов — ветка открыта (закрытых рёбер
- * на одно меньше), клетки за пробкой открыты, капсула дала obstacles.plugDna ДНК; (Г) «Заложенность» — радиус башни ×conditions.congestion.rangeMul (сравнение с той же картой без условия);
+ * на одно меньше), клетки за пробкой открыты, капсула дала obstacles.plugDna ДНК (порог волн снят, его проверяет раздел механик «исправленные ошибки»); (Г) «Заложенность» — радиус башни ×conditions.congestion.rangeMul (сравнение с той же картой без условия);
  * (Д) «Запас» — 13-я башня не ставится, строка «Не больше 12 башен».
  */
 async function typesCh3(browser, baseUrl) {
@@ -7405,7 +7492,7 @@ async function typesCh3(browser, baseUrl) {
   // ---- В. карта «Ухо»: хрящ и пробка
   const plugHits = readConfigNumber('obstacles', 'plugHits');
   const plugDna = readConfigNumber('obstacles', 'plugDna');
-  const gC = await openGame(context, baseUrl, `${p} пробка`, { query: '&levelwaves&ready=6&level=5&towers=all', speed: 4, cfg: ['waves.firstDelaySec:900', 'economy.startCoins:0', 'towers.pill.cooldownMs:50', 'lives.start:5000'].join(',') });
+  const gC = await openGame(context, baseUrl, `${p} пробка`, { query: '&levelwaves&ready=6&level=5&towers=all', speed: 4, cfg: ['waves.firstDelaySec:900', 'economy.startCoins:0', 'towers.pill.cooldownMs:50', 'lives.start:5000', 'obstacles.plugWaves:0'].join(',') });
   const sC0 = await gC.state();
   const cartBlock = await gC.page.evaluate((k) => window.__pvb.placeTower('pill', ...k.split(',').map(Number), 1), sC0.cartilage[0]);
   check(`${p} карта «Ухо» уровня 5: хряща ${sC0.cartilage.length} клеток, пробок ${sC0.plugs.length} (капсула в первой: ${sC0.plugs[0]?.capsule}), закрытых рёбер ${sC0.closedEdges.length}; на хрящ (${cartBlock}) башня не ставится, закрытых пробками клеток ${sC0.plugTiles.length} (ждали 0: рядом с обеими ветками есть открытая дорожка); условие ${sC0.condition}`, sC0.mapId === 'ear5' && sC0.cartilage.length > 0 && sC0.plugs.length === 2 && sC0.plugs[0].capsule === true && sC0.closedEdges.length === 2 && cartBlock === false && sC0.plugTiles.length === 0 && sC0.condition === 'congestion');
