@@ -215,6 +215,8 @@ function reconcile(found: Loaded, at: number): void {
   const next = { owner, ...(account !== undefined ? { account } : {}) };
   if (use === 'local') {
     if (conflict && remote) keepOther(remote.meta);
+    // прогресс гостя вошёл в аккаунт, где бывали сбросы: число сбросов берётся большее, иначе другое устройство аккаунта сочло бы свою запись новее
+    if (remote && remote.meta.resets > local.resets) adoptMeta({ ...local, resets: remote.meta.resets });
     const known = base !== null && base.owner === owner;
     // сохранение браузера новее или облако пустое: отпечаток прежней отправки остаётся, отличие от него и вызовет отправку
     writeBase({ ...next, stamp: remote?.stamp ?? '', hash: known && remote && remote.stamp === base.stamp ? base.hash : '' });
