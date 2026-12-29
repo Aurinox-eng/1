@@ -332,7 +332,7 @@
       k.run(0.5);
       const name = k.name('boss', boss);
       k.same(`${name}: прочность выросла во столько раз`, b.maxHp / HP, engulfMaxMul);
-      k.same(`${name}: сытый больше не глотает, осталось бактерий`, food.filter((x) => k.s.bacteria.includes(x)).length, food.length - Math.ceil(engulfMaxMul - 1));
+      k.same(`${name}: сытый больше не глотает, осталось бактерий`, food.filter((x) => k.s.bacteria.includes(x)).length, food.length - (engulfMaxMul - 1));
     }
   });
 
