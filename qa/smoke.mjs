@@ -7638,7 +7638,7 @@ async function typesCh4(browser, baseUrl) {
   // ---- В. Генерал: аура скорости
   const hasteFactor = readConfigNumber('general', 'hasteFactor');
   const hasteRadius = readConfigNumber('general', 'hasteRadius');
-  const gC = await openGame(context, baseUrl, `${p} Генерал`, { query: ALL_TOWERS, speed: 1, cfg: base({ coccus: 6 }, 0.5, 0, ['types.coccus.hp:100000', 'waves.intervalStartSec:0.3', 'waves.intervalEndSec:0.3']) });
+  const gC = await openGame(context, baseUrl, `${p} Генерал`, { query: ALL_TOWERS, speed: 1, cfg: base({ coccus: 40 }, 0.5, 0, ['types.coccus.hp:100000', 'waves.intervalStartSec:0.3', 'waves.intervalEndSec:0.3']) }); // кокки идут 12 с подряд: сервер может ответить на 4 с позже, а рядом с Генералом кто-то должен быть
   await pollUntil(gC, (st) => st.bacteria.length >= 3, 60000, 50);
   const spawnedC = await gC.page.evaluate(() => window.__pvb.spawnBoss('general'));
   const nearH = new Set();
