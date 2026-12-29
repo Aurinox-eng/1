@@ -3058,7 +3058,7 @@ async function runSdkCloud(browser, baseUrl) {
   const p = '[облачное сохранение]';
   const lose = 'waves.firstDelaySec:1,waves.total:1,waves.list.0.coccus:6,bacteria.baseSpeed:300,towers.pill.damage:0,lives.start:1';
   const fakeSdk = ({ data, broken }) => {
-    const cloud = (window.__cloud = { data, sets: 0 });
+    const cloud = (window.__cloud = { data, sets: 0, broken });
     window.YaGames = {
       init: async () => ({
         features: { LoadingAPI: { ready() {} }, GameplayAPI: { start() {}, stop() {} } },
@@ -3068,7 +3068,7 @@ async function runSdkCloud(browser, baseUrl) {
           getUniqueID: () => 'qa-player',
           isAuthorized: () => true,
           getData: async () => {
-            if (broken) throw new Error('нет сети');
+            if (cloud.broken) throw new Error('нет сети');
             return structuredClone(cloud.data);
           },
           setData: async (next) => {
@@ -3207,6 +3207,13 @@ async function runSdkCloud(browser, baseUrl) {
   save = await readSave5(game.page);
   c = await cloudOf(game.page);
   check(`${p} облако не ответило: попытка записана в браузере (${save?.attempts?.[0]}), в облако ничего не отправлено (${c.sets})`, save?.attempts?.[0] === 5 && c.sets === 0, JSON.stringify({ attempts: save?.attempts, sets: c.sets }));
+  // связи не было в миг запуска: чтение повторяется раз в 30 с, и сеанс дальше идёт с облаком
+  await game.page.evaluate(() => {
+    window.__cloud.broken = false;
+  });
+  for (let i = 0; i < 70 && (await cloudOf(game.page)).sets === 0; i++) await sleep(1000);
+  c = await cloudOf(game.page);
+  check(`${p} связь вернулась без перезагрузки: попытка ушла в облако (отправок ${c.sets}, попыток ${c.data.pvb5?.meta?.attempts?.[0]})`, c.sets > 0 && c.data.pvb5?.meta?.attempts?.[0] === 5, JSON.stringify(c.data.pvb5?.meta));
   const blocked = await game.page.evaluate(() => !document.querySelector('canvas').dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, cancelable: true })));
   check(`${p} меню браузера по правой кнопке и долгому нажатию не открывается`, blocked, '');
   await offline.close();

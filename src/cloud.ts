@@ -13,14 +13,15 @@
  *  • менялись оба — берётся целиком то, где прогресса больше (пройденные уровни, затем ДНК с ценой купленных узлов, затем лучшие волны, затем попытки). Записи не складываются:
  *    сумма дала бы ДНК дважды. Отвергнутая запись остаётся в браузере под `OTHER_KEY`;
  *  • в браузере играл другой аккаунт — берётся облако нынешнего (пустое — игра с начала), чужой прогресс в него не попадает.
- * Облако не ответило за `LOAD_TIMEOUT_MS` — игра идёт с сохранением браузера, в облако ничего не пишется. Ответило позже — та же сверка проходит посреди игры.
+ * Облако не ответило за `LOAD_TIMEOUT_MS` — игра идёт с сохранением браузера, в облако ничего не пишется. Ответило позже — та же сверка проходит посреди игры. Ответило ошибкой — чтение
+ * повторяется раз в `RETRY_MS`, пока не удастся.
  *
  * Страница, забытая открытой на другом устройстве, не затирает новый прогресс старым (28 и 29 декабря 2026): если облако читали не только что (`TRUST_MS`), оно читается заново,
  * и та же сверка (`chooseSave`) идёт раньше, чем запись. Своя удачная отправка чтение не заменяет: пока на неё шёл ответ, могли играть на другом устройстве. Прогресс в игре меняется тогда так же, как от другой вкладки: экраны строятся заново, начатый бой продолжается.
  */
 import { adoptMeta, metaPersistent, metaSnapshot, onMetaSaved } from './meta';
 import { emptyMeta, META_KEY, sanitizeMeta, type MetaSave } from './save';
-import { cloudPlayer, onSdkLate, type CloudPlayer } from './sdk';
+import { cloudPlayer, onSdkLate, sdkActive, type CloudPlayer } from './sdk';
 import { NET } from './treeNet';
 import { onUnfinishedChange, restoreUnfinished, type CloudUnfinished } from './unfinished';
 
@@ -240,6 +241,8 @@ export async function initCloud(): Promise<void> {
     const at = Date.now();
     const found = await load();
     if (found) reconcile(found, at);
+    // связи не было в миг запуска: без повтора весь сеанс прошёл бы без облака
+    else if (sdkActive()) window.setTimeout(() => void sync(), RETRY_MS);
   };
   onSdkLate(() => void sync());
   await Promise.race([sync(), wait(LOAD_TIMEOUT_MS)]);
