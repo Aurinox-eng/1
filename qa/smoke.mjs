@@ -3140,7 +3140,8 @@ async function runSdkCloud(browser, baseUrl) {
     window.__cloud.data = data;
   });
   await show(true);
-  for (let i = 0; i < 50 && (await readSave5(game.page))?.dna !== 900; i++) await sleep(100);
+  // облако читается не чаще раза в 20 с (LOOK_GAP_MS в src/cloud.ts): на медленном сервере страница только что читала его перед отправкой попытки
+  for (let i = 0; i < 300 && (await readSave5(game.page))?.dna !== 900; i++) await sleep(100);
   save = await readSave5(game.page);
   check(`${p} забытая страница вернулась на экран: прогресс другого устройства принят (ДНК ${save?.dna}, звёзды ${JSON.stringify(save?.progress?.stars?.slice(0, 3))})`, save?.dna === 900 && save?.progress?.stars?.[2] === 2, JSON.stringify(save));
   const { endButton } = await endUnlocked(game.page).then(() => game.state());
