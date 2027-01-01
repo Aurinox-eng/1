@@ -2090,8 +2090,6 @@ export class Tower {
 
   /** Какой порог мутации ждёт выбора (0 — первый, 1 — второй) или null, если выбирать нечего. */
   get pendingTier(): number | null {
-    // порог без вариантов (у этой башни на нём выбора нет) проходится молча
-    while (this.tiersDone < unlockedTiers(this.level) && mutationOptions(this.id, this.tiersDone).length === 0) this.tiersDone++;
     return this.tiersDone < unlockedTiers(this.level) ? this.tiersDone : null;
   }
 

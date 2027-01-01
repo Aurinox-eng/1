@@ -717,7 +717,7 @@ const SINGLE_FIRST = new Set(['syrup']);
 const MUT_PICKS = {};
 for (const [towerId, ids] of Object.entries(MUT_IDS)) {
   if (!TABLE[towerId]) continue;
-  const picks = ids.map((id, tier) => MUTATION_IDS[towerId]?.[tier === 0 ? 0 : MUTATION_IDS[towerId].length - 1]?.indexOf(id) ?? -1); // проба: второй выбор бота — последний порог
+  const picks = ids.map((id, tier) => MUTATION_IDS[towerId]?.[tier]?.indexOf(id) ?? -1);
   if (picks.some((index) => index < 0)) die(`Мутации «${towerId}»: в config.ts на порогах нет вариантов ${ids.join(', ')} (есть ${JSON.stringify(MUTATION_IDS[towerId])}) — поправьте --mut или DEFAULT_MUT в qa/bot.mjs.`);
   MUT_PICKS[towerId] = picks;
 }
@@ -1450,10 +1450,7 @@ function makePlayer({ world, rng, buttons, forced = null, mapId = null }) {
     const g = key ? RG[key] : null;
     if (!g) return null;
     // --mut=syringe:<первый>,<второй> задаёт второй порог Шприцев образца (по умолчанию — «Спираль», как в отчёте): замер «Второго луча» вместо «Спирали» (решение владельца 25 октября 2026, сообщение 1, п. 2.2)
-    // проба третьего выбора: у первых четырёх башен порогов три, на среднем (уровень III) — первый вариант
-    const tiers = MUTATION_IDS[tw.id]?.length ?? 2;
-    if (tiers === 3 && tw.pending === 1) return null;
-    if (tw.pending === tiers - 1) return tw.id === 'syringe' && REVIEW_SYRINGE_MUT ? MUT_IDS.syringe[1] : g.t1;
+    if (tw.pending === 1) return tw.id === 'syringe' && REVIEW_SYRINGE_MUT ? MUT_IDS.syringe[1] : g.t1;
     const have = {};
     for (const other of view.towers) if (groupOf(other) === key) for (const id of other.picks ?? []) have[id] = (have[id] ?? 0) + 1;
     // П3 (решение владельца 20 ноября 2026, сообщение 1, п. 4.1): на уровнях, где бронированные выходят раньше 25-й волны (план уровня, `plan.firstWave.armored`), бронебойный удар —

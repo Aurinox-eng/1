@@ -341,11 +341,6 @@ export interface MutationSpec {
   dotDpsMul?: number;
   coneMul?: number;
   rangeMul?: number;
-  /** Третий выбор (проба): Шипучка бьёт в полную силу на столько бактерий больше; бактерии во взрыве foamSec секунд идут в foamFactor раза медленнее; луч Шприца шире в beamWidthMul раз. */
-  fullTargetsAdd?: number;
-  foamSec?: number;
-  foamFactor?: number;
-  beamWidthMul?: number;
   auraBonusMul?: number;
   freezeMul?: number;
   trapSecMul?: number;
@@ -3594,7 +3589,7 @@ export const CONFIG = {
   /** Радиус слияния, пикселей между центрами башен (решение владельца 8 октября 2026: слияние по радиусу, а не по всей карте). Две одинаковые башни одного уровня
    *  сливаются, только если расстояние между ними не больше этого числа; ≈ 3 клетки по 77,25 px. */
   mergeRadiusPx: 235,
-  mutationLevels: [2, 3, 4] as number[],
+  mutationLevels: [2, 4] as number[],
   /** Сложение мутаций при слиянии (решение владельца 8 октября 2026): башня получает мутации обеих сливаемых башен. Одинаковые мутации складываются с убывающей отдачей:
    *  k-й экземпляр даёт долю copyShares[k] своего эффекта (первый — 100 %, второй — 50 %, третий и дальше — последняя доля). Пример: «Скорострел» (пауза −35 %) дважды — пауза ×0,65 × 0,825 ≈ ×0,54. */
   mutationStack: { copyShares: [1, 0.5, 0.25, 0] as number[] },
@@ -3609,91 +3604,75 @@ export const CONFIG = {
   mutations: {
     pill: [
       [{ id: 'pillRapid', cooldownMul: 0.65 }, { id: 'pillPierce', armorPierce: true }],
-      [{ id: 'pillFar', rangeMul: 1.3 }, { id: 'pillWeaken', acidSec: 2, acidMul: 1.2 }],
       [{ id: 'pillDouble', extraTargets: 1 }, { id: 'pillHunter', toughest: true, damageMul: 1.5 }],
     ],
     syrup: [
       // «Стойкая» (id прежний — syrupSticky): лужа держится в 1,5 раза дольше; было «Липкая» — замедление до 0,25, с V не действовала (решение владельца 26 октября 2026, сообщение 3, п. 6)
       [{ id: 'syrupSticky', puddleSecMul: 1.5 }, { id: 'syrupWide', puddleRadiusMul: 1.6 }],
-      [{ id: 'syrupOften', cooldownMul: 0.7 }, { id: 'syrupFar', rangeMul: 1.3 }],
       [{ id: 'syrupCaustic', poisonPerSec: 1.5 }, { id: 'syrupTwin', puddleCount: 2 }],
     ],
     fizz: [
       [{ id: 'fizzBig', blastMul: 1.5 }, { id: 'fizzFast', cooldownMul: 0.65 }],
-      [{ id: 'fizzFull', fullTargetsAdd: 5 }, { id: 'fizzFoam', foamSec: 1.5, foamFactor: 0.75 }],
       [{ id: 'fizzChain', chain: true }, { id: 'fizzAcid', acidSec: 3, acidMul: 1.5 }],
     ],
     syringe: [
       [{ id: 'syringeMore', pulsesAdd: 1 }, { id: 'syringePierce', damageMul: 1.5, armorPierce: true }],
-      [{ id: 'syringeFast', cooldownMul: 0.8 }, { id: 'syringeWide', beamWidthMul: 1.6 }],
       [{ id: 'syringeTwin', secondBeam: true }, { id: 'syringeSpiral', spiral: 2 }],
     ],
     ampule: [
       [{ id: 'ampuleRapid', cooldownMul: 0.65 }, { id: 'ampulePierce', armorPierce: true }],
-      [],
       [{ id: 'ampuleMight', damageMul: 1.6 }, { id: 'ampuleTwin', extraTargets: 1 }],
     ],
     antibiotic: [
       [{ id: 'antibioticLong', dotSecMul: 1.5 }, { id: 'antibioticQuick', cooldownMul: 0.65 }],
-      [],
       [{ id: 'antibioticStrong', dotDpsMul: 1.6 }, { id: 'antibioticSpread', extraTargets: 1 }],
     ],
     lamp: [
       [{ id: 'lampNarrow', coneMul: 0.6, damageMul: 1.5 }, { id: 'lampWide', coneMul: 1.6 }],
-      [],
       [{ id: 'lampBlaze', damageMul: 1.6 }, { id: 'lampFar', rangeMul: 1.4 }],
     ],
     vitamin: [
       [{ id: 'vitaminBoost', auraBonusMul: 1.5 }, { id: 'vitaminFar', rangeMul: 1.3 }],
-      [],
       // «Сильное усиление»: башни рядом бьют на 10 % сильнее (решение владельца 28 октября 2026, сообщение 3, п. 5; было auraBonusMul 1,5 — на IV упиралось в предел ×0,6, MASTER-0010)
       [{ id: 'vitaminStrong', auraDamageMul: 1.1 }, { id: 'vitaminDouble', rangeMul: 1.3 }],
     ],
     frost: [
       [{ id: 'frostDeep', freezeMul: 1.5 }, { id: 'frostFrequent', cooldownMul: 0.7 }],
-      [],
       // «Долгий мороз»: после льда бактерия ещё 2 с идёт в 0,6 раза медленнее (решение владельца 28 октября 2026, сообщение 3, п. 4; было freezeMul 1,5 — на IV упиралось в предел 0,5 паузы, MASTER-0008)
       [{ id: 'frostLong', thawSlowSec: 2, thawSlowFactor: 0.6 }, { id: 'frostWide', rangeMul: 1.4 }],
     ],
     patch: [
       [{ id: 'patchSticky', trapSecMul: 1.5 }, { id: 'patchQuick', cooldownMul: 0.65 }],
-      [],
       [{ id: 'patchCaustic', trapDpsMul: 2 }, { id: 'patchTwin', extraTargets: 1 }],
     ],
     // Сыворотка: «Рой антител» / «Цепкие» (II), «Лизис» / «Антитоксин» (IV) — план docs/content-plan-2026-10-26.md, п. 3
     serum: [
       [{ id: 'serumSwarm', antibodyMul: 2 }, { id: 'serumGrip', holdAdd: 1 }],
-      [],
       [{ id: 'serumLysis', lysis: true }, { id: 'serumAntitoxin', antitoxin: true }],
     ],
     // Спрей: «Широкая струя» / «Мокрая» (II), «Смыв» / «Ледяная» (IV)
     spray: [
       [{ id: 'sprayWide', coneMul: 1.5 }, { id: 'sprayWet', wetSec: 2, wetFactor: 0.7 }],
-      [],
       [{ id: 'sprayFlush', flush: true }, { id: 'sprayIce', knockFreezeSec: 0.5 }],
     ],
     // Пробиотик: «Ферменты» / «Симбиоз» (II), «Закваска» / «Микрофлора» (IV; «Флора» переименована — решение владельца 4 декабря 2026, сообщение 2, п. 1.6)
     probiotic: [
       [{ id: 'probioticEnzymes', incomeMul: 1.3 }, { id: 'probioticSymbiosis', symbiosisMul: 1.1 }],
-      [],
       [{ id: 'probioticLeaven', growPerWave: 0.02 }, { id: 'probioticFlora', lifeEvery: 10 }],
     ],
     // Капельница: «Крупная капля» / «Частая» (II), «Жгучая капля» (было «Кислота», переименовано там же) / «Двойная доза» (IV)
     drip: [
       [{ id: 'dripBig', blastMul: 1.4 }, { id: 'dripFast', cooldownMul: 0.8 }],
-      [],
       [{ id: 'dripSting', acidSec: 3, acidMul: 1.3 }, { id: 'dripDouble', doubleDose: true }],
     ],
     // Вакцина: «Широкий охват» / «Долгая метка» (II), «Бустер» / «Перекрёстная» (IV)
     vaccine: [
       [{ id: 'vaccineWide', markRadiusMul: 1.4 }, { id: 'vaccineLong', markSec: 8 }],
-      [],
       [{ id: 'vaccineBooster', markMul: 1.05 }, { id: 'vaccineCross', crossKinds: true }],
     ],
     // Сорбент: «Сильная тяга» / «Резкая тяга» (было «Частая», переименовано: сообщение 2 от 4 декабря 2026, п. 2.6) (II), «Губка» / «Очистка» (было «Фильтр») (IV)
     sorbent: [
       [{ id: 'sorbentStrong', pullRadiusMul: 1.3 }, { id: 'sorbentSharp', cooldownMul: 0.8 }],
-      [],
       [{ id: 'sorbentSponge', spongeSec: 2, spongeFactor: 0.6 }, { id: 'sorbentCleanse', cleanse: true }],
     ],
   } as Record<string, MutationSpec[][]>,
