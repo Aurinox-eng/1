@@ -664,7 +664,7 @@ export const CONFIG = {
           incomePerWave: 7,
           incomeMiniBoss: 60,
           /** Множитель прочности всех видов к форме уровня 1: 2,32 — общий пересчёт на новых картах 23 декабря 2026 (цель — 12 дорожек, медиана первой победы 3–5; docs/recalc-2-30-2026-12-23.md); прежде 0,6; боссы — в той же пропорции: 236 / 433 / 2 567 / 10 622 / 9 292. Единицы: множитель. */
-          hpScale: 2.32,
+          hpScale: 3.1,
           hpFlatUntil: 8,
           hpExp: 1.75,
           hpLateFrom: 30,
@@ -4585,7 +4585,7 @@ export const CONFIG = {
       /** Сильное вещество: урон всех башен +10 % за уровень, 10 уровней (всего ×2,0); цены по возрастанию, всего 1 252 (решение владельца 19 октября 2026). «Сильное вещество II» убрано. */
       damage: { branch: 'body', effect: 'damage', perLevel: 0.1, prices: [50, 65, 80, 95, 110, 125, 145, 165, 190, 227] },
       /** Питательная среда: +25 стартовых монет, 6 уровней (было +50 × 10). */
-      coins: { branch: 'body', effect: 'coins', perLevel: 25, prices: [10, 14, 18, 24, 30, 40] },
+      coins: { branch: 'body', effect: 'coins', perLevel: 25, prices: [10, 14, 18, 24, 30, 40], requires: ['damage', 1] },
       /** Быстрый обмен веществ: награда +4 %, 5 уровней (было +5 % × 10). */
       reward: { branch: 'body', effect: 'reward', perLevel: 0.04, prices: [15, 20, 30, 40, 55], requires: ['damage', 2] },
       lives: { branch: 'defense', effect: 'lives', perLevel: 1, prices: [40, 50, 70], requires: ['coins', 3] },
@@ -4615,7 +4615,7 @@ export const CONFIG = {
       autoWave: { branch: 'skills', effect: 'autoWave', perLevel: 1, prices: [40], requires: ['towerFizz', 1] },
       /** Ветки башен (раздел 5.2): Сила (урон +8 % × 5), Скорострельность (пауза −4 % × 5), Дальность (радиус +3 % × 4), Оптовая закупка (цена −3 % × 4), ключевой узел (требует Силу 3). Цены у Таблетки; у остальных ×1,2–7.
        *  Продолжение веток (экономика вариант А, решение владельца 26 октября 2026, сообщение 6, п. 2): Сила ещё 3 уровня, Скорострельность ещё 2 (у Витамина — только Сила), цена каждого ×1,25 к прежнему, не дороже 430 ДНК; кольцо — через два от входа сектора (`network.rings`). */
-      pillPower: { branch: 'pill', effect: 'towerDamage', perLevel: 0.08, prices: [10, 14, 18, 24, 32, 40, 50, 63] },
+      pillPower: { branch: 'pill', effect: 'towerDamage', perLevel: 0.08, prices: [10, 14, 18, 24, 32, 40, 50, 63], requires: ['damage', 2] },
       pillRate: { branch: 'pill', effect: 'cooldown', perLevel: -0.04, prices: [12, 16, 22, 30, 40, 50, 63], requires: ['pillPower', 2] },
       pillRange: { branch: 'pill', effect: 'range', perLevel: 0.03, prices: [10, 14, 20, 28], requires: ['pillPower', 2] },
       pillCheap: { branch: 'pill', effect: 'price', perLevel: -0.03, prices: [12, 16, 22, 30], requires: ['pillRate', 2] },
