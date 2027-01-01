@@ -1939,7 +1939,7 @@ export class Tower {
   payouts = 0;
   /** Знак ранга: одна звезда с цифрой справа вверху башни (план, раздел 5; лист `?qa&artsheet=l`); нет до ★1. */
   private rankMark: Phaser.GameObjects.Image | null = null;
-  /** Сколько порогов мутаций эта башня уже прошла выбором (свой выбор на уровнях 2 и 4; мутации, пришедшие со слиянием, порогов не закрывают). */
+  /** Сколько порогов мутаций эта башня уже прошла (пороги — `mutationLevels`; мутации, пришедшие со слиянием, порогов не закрывают). */
   private tiersDone = 0;
   /** Расстояние от башни до организма по дорожкам (по ближайшей к ней точке сети), пикселей: по нему считается «вперёд/назад». */
   readonly remaining: number;
@@ -2088,11 +2088,10 @@ export class Tower {
     return aimAngle(this.aim);
   }
 
-  /** Какой порог мутации ждёт выбора (0 — первый, 1 — второй) или null, если выбирать нечего. */
+  /** Какой порог мутации ждёт выбора (номер в `mutationLevels`, 0 — первый) или null, если выбирать нечего. Порог без вариантов (у этой башни на нём выбора нет) пропускается. */
   get pendingTier(): number | null {
-    // порог без вариантов (у этой башни на нём выбора нет) проходится молча
-    while (this.tiersDone < unlockedTiers(this.level) && mutationOptions(this.id, this.tiersDone).length === 0) this.tiersDone++;
-    return this.tiersDone < unlockedTiers(this.level) ? this.tiersDone : null;
+    for (let tier = this.tiersDone; tier < unlockedTiers(this.level); tier++) if (mutationOptions(this.id, tier).length > 0) return tier;
+    return null;
   }
 
   /** Режим проверки (стресс-сцена `?qa&stress=high`): показать рисунок уровня `level` (1–8) без изменения уровня и чисел башни. */
@@ -2116,7 +2115,7 @@ export class Tower {
     const spec = mutationOptions(this.id, tier)[index];
     if (!spec) return false;
     this.picks.push(spec.id);
-    this.tiersDone++;
+    this.tiersDone = tier + 1;
     this.recompute();
     this.scene.tweens.add({ targets: this.container, scale: { from: 1.2, to: 1 }, duration: 220, ease: 'Quad.easeOut' });
     return true;
