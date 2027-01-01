@@ -1,111 +1,111 @@
 {
- "note": "Уровни 1–4, ещё 12 дорожек: ранние ключевые узлы (проба 5) и они же с третьим выбором свойства (проба 4)",
+ "note": "Уровни 1–4, третий выбор свойства: бот берёт вторые варианты (vtoroj4) и смесь «Ослабление» + «Вязкая пена» (smes4)",
  "stateRun": "0",
- "maxParallelJobs": 8,
+ "maxParallelJobs": 4,
  "jobs": [
   {
-   "id": "uzly4-13",
+   "id": "vtoroj4-1",
    "level": 1,
    "to": 4,
    "chain": 1,
    "prev": "0",
-   "lanes": "13 14 15",
+   "lanes": "1 2 3",
    "procs": 3,
-   "extra": "--step",
+   "extra": "--step --mid=pill:1,syrup:1,fizz:1,syringe:1",
    "games": 16,
    "replays": 3,
-   "ref": "9805786fca404e36755de08602f0799e62beef3a"
+   "ref": "c5ea6f45f6e91f8635d8fc52de7f059f2f5712c4"
   },
   {
-   "id": "svojstva4-13",
+   "id": "vtoroj4-4",
    "level": 1,
    "to": 4,
    "chain": 1,
    "prev": "0",
-   "lanes": "13 14 15",
+   "lanes": "4 5 6",
    "procs": 3,
-   "extra": "--step",
+   "extra": "--step --mid=pill:1,syrup:1,fizz:1,syringe:1",
    "games": 16,
    "replays": 3,
-   "ref": "ee6e6046b011d94aae418e9c3a14808952d64556"
+   "ref": "c5ea6f45f6e91f8635d8fc52de7f059f2f5712c4"
   },
   {
-   "id": "uzly4-16",
+   "id": "vtoroj4-7",
    "level": 1,
    "to": 4,
    "chain": 1,
    "prev": "0",
-   "lanes": "16 17 18",
+   "lanes": "7 8 9",
    "procs": 3,
-   "extra": "--step",
+   "extra": "--step --mid=pill:1,syrup:1,fizz:1,syringe:1",
    "games": 16,
    "replays": 3,
-   "ref": "9805786fca404e36755de08602f0799e62beef3a"
+   "ref": "c5ea6f45f6e91f8635d8fc52de7f059f2f5712c4"
   },
   {
-   "id": "svojstva4-16",
+   "id": "vtoroj4-10",
    "level": 1,
    "to": 4,
    "chain": 1,
    "prev": "0",
-   "lanes": "16 17 18",
+   "lanes": "10 11 12",
    "procs": 3,
-   "extra": "--step",
+   "extra": "--step --mid=pill:1,syrup:1,fizz:1,syringe:1",
    "games": 16,
    "replays": 3,
-   "ref": "ee6e6046b011d94aae418e9c3a14808952d64556"
+   "ref": "c5ea6f45f6e91f8635d8fc52de7f059f2f5712c4"
   },
   {
-   "id": "uzly4-19",
+   "id": "smes4-1",
    "level": 1,
    "to": 4,
    "chain": 1,
    "prev": "0",
-   "lanes": "19 20 21",
+   "lanes": "1 2 3",
    "procs": 3,
-   "extra": "--step",
+   "extra": "--step --mid=pill:1,fizz:1",
    "games": 16,
    "replays": 3,
-   "ref": "9805786fca404e36755de08602f0799e62beef3a"
+   "ref": "c5ea6f45f6e91f8635d8fc52de7f059f2f5712c4"
   },
   {
-   "id": "svojstva4-19",
+   "id": "smes4-4",
    "level": 1,
    "to": 4,
    "chain": 1,
    "prev": "0",
-   "lanes": "19 20 21",
+   "lanes": "4 5 6",
    "procs": 3,
-   "extra": "--step",
+   "extra": "--step --mid=pill:1,fizz:1",
    "games": 16,
    "replays": 3,
-   "ref": "ee6e6046b011d94aae418e9c3a14808952d64556"
+   "ref": "c5ea6f45f6e91f8635d8fc52de7f059f2f5712c4"
   },
   {
-   "id": "uzly4-22",
+   "id": "smes4-7",
    "level": 1,
    "to": 4,
    "chain": 1,
    "prev": "0",
-   "lanes": "22 23 24",
+   "lanes": "7 8 9",
    "procs": 3,
-   "extra": "--step",
+   "extra": "--step --mid=pill:1,fizz:1",
    "games": 16,
    "replays": 3,
-   "ref": "9805786fca404e36755de08602f0799e62beef3a"
+   "ref": "c5ea6f45f6e91f8635d8fc52de7f059f2f5712c4"
   },
   {
-   "id": "svojstva4-22",
+   "id": "smes4-10",
    "level": 1,
    "to": 4,
    "chain": 1,
    "prev": "0",
-   "lanes": "22 23 24",
+   "lanes": "10 11 12",
    "procs": 3,
-   "extra": "--step",
+   "extra": "--step --mid=pill:1,fizz:1",
    "games": 16,
    "replays": 3,
-   "ref": "ee6e6046b011d94aae418e9c3a14808952d64556"
+   "ref": "c5ea6f45f6e91f8635d8fc52de7f059f2f5712c4"
   }
  ]
 }
