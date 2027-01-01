@@ -113,7 +113,7 @@ export interface TowerStats extends TowerRow {
   smallKnockMul: number;
   wetSec: number;
   wetFactor: number;
-  /** Проба: «Вязкая пена» Шипучки — бактерии во взрыве foamSec секунд идут в foamFactor раза медленнее. */
+  /** «Вязкая пена» Шипучки: бактерии, задетые взрывом, foamSec секунд идут со скоростью × foamFactor. */
   foamSec: number;
   foamFactor: number;
   flush: boolean;
