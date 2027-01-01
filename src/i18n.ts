@@ -554,7 +554,7 @@ const ru = {
   mutdFizzFull: 'В полную силу бьёт десять бактерий вместо пяти',
   mutFizzFoam: 'Вязкая пена',
   mutdFizzFoam: 'Бактерии после взрыва 1,5 секунды идут на 25 % медленнее',
-  mutSyringeFast: 'Быстрая перезарядка',
+  mutSyringeFast: 'Перезарядка',
   mutdSyringeFast: 'Бьёт в 1,25 раза чаще',
   mutSyringeWide: 'Широкий луч',
   mutdSyringeWide: 'Луч в 1,6 раза шире',
