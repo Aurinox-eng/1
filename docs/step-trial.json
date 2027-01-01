@@ -1,10 +1,10 @@
 {
- "note": "Ранний показ ключевых узлов: main, пробы 1 и 2, уровни 1–4 подряд, 12 дорожек",
+ "note": "Третий выбор свойства на уровне III поверх раннего показа ключевых узлов (проба 3), уровни 1–4 подряд, 12 дорожек",
  "stateRun": "0",
  "maxParallelJobs": 12,
  "jobs": [
   {
-   "id": "main-1",
+   "id": "tri-1",
    "level": 1,
    "to": 4,
    "chain": 1,
@@ -14,36 +14,10 @@
    "extra": "--step",
    "games": 12,
    "replays": 3,
-   "ref": "59d5153126b66ebb05572a5434575d9f86e84700"
+   "ref": "71760b65a97e0475fe634013d84706c96f76ce07"
   },
   {
-   "id": "klyuchi-1",
-   "level": 1,
-   "to": 4,
-   "chain": 1,
-   "prev": "0",
-   "lanes": "1 2 3",
-   "procs": 3,
-   "extra": "--step",
-   "games": 12,
-   "replays": 3,
-   "ref": "b509b55c869933cd81648b2857f2909f9e3ef607"
-  },
-  {
-   "id": "klyuchi-start-1",
-   "level": 1,
-   "to": 4,
-   "chain": 1,
-   "prev": "0",
-   "lanes": "1 2 3",
-   "procs": 3,
-   "extra": "--step",
-   "games": 12,
-   "replays": 3,
-   "ref": "9e19433302b8ebdf80112286eedb3defb5a80d6a"
-  },
-  {
-   "id": "main-4",
+   "id": "tri-4",
    "level": 1,
    "to": 4,
    "chain": 1,
@@ -53,36 +27,10 @@
    "extra": "--step",
    "games": 12,
    "replays": 3,
-   "ref": "59d5153126b66ebb05572a5434575d9f86e84700"
+   "ref": "71760b65a97e0475fe634013d84706c96f76ce07"
   },
   {
-   "id": "klyuchi-4",
-   "level": 1,
-   "to": 4,
-   "chain": 1,
-   "prev": "0",
-   "lanes": "4 5 6",
-   "procs": 3,
-   "extra": "--step",
-   "games": 12,
-   "replays": 3,
-   "ref": "b509b55c869933cd81648b2857f2909f9e3ef607"
-  },
-  {
-   "id": "klyuchi-start-4",
-   "level": 1,
-   "to": 4,
-   "chain": 1,
-   "prev": "0",
-   "lanes": "4 5 6",
-   "procs": 3,
-   "extra": "--step",
-   "games": 12,
-   "replays": 3,
-   "ref": "9e19433302b8ebdf80112286eedb3defb5a80d6a"
-  },
-  {
-   "id": "main-7",
+   "id": "tri-7",
    "level": 1,
    "to": 4,
    "chain": 1,
@@ -92,36 +40,10 @@
    "extra": "--step",
    "games": 12,
    "replays": 3,
-   "ref": "59d5153126b66ebb05572a5434575d9f86e84700"
+   "ref": "71760b65a97e0475fe634013d84706c96f76ce07"
   },
   {
-   "id": "klyuchi-7",
-   "level": 1,
-   "to": 4,
-   "chain": 1,
-   "prev": "0",
-   "lanes": "7 8 9",
-   "procs": 3,
-   "extra": "--step",
-   "games": 12,
-   "replays": 3,
-   "ref": "b509b55c869933cd81648b2857f2909f9e3ef607"
-  },
-  {
-   "id": "klyuchi-start-7",
-   "level": 1,
-   "to": 4,
-   "chain": 1,
-   "prev": "0",
-   "lanes": "7 8 9",
-   "procs": 3,
-   "extra": "--step",
-   "games": 12,
-   "replays": 3,
-   "ref": "9e19433302b8ebdf80112286eedb3defb5a80d6a"
-  },
-  {
-   "id": "main-10",
+   "id": "tri-10",
    "level": 1,
    "to": 4,
    "chain": 1,
@@ -131,33 +53,7 @@
    "extra": "--step",
    "games": 12,
    "replays": 3,
-   "ref": "59d5153126b66ebb05572a5434575d9f86e84700"
-  },
-  {
-   "id": "klyuchi-10",
-   "level": 1,
-   "to": 4,
-   "chain": 1,
-   "prev": "0",
-   "lanes": "10 11 12",
-   "procs": 3,
-   "extra": "--step",
-   "games": 12,
-   "replays": 3,
-   "ref": "b509b55c869933cd81648b2857f2909f9e3ef607"
-  },
-  {
-   "id": "klyuchi-start-10",
-   "level": 1,
-   "to": 4,
-   "chain": 1,
-   "prev": "0",
-   "lanes": "10 11 12",
-   "procs": 3,
-   "extra": "--step",
-   "games": 12,
-   "replays": 3,
-   "ref": "9e19433302b8ebdf80112286eedb3defb5a80d6a"
+   "ref": "71760b65a97e0475fe634013d84706c96f76ce07"
   }
  ]
 }
