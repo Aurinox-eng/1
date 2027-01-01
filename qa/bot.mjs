@@ -68,6 +68,8 @@ import path from 'node:path';
 import {
   branchOpen,
   buyBest,
+  buyGreedy,
+  gateLevel,
   nodeChain,
   createInput,
   dnaWavesReward,
@@ -426,7 +428,17 @@ const REVIEW_NEW_GROUPS = {
   vitaminA: newGroup('vitamin'),
   frostA: newGroup('frost'),
   patchA: newGroup('patch'),
+  // fx:late6 — только замер силы поздних башен
+  dripA: newGroup('drip'),
+  dripB: newGroup('drip'),
+  vaccineA: newGroup('vaccine'),
 };
+/**
+ * fx:late6 — замер к вопросу владельца 28 декабря 2026 («Эти улучшения не ломат баланс?»): образец ещё покупает, качает и строит две сильнейшие поздние башни, Капельницу и Вакцину,
+ * когда открыты их главы (уровни 17 и 21). По умолчанию выключено: прочность уровней подобрана без них.
+ */
+const REVIEW_LATE6 = ['drip', 'vaccine'];
+const late6Towers = () => (FX.has('late6') ? REVIEW_LATE6.filter((id) => gateLevel(META.upgrades, towerNodeId(id)) <= PLAY_LEVEL) : []);
 /**
  * Где в очереди строятся группы новых башен: [после строки очереди «группа:сколько»] → строка новой башни. Лампа — как только Шприц главной обороны дошёл до III (скрытных видят все башни
  * в её свете); Антибиотик — у каждого канала после второго Сиропа (A) и четвёртого (B); Витамин — когда Таблетки главной обороны дошли до IV; Холод и Пластырь — после второго Шприца и
@@ -437,9 +449,11 @@ const REVIEW_NEW_AFTER = [
   ['syrupA:2', ['antibioticA', 1]], ['fizzA:8', ['antibioticA', 2]], ['syrupB:4', ['antibioticB', 1]], ['fizzB:8', ['antibioticB', 2]],
   ['pillA:8', ['vitaminA', 1]], ['syringeB:8', ['frostA', 1]], ['syrupB:8', ['patchA', 1]],
   ['pillB:8', ['vitaminA', 2]], ['fizzC:8', ['frostA', 2]], ['syrupC:8', ['patchA', 2]], ['fizzD:2', ['lampA', 2]],
+  // fx:late6: Капельница — после второго Шприца главной обороны и лужи, Вакцина — после первой Шипучки
+  ['syringeA:8', ['dripA', 4]], ['syrupA:8', ['dripA', 8]], ['fizzA:8', ['vaccineA', 4]], ['syringeB:8', ['vaccineA', 8]], ['fizzB:8', ['dripB', 8]],
 ];
 /** Новые башни, которые образец покупает и строит на уровне, который играется (со 2-го); Лампа — только на уровнях со скрытными. */
-const reviewNewTowers = () => (PLAY_LEVEL >= 2 ? REVIEW_NEW_ORDER.filter((id) => !EXCLUDE.has(id) && (id !== 'lamp' || levelHas(PLAY_LEVEL, 'stealth'))) : []);
+const reviewNewTowers = () => (PLAY_LEVEL >= 2 ? [...REVIEW_NEW_ORDER, ...late6Towers()].filter((id) => !EXCLUDE.has(id) && (id !== 'lamp' || levelHas(PLAY_LEVEL, 'stealth'))) : []);
 /** Новые башни, на которые образец копит (по порядку, пока узел не куплен); null — все куплены (правка Б1). */
 const reviewSaveFor = (levels) => {
   const left = REVIEW ? reviewNewTowers().filter((id) => !(levels[towerNodeId(id)] > 0)) : [];
@@ -456,6 +470,8 @@ const REVIEW_STEPS = [
  * решение владельца 28 октября 2026, сообщение 3, п. 3.1: образец собирает группы ровно до IV, и V без этого правила в замере не появляется).
  */
 const REVIEW_V_STEPS = [['syringeA', 16], ['syringeB', 16], ['fizzA', 16], ['syrupA', 16]];
+/** fx:late6 — после всей обороны сначала до V доводятся поздние башни, затем группы REVIEW_V_STEPS. */
+const REVIEW_LATE6_V_STEPS = [['dripA', 16], ['vaccineA', 16], ['dripB', 16]];
 /**
  * Порядок образца с купленными башнями (решение владельца 31 октября 2026, сообщение 1, п. 1.2): ранняя оборона — как в 1-й попытке (первые REVIEW_FIRST_PILLS обычных
  * Таблеток — до всего остального; Шипучка — только когда группа Таблеток дошла до IV — REVIEW_EARLY_PILLS обычных башен — или наступила волна REVIEW_EARLY_WAVE),
@@ -639,8 +655,9 @@ const NO_ALT = new Set();
  *  nok1   — только образец (review): без правки К1 (защита каналов по доле бактерий, K1_TOLERANCE) — сверка на том же коммите.
  *  nok2   — только образец (review): без правки К2 (доля отстающего канала добирается уроном, если на нём уже есть Сироп) — сверка на том же коммите.
  *  b1late — прежняя проба к правке Б1; с 4 декабря 2026 это поведение образца по умолчанию (Б1′), запись ничего не меняет.
+ *  late6  — только образец (review): ещё покупает и строит Капельницу и Вакцину (`REVIEW_LATE6`), чтобы замерить силу поздних башен.
  */
-const FX_KNOWN = ['beam', 'beamlen', 'iv', 'puddle', 'coins', 'v', 'scout', 'nok1', 'nok2', 'b1late'];
+const FX_KNOWN = ['beam', 'beamlen', 'iv', 'puddle', 'coins', 'v', 'scout', 'nok1', 'nok2', 'b1late', 'late6'];
 const FX = new Set();
 /** Предел уровня слияния у бота (по умолчанию — без предела; `--mut mergelimit:4`). */
 let MERGE_LIMIT = 99;
@@ -864,6 +881,12 @@ function buyReview(levels, dna, towers, saveFor = null) {
     if (probe.bought.some((id) => !id.startsWith('tower'))) saveFor = null;
   }
   const rest = buyBest({ upgrades: META.upgrades, levels: head.levels, dna: head.dna, towers: [...REVIEW_TOWERS, ...reviewNewTowers()], saveFor: saveFor?.length ? saveFor : null, shares: fieldShares(towers), openRing: openRingNow(), playLevel: PLAY_LEVEL, spare: true });
+  // fx:late6: узлы двух поздних веток без оценки силы (ключевой узел) — на остаток, когда копить больше не на что
+  const late = late6Towers();
+  if (late.length && late.every((id) => rest.levels[towerNodeId(id)] > 0)) {
+    const tail = buyGreedy({ upgrades: META.upgrades, order: Object.keys(META.upgrades).filter((id) => late.includes(META.upgrades[id].branch)), levels: rest.levels, dna: rest.dna, openRing: openRingNow(), playLevel: PLAY_LEVEL });
+    return { levels: tail.levels, dna: tail.dna, bought: [...head.bought, ...rest.bought, ...tail.bought] };
+  }
   return { levels: rest.levels, dna: rest.dna, bought: [...head.bought, ...rest.bought] };
 }
 function buyUpgrades(levels, dna, reached = 0, towers = null, saveFor = null) {
@@ -1392,7 +1415,7 @@ function makePlayer({ world, rng, buttons, forced = null, mapId = null }) {
     const runnerWave = view.s.plan?.firstWave?.runner;
     const syrupOpen = runnerWave === undefined || wave >= runnerWave - REVIEW_SYRUP_LEAD;
     const firstLeft = REVIEW_FIRST.filter(([key, target]) => RG[key] && available(RG[key].type) && !reviewGaveUp.has(key) && reviewUnits(view, key) < target);
-    const queue = firstLeft.length ? firstLeft : FX.has('v') ? [...STEPS, ...REVIEW_V_STEPS] : STEPS;
+    const queue = firstLeft.length ? firstLeft : FX.has('v') ? [...STEPS, ...(FX.has('late6') ? REVIEW_LATE6_V_STEPS : []), ...REVIEW_V_STEPS] : STEPS;
     /** Первая выполнимая строка из rows: { type, cell, … } — постройка, null — копит монеты на неё, undefined — выполнимых строк нет. */
     const firstRow = (rows) => {
       for (const [key, target] of rows) {
@@ -1642,7 +1665,8 @@ async function playGame(browser, baseUrl, run, metaLevels = null, salt = '', lev
   let levelGrowth = null;
   const realStart = Date.now();
   try {
-    await page.goto(`${baseUrl}?qa&speed=${SPEED}${args.canvas ? '&canvas' : ''}${args.norender ? '&norender' : ''}${CFG_STRING ? `&cfg=${CFG_STRING}` : ''}&level=${level}&levelwaves${metaLevels ? `&meta=${Object.entries(metaLevels).map(([id, n]) => `${id}:${n}`).join(',')}` : ''}${extraQuery}`, { waitUntil: 'load' });
+    // `ui.pickLockMs:0` — выбор свойства без задержки: она от случайных нажатий пальцем, по часам страницы, и на ускоренной партии сдвинула бы игру бота против прежних замеров
+    await page.goto(`${baseUrl}?qa&speed=${SPEED}${args.canvas ? '&canvas' : ''}${args.norender ? '&norender' : ''}&cfg=${[CFG_STRING, 'ui.pickLockMs:0'].filter(Boolean).join(',')}&level=${level}&levelwaves${metaLevels ? `&meta=${Object.entries(metaLevels).map(([id, n]) => `${id}:${n}`).join(',')}` : ''}${extraQuery}`, { waitUntil: 'load' });
     // В начале уровня игра сама встаёт на паузу и показывает плашки (башни уровня и бактерии 1-й волны): state 'info'. Бот закрывает их тапом (раньше 0,4 с после показа плашка тап не принимает)
     let s = await pollUntil(page, (x) => x && (x.state === 'playing' || x.state === 'info'), 20000, 100);
     checkConsole();

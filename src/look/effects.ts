@@ -63,7 +63,7 @@ export class LookEffects extends Effects {
     const r = of?.radius ?? 28;
     if (of?.body) {
       const { key, frame, originX, originY, scale, rotation } = of.body;
-      this.spawnFx(key, ADD, WHITE, x, y, x, y, scale, scale * 1.35, 0.8, 200, quadOut).setFrame(frame, false, false).setOrigin(originX, originY).setRotation(rotation);
+      this.spawnFx(key, ADD, WHITE, x, y, x, y, scale, scale * 1.35, 0.8, 200, quadOut).setFrame(frame, true, false).setOrigin(originX, originY).setRotation(rotation);
     }
     this.pulse(x, y, r * 0.6, r * 1.9, color, 0.9, 340);
     if (!of?.boss) return;

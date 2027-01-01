@@ -1,6 +1,5 @@
 import Phaser from 'phaser';
-import { conditionArmorMul } from '../conditions';
-import { conditionHpMul, conditionMiniBossHpMul, conditionSpeedMul } from '../conditions';
+import { conditionArmoredHpMul, conditionHpMul, conditionMiniBossHpMul, conditionSpeedMul } from '../conditions';
 import { CONFIG, type BossId, type BossSpec, type Ward } from '../config';
 import { ACID_EDGES, EDGES_FROM, EDGES_TO, FLOW_EDGES } from '../level';
 import { pointAt, type Edge } from '../pathing';
@@ -9,7 +8,9 @@ import { COLORS, TOWER_MARK } from '../theme';
 import { artDensity, artImage, bakeArt, bakeCanvasArt, discImage, ringImage, setArt, squareBox, type ArtBox } from '../art';
 import type { FxFrame } from '../effects';
 import { hasLook } from '../look/battleArt';
-import { BugBar, BugView } from '../look/bugs';
+import { type BugBar, BugView } from '../look/bugs';
+import { BugSigns } from '../look/signs';
+import type { TowerKey } from '../towerStats';
 import { paintIce } from '../look/propArt';
 import type { Tower } from './Tower';
 import { bodyHalfSize, crackCount, drawCracks, drawShape, hasRadialCracks, shellWidth, SPLITTER_LOBE_OFFSET } from './bacteriumArt';
@@ -135,6 +136,8 @@ export function setTunnelPicker(picker: TunnelPicker | null): void {
 
 /** Запас окна после льда, секунд: следующий удар приходит ровно к концу окна, а удар, оттаивание и конец окна опаздывают каждый на шаг расчёта (до 1/30 с). */
 const REFREEZE_SLACK_SEC = 0.1;
+/** Рядом с Вожаком палочек отдых между рывками не короче этого, секунд. */
+const MIN_REST_SEC = 0.1;
 
 /**
  * Бактерия: идёт по дорожкам от входа к организму; на каждой развилке выбирает путь случайно. Тип задаётся таблицей `types`
@@ -142,6 +145,9 @@ const REFREEZE_SLACK_SEC = 0.1;
  * бронированная толстая и медленная; спора быстрая и глушит башни (тоже сцена). HP видно на самой бактерии: оболочка
  * истончается и появляются трещины.
  */
+/** Действия лекарств, которые держатся на бактерии какое-то время. */
+type SignOf = 'slow' | 'acid' | 'poison' | 'trap' | 'hold' | 'mark';
+
 export class Bacterium {
   private static nextId = 1;
   /** Уникальный номер (нужен проверкам: отличать одну бактерию от другой). */
@@ -193,9 +199,12 @@ export class Bacterium {
   memory2: string | null = null;
   /** Глава 10, Резистентная: сколько слоёв оболочки на рисунке (сколько раз её вид привык к башне к её выходу, 0…`resistRules.maxSteps`); выставляет сцена. */
   private resistLayers = 0;
-  /** Жёсткое свойство на этом уровне (`HardWalls`, выставляет сцена при выходе): чем бактерию не ранить; null — нет. Пока свойство действует, вокруг тела серое кольцо. */
+  /** Жёсткое свойство на этом уровне (`HardWalls`, выставляет сцена при выходе): чем бактерию не ранить; null — нет. Пока свойство действует, на теле щит (`look/signs.ts`), в прежнем виде боя (`?look=0`) серое кольцо. */
   ward: Ward | null = null;
   private wardRing: Phaser.GameObjects.Image | null = null;
+  /** Знаки над телом вместо колец (null — прежний рисунок): щит и лекарства, которые сейчас действуют. */
+  private readonly signs: BugSigns | null;
+  private readonly signBy = new Map<SignOf, TowerKey>();
   /** Ловушка Пластыря: сколько секунд бактерия ещё приклеена (0 — свободна) и сколько HP в секунду теряет. Пока приклеена, не идёт. */
   trapLeft = 0;
   trapDps = 0;
@@ -332,11 +341,13 @@ export class Bacterium {
     const cfg = CONFIG.types[kind];
     this.bossId = extra.boss ?? null;
     this.boss = this.bossId ? (extra.bossTune ? { ...CONFIG.bosses[this.bossId], ...extra.bossTune } : CONFIG.bosses[this.bossId]) : null;
+    this.stopLeft = this.boss ? CONFIG.bossRules.stopMaxSec : CONFIG.combat.stopTotalSec;
     this.armorMul = extra.armorMul ?? 1;
     this.reward = extra.reward ?? cfg.reward;
     this.visual = this.boss ? CONFIG.bossRules.scale * (this.boss.sizeMul ?? 1) : 1;
-    // «Флора» (уровень 13): прочность бактерий и боссов больше; «Лимфоузлы» (уровень 23) — мини-боссов
-    this.maxHp = (this.boss ? this.boss.hp * (this.boss.lifeDamage >= 0 ? conditionMiniBossHpMul() : 1) : cfg.hp * hpMul) * conditionHpMul();
+    // «Флора» (уровень 13): прочность бактерий и боссов больше; «Лимфоузлы» (уровень 23) — мини-боссов; «Корка» (уровень 8) — Бронированных
+    const own = this.boss ? this.boss.hp * (this.boss.lifeDamage >= 0 ? conditionMiniBossHpMul() : 1) : cfg.hp * hpMul * (kind === 'armored' ? conditionArmoredHpMul() : 1);
+    this.maxHp = own * conditionHpMul();
     this.hp = this.maxHp;
     this.radius = extentOf(kind) * this.visual;
     const spread = this.boss ? 1 : 1 + (Math.random() * 2 - 1) * CONFIG.bacteria.speedSpread;
@@ -369,16 +380,17 @@ export class Bacterium {
     // Тень (мини-босс главы 2): рваный дымный ореол под телом
     if (this.bossId === 'shadow' && !this.look) this.shape.addAt(shadowHaloImage(scene, cfg.radius), 0);
     this.container = scene.add.container(0, 0, [this.shape]);
+    this.signs = this.look ? new BugSigns(scene, this.container, this.boss ? 1.5 : 1, Math.max(0.8, Math.min(1.9, this.radius / 32))) : null;
     // Босс: кольцо своего цвета вокруг тела
     if (this.boss && !this.look) this.container.add(ringImage(scene, 0, 0, this.radius + 10, 6, this.boss.color, 0.95));
-    // Лекарь: кольцо-аура радиуса лечения, командир — радиуса ускорения (под телом)
-    if (cfg.healRadius > 0) {
+    // Лекарь: кольцо-аура радиуса лечения, командир — радиуса ускорения (под телом); Знахарь (босс на теле Лекаря) сам не лечит, круга у него нет
+    if (cfg.healRadius > 0 && !this.boss) {
       const aura = discImage(scene, cfg.healRadius, COLORS.aura, 0.07, COLORS.aura, 3, 0.38);
       this.container.addAt(aura, 0);
     }
     if (this.hasteAura().radius > 0) {
-      const aura = discImage(scene, this.hasteAura().radius, COLORS.haste, 0.06, COLORS.haste, 3, 0.42);
-      this.container.addAt(aura, 0);
+      this.hasteRing = discImage(scene, this.hasteAura().radius, COLORS.haste, 0.06, COLORS.haste, 3, 0.42);
+      this.container.addAt(this.hasteRing, 0);
     }
     // Щитоносец, Бастион, Цитадель: кольцо, внутри которого соседи в броне
     if (kind === 'shielder') {
@@ -423,7 +435,7 @@ export class Bacterium {
    * Замедлить: идёт в `factor` раз медленнее `seconds` секунд. Повторное попадание не усиливает замедление (берётся сильнейшее)
    * и продлевает время до `seconds`, но не суммируется.
    */
-  slow(factor: number, seconds: number, puddle = false): void {
+  slow(factor: number, seconds: number, puddle = false, by: TowerKey = 'syrup'): void {
     if (factor >= 1 || seconds <= 0 || this.hp <= 0 || CONFIG.types[this.kind].slowImmune > 0) return;
     // Вожак палочек замедляется не сильнее своего предела
     if (this.boss?.slowFloor) factor = Math.max(factor, this.boss.slowFloor);
@@ -431,6 +443,7 @@ export class Bacterium {
     if (puddle) this.puddleSlowLeft = Math.max(this.puddleSlowLeft, seconds);
     this.slowBy = this.slowLeft > 0 ? Math.min(this.slowBy, factor) : factor;
     this.slowLeft = Math.max(this.slowLeft, seconds);
+    if (this.signs) return this.sign('slow', by);
     if (!this.slowRing) {
       this.slowRing = ringImage(this.scene, 0, 0, this.radius + 8, 4, COLORS.slowRing, 0.9);
       this.container.add(this.slowRing);
@@ -438,11 +451,12 @@ export class Bacterium {
     this.slowRing.setVisible(true);
   }
 
-  /** Кислота: следующие `seconds` секунд любой удар по бактерии в `mul` раз сильнее (берётся сильнейшая, время продлевается). */
-  expose(mul: number, seconds: number): void {
+  /** Кислота (Шипучка, «Жгучая капля» Капельницы; `by` — чей значок над телом): следующие `seconds` секунд любой урон по бактерии в `mul` раз сильнее (берётся сильнейшая, время продлевается). */
+  expose(mul: number, seconds: number, by: TowerKey = 'fizz'): void {
     if (mul <= 1 || seconds <= 0 || this.hp <= 0) return;
     this.acidBy = this.acidLeft > 0 ? Math.max(this.acidBy, mul) : mul;
     this.acidLeft = Math.max(this.acidLeft, seconds);
+    if (this.signs) return this.sign('acid', by);
     if (!this.acidRing) {
       this.acidRing = ringImage(this.scene, 0, 0, this.radius + 4, 3, COLORS.acid, 0.9);
       this.container.add(this.acidRing);
@@ -459,6 +473,7 @@ export class Bacterium {
     this.epidemic = this.poisonLeft > 0 ? this.epidemic || epidemic : epidemic;
     this.poisonDps = this.poisonLeft > 0 ? Math.max(this.poisonDps, dps) : dps;
     this.poisonLeft = Math.max(this.poisonLeft, seconds);
+    if (this.signs) return this.sign('poison', 'antibiotic');
     if (!this.poisonRing) {
       this.poisonRing = ringImage(this.scene, 0, 0, this.radius + 11, 3, COLORS.poison, 0.9);
       this.container.add(this.poisonRing);
@@ -471,16 +486,27 @@ export class Bacterium {
     return this.poisonLeft > 0;
   }
 
-  /** Один кадр яда: снимает HP за прошедшее время (не больше оставшегося времени яда). Возвращает true, если бактерия погибла от яда. */
-  tickPoison(dt: number): boolean {
+  /**
+   * Во сколько раз сильнее любой урон по бактерии сейчас: кислота (Шипучка, «Жгучая капля» Капельницы), «Прожектор» Лампы, метка (Вакцина, «Поглощение» Сорбента),
+   * «Хрупкость» Холода, пока бактерия во льду, и умения восьмой звезды Сыворотки и Сорбента, пока они её держат.
+   * Действует на удары, на яд Антибиотика и на урон Пластыря (решения владельца 28 декабря 2026; прежде — только на удары).
+   */
+  private get weakness(): number {
+    const marks = (this.acidLeft > 0 ? this.acidBy : 1) * this.spotMul * (this.markLeft > 0 ? this.markMul : 1);
+    return marks * (this.freezeLeft > 0 ? this.brittleMul : 1) * (this.holdLeft > 0 ? this.holdMul : 1);
+  }
+
+  /** Один кадр яда: снимает HP за прошедшее время (не больше оставшегося времени яда); `mul` — память Вакцины о виде. Возвращает true, если бактерия погибла от яда. */
+  tickPoison(dt: number, mul = 1): boolean {
     if (this.poisonLeft <= 0) return false;
     const step = Math.min(dt, this.poisonLeft);
     this.poisonLeft -= dt;
-    const died = this.drain(this.poisonDps * step);
+    const died = this.drain(this.poisonDps * step * this.weakness * mul);
     if (this.poisonLeft <= 0) {
       this.poisonLeft = 0;
       this.poisonDps = 0;
       this.poisonRing?.setVisible(false);
+      this.sign('poison', null);
     }
     return died;
   }
@@ -516,11 +542,26 @@ export class Bacterium {
     return this.freezeLeft;
   }
 
-  /** Ловушка: бактерия приклеена на `seconds` секунд и теряет `dps` HP в секунду (броню не учитывает). Не действует на тех, кто не липнет (`trapImmune`). */
+  /** Сколько секунд бактерию ещё можно продержать на месте: пока приклеена или под антителом, запас тратится. У босса он на ходу растёт (`bossRules.stopPerWalk`), у обычной один на всю дорогу (`combat.stopTotalSec`). */
+  private stopLeft: number;
+
+  /** Можно ли сейчас остановить бактерию на `seconds` секунд: босса, которого только что держали, — нет, он сначала идёт; обычную — пока её запас не кончился. Пластырь ждёт или клеит другую, антитело летит дальше. */
+  canStop(seconds: number): boolean {
+    return this.boss ? this.stopLeft >= Math.min(seconds, CONFIG.bossRules.stopMaxSec) : this.stopLeft > 0;
+  }
+
+  /** Сколько из `seconds` секунд простоит эта бактерия (ловушка Пластыря, антитело Сыворотки, оглушение Спрея, стоянка у Сорбента): не больше своего запаса. */
+  private stopFor(seconds: number): number {
+    return Math.min(seconds, this.stopLeft);
+  }
+
+  /** Ловушка: бактерия приклеена на `seconds` секунд (не дольше запаса, `stopFor`) и теряет `dps` HP в секунду (броню не учитывает). Не действует на тех, кто не липнет (`trapImmune`). */
   trap(seconds: number, dps: number): void {
+    seconds = this.stopFor(seconds);
     if (seconds <= 0 || this.hp <= 0 || this.tunnel || CONFIG.types[this.kind].trapImmune > 0) return;
     this.trapLeft = Math.max(this.trapLeft, seconds);
     this.trapDps = Math.max(this.trapDps, dps);
+    if (this.signs) return this.sign('trap', 'patch');
     if (!this.trapRing) {
       this.trapRing = ringImage(this.scene, 0, 0, this.radius + 6, 3, COLORS.patch, 0.95);
       this.container.add(this.trapRing);
@@ -534,6 +575,7 @@ export class Bacterium {
     this.trapLeft = 0;
     this.trapDps = 0;
     this.trapRing?.setVisible(false);
+    this.sign('trap', null);
   }
 
   /** Часы облака на ходу (Ядовитое облако) и облака под башней (Кислотник): сцена прибавляет время и ставит облако, когда набралось. */
@@ -564,6 +606,8 @@ export class Bacterium {
   /** Сливающаяся (глава 7): сколько Сливающихся в этой (1 — одна); сколько бактерий вобрал босс (Ком, Слиток). */
   merges = 1;
   engulfed = 0;
+  /** Сколько прочности босс вобрал. */
+  private swallowed = 0;
   /** Сливающаяся догоняет другую впереди (`mergerRules.seekMul`; 1 — нет): сцена выставляет каждый кадр. */
   mergeSeek = 1;
 
@@ -573,7 +617,7 @@ export class Bacterium {
   }
 
   /**
-   * Слияние (глава 7): эта Сливающаяся забирает другую — прочность (полная и оставшаяся) и награда складываются, скорость — медленной из двух,
+   * Слияние (глава 7): эта Сливающаяся забирает другую — прочность (полная и оставшаяся), награда и жизни (`lifeDamage`) складываются, скорость — медленной из двух,
    *  тело крупнее (`mergedScale`). Другую сцена убирает с поля без награды.
    */
   mergeWith(other: Bacterium): void {
@@ -626,12 +670,18 @@ export class Bacterium {
   get engulfPlan(): { miniBosses: boolean } | null {
     if (!this.boss || this.hp <= 0) return null;
     const on = this.phase()?.engulf ?? this.boss.engulf ?? false;
-    return on ? { miniBosses: this.boss.engulfMiniBosses ?? false } : null;
+    return on && this.engulfRoom > 0 ? { miniBosses: this.boss.engulfMiniBosses ?? false } : null;
+  }
+
+  /** Сколько прочности босс ещё может вобрать, HP: до `engulfMaxMul` начальных (у строки босса нет предела — без него). */
+  private get engulfRoom(): number {
+    return (this.maxHp - this.swallowed) * ((this.boss?.engulfMaxMul ?? Infinity) - 1) - this.swallowed;
   }
 
   /** Вобрать бактерию (глава 7): её оставшаяся прочность прибавляется к прочности босса (и к полной тоже). Другую сцена убирает с поля без награды. */
   engulf(other: Bacterium): void {
-    const add = Math.max(0, other.hp);
+    const add = Math.min(this.engulfRoom, Math.max(0, other.hp));
+    this.swallowed += add;
     this.maxHp += add;
     this.hp += add;
     this.engulfed++;
@@ -645,16 +695,17 @@ export class Bacterium {
     return this.trapLeft > 0;
   }
 
-  /** Один кадр ловушки: снимает HP за прошедшее время (не больше оставшегося). Возвращает true, если бактерия погибла. */
-  tickTrap(dt: number): boolean {
+  /** Один кадр ловушки: снимает HP за прошедшее время (не больше оставшегося); `mul` — память Вакцины о виде. Возвращает true, если бактерия погибла. */
+  tickTrap(dt: number, mul = 1): boolean {
     if (this.trapLeft <= 0) return false;
     const step = Math.min(dt, this.trapLeft);
     this.trapLeft -= dt;
-    const died = this.drain(this.trapDps * step);
+    const died = this.drain(this.trapDps * step * this.weakness * mul);
     if (this.trapLeft <= 0) {
       this.trapLeft = 0;
       this.trapDps = 0;
       this.trapRing?.setVisible(false);
+      this.sign('trap', null);
     }
     return died;
   }
@@ -665,10 +716,12 @@ export class Bacterium {
   }
 
   /** Удержание: бактерия стоит на месте `seconds` секунд (антитело Сыворотки, оглушение Спрея); `damageMul` — во сколько раз сильнее удары по ней, пока стоит. */
-  hold(seconds: number, damageMul = 1): void {
+  hold(seconds: number, damageMul = 1, by: TowerKey = 'serum'): void {
+    seconds = this.stopFor(seconds);
     if (seconds <= 0 || this.hp <= 0) return;
     this.holdLeft = Math.max(this.holdLeft, seconds);
     this.holdMul = Math.max(this.holdMul, damageMul);
+    if (this.signs) return this.sign('hold', by);
     if (!this.holdRing) {
       this.holdRing = ringImage(this.scene, 0, 0, this.radius + 7, 3, COLORS.serum, 0.95);
       this.container.add(this.holdRing);
@@ -677,10 +730,11 @@ export class Bacterium {
   }
 
   /** Метка: `seconds` секунд удары всех башен по бактерии сильнее в `mul` раз (Вакцина, «Поглощение» Сорбента); метки не складываются — берётся сильнейшая и дольшая. */
-  mark(seconds: number, mul: number): void {
+  mark(seconds: number, mul: number, by: TowerKey = 'vaccine'): void {
     if (seconds <= 0 || mul <= 1 || this.hp <= 0) return;
     this.markMul = this.markLeft > 0 ? Math.max(this.markMul, mul) : mul;
     this.markLeft = Math.max(this.markLeft, seconds);
+    if (this.signs) return this.sign('mark', by);
     if (!this.markRing) {
       this.markRing = ringImage(this.scene, 0, 0, this.radius + 4, 2.5, COLORS.vaccine, 0.9);
       this.container.add(this.markRing);
@@ -688,7 +742,7 @@ export class Bacterium {
     this.markRing.setVisible(true);
   }
 
-  /** Стянута Сорбентом: встаёт в ту же точку дорожки, что и бактерия `to` (ребро, место на нём и пройденный путь). */
+  /** Встаёт в ту же точку дорожки, что и бактерия `to` (ребро, место на нём и пройденный путь). */
   moveTo(to: Bacterium): void {
     if (this.hp <= 0 || to === this || this.tunnel || to.tunnel) return;
     this.edge = to.edge;
@@ -697,9 +751,31 @@ export class Bacterium {
     this.place();
   }
 
-  /** Отброс назад по дорожке на `distance` пикселей (Спрей): через начала рёбер и слияния — на случайное входящее ребро; у входа карты — не дальше начала. */
+  /** Сколько раз бактерию уже стягивал Сорбент и тянул ли он её назад, от организма. */
+  private pulls = 0;
+  private pulledBack = false;
+
+  /**
+   * Стягивание Сорбентом: бактерия встаёт в точку `to`. Возвращает, сколько секунд ей стоять: каждая следующая стоянка той же бактерии короче прошлой в `sorbent.repeatMul` раз.
+   * Назад, от организма, её тянет только один раз, дальше она стоит там, где её застали: иначе прокачанный Сорбент держал бы бактерий на дорожке вечно.
+   */
+  pullTo(to: Bacterium, seconds: number): number {
+    const back = this.remaining < to.remaining;
+    if (!back || !this.pulledBack) this.moveTo(to);
+    this.pulledBack ||= back;
+    return seconds * CONFIG.sorbent.repeatMul ** this.pulls++;
+  }
+
+  /** Сколько раз бактерию уже отбросил Спрей. */
+  pushes = 0;
+
+  /**
+   * Отброс назад по дорожке на `distance` пикселей (Спрей): через начала рёбер и слияния — на случайное входящее ребро; у входа карты — не дальше начала.
+   * Каждый следующий отброс той же бактерии слабее прошлого в `spray.repeatMul` раз, каким бы Спреем она ни отброшена.
+   */
   pushBack(distance: number): void {
     if (distance <= 0 || this.hp <= 0 || this.tunnel) return;
+    distance *= CONFIG.spray.repeatMul ** this.pushes++;
     this.s -= distance;
     this.travel = Math.max(0, this.travel - distance);
     while (this.s < 0) {
@@ -777,7 +853,7 @@ export class Bacterium {
     return count > 0 && this.phaseIndex >= count;
   }
 
-  /** Действует ли сейчас жёсткое свойство (для серого кольца): бегун вне лужи, бронированный с бронёй, слизень, босс в последней фазе. */
+  /** Действует ли сейчас жёсткое свойство (для щита): бегун вне лужи, бронированный с бронёй, слизень, босс в последней фазе. */
   get guarded(): boolean {
     switch (this.ward) {
       case 'slow': return !this.puddleSlowed;
@@ -800,9 +876,8 @@ export class Bacterium {
   /** Броня сейчас: у босса — из таблицы или фазы; у вида — из таблицы, с ростом по волне или уровню; под «Сквозным разрядом» — 0. */
   get armor(): number {
     if (this.armorBreakLeft > 0) return 0;
-    // «Корка» (уровень 8): броня видов и боссов ×`conditions.crust.armorMul`
-    if (this.boss) return ((this.phase()?.armor ?? this.boss.armor) + this.armorGift) * conditionArmorMul();
-    return (CONFIG.types[this.kind].armor * this.armorMul + this.armorGift) * conditionArmorMul();
+    if (this.boss) return (this.phase()?.armor ?? this.boss.armor) + this.armorGift;
+    return CONFIG.types[this.kind].armor * this.armorMul + this.armorGift;
   }
 
   /** Прибавка к броне от Щитоносца, Бастиона или Цитадели рядом (глава 12): сцена выставляет каждый кадр (сильнейшая). */
@@ -824,6 +899,9 @@ export class Bacterium {
   }
 
   private shieldAura: Phaser.GameObjects.Image | null = null;
+
+  /** Круг ауры скорости: гаснет вместе с ней (Нарыв ускоряет соседей только в первой фазе). */
+  private hasteRing: Phaser.GameObjects.Image | null = null;
 
   /** Аура скорости (Командир; у босса — из таблицы или фазы: Генерал, Нарыв в первой фазе): радиус, пикселей, и множитель скорости соседей. */
   hasteAura(): { radius: number; factor: number } {
@@ -893,6 +971,18 @@ export class Bacterium {
     return this.boss?.dashEverySec ?? CONFIG.types[this.kind].dashEverySec;
   }
 
+  /**
+   * Рядом с Вожаком палочек период рывков короче в `dashRate` раз, и весь за счёт отдыха: сам рывок длится полные `dashSec` секунд (решение владельца 28 декабря 2026;
+   * прежде короче становился и рывок, средняя скорость не менялась). Возвращает, сколько прибавить к часам рывков за `dt`.
+   */
+  private ralliedStep(dt: number, every: number, dashSec: number): number {
+    const rest = every - dashSec;
+    const left = rest - (this.dashClock % every);
+    if (left <= 0) return dt;
+    const pace = rest / Math.max(MIN_REST_SEC, every / this.dashRate - dashSec);
+    return dt * pace <= left ? dt * pace : left + dt - left / pace;
+  }
+
   update(dt: number): void {
     const cfg = CONFIG.types[this.kind];
     let factor = 1;
@@ -938,12 +1028,16 @@ export class Bacterium {
     if (this.freezeLeft <= 0 && this.sinceThaw < Infinity) this.sinceThaw += dt;
     // Заморожена или приклеена: стоит на месте, часы рывков и прыжков не идут
     const held = this.freezeLeft > 0 || this.trapLeft > 0 || this.holdLeft > 0;
+    // запас простоя; лёд Холода его не тратит и не копит: у него свой предел (`thawGap`)
+    if (this.trapLeft > 0 || this.holdLeft > 0) this.stopLeft = Math.max(0, this.stopLeft - dt);
+    else if (this.boss && !held) this.stopLeft = Math.min(CONFIG.bossRules.stopMaxSec, this.stopLeft + dt * CONFIG.bossRules.stopPerWalk);
     if (this.markLeft > 0) {
       this.markLeft -= dt;
       if (this.markLeft <= 0) {
         this.markLeft = 0;
         this.markMul = 1;
         this.markRing?.setVisible(false);
+        this.sign('mark', null);
       }
     }
     if (this.holdLeft > 0) {
@@ -952,6 +1046,7 @@ export class Bacterium {
         this.holdLeft = 0;
         this.holdMul = 1;
         this.holdRing?.setVisible(false);
+        this.sign('hold', null);
       }
     }
     if (this.freezeLeft > 0) {
@@ -962,7 +1057,7 @@ export class Bacterium {
         this.sinceThaw = 0;
         this.ice?.setVisible(false);
         // «Долгий мороз»: после льда — замедление (не лужей: жёсткое свойство бегуна не снимает)
-        if (this.thawSlowSec > 0) this.slow(this.thawSlowFactor, this.thawSlowSec);
+        if (this.thawSlowSec > 0) this.slow(this.thawSlowFactor, this.thawSlowSec, false, 'frost');
         this.thawSlowSec = 0;
       }
     }
@@ -997,9 +1092,15 @@ export class Bacterium {
         this.acidLeft = 0;
         this.acidBy = 1;
         this.acidRing?.setVisible(false);
+        this.sign('acid', null);
       }
     }
-    if (this.ward) {
+    if (this.signs) {
+      // постоянный щит у трёх свойств; «луч» и «память» действуют всегда, у них щит только вспыхивает от отбитого удара
+      const guarded = this.guarded && (this.ward === 'slow' || this.ward === 'pierce' || this.ward === 'area');
+      if (guarded || this.signs.busy) this.signs.step(dt, guarded, this.signs.badged ? this.look!.below(this.shape.rotation) * this.shape.scaleY : 0);
+    }
+    if (this.ward && !this.signs) {
       const on = this.guarded;
       if (on && !this.wardRing) {
         this.wardRing = ringImage(this.scene, 0, 0, this.radius + 12, 5, COLORS.wardRing, 0.85);
@@ -1017,13 +1118,14 @@ export class Bacterium {
         this.slowLeft = 0;
         this.slowBy = 1;
         this.slowRing?.setVisible(false);
+        this.sign('slow', null);
       }
     }
     const dashEvery = this.dashEvery;
     if (!held && dashEvery > 0) {
-      // Рывок — последние dashSec секунд каждого периода; рядом с Вожаком палочек периоды идут чаще (dashRate)
+      // Рывок — последние dashSec секунд каждого периода; рядом с Вожаком палочек рывки идут чаще (dashRate)
       const dashSec = this.boss?.dashSec ?? cfg.dashSec;
-      this.dashClock += dt * this.dashRate;
+      this.dashClock += this.dashRate > 1 ? this.ralliedStep(dt, dashEvery, dashSec) : dt;
       const dashing = this.dashClock % dashEvery >= dashEvery - dashSec;
       if (dashing !== this.dashing) {
         this.dashing = dashing;
@@ -1032,6 +1134,7 @@ export class Bacterium {
       if (dashing) factor *= this.boss?.dashFactor ?? cfg.dashFactor;
     }
     const phase = this.phase();
+    this.hasteRing?.setVisible(this.hasteAura().radius > 0);
     if (phase?.speedMul) factor *= phase.speedMul;
     factor *= this.stealHaste;
     // Сливающаяся догоняет другую впереди (глава 7)
@@ -1183,17 +1286,45 @@ export class Bacterium {
         return false;
       }
     }
-    const raw = damage * (this.acidLeft > 0 ? this.acidBy : 1) * this.spotMul * (this.freezeLeft > 0 ? this.brittleMul : 1) * (this.holdLeft > 0 ? this.holdMul : 1) * (this.markLeft > 0 ? this.markMul : 1);
+    const raw = damage * this.weakness;
     const dealt = armor > 0 && !pierce ? Math.max(raw * CONFIG.combat.armorMinShare, raw - armor) : raw;
     this.lastDealt = Math.min(dealt, this.hp);
     this.hp = Math.max(0, this.hp - dealt);
     this.look?.hit();
+    if (this.guarded && this.ward !== 'beam' && this.ward !== 'memory') this.signs?.pierced();
     this.redraw();
     this.updateBar();
     return this.hp <= 0;
   }
 
-  /** Постепенный урон (яд, «Едкая» лужа, ловушка, «Лизис»): броню и кислоту не учитывает; тело перерисовывается, когда HP изменилось заметно. Возвращает true, если бактерия погибла. */
+  /** Удар не прошёл: на бактерии вспыхивает щит. `angle` — с какой стороны он пришёлся; null — луч, взрыв, свет. false — рисунок прежний. */
+  blocked(angle: number | null = null): boolean {
+    this.signs?.block(angle, angle === null ? 0 : this.edgeAt(angle));
+    return this.signs !== null;
+  }
+
+  /** Сколько от середины до края тела в сторону `angle`; у боссов ворс длинный, край считается по оболочке. */
+  edgeAt(angle: number): number {
+    return this.look ? this.look.edge(angle, this.shape.rotation) * this.shape.scaleX * (this.boss ? 0.74 : 1) : this.radius;
+  }
+
+  /** Виден ли на бактерии щит «сейчас не ранить». */
+  get wardShown(): boolean {
+    return this.signs?.shielded ?? false;
+  }
+
+  /** Чьё лекарство сейчас действует: значок стоит над телом, пока держится хотя бы одно действие этой башни. */
+  private sign(of: SignOf, by: TowerKey | null): void {
+    if (!this.signs) return;
+    const was = this.signBy.get(of);
+    if (was === (by ?? undefined)) return;
+    if (by) this.signBy.set(of, by);
+    else this.signBy.delete(of);
+    if (was && ![...this.signBy.values()].includes(was)) this.signs.set(was, false);
+    if (by) this.signs.set(by, true);
+  }
+
+  /** Постепенный урон (яд, «Едкая» лужа, ловушка, «Лизис»): броню не учитывает, прибавки к урону (`weakness`) уже внесены для яда и ловушки; тело перерисовывается, когда HP изменилось заметно. Возвращает true, если бактерия погибла. */
   drain(amount: number): boolean {
     if (this.hp <= 0) return true;
     // под дорожкой яд и лужа не ранят, как и под капсулой; время яда при этом идёт
@@ -1324,9 +1455,9 @@ export class Bacterium {
   /** Сколько раз нырнула (для проверок). */
   diveCount = 0;
 
-  /** Сколько жизней отнимает, дойдя до организма; у босса уровня −1 — поражение сразу. */
+  /** Сколько жизней отнимает, дойдя до организма; у босса уровня −1 — поражение сразу; слитая Сливающаяся — за всех слившихся. */
   get lifeDamage(): number {
-    return this.boss ? this.boss.lifeDamage : CONFIG.types[this.kind].lifeDamage;
+    return this.boss ? this.boss.lifeDamage : CONFIG.types[this.kind].lifeDamage * this.merges;
   }
 
   /** Передний край бактерии дошёл до красной линии организма. */
@@ -1360,6 +1491,8 @@ export class Bacterium {
       this.tunnel = null;
       this.hidden = false;
       this.shape.setAlpha(1);
+      // в ходе всё тело вместе с полоской смотрело на выход: снова прямо
+      this.container.setRotation(0);
     }
     this.s += distance;
     this.travel += distance;
@@ -1519,7 +1652,7 @@ export class Bacterium {
     }
     if (this.look) {
       if (!this.lookBar) {
-        this.lookBar = new BugBar(this.scene, Phaser.Math.Clamp(this.radius * 1.25, 26, 60), this.look.color);
+        this.lookBar = this.look.bar(Phaser.Math.Clamp(this.radius * 1.25, 26, 60));
         this.lookBar.place(this.look.below(this.shape.rotation) * this.shape.scaleY);
         this.container.add(this.lookBar.parts);
       }

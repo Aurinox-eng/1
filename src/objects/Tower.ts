@@ -45,6 +45,8 @@ const A = TOWER_ART;
 const WARD_AWARE = new Set<string>(['radius', 'snipe', 'area']);
 /** Способы стрельбы, у которых цель, которую удар не ранит, идёт последней: выбирается, только если других нет (яд, конус Лампы). */
 const WARD_LAST = new Set<string>(['poison', 'cone']);
+/** Холостые выстрелы не чаще, секунд. */
+const BLANK_SEC = 0.7;
 
 /**
  * Уровни V–VIII со своими рисунками (Таблетка, Сироп, Шприц; решение владельца 25 октября 2026, сообщение 2, п. 3; `highTowerArt.ts`); у остальных семи — свой ствол V–VIII (`hasOwnHighBarrel`).
@@ -1948,6 +1950,8 @@ export class Tower {
   /** На сколько пауза «перетекла» за ноль в последнем шаге игры (секунды паузы): следующая пауза после выстрела на столько короче, поэтому скорострельность не зависит от длины шага
    *  (а значит, от скорости игры ×1/×3/×5 и от кадров в секунду). Не копится, пока башне некуда стрелять: считается только на шаге, где пауза дошла до нуля. */
   private overshoot = 0;
+  /** Через сколько секунд башня может снова выстрелить вхолостую. */
+  private blankWait = 0;
   /** Сколько секунд башня ещё заглушена (0 — работает). */
   private disabledFor = 0;
   /** Куда смотрит луч: номер направления 0…AIM_STEPS-1 (только у башен с лучом). */
@@ -2422,7 +2426,7 @@ export class Tower {
     return true;
   }
 
-  update(dt: number, bacteria: readonly Bacterium[], fire: (target: Bacterium, muzzleX: number, muzzleY: number) => boolean): void {
+  update(dt: number, bacteria: readonly Bacterium[], fire: (target: Bacterium, muzzleX: number, muzzleY: number) => boolean, blank?: (target: Bacterium, muzzleX: number, muzzleY: number) => void): void {
     // Ореол уровней VII–VIII: готовая картинка вращается (медленно по часовой стрелке), без перерисовки
     if (this.art.halo?.visible) this.art.halo.rotation += dt * 0.4;
     this.art.look?.step(dt);
@@ -2472,7 +2476,10 @@ export class Tower {
       return;
     }
     const targets = this.pickTargets(bacteria);
-    if (targets.length === 0) return;
+    if (targets.length === 0) {
+      if (blank) this.fireBlank(dt, bacteria, blank);
+      return;
+    }
     const angle = Math.atan2(targets[0].y - this.y, targets[0].x - this.x);
     this.lookAngle = angle;
     this.barrel.setRotation(angle);
@@ -2485,6 +2492,23 @@ export class Tower {
     if (!shoot(targets[0])) return;
     this.rearm();
     for (let i = 1; i < targets.length; i++) shoot(targets[i]);
+  }
+
+  /**
+   * Рядом только те, кого удар этой башни не ранит: раз в паузу она стреляет вхолостую, снаряд отскакивает (src/look/blank.ts).
+   * Настоящий выстрел остаётся готовым: появится другая цель, и башня выстрелит сразу.
+   */
+  private fireBlank(dt: number, bacteria: readonly Bacterium[], blank: (target: Bacterium, muzzleX: number, muzzleY: number) => void): void {
+    if (!WARD_AWARE.has(this.cfg.targeting)) return;
+    this.blankWait -= dt;
+    const target = this.candidates(bacteria, false).find((b) => wardBlocks(b, this.stats));
+    if (!target) return;
+    const angle = Math.atan2(target.y - this.y, target.x - this.x);
+    this.lookAngle = angle;
+    this.barrel.setRotation(angle);
+    if (this.cooldown > 0 || this.blankWait > 0) return;
+    this.blankWait = Math.max(BLANK_SEC, this.stats.cooldownMs / 1000);
+    blank(target, this.x + Math.cos(angle) * this.muzzle, this.y + Math.sin(angle) * this.muzzle);
   }
 
   /** Пауза после состоявшегося выстрела: полная пауза минус то, на сколько прошлый шаг игры «проскочил» нулевую отметку. */
@@ -2519,6 +2543,9 @@ export class Tower {
     const { range, side, toughest, targeting } = this.stats;
     const found: Bacterium[] = [];
     for (const b of bacteria) {
+      // Дальше полного радиуса башня не видит никого: быстрый отсев до точной проверки, она ниже (запас в пиксель — на округление)
+      const [dx, dy, out] = [b.x - this.x, b.y - this.y, range + b.radius + 1];
+      if (dx * dx + dy * dy > out * out) continue;
       if (b.hp <= 0 || b.hidden) continue;
       // Скрытную башня видит только на доле радиуса (b.stealth); конус Лампы видит полностью; подсвеченную Лампой (b.lit) видят на полном радиусе
       const reach = b.stealth > 0 && targeting !== 'cone' && !b.lit ? range * b.stealth : range;
@@ -2546,7 +2573,7 @@ export class Tower {
   /** Подействует ли выстрел на бактерию: Холод — если она может замёрзнуть (не заморожена, вид замерзает, окно после оттаивания прошло); Пластырь — если может прилипнуть и ещё не приклеена; остальные башни бьют всех. */
   private canAffect(b: Bacterium): boolean {
     if (this.cfg.targeting === 'freeze') return b.freezable;
-    if (this.cfg.targeting === 'trap') return !b.trapped && CONFIG.types[b.kind].trapImmune === 0;
+    if (this.cfg.targeting === 'trap') return !b.trapped && CONFIG.types[b.kind].trapImmune === 0 && b.canStop(this.stats.trapSec);
     // «по радиусу», «снайпер» и «по площади» не выбирают цель, которую удар не ранит (жёсткое свойство уровня), вовсе — и когда других целей в зоне нет, выстрела нет; лужа Сиропа ложится и под бегуна, которого ещё не замедлили
     if (WARD_AWARE.has(this.cfg.targeting)) return !wardBlocks(b, this.stats) && !this.capsuleOnArrival(b);
     return true;

@@ -1,7 +1,7 @@
 import Phaser from 'phaser';
 import { artImage, bakeCanvasArt, squareBox } from '../art';
 import { COLOR } from '../atomParts';
-import { conditionLine, levelCondition } from '../conditions';
+import { conditionText, levelCondition } from '../conditions';
 import { CONFIG } from '../config';
 import { QA_MODE } from '../debug';
 import { t, type TextKey } from '../i18n';
@@ -11,8 +11,7 @@ import { music } from '../music';
 import { conditionIconImage } from '../objects/chapter2Art';
 import { organOf } from '../organSigns';
 import { levelParams } from '../progress';
-import { META_KEY } from '../save';
-import { addButton, setScreenInfo, textStyle, type LevelCardInfo, type LevelNodeInfo } from '../screens';
+import { addButton, leaveOnce, rebuildOnSave, setScreenInfo, textStyle, type LevelCardInfo, type LevelNodeInfo } from '../screens';
 import { sfx } from '../sound';
 import { FONT, TEXT_COLORS } from '../theme';
 import { Breath, Comets, DETAIL, DETAIL_MID, HEAD_Y, MENU_BTN, MID, pageTitle, PLAY_BTN, sceneCanvas, Sky, Tip, VIEW } from '../ui/atomUi';
@@ -36,9 +35,6 @@ const TEXT_LIMIT = DETAIL.y + DETAIL.h - 18;
 
 /** Выбранный уровень и самый дальний открытый в момент выбора: запоминаются до перезапуска игры; открылся новый уровень — выбран он. */
 let chosen: { level: number; far: number } | null = null;
-
-/** Число и единица не расходятся по строкам: «20 %», «8 с» (неразрывный пробел). */
-const keepUnits = (text: string): string => text.replace(/(\d) (?=(%|с|s|секунд[ыу]?|seconds?)(\s|$|,))/g, '$1\u00a0');
 
 function farthestOpen(): number {
   let far = 1;
@@ -93,7 +89,7 @@ export class LevelsScene extends Phaser.Scene {
     this.playOff = buttonImage(this, PLAY_BTN, 'off');
     this.playLabel = this.add.text(PLAY_BTN.x, PLAY_BTN.y, t('menuPlay'), textStyle(36)).setOrigin(0.5);
     this.add.zone(PLAY_BTN.x, PLAY_BTN.y, PLAY_BTN.w, PLAY_BTN.h).setInteractive({ useHandCursor: true }).on('pointerdown', () => this.play());
-    const back = addButton(this, { ...MENU_BTN, label: t('toMenu'), fontSize: 28, tone: 'calm', onTap: () => this.scene.start('Menu') });
+    const back = addButton(this, { ...MENU_BTN, label: t('toMenu'), fontSize: 28, tone: 'calm', onTap: () => leaveOnce(this, () => this.scene.start('Menu')) });
 
     const far = farthestOpen();
     if (chosen === null || chosen.far !== far) chosen = { level: far, far };
@@ -101,12 +97,7 @@ export class LevelsScene extends Phaser.Scene {
     const organs = this.organs.map((o) => ({ x: MID.x + o.x, y: MID.y + o.y, w: STAR_MAP.ring * 2, h: STAR_MAP.ring * 2 }));
     setScreenInfo(() => (this.scene.isActive() ? { scene: 'levels', buttons: { back, play: PLAY_BTN }, texts: [title.text], levels: this.describe(), organs, card: this.card } : null));
     if (QA_MODE) window.__pvbLevels = { show: (level) => this.choose(level) };
-    // сохранение изменили в другой вкладке — экран строится заново (находка аудита MASTER-0064)
-    const onStorage = (event: StorageEvent): void => {
-      if (event.key === META_KEY || event.key === null) this.scene.restart();
-    };
-    window.addEventListener('storage', onStorage);
-    this.events.once(Phaser.Scenes.Events.SHUTDOWN, () => window.removeEventListener('storage', onStorage));
+    rebuildOnSave(this); // находка аудита MASTER-0064
   }
 
   update(): void {
@@ -234,7 +225,7 @@ export class LevelsScene extends Phaser.Scene {
       if (cond) {
         this.lines.push(conditionIconImage(this, cond, COND_ICON_R).setPosition(DETAIL_MID, y + COND_ICON_R));
         y += COND_ICON_R * 2 + 10;
-        card.condition = keepUnits(conditionLine(cond));
+        card.condition = conditionText(cond);
         add(card.condition, 22, TEXT_COLORS.main, 0);
       }
     }
@@ -244,7 +235,7 @@ export class LevelsScene extends Phaser.Scene {
   private play(): void {
     if (isLevelOpen(this.level)) {
       sfx.uiTap();
-      this.scene.start('Game', { level: this.level });
+      leaveOnce(this, () => this.scene.start('Game', { level: this.level }));
     } else sfx.denied();
   }
 

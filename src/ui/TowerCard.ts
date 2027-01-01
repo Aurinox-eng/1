@@ -4,7 +4,7 @@ import { t } from '../i18n';
 import { BIG_TEXT, COLORS, fitText, fs, SMALL_FONT, TEXT_COLORS } from '../theme';
 import { hasLook } from '../look/battleArt';
 import { fontOf } from '../look/fonts';
-import { cutPlate, GLASS } from './panelArt';
+import { cutPlate, GLASS, padlock } from './panelArt';
 
 /** Что показывает карточка выбранной башни (тексты уже на нужном языке; считает сцена). */
 export interface CardModel {
@@ -22,7 +22,7 @@ export interface CardModel {
   /** Башня с лучом: показываются кнопки поворота на 22,5° влево и вправо. */
   beam: boolean;
   /** Слияние: можно («ready»), нет пары («none»), высший уровень («max»), идёт выбор пары («active» — кнопка «Отмена»). */
-  /** cap — башня на пределе роста уровня игры (`growthLimits`): кнопка серая, без текста. */
+  /** cap — башня на пределе роста уровня игры (`growthLimits`): кнопка серая, на ней замок без текста. */
   merge: 'ready' | 'none' | 'max' | 'cap' | 'active';
   /** Сколько монет вернёт продажа; null — продавать нельзя (условие уровня «Без продажи»): кнопки нет. */
   sell: number | null;
@@ -47,7 +47,8 @@ export interface Rect {
 
 export interface CardGeometry {
   visible: boolean;
-  merge: Rect & { enabled: boolean };
+  /** capped — вместо надписи замок: башня на пределе слияния уровня. */
+  merge: Rect & { enabled: boolean; capped: boolean };
   sell: Rect;
   picks: (Rect & { visible: boolean })[];
   rotateLeft: Rect & { visible: boolean };
@@ -84,6 +85,8 @@ const COMPACT_BTN_H = 46;
 /** Срез углов кнопок и вид «Отмена» в режиме слияния. */
 const BTN_CUT = 14;
 const CANCEL = { fill: 0x6b431c, line: 0xd9a14e, width: 3 };
+/** Замок на «Слить», когда башня дошла до предела слияния уровня. */
+const LOCK = 0x9fb3d9;
 
 /**
  * Карточка выбранной стоящей башни: полоса над нижней панелью, на карте. Слева «✕», значок, название и уровень; дальше числа башни (или две кнопки выбора мутации);
@@ -112,6 +115,7 @@ export class TowerCard {
   private readonly rects: Record<string, Rect> = {};
   private shown = false;
   private mergeEnabled = false;
+  private mergeCapped = false;
   /** Показанные строки чисел и мутаций (только для `geometry().lines`). */
   private shownStats: string[] = [];
   private shownMutations = '';
@@ -343,12 +347,14 @@ export class TowerCard {
     // «Слить» и «Продать»
     this.sellVisible = m.merge !== 'active' && m.sell !== null; // в режиме слияния «Продать» скрыта: выбор пары по карте не должен заканчиваться случайной продажей
     this.mergeEnabled = m.merge === 'ready' || m.merge === 'active';
+    this.mergeCapped = m.merge === 'cap';
     cutPlate(this.btns, mergeX - BTN_W / 2, cy - BTN_H / 2, BTN_W, BTN_H, BTN_CUT, m.merge === 'active' ? CANCEL : this.mergeEnabled ? { fill: 0x17523a, line: GLASS.gold, width: 3 } : { fill: GLASS.shut, line: GLASS.dim, width: 3 });
     const mergeLabel = { ready: t('cardMerge'), active: t('cardMergeCancel'), none: t('cardNoPair'), max: t('cardMaxLevel'), cap: '' }[m.merge];
     this.mergeText.setText(mergeLabel).setColor(this.mergeEnabled ? TEXT_COLORS.main : TEXT_COLORS.dim);
     // длинная надпись («Рядом нет пары») — в две строки, а не мельче 21 px (этап 8, п. 1)
     fitText(this.mergeText, BTN_W - 16);
     this.mergeText.setPosition(mergeX, cy);
+    if (this.mergeCapped) padlock(this.btns, mergeX, cy, 1.9, LOCK, GLASS.shut);
     this.mergeSub.setVisible(false);
     this.zones.merge.setPosition(mergeX, cy);
     this.rects.merge = { x: mergeX, y: cy, w: BTN_W, h: BTN_H };
@@ -400,6 +406,7 @@ export class TowerCard {
     this.zones.merge.setSize(BTN_W, COMPACT_BTN_H).setPosition(cancelX, cy);
     this.rects.merge = { x: cancelX, y: cy, w: BTN_W, h: COMPACT_BTN_H };
     this.mergeEnabled = true;
+    this.mergeCapped = false;
     this.sellVisible = false;
     this.pickVisible = [false, false];
     this.rotVisible = false;
@@ -455,7 +462,7 @@ export class TowerCard {
     const r = (key: string): Rect => this.rects[key] ?? { x: 0, y: 0, w: 0, h: 0 };
     return {
       visible: this.shown,
-      merge: { ...r('merge'), enabled: this.shown && this.mergeEnabled },
+      merge: { ...r('merge'), enabled: this.shown && this.mergeEnabled, capped: this.shown && this.mergeCapped },
       sell: r('sell'),
       picks: [0, 1].map((i) => ({ ...r(`pick${i}`), visible: this.shown && this.pickVisible[i] })),
       rotateLeft: { ...r('rotL'), visible: this.shown && this.rotVisible },

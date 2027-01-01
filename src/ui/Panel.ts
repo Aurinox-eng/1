@@ -8,7 +8,7 @@ import { towerPrice } from '../towerStats';
 import { COLORS, TEXT_COLORS, BIG_TEXT, SMALL_FONT, fitText, fs } from '../theme';
 import { fontOf, TITLE_FONT } from '../look/fonts';
 import { PanelLook, towerIcon, WAVE_EXTRA } from '../look/panelLook';
-import { cutPlate, drawPlate, GLASS } from './panelArt';
+import { cutPlate, drawPlate, GLASS, padlock } from './panelArt';
 import { fillRounded, strokeRounded } from './rounded';
 import { buttonImage, roundImage } from './skin';
 import { TowerCard, type CardGeometry, type CardModel } from './TowerCard';
@@ -183,6 +183,8 @@ export class Panel {
     if (this.look) this.nextWaveText.setOrigin(1, 0.5).setX(474);
     this.coin(512, TOP_H / 2, 9);
     this.coinsText = this.text(530, TOP_H / 2, '0', fs(20, 24), TEXT_COLORS.accent, 0, 0.5);
+    scene.events.on(Phaser.Scenes.Events.POST_UPDATE, this.showCoins, this);
+    scene.events.once(Phaser.Scenes.Events.SHUTDOWN, () => scene.events.off(Phaser.Scenes.Events.POST_UPDATE, this.showCoins, this));
     this.hearts = scene.add.graphics().setDepth(D.item);
     this.heart = this.look?.heart(LIVES_X + 25, TOP_H / 2, 25).setDepth(D.item) ?? null;
     this.livesText = this.text(LIVES_X + 46, TOP_H / 2, '', fs(20, 24), TEXT_COLORS.main, 0, 0.5);
@@ -297,8 +299,12 @@ export class Panel {
   /** Число монет; цена башни красная, а карточка тусклая с полоской «сколько уже есть», если монет не хватает. */
   setCoins(n: number): void {
     this.coins = n;
-    this.coinsText.setText(String(n));
     for (const c of this.cards) this.drawCard(c);
+  }
+
+  /** Надпись с монетами — раз за кадр: монеты приходят за каждую убитую бактерию, а смена надписи каждый раз рисует её заново. */
+  private showCoins(): void {
+    this.coinsText.setText(String(this.coins));
   }
 
   /** Красным мигает число монет, если на башню не хватило. */
@@ -754,12 +760,7 @@ export class Panel {
   /** Замок закрытой башни: корпус и дужка (рисуется кодом). */
   private lockIcon(x: number, y: number): Phaser.GameObjects.Graphics {
     const g = this.scene.add.graphics();
-    g.lineStyle(3, 0xc9d6f2, 1);
-    g.beginPath();
-    g.arc(x, y - 3, 6, Math.PI, 0, false);
-    g.strokePath();
-    g.fillStyle(0xc9d6f2, 1).fillRoundedRect(x - 9, y - 3, 18, 14, 3);
-    g.fillStyle(GLASS.shut, 1).fillCircle(x, y + 4, 2.4);
+    padlock(g, x, y, 1, 0xc9d6f2, GLASS.shut);
     return g;
   }
 

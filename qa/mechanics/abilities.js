@@ -281,6 +281,8 @@
       t.disable(1e3);
       k.s.removeBacterium(bait);
       const b = k.dummy(k.s.puddles[0].x, Y, foe);
+      // Прыгун выходит со случайным временем до прыжка: за секунду замера он не должен выпрыгнуть из лужи
+      b.leapClock = 0;
       k.run(1);
       return k.lost(b);
     };
@@ -450,17 +452,19 @@
     k.same(`${tower('pill')} рядом с Витамином ×`, hit('pill', [vitamin]), strong, 1e-6);
     k.same(`${tower('pill')} рядом с Пробиотиком ×`, hit('pill', [probiotic]), symbiosis, 1e-6);
     k.same('рядом с обоими действует одна прибавка ×', hit('pill', [vitamin, probiotic]), Math.max(strong, symbiosis), 1e-6);
-    /** Лампа: урон в секунду с помощником и без. */
-    const lamp = (helper) => {
-      k.clear();
-      if (helper) k.tower(helper[0], X, Y + 80, { level: helper[1], picks: helper[2] });
-      k.tower('lamp');
-      const b = k.dummy(X - 100, Y);
-      k.run(10);
-      return k.lost(b);
-    };
-    const dark = lamp(null);
-    k.all('Лампа', { 'рядом с Витамином ×': [lamp(vitamin) / dark, 1, 0.015], 'рядом с Пробиотиком ×': [lamp(probiotic) / dark, symbiosis, 0.015] });
+    // Лампу и Пластырь Витамин не ускоряет, а бьют они рядом с ним сильнее, как все
+    for (const id of ['lamp', 'patch']) {
+      const loss = (helper) => {
+        k.clear();
+        if (helper) k.tower(helper[0], X, Y + 80, { level: helper[1], picks: helper[2] });
+        k.tower(id);
+        const b = k.dummy(X - 100, Y);
+        k.run(10);
+        return k.lost(b);
+      };
+      const alone = loss(null);
+      k.all(tower(id), { 'рядом с Витамином ×': [loss(vitamin) / alone, strong, 0.015], 'рядом с Пробиотиком ×': [loss(probiotic) / alone, symbiosis, 0.015] });
+    }
     const radius = c.towers.probiotic.range * c.towerLevels[1].reachMul;
     const at = (d) => volley(k, () => {
       k.tower('probiotic', X, Y + d, { level: 2, picks: ['probioticSymbiosis'] });
@@ -721,6 +725,26 @@
     k.start({ level: 15 });
     k.same('бронированную на', push({}).px, knockPx, 1e-6);
     k.same('мини-босса на', push({ kind: null, boss: 'rodLeader' }).px, knockPx * c.spray.bossKnockMul, 1e-6);
+    // два Спрея бьют по очереди: счёт отбросов у бактерии общий
+    const pair = (foe) => {
+      k.clear();
+      k.tower('spray', X, Y);
+      k.tower('spray', X, Y - 10).disable(2.5);
+      return k.spawn('armored', { x: X - 80, y: Y, hp: 1e7, ward: null, ...foe });
+    };
+    const target = pair({ speed: 0 });
+    const steps = [];
+    k.run(30, () => {
+      const px = target.x - (X - 80);
+      if (Math.abs(px) < 1e-9) return true;
+      steps.push(px);
+      k.move(target, X - 80);
+      return steps.length < 6;
+    });
+    k.same('отбросов подряд от двух Спреев', steps.length, 6);
+    k.all('каждый следующий слабее, пикселей', Object.fromEntries(steps.map((px, i) => [`${i + 1}-й`, [px, knockPx * c.spray.repeatMul ** i, 1e-6]])));
+    const slow = pair({ x: X + 300, speed: 15 });
+    k.yes('бактерия со скоростью 15 пикселей в секунду проходит мимо двух Спреев', k.until(() => slow.x < X - 200, 90) < 90, `дошла до ${k.show(slow.x - X)} от башен`);
     const wet = push({ speed: 40 }, { level: 2, picks: ['sprayWet'] }).b;
     const { wetSec, wetFactor } = spec('spray', 'sprayWet');
     k.same(`${mut('sprayWet')}: скорость ×`, k.speed(wet, 0.5) / 40, wetFactor, 0.02);
@@ -805,7 +829,31 @@
     const boss = k.spawn(null, { boss: 'rodLeader', x: X + 60, y: Y, hp: 1e7, speed: 0 });
     const out = k.dummy(X + range + R + 3, Y);
     k.run(0.05);
-    k.all('место после стягивания', { первая: [foes[0].x, X - 100, 0, 0.01], вторая: [foes[1].x, X - 100, 0, 0.01], 'ближайшая к организму': [foes[2].x, X - 100, 0, 0.01], 'мини-босс не сдвинут': [boss.x, X + 60, 0, 0.01], 'за радиусом не сдвинута': [out.x, X + range + R + 3, 0, 0.01] });
+    k.all('место после стягивания', { отставшая: [foes[0].x, X + 40, 0, 0.01], 'из середины пачки': [foes[1].x, X + 40, 0, 0.01], 'ближайшая к организму': [foes[2].x, X + 40, 0, 0.01], 'мини-босс не сдвинут': [boss.x, X + 60, 0, 0.01], 'за радиусом не сдвинута': [out.x, X + range + R + 3, 0, 0.01] });
+    k.clear();
+    k.tower('sorbent');
+    const two = [120, -100].map((d) => k.dummy(X + d, Y));
+    k.run(0.05);
+    k.all('из двух — к той, что дальше от организма', { отставшая: [two[0].x, X + 120, 0, 0.01], ближайшая: [two[1].x, X + 120, 0, 0.01] });
+    k.clear();
+    k.tower('sorbent');
+    const again = k.spawn('coccus', { x: X + 100, y: Y, hp: 1e9, speed: 5 });
+    const stays = [1, 2, 3, 4].map(() => {
+      k.until(() => again.held, 10);
+      return lasts(k, () => again.held);
+    });
+    k.all('каждая следующая стоянка той же бактерии короче, с', Object.fromEntries(stays.map((sec, i) => [`${i + 1}-я`, [sec, trapSec * c.sorbent.repeatMul ** i, 0, 0.05]])));
+    k.clear();
+    k.tower('sorbent');
+    const crowd = [140, 40, -60].map((d) => k.dummy(X + d, Y));
+    const spots = [1, 2].map(() => {
+      crowd.forEach((b, i) => k.move(b, X + [140, 40, -60][i]));
+      const made = k.s.pullsMade;
+      k.until(() => k.s.pullsMade > made, 10);
+      return crowd.map((b) => Math.round(b.x - X)).join(', ');
+    });
+    k.same('отставшая, средняя, передняя после первого стягивания', spots[0], '40, 40, 40');
+    k.same('после второго: назад ту же бактерию больше не тянет', spots[1], '40, 40, -60');
     /** Облако токсина и плёнка в радиусе: остались ли после стягивания. */
     const swept = (picks) => {
       k.clear();
@@ -1031,6 +1079,32 @@
     k.run(0.8);
     const all = c.towers.vaccine.markMul * spec('fizz', 'fizzAcid').acidMul * c.keyNodes.lamp.damageMul * c.keyNodes.frost.damageMul;
     k.same('метка, кислота, прожектор и лёд: удар ×', k.strike(b), all, 1e-6);
+  });
+
+  test(section, 'Прибавку к урону всех башен получает каждая ранящая башня', (k) => {
+    k.start({ level: 15 });
+    const HURTING = Object.keys(c.towers).filter((id) => c.towers[id].damage > 0 || c.towers[id].dotPerSec > 0 || c.towers[id].trapDps > 0);
+    const BOOSTS = {
+      [mut('fizzAcid')]: [(b) => b.expose(1.5, 1), 1.5],
+      'метка Вакцины': [(b) => b.mark(1, 1.25), 1.25],
+      [keyNode('lamp')]: [(b) => b.spotlight(1.2, 1), 1.2],
+      [keyNode('frost')]: [(b) => b.freeze(1e6, 0, c.keyNodes.frost.damageMul), c.keyNodes.frost.damageMul],
+      'восьмая звезда Сыворотки': [(b) => b.hold(0.5, 1.2, 'serum'), 1.2],
+      'восьмая звезда Сорбента': [(b) => b.hold(0.5, 1.2, 'sorbent'), 1.2],
+      [keyNode('vaccine')]: [(b) => { while (k.s.vaccineMemory(b.kind) === 1) k.s.countVaccineKill(b.kind); }, c.vaccine.memoryMul],
+    };
+    const loss = (id, boost) => {
+      k.clear();
+      const b = k.dummy(X + 100, Y);
+      b.sinceThaw = 1e9;
+      k.s.vaccineKills = {};
+      if (boost === BOOSTS[keyNode('vaccine')][0]) k.tower('vaccine', X + 900, Y);
+      k.tower(id, X, Y, { aim: id === 'syringe' ? 0 : undefined });
+      boost?.(b);
+      k.run(6, () => void boost?.(b));
+      return k.lost(b);
+    };
+    for (const id of HURTING) k.all(`${tower(id)}: урон ×`, Object.fromEntries(Object.entries(BOOSTS).map(([name, [boost, mul]]) => [name, [loss(id, boost) / loss(id), mul, 0.01]])));
   });
 
   test(section, 'Выключенная башня молчит, перезарядка идёт', (k) => {

@@ -4,6 +4,7 @@
 import Phaser from 'phaser';
 import { QA_MODE } from './debug';
 import { fontOf } from './look/fonts';
+import { META_KEY } from './save';
 import { sfx } from './sound';
 import { FONT, TEXT_COLORS } from './theme';
 import { buttonImage, type Tone } from './ui/skin';
@@ -78,6 +79,34 @@ export function textStyle(size: number, color: string = TEXT_COLORS.main, stroke
     strokeThickness: stroke && size > 20 ? 4 : 0,
     resolution: 2,
   };
+}
+
+/** Сцены, которые уже уходят на другой экран. */
+const leaving = new WeakSet<Phaser.Scene>();
+
+/**
+ * Уход со сцены на другой экран, один раз: движок открывает новый экран только в следующем кадре, и до этого кадра вторая кнопка (два пальца сразу, ответ рекламы) открыла бы поверх него ещё один.
+ * Замок снимается, когда сцена закрылась или вернулась («Альманах» с паузы).
+ */
+export function leaveOnce(scene: Phaser.Scene, go: () => void): void {
+  if (leaving.has(scene) || !scene.scene.isActive()) return;
+  leaving.add(scene);
+  const { SHUTDOWN, RESUME } = Phaser.Scenes.Events;
+  const free = (): void => {
+    leaving.delete(scene);
+    scene.events.off(SHUTDOWN, free).off(RESUME, free);
+  };
+  scene.events.once(SHUTDOWN, free).once(RESUME, free);
+  go();
+}
+
+/** Прогресс изменили не на этом экране (другая вкладка, облако): экран строится заново. */
+export function rebuildOnSave(scene: Phaser.Scene): void {
+  const onStorage = (event: StorageEvent): void => {
+    if (event.key === META_KEY || event.key === null) leaveOnce(scene, () => scene.scene.restart());
+  };
+  window.addEventListener('storage', onStorage);
+  scene.events.once(Phaser.Scenes.Events.SHUTDOWN, () => window.removeEventListener('storage', onStorage));
 }
 
 export interface ButtonSpec {

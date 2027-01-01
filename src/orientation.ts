@@ -15,3 +15,8 @@ else query.addListener(onChange);
 export function isPortraitPhone(): boolean {
   return portrait;
 }
+
+/** Телефон или планшет: главный указатель — палец, клавиатуры под рукой нет. */
+export function isTouchScreen(): boolean {
+  return window.matchMedia('(pointer: coarse)').matches;
+}

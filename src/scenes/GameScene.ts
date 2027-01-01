@@ -6,15 +6,15 @@ import { bileTileImage } from '../objects/chapter10Art';
 import { bloodCurrentTileImage, rbcSchoolImage } from '../objects/chapter11Art';
 import { CH7_COLORS, villiImage } from '../objects/chapter7Art';
 import { CH8_COLORS } from '../objects/chapter8Art';
-import { CameraRig } from '../cameraRig';
+import { CameraRig, type Shot } from '../cameraRig';
 import { CONFIG, type BossId, type BossSpec, type Ward } from '../config';
 import { COPY_ENABLED, exposeDebug, QA_ENABLED, QA_ENTRANCE, QA_FLIGHT, QA_MODE, QA_NORENDER, QA_START_WAVE, STRESS, STRESS_FIZZ, STRESS_HIGH, TIME_SCALE, type QaEvent } from '../debug';
 import { labHandle, placeTowerQa, qaLog, qaSnapshot, setupStress, stressFrame } from '../qaTools';
 import { Effects } from '../effects';
 import { COLOR } from '../atomParts';
 import { paintCrest } from '../levelsArt';
-import { setScreenInfo } from '../screens';
-import { attemptNumber, autoWaveOwned, awardDna, boughtSinceLast, dnaParts, coinsBonus, exposeMetaDebug, feverOwned, finishAttempt, HIDDEN_SCREEN, isLevelBeaten, isLevelOpen, livesBonus, markSeen, wasMet, metaDna, metaLevels, nextBigNode, recordResult, refundBonus, replaceAttempt, towersBoughtSinceLast, rewardMul, shieldCharges, starsForLoss, waveCoinsBonus, type DnaInput, type DnaParts } from '../meta';
+import { leaveOnce, setScreenInfo } from '../screens';
+import { attemptNumber, autoWaveOwned, awardDna, boughtSinceLast, dnaParts, coinsBonus, exposeMetaDebug, feverOwned, finishAttempt, HIDDEN_SCREEN, isLevelBeaten, isLevelOpen, livesBonus, markSeen, wasMet, metaDna, metaLevels, nextBigNode, recordResult, refundBonus, replaceAttempt, towersBoughtSinceLast, rewardMul, shieldCharges, starsForLoss, totalAttempts, waveCoinsBonus, type DnaInput, type DnaParts } from '../meta';
 import { attemptLine, copyText, type AttemptRecord } from '../attempt';
 import { num, t, type TextKey } from '../i18n';
 import { ACID_TILES, aimAngle, BLOCKED_TILES, CARTILAGE_TILES, DARK_TILES, SEPTUM_TILES, BONE_TILES, tunnelExit, setValve, VALVE_CLOSED, VALVE_EDGES, FLOW_TILES, SCAR_TILES, CLOSED_EDGES, closePlugs, EDGES, ENTRANCE_EDGES, LEVEL, MAP_ID, openPlug, PATH_TILES, PLAQUES, PLUG_LOCKED, TOOTH_TILES, WORLD, cellKey, toothCut, useLevelMap, worldToCell } from '../level';
@@ -30,10 +30,12 @@ import { drawBossBar } from '../look/glassUi';
 import { fontOf, TITLE_FONT } from '../look/fonts';
 import { DRUG } from '../look/towerSigns';
 import { addMap } from '../mapArt';
+import { skipOffScreen } from '../offScreen';
 import { MapGestures } from '../mapGestures';
 import { Bacterium, setBranchPicker, setTunnelPicker, type BacteriumExtra, type BacteriumKind } from '../objects/Bacterium';
 import { GroundShot } from '../objects/GroundShot';
 import { Projectile } from '../objects/Projectile';
+import { BlankShot } from '../look/blank';
 import { Cloud } from '../objects/Cloud';
 import { FilmPatch } from '../objects/FilmPatch';
 import { Plaque } from '../objects/Plaque';
@@ -43,7 +45,7 @@ import { septumImage } from '../objects/chapter9Art';
 import { boneImage, tunnelMoundImage, tunnelMouthImage } from '../objects/chapter13Art';
 import { CH15_COLORS, gyrusImage } from '../objects/chapter15Art';
 import { CH14_COLORS, pulseRingImage, valveImage } from '../objects/chapter14Art';
-import { activeCondition, canSell, conditionFlush, conditionIncomeMul, conditionHealShare, conditionLifeDamage, conditionLives, conditionFreezeMul, conditionStartCoinsMul, conditionPauseMul, conditionRandomPause, conditionPoisonMul, conditionTowerDamageMul, conditionBarrierMul, conditionMigraine, setConditionWave, conditionRangeMul, conditionPuddleSecMul, conditionRewardMul, conditionSneeze, conditionSpawnGapMul, conditionStartCoins, conditionThrombusUntil, conditionTowerSpeedMul, conditionWaveMul, levelCondition, setActiveCondition, towerLimit } from '../conditions';
+import { activeCondition, canSell, conditionFlush, conditionIncomeMul, conditionHealShare, conditionLifeDamage, conditionLives, conditionFreezeMul, conditionStartCoinsMul, conditionPauseMul, conditionRandomPause, conditionPoisonMul, conditionTowerDamageMul, conditionBarrierMul, conditionMigraine, setConditionWave, conditionRangeMul, conditionPuddleSecMul, conditionRewardMul, conditionSneeze, conditionSpawnGapMul, conditionStartCoins, conditionText, conditionThrombusUntil, conditionTowerSpeedMul, conditionWaveMul, levelCondition, setActiveCondition, towerLimit } from '../conditions';
 import { conditionIconImage, toothImage } from '../objects/chapter2Art';
 import { Trap } from '../objects/Trap';
 import { Antibody } from '../objects/Antibody';
@@ -52,15 +54,15 @@ import { beamReach, createTowerArt, defaultAim, drawAimLine, Tower, type TowerId
 import { artStats, ringImage } from '../art';
 import { hasOrganArt, hasOwnBlocks } from '../organs';
 import { pointAt, tileCenter, unitCenter, type Edge } from '../pathing';
-import { adsAvailable, gameplay, showFullscreenAd, showRewardedAd } from '../sdk';
-import { grantAdCoins, takeAdCoins } from '../adReward';
+import { adsAvailable, gameHeld, gameplay, showFullscreenAd, showRewardedAd, type RewardedResult } from '../sdk';
+import { grantAdCoins, pendingAdCoins, spendAdCoins } from '../adReward';
 import { beginUnfinished, endUnfinished, keepUnfinishedAlive, takeSettled, writeUnfinished, type SettledPart } from '../unfinished';
 import { settings } from '../settings';
 import { sfx } from '../sound';
 import { chapterOfLevel, music } from '../music';
 import { wardBlocks } from '../ward';
-import { computeStats, copiesWork, MAX_TOWER_LEVEL, mergeCap, rankCap, mutationById, mutationOptions, towerPrice, type TowerStats } from '../towerStats';
-import { COLORS, TEXT_COLORS, fitText, fs } from '../theme';
+import { computeStats, MAX_TOWER_LEVEL, mergeCap, rankCap, mutationById, mutationOptions, towerPrice, workingCopies, type TowerStats } from '../towerStats';
+import { COLORS, TEXT_COLORS, evenWrap, fitText, fs } from '../theme';
 import { FPS_ENABLED, FpsMeter, frameReport, installFrameStats } from '../perf';
 import { CONDITION_ICON, Panel, TOP_H, VIEW } from '../ui/Panel';
 import { sceneCanvas } from '../ui/atomUi';
@@ -75,7 +77,7 @@ const WIN_JOKES: TextKey[] = ['winJoke1', 'winJoke2', 'winJoke3', 'winJoke4', 'w
 const { width: W, height: H } = CONFIG.screen;
 /**
  * Окно паузы и конца попытки, пикселей экрана: верхний край (над ним угловые кнопки конца попытки), радиус круга волн эмблемы и половина её картинки, ширина и низ окна,
- * высоты строк — заголовок, вторая строка, четыре строки ДНК — без звёзд и со звёздами.
+ * высоты строк — заголовок, вторая строка, четыре строки ДНК — без звёзд и со звёздами; пауза на уровне с особым условием: высоты строк (третья — условие) и насколько ниже кнопки и низ окна.
  */
 const WINDOW = {
   top: 106,
@@ -85,6 +87,8 @@ const WINDOW = {
   end: { w: 1040, bottom: 708 },
   lines: [226, 286, 338, 384, 420, 456],
   starLines: [274, 326, 367, 406, 439, 471],
+  pauseLines: [222, 268, 322],
+  pauseShift: 28,
 };
 /** Самое сильное отдаление камеры: карта помещается целиком и по ширине, и по высоте (≈ 0,499). */
 const ZOOM_MIN = Math.min(VIEW.w / WORLD.w, VIEW.h / WORLD.h);
@@ -98,6 +102,8 @@ const DAMAGE_COLORS: Record<TowerStats['targeting'], number> = { radius: 0xfffff
 const hitNum = (x: number): string => num(x < 1 ? Math.round(x * 100) / 100 : Math.round(x * 10) / 10);
 /** Цвет числа урона, когда удар ослаблен памятью мутанта (башня того же вида, что и прошлая). */
 const RESIST_COLOR = 0x9aa6bd;
+/** Сколько холостых выстрелов летит разом. */
+const BLANK_MAX = 40;
 /** Плёнок на поле не больше (старые исчезают раньше): защита кадра при толпе Плёнок, на баланс не влияет — плёнки лежат на пути толпы с перекрытием. */
 const FILM_MAX = 40;
 /** Какие башни бьют налёт (глава 2): снаряд, снайпер, яд, взрыв, луч и свет; лужа, аура, Холод и Пластырь — нет. */
@@ -273,6 +279,9 @@ export class GameScene extends Phaser.Scene {
   private bacteria: Bacterium[] = [];
   private towers: Tower[] = [];
   private projectiles: Projectile[] = [];
+  /** Холостые выстрелы по неуязвимым: только рисунок. */
+  private blanks: BlankShot[] = [];
+  private blanksMade = 0;
   /** Капли сиропа в полёте к дорожке, лужи на дорожках и очереди луча «Шприца». */
   private groundShots: GroundShot[] = [];
   private puddles: Puddle[] = [];
@@ -291,6 +300,8 @@ export class GameScene extends Phaser.Scene {
   private plugs: Plug[] = [];
   private plugTiles = new Set<string>();
   /** (читает снимок режима проверки, qaTools) */ capsuleDna = 0;
+  /** Где лежали капсулы пробок, разбитых раньше срока (`obstacles.plugWaves`): их ДНК придёт, когда столько волн пройдено. */
+  private earlyCapsules: { x: number; y: number }[] = [];
   private plugsBroken = 0;
   /** Комки слизи в полёте (плевки Плевуна, Мортиры, Отита) и счётчики плевков и попаданий для проверок. */
   private spits: { img: Phaser.GameObjects.Image; tower: Tower; x: number; y: number }[] = [];
@@ -303,6 +314,8 @@ export class GameScene extends Phaser.Scene {
   private cardLatch = 1;
   /** Множитель паузы от ауры Витамина, с которым нарисована карточка (чтобы перерисовать её, когда он изменился). */
   private cardAura = 1;
+  /** Прибавка к урону от соседей, показанная в карточке. */
+  private cardDamage = 1;
   /** На какой волне нарисована карточка: доход Пробиотика меняется от волны к волне. */
   private cardWave = 0;
   private bursts: BeamBurst[] = [];
@@ -316,6 +329,8 @@ export class GameScene extends Phaser.Scene {
   private mergeMode = false;
   /** Сколько жизней отняла каждая порода бактерий за партию (то, что реально списано; поглощённое щитом не считается): для строки на экране проигрыша. */
   private livesLostByKind: Partial<Record<BacteriumKind, number>> = {};
+  /** То же у боссов и мини-боссов: у них своё имя, вид-основа к ним не относится. */
+  private livesLostByBoss: Partial<Record<BossId, number>> = {};
   /** Следующая волна — с боссом: таймер волны красный (п. 3.1 сообщения владельца 1 от 26 октября 2026). */
   private bossNext = false;
   private merges = 0;
@@ -336,6 +351,10 @@ export class GameScene extends Phaser.Scene {
   /** (читает снимок режима проверки, qaTools) */ adStartCoins = 0;
   /** Идёт ли переход с экрана конца попытки через полноэкранную рекламу («Заново», «В меню»): повторные нажатия не считаются. */
   private adLeaving = false;
+  /** Награда за рекламу, с которой началась попытка, уже потрачена (`spendAdStart`). */
+  private adCoinsSpent = false;
+  /** Метка партии, у каждой своя: ответ рекламы, запрошенной на экране конца прошлой партии, новую не трогает. */
+  private run = {};
   /** Сколько пройденных волн записано в запись прерванной попытки (src/unfinished.ts). */
   private unfinishedWaves = 0;
 
@@ -396,6 +415,10 @@ export class GameScene extends Phaser.Scene {
   private resumeFrame = -1;
   /** Кнопки экрана конца не срабатывают раньше этого момента (реальные часы, мс) — чтобы не нажать случайно, продолжая тапать. Infinity — экран ещё не показан: отсчёт начнётся в `update`. */
   private restartAllowedAt = 0;
+  /** Карточки свойств не срабатывают раньше этого момента (реальные часы, мс): они появляются прямо под пальцем, а отменить выбор нельзя. */
+  private pickAllowedAt = 0;
+  /** Карта поднята над карточкой башни: вид до этого и вид после; null — не поднята. */
+  private lifted: { before: Shot; after: Shot } | null = null;
 
   private world!: Phaser.GameObjects.Container;
   private puddleLayer!: Phaser.GameObjects.Container;
@@ -452,11 +475,14 @@ export class GameScene extends Phaser.Scene {
     this.qaEvents = [];
     this.qaChip = '';
     // награда за рекламу с прошлого экрана конца попытки (раздел 2.1 плана этапа 9) — прибавка к стартовым монетам этой попытки
-    this.adStartCoins = takeAdCoins();
-    this.coins = Math.floor(((this.params.plan ? this.params.plan.startCoins : CONFIG.economy.startCoins) + coinsBonus() + this.adStartCoins + conditionStartCoins(activeCondition())) * conditionStartCoinsMul(activeCondition()));
+    this.adStartCoins = pendingAdCoins();
+    this.adCoinsSpent = false;
+    // она приходит целиком: условие уровня 26 «вдвое меньше монет» её не режет
+    this.coins = Math.floor(((this.params.plan ? this.params.plan.startCoins : CONFIG.economy.startCoins) + coinsBonus() + conditionStartCoins(activeCondition())) * conditionStartCoinsMul(activeCondition())) + this.adStartCoins;
     this.rewardButton = null;
     this.adReward = 'idle';
     this.adLeaving = false;
+    this.run = {};
     // запись прерванной попытки (раздел 2.2 плана этапа 9): новая попытка этой вкладки
     beginUnfinished();
     this.unfinishedWaves = 0;
@@ -466,6 +492,7 @@ export class GameScene extends Phaser.Scene {
     this.disables = 0;
     this.leaked = 0;
     this.livesLostByKind = {};
+    this.livesLostByBoss = {};
     this.shots = 0;
     this.slows = 0;
     this.poisons = 0;
@@ -496,6 +523,7 @@ export class GameScene extends Phaser.Scene {
     this.filmsCleared = 0;
     this.cardLatch = 1;
     this.cardAura = 1;
+    this.cardDamage = 1;
     this.cardWave = 0;
     this.spawned = 0;
     this.lifePool = 0;
@@ -561,6 +589,8 @@ export class GameScene extends Phaser.Scene {
     this.bacteria = [];
     this.towers = [];
     this.projectiles = [];
+    this.blanks = [];
+    this.blanksMade = 0;
     this.groundShots = [];
     this.puddles = [];
     this.clouds = [];
@@ -573,6 +603,7 @@ export class GameScene extends Phaser.Scene {
     this.plugs = [];
     this.plugTiles = new Set();
     this.capsuleDna = 0;
+    this.earlyCapsules = [];
     this.plugsBroken = 0;
     this.spits = [];
     this.spitsMade = 0;
@@ -623,6 +654,8 @@ export class GameScene extends Phaser.Scene {
     this.pausedByPlatform = false;
     this.resumeFrame = -1;
     this.restartAllowedAt = 0;
+    this.pickAllowedAt = 0;
+    this.lifted = null;
     this.overlay = null;
 
     this.input.mouse?.disableContextMenu();
@@ -743,6 +776,7 @@ export class GameScene extends Phaser.Scene {
 
     this.threads = this.add.graphics();
     this.projectileLayer.add(this.threads);
+    skipOffScreen(this, this.world);
     this.effects = new (this.stage ? LookEffects : Effects)(this, this.fxLayer, (ms, intensity) => this.rig.shake(ms, intensity));
     this.bossBarGfx = this.add.graphics().setDepth(99).setVisible(false);
     this.bossBarText = this.add.text(BOSS_BAR.x, BOSS_BAR.y - BOSS_BAR.h / 2 - 2, '', this.textStyle(fs(18, 22))).setOrigin(0.5, 1).setDepth(99).setVisible(false);
@@ -875,6 +909,8 @@ export class GameScene extends Phaser.Scene {
         return true;
       },
     });
+    // реклама открылась в тот же миг, что и бой: он ждёт её закрытия
+    if (gameHeld()) this.pauseByPlatform();
   }
 
   update(time: number, deltaMs: number): void {
@@ -945,12 +981,13 @@ export class GameScene extends Phaser.Scene {
     this.applyLamps();
     // «Жар» (уровень 21): часы башен идут быстрее
     const towerDt = dt * conditionTowerSpeedMul();
-    for (const tower of this.towers) tower.update(towerDt, this.bacteria, (target, x, y) => this.fire(tower, target, x, y));
+    for (const tower of this.towers) tower.update(towerDt, this.bacteria, (target, x, y) => this.fire(tower, target, x, y), this.stage ? (target, x, y) => this.fireBlank(tower, target, x, y) : undefined);
     this.hitPlaques(dt);
     this.updateSpits(dt);
     this.updateAntibodies(dt);
     this.updateDrips(dt);
     this.updateProjectiles(dt);
+    this.updateBlanks(dt);
     this.updateGroundShots(dt);
     this.updateBursts(dt);
     this.updateChains(dt);
@@ -995,7 +1032,7 @@ export class GameScene extends Phaser.Scene {
       const item = this.waveQueue[this.waveSpawned];
       this.spawnBacterium(item);
       this.waveSpawned++;
-      // «Обострение» (уровень 20): с волны `exacerbation.fromWave` бактерии волны выходят чаще
+      // «Обезвоживание», «Аритмия» и «Обострение» (уровни 18, 27 и 20): бактерии волны выходят чаще
       this.spawnTimer += item.gapSec * conditionSpawnGapMul(this.waveIdx);
       count++;
     }
@@ -1022,17 +1059,20 @@ export class GameScene extends Phaser.Scene {
     for (const tower of this.towers) if (this.glowFor.has(tower.id)) tower.glowBought();
   }
 
-  /** Готовит рисунки бактерий и боссов волны, которая начинается, и следующей; виды уровня остаются в памяти до другого уровня, боссы — пока они на поле. */
-  private prepareBugs(): void {
+  /**
+   * Готовит рисунки бактерий и боссов волны, которая начинается, и следующей; виды уровня остаются в памяти до другого уровня, боссы — пока они на поле.
+   * `flashing` — видна ли ещё вспышка гибели с такой картинкой (при сборке поля вспышек нет).
+   */
+  private prepareBugs(flashing: (key: string) => boolean = () => false): void {
     const kinds = Object.keys(this.firstWaves) as BacteriumKind[];
     const next = this.waveIdx + 2;
     const bosses = (this.params.plan?.waves ?? []).slice(this.waveIdx, next).flatMap(({ boss }) => boss ?? []);
-    this.stage?.prepare(castOf(kinds.filter((kind) => this.firstWaves[kind] <= next), bosses), castOf(kinds, []));
+    this.stage?.prepare(castOf(kinds.filter((kind) => this.firstWaves[kind] <= next), bosses), castOf(kinds, []), flashing);
   }
 
   private startWave(): void {
     this.glowBought();
-    this.prepareBugs();
+    this.prepareBugs((key) => this.effects.shows(key));
     const w = CONFIG.waves;
     this.dissolveThrombus(this.waveIdx + 1);
     this.turnValve(this.waveIdx + 1);
@@ -1222,7 +1262,8 @@ export class GameScene extends Phaser.Scene {
       const n = this.waveIdx;
       const grow = (w: number) => (w <= plan.hpFlatUntil ? 1 : Math.pow(w / plan.hpFlatUntil, plan.hpExp));
       const late = plan.hpLateFrom;
-      return plan.hpScale * (late !== undefined && plan.hpLateExp !== undefined && n > late ? grow(late) * Math.pow(n / late, plan.hpLateExp) : grow(n));
+      const final = plan.hpFinalFrom !== undefined && n > plan.hpFinalFrom ? Math.pow(n / plan.hpFinalFrom, plan.hpFinalExp ?? 0) : 1;
+      return plan.hpScale * final * (late !== undefined && plan.hpLateExp !== undefined && n > late ? grow(late) * Math.pow(n / late, plan.hpLateExp) : grow(n));
     }
     const { perWave, fromWave, latePerWave, lateFromWave } = this.params.growth;
     return CONFIG.waves.hpScale * this.params.hpFactor * (1 + perWave * Math.max(0, this.waveIdx - fromWave) + latePerWave * Math.max(0, this.waveIdx - lateFromWave));
@@ -1412,7 +1453,7 @@ export class GameScene extends Phaser.Scene {
       this.effects.frost(tower.x, tower.y, st.range);
     } else if (st.targeting === 'trap') {
       // Пластырь: ловушка на дорожке под этой бактерией (первой из подходящих; с мутацией «Две ловушки» — и под следующей)
-      if (target.trapped || CONFIG.types[target.kind].trapImmune > 0) return false;
+      if (target.trapped || CONFIG.types[target.kind].trapImmune > 0 || !target.canStop(st.trapSec)) return false;
       target.trap(st.trapSec, st.trapDps * conditionBarrierMul()); // «Барьер» (уровень 29): слабее и ловушка
       this.traps.push(new Trap(this, this.puddleLayer, target.x, target.y, pointAt(target.edge, target.s).angle, target));
       this.trapsMade++;
@@ -1436,9 +1477,9 @@ export class GameScene extends Phaser.Scene {
         b.pushBack(st.knockPx * mul);
         // «Смыв»: отброс гасит щит Щитоносца (глава 12)
         if (st.flush && b.kind === 'shielder' && !b.boss) b.shieldOffLeft = CONFIG.shieldRules.flushSec;
-        if (st.wetSec > 0 && CONFIG.types[b.kind].slowImmune === 0) b.slow(st.wetFactor, st.wetSec);
+        if (st.wetSec > 0 && CONFIG.types[b.kind].slowImmune === 0) b.slow(st.wetFactor, st.wetSec, false, 'spray');
         if (st.knockFreezeSec > 0) b.freeze(st.knockFreezeSec, this.thawGapSec(st, st.knockFreezeSec));
-        if (st.stunSec > 0) b.hold(st.stunSec);
+        if (st.stunSec > 0) b.hold(st.stunSec, 1, 'spray');
       }
       this.knocks++;
       this.knocked += hits.length;
@@ -1452,15 +1493,16 @@ export class GameScene extends Phaser.Scene {
       this.marked += hits.length;
       this.effects.markPulse(tower.x, tower.y, st.range);
     } else if (st.targeting === 'pull') {
-      // Сорбент: все в радиусе (кроме боссов и мини-боссов) встают в точку дорожки бактерии, ближайшей к организму, и стоят trapSec секунд; облака токсина в радиусе исчезают
+      // Сорбент: все в радиусе (кроме боссов и мини-боссов) встают в точку дорожки бактерии из середины пачки и стоят trapSec секунд (повторно — меньше, `pullTo`); облака токсина в радиусе исчезают
       const hits = tower.inRange(this.bacteria).filter((b) => !b.hidden && !b.boss);
       if (hits.length === 0) return false;
-      const lead = hits.reduce((a, b) => (b.remaining < a.remaining ? b : a));
+      // середина, а не самая передняя: отставшие не прыгают к организму (решение владельца 28 декабря 2026)
+      const middle = [...hits].sort((a, b) => a.remaining - b.remaining)[Math.floor(hits.length / 2)];
       for (const b of hits) {
-        if (b !== lead) b.moveTo(lead);
-        b.hold(st.trapSec, st.pullDamageMul);
-        if (st.spongeSec > 0 && CONFIG.types[b.kind].slowImmune === 0) b.slow(st.spongeFactor, st.trapSec + st.spongeSec);
-        if (st.absorbSec > 0) b.mark(st.trapSec + st.absorbSec, st.absorbMul);
+        const stay = b.pullTo(middle, st.trapSec);
+        b.hold(stay, st.pullDamageMul, 'sorbent');
+        if (st.spongeSec > 0 && CONFIG.types[b.kind].slowImmune === 0) b.slow(st.spongeFactor, stay + st.spongeSec, false, 'sorbent');
+        if (st.absorbSec > 0) b.mark(stay + st.absorbSec, st.absorbMul, 'sorbent');
       }
       const inside = (x: number, y: number): boolean => Math.hypot(x - tower.x, y - tower.y) <= st.range;
       this.clouds = this.clouds.filter((cloud) => {
@@ -1479,7 +1521,7 @@ export class GameScene extends Phaser.Scene {
       }
       this.pullsMade++;
       this.pulled += hits.length;
-      this.effects.pull(tower.x, tower.y, lead.x, lead.y, st.range);
+      this.effects.pull(tower.x, tower.y, middle.x, middle.y, st.range);
     } else if (st.targeting === 'drip') {
       // Капельница: капля падает на самую плотную группу бактерий в любой точке карты; с «Дозатором» — вторая, на другую группу вне круга первой
       const spots = this.dripSpots(st.blastRadius, st.drops);
@@ -1548,6 +1590,29 @@ export class GameScene extends Phaser.Scene {
       if (reached(next) && ![...taken, ...spots].some((p) => near(p, next))) spots.push(next);
     }
     return spots;
+  }
+
+  /** Башня рядом с неуязвимой бактерией стреляет вхолостую: снаряд отскакивает, на бактерии вспыхивает щит. Урона нет. */
+  private fireBlank(tower: Tower, target: Bacterium, x: number, y: number): void {
+    if (this.blanks.length >= BLANK_MAX) return;
+    const st = tower.stats;
+    this.blanks.push(new BlankShot(this, this.projectileLayer, x, y, target, tower.id, st.projectileSpeed, (angle) => {
+      if (!wardBlocks(target, st)) return false;
+      target.blocked(angle);
+      sfx.hit('armored');
+      return true;
+    }));
+    this.blanksMade++;
+    sfx.shoot(tower.id);
+    tower.kick();
+  }
+
+  private updateBlanks(dt: number): void {
+    this.blanks = this.blanks.filter((shot) => {
+      if (shot.update(dt)) return true;
+      shot.destroy();
+      return false;
+    });
   }
 
   private updateProjectiles(dt: number): void {
@@ -1701,6 +1766,7 @@ export class GameScene extends Phaser.Scene {
         if (other === boss || other.hp <= 0) continue;
         if (other.boss && (!plan.miniBosses || other.lifeDamage < 0)) continue;
         if (Math.hypot(other.x - boss.x, other.y - boss.y) > boss.radius + other.radius) continue;
+        if (!boss.engulfPlan) break; // вырос до предела на прошлой бактерии
         boss.engulf(other);
         this.engulfsMade++;
         this.effects.flash(other.x, other.y, other.radius, bugGlow(this, 'merger') ?? CH7_COLORS.lumpRing);
@@ -1803,10 +1869,10 @@ export class GameScene extends Phaser.Scene {
       for (const vitamin of vitamins) {
         if (vitamin === tower || Math.hypot(vitamin.x - tower.x, vitamin.y - tower.y) > vitamin.stats.range) continue;
         if (vitamin.stats.immunity) immune = true;
-        // Аура не действует на Лампу, Витамин, Сироп, Холод и Пластырь (документ дизайна, п. 4.2)
-        if (excluded.includes(tower.id)) continue;
-        // «Сильное усиление»: урон сильнее, между Витаминами не складывается — наибольшее (сообщение 3 от 28 октября 2026, п. 5)
+        // «Сильное усиление»: урон сильнее у каждой башни рядом, между Витаминами не складывается — наибольшее (сообщение 3 от 28 октября 2026, п. 5; Лампа и Пластырь — 28 декабря 2026)
         dmg = Math.max(dmg, vitamin.stats.auraDamageMul);
+        // Ускорение не действует на Лампу, Витамин, Сироп, Холод и Пластырь (документ дизайна, п. 4.2)
+        if (excluded.includes(tower.id)) continue;
         // Присосавшийся к Витамину паразит ослабляет его прибавку в latchMul раз (пауза соседей ближе к 1)
         const aura = vitamin.latchMul > 1 ? 1 - (1 - vitamin.stats.auraMul) / vitamin.latchMul : vitamin.stats.auraMul;
         mul = Math.min(mul, aura);
@@ -1815,8 +1881,9 @@ export class GameScene extends Phaser.Scene {
       tower.immune = immune;
       tower.auraDamageMul = dmg;
     }
-    // Карточка выбранной башни показывает урон в секунду с учётом ауры: перерисовать, когда она изменилась
-    if (this.selectedTower && this.selectedTower.auraMul !== this.cardAura) this.refreshCard();
+    // Карточка выбранной башни показывает паузу и урон с учётом соседей: перерисовать, когда они изменились
+    const shown = this.selectedTower;
+    if (shown && (shown.auraMul !== this.cardAura || shown.auraDamageMul !== this.cardDamage)) this.refreshCard();
   }
 
   /** Паразиты: подойдя ближе latchRadius к башне, паразит присасывается к ближайшей и держится, пока жив и не дошёл до организма (исчезнувшую башню меняет на другую); пауза присосанной башни ×latchMul
@@ -1877,7 +1944,7 @@ export class GameScene extends Phaser.Scene {
     if (this.traps.length === 0) return;
     let died: Bacterium[] | null = null;
     for (const bacterium of this.bacteria) {
-      if (bacterium.trapLeft > 0 && bacterium.tickTrap(dt)) (died ??= []).push(bacterium);
+      if (bacterium.trapLeft > 0 && bacterium.tickTrap(dt, this.vaccineMemory(bacterium.kind))) (died ??= []).push(bacterium);
     }
     if (died) for (const bacterium of died) this.killBacterium(bacterium);
     this.traps = this.traps.filter((trap) => {
@@ -1973,12 +2040,12 @@ export class GameScene extends Phaser.Scene {
     for (const k of add) if (k) this.vaccineKills[k] = (this.vaccineKills[k] ?? 0) + 1;
   }
 
-  /** Бьют ли башни этот вид сильнее («сильнее против вида» Вакцины): на поле есть Вакцина и убитых вида набралось до порога. */
-  private vaccineMemory(kind: string): boolean {
+  /** Во сколько раз сильнее все башни бьют этот вид («сильнее против вида» Вакцины): на поле есть Вакцина и убитых вида набралось достаточно; 1 — прибавки нет. */
+  private vaccineMemory(kind: string): number {
     const n = this.vaccineKills[kind];
-    if (!n) return false;
+    if (!n) return 1;
     const rule = this.vaccineRule();
-    return rule !== null && n >= rule.kills;
+    return rule !== null && n >= rule.kills ? CONFIG.vaccine.memoryMul : 1;
   }
 
   /** Капли Капельниц в полёте: по истечении времени падения — удар по кругу (как взрыв Шипучки, без цепи и осколков). */
@@ -2005,10 +2072,11 @@ export class GameScene extends Phaser.Scene {
     if (this.antibodies.length === 0) return;
     const reach = CONFIG.antibody.radiusPx;
     const small = CONFIG.antibody.smallKinds;
+    const holdSec = (ab: Antibody, b: Bacterium): number => ab.holdSec * (b.boss ? CONFIG.antibody.bossHoldMul : 1);
     this.antibodies = this.antibodies.filter((ab) => {
       let alive = ab.update(dt) && (ab.antitoxin || !this.clouds.some((cloud) => cloud.covers(ab.x, ab.y)));
       if (alive) {
-        const hit = this.bacteria.find((b) => b.hp > 0 && !b.hidden && b.holdLeft <= 0 && Math.hypot(b.x - ab.x, b.y - ab.y) <= reach + b.radius);
+        const hit = this.bacteria.find((b) => b.hp > 0 && !b.hidden && b.holdLeft <= 0 && Math.hypot(b.x - ab.x, b.y - ab.y) <= reach + b.radius && b.canStop(holdSec(ab, b)));
         if (hit) {
           alive = false;
           if (!hit.boss && small.includes(hit.kind)) {
@@ -2024,7 +2092,7 @@ export class GameScene extends Phaser.Scene {
             }
           } else {
             this.antibodyHolds++;
-            hit.hold(ab.holdSec * (hit.boss ? CONFIG.antibody.bossHoldMul : 1), ab.holdDamageMul);
+            hit.hold(holdSec(ab, hit), ab.holdDamageMul);
             this.effects.flash(hit.x, hit.y, hit.radius * 0.8, COLORS.serum);
           }
         }
@@ -2064,7 +2132,7 @@ export class GameScene extends Phaser.Scene {
   private applyPoison(dt: number): void {
     let died: Bacterium[] | null = null;
     for (const bacterium of this.bacteria) {
-      if (bacterium.poisonLeft > 0 && bacterium.tickPoison(dt)) (died ??= []).push(bacterium);
+      if (bacterium.poisonLeft > 0 && bacterium.tickPoison(dt, this.vaccineMemory(bacterium.kind))) (died ??= []).push(bacterium);
     }
     if (died) for (const bacterium of died) this.killBacterium(bacterium);
   }
@@ -2361,8 +2429,8 @@ export class GameScene extends Phaser.Scene {
       openPlug(plaque.index);
       for (const key of plaque.keys) this.plugTiles.delete(key);
       if (plaque.capsule) {
-        this.capsuleDna += CONFIG.obstacles.plugDna;
-        this.effects.popup(plaque.x, plaque.y - 20, t('dnaPopup', { n: CONFIG.obstacles.plugDna }));
+        this.earlyCapsules.push({ x: plaque.x, y: plaque.y });
+        this.openCapsules(this.unfinishedWaves);
       }
       sfx.plugBreak();
       if (QA_MODE) qaLog(this, 'plugBroken', { index: plaque.index, capsule: plaque.capsule });
@@ -2380,6 +2448,17 @@ export class GameScene extends Phaser.Scene {
       this.effects.popup(plaque.x, plaque.y - 20, t('coinsPopup', { n: prize }));
       if (QA_MODE) qaLog(this, 'stone', { x: plaque.x, y: plaque.y, prize, coins: this.coins });
     }
+  }
+
+  /** ДНК капсул из пробок — к очкам партии и надписью на месте пробки, когда пройдено `obstacles.plugWaves` волн: иначе её набирали бы короткими попытками. */
+  private openCapsules(cleared: number): void {
+    const { plugDna, plugWaves } = CONFIG.obstacles;
+    if (cleared < plugWaves) return;
+    for (const { x, y } of this.earlyCapsules) {
+      this.capsuleDna += plugDna;
+      this.effects.popup(x, y - 20, t('dnaPopup', { n: plugDna }));
+    }
+    this.earlyCapsules = [];
   }
 
   /**
@@ -2608,7 +2687,7 @@ export class GameScene extends Phaser.Scene {
     // Жёсткое свойство уровня: удар не ранит (серая пометка «неуязвим»); «память вида» запоминает башню и после отражённого удара
     if (wardBlocks(bacterium, st)) {
       bacterium.lastDealt = 0; // журнал взрыва режима проверки не берёт урон прошлого удара (находка аудита MASTER-0038)
-      if (!light) this.effects.immune(bacterium.id, bacterium.x, bacterium.y - bacterium.radius * 0.7, t('wardImmune'), RESIST_COLOR);
+      if (!bacterium.blocked() && !light) this.effects.immune(bacterium.id, bacterium.x, bacterium.y - bacterium.radius * 0.7, t('wardImmune'), RESIST_COLOR);
       return false;
     }
     // Капсула Матки роя: удар не проходит — без вспышки, числа и кислоты, звук брони, как поглощение у Поглотителя (находки аудита MASTER-0036, 0092; сообщение 2 от 28 октября 2026, п. 5)
@@ -2621,7 +2700,7 @@ export class GameScene extends Phaser.Scene {
     // умения ранга Ампулы: по мини-боссам и боссу удар сильнее (жёсткое свойство уровня проверено выше — неуязвимую фазу умение не пробивает)
     if (st.bossMul !== 1 && bacterium.bossId) damage *= st.bossMul;
     // Вакцина «сильнее против вида»: набрано убитых этого вида за попытку — все башни бьют его сильнее
-    if (this.vaccineMemory(bacterium.kind)) damage *= CONFIG.vaccine.memoryMul;
+    damage *= this.vaccineMemory(bacterium.kind);
     // «Резистентность» (уровень 16): удар одной башни (Антибиотика) слабее
     damage *= conditionTowerDamageMul(st.towerId);
     // плёнка на дорожке (глава 2): снаряд Таблетки, Ампулы и Антибиотика по бактерии на плёнке слабее; взрыв, луч и конус — полностью
@@ -2663,7 +2742,7 @@ export class GameScene extends Phaser.Scene {
       return false;
     }
     const exposed = acid && st.acidSec > 0 && st.acidMul > 1;
-    if (exposed) bacterium.expose(st.acidMul, st.acidSec);
+    if (exposed) bacterium.expose(st.acidMul, st.acidSec, st.towerId);
     // Чем сильнее удар относительно прочности бактерии, тем крупнее вспышка: до полуторных размеров обычной
     const strength = Math.min(1, (bacterium.lastDealt / bacterium.maxHp) * 2);
     this.effects.flash(bacterium.x, bacterium.y, bacterium.radius * 0.6 * (1 + 0.5 * strength), st.targeting === 'beam' ? COLORS.needle : COLORS.hit);
@@ -2972,6 +3051,12 @@ export class GameScene extends Phaser.Scene {
     bacterium.destroy();
   }
 
+  /** Кто сколько жизней отнял: босс и мини-босс — под своим именем, остальные — по виду. */
+  private blame(b: Bacterium, lives: number): void {
+    if (b.bossId) this.livesLostByBoss[b.bossId] = (this.livesLostByBoss[b.bossId] ?? 0) + lives;
+    else this.livesLostByKind[b.kind] = (this.livesLostByKind[b.kind] ?? 0) + lives;
+  }
+
   /** Бактерии, дошедшие до красной линии организма, исчезают и отнимают жизни. Дробный урон (рой) копится: целая жизнь списывается, когда набралась. */
   private resolveArrivals(): void {
     let damage = 0;
@@ -2982,7 +3067,7 @@ export class GameScene extends Phaser.Scene {
       this.leaked++;
       if (bacterium.lifeDamage < 0) {
         // Дошедший босс уровня — поражение сразу (документ дизайна, раздел 7.1)
-        this.livesLostByKind[bacterium.kind] = (this.livesLostByKind[bacterium.kind] ?? 0) + this.lives;
+        this.blame(bacterium, this.lives);
         if (QA_MODE) qaLog(this, 'leak', { id: bacterium.id, kind: bacterium.kind, wave: this.waveIdx, damage: this.lives, absorbed: false, boss: bacterium.bossId });
         this.removeBacterium(bacterium);
         if (!STRESS) this.lives = 0;
@@ -3023,7 +3108,7 @@ export class GameScene extends Phaser.Scene {
         sfx.place();
       } else {
         damage += lifeDamage;
-        this.livesLostByKind[bacterium.kind] = (this.livesLostByKind[bacterium.kind] ?? 0) + lifeDamage;
+        this.blame(bacterium, lifeDamage);
       }
       this.removeBacterium(bacterium);
     }
@@ -3119,12 +3204,30 @@ export class GameScene extends Phaser.Scene {
     this.selectedTower = tower;
     tower.setSelected(true);
     sfx.select();
+    this.lockPicks();
     this.refreshCard();
     this.updateHint();
-    // Карточка лежит на карте внизу: если башня оказалась под ней или вплотную, камера сдвигается вверх, чтобы башня осталась на виду
-    const onScreen = this.rig.worldToScreen(tower.x, tower.y);
-    const limit = this.panel.cardTop() - 46;
-    if (onScreen.y > limit) this.rig.panBy(0, limit - onScreen.y);
+    // Карточка лежит на карте внизу: башня, которая оказалась под ней или вплотную, поднимается над ней вместе с картой
+    this.liftMap(this.rig.worldToScreen(tower.x, tower.y).y, this.panel.cardTop() - 46);
+  }
+
+  /** Карта поднимается так, чтобы точка экрана `y` оказалась не ниже черты `limit`. Вид до карточки запоминается: закроется она, и карта вернётся. */
+  private liftMap(y: number, limit: number): void {
+    if (y <= limit) return;
+    // карту уже поднимали и игрок её с тех пор не двигал: возвращаться всё равно к самому первому виду
+    const before = this.lifted && this.rig.isAt(this.lifted.after) ? this.lifted.before : this.rig.shot;
+    this.rig.panBy(0, limit - y);
+    this.lifted = { before, after: this.rig.shot };
+  }
+
+  /**
+   * Карточка закрыта: карта сразу встаёт так, как стояла до неё. Иначе следующая башня попадала не в ту клетку, на которую игрок смотрел.
+   * Если он сам сдвинул или приблизил карту, вид остаётся за ним.
+   */
+  private lowerMap(): void {
+    const lift = this.lifted;
+    this.lifted = null;
+    if (lift && this.rig.isAt(lift.after)) this.rig.set(lift.before.zoom, lift.before.cx, lift.before.cy);
   }
 
   /** Снять выбор башни на панели. */
@@ -3146,6 +3249,7 @@ export class GameScene extends Phaser.Scene {
     this.selectedTower?.setSelected(false);
     this.selectedTower = null;
     this.panel.hideCard();
+    this.lowerMap();
     this.updateHint();
   }
 
@@ -3177,11 +3281,8 @@ export class GameScene extends Phaser.Scene {
     sfx.select();
     this.refreshCard();
     this.updateHint();
-    // Полная карточка сменилась узкой полосой: башня и все кандидаты должны остаться выше неё (камера сдвигается вверх, если кто-то оказался под полосой)
-    const limit = this.panel.cardTop() - 40;
-    let lowest = -Infinity;
-    for (const tower of [this.selectedTower, ...candidates]) lowest = Math.max(lowest, this.rig.worldToScreen(tower.x, tower.y).y);
-    if (lowest > limit) this.rig.panBy(0, limit - lowest);
+    // Полная карточка сменилась узкой полосой: башня и все кандидаты должны остаться выше неё
+    this.liftMap(Math.max(...[this.selectedTower, ...candidates].map((tower) => this.rig.worldToScreen(tower.x, tower.y).y)), this.panel.cardTop() - 40);
   }
 
   private cancelMerge(update = true): void {
@@ -3236,15 +3337,22 @@ export class GameScene extends Phaser.Scene {
     this.effects.popup(tower.x, tower.y - 30, t('coinsPopup', { n: value }));
     this.effects.placed(tower.x, tower.y);
     this.removeTower(tower);
+    this.lowerMap();
     sfx.sell();
     this.panel.setCoins(this.coins);
     this.updateHint();
     for (const other of this.towers) other.setMergeCandidate(false);
   }
 
+  /** Карточки свойств только что появились: нажатие, начатое до них, ничего не выбирает. */
+  private lockPicks(): void {
+    this.pickAllowedAt = performance.now() + CONFIG.ui.pickLockMs;
+  }
+
   private pickMutation(index: number): void {
-    if (this.state !== 'playing' || !this.selectedTower) return;
+    if (this.state !== 'playing' || !this.selectedTower || performance.now() < this.pickAllowedAt) return;
     if (!this.selectedTower.pickMutation(index)) return;
+    this.lockPicks(); // за первым выбором на том же месте может сразу встать второй
     this.mutationsPicked++;
     this.effects.merged(this.selectedTower.x, this.selectedTower.y);
     sfx.mutation();
@@ -3259,12 +3367,14 @@ export class GameScene extends Phaser.Scene {
   }
 
   /**
-   * Вариант мутации на карточке выбора (решение владельца 20 октября 2026, сообщение 2, п. 3.1): что изменится — «было → станет» по `computeStats` (числа без ауры, паразита и «Лихорадки»),
+   * Вариант мутации на карточке выбора (решение владельца 20 октября 2026, сообщение 2, п. 3.1): что изменится — «было → станет» по `computeStats` (числа с рангом башни, без ауры, паразита и «Лихорадки»),
    * и потолок, в который числа упрутся после выбора (документ дизайна, п. 4.2). Ничего не меняется (копия с долей 0, второй «включатель») — «такая уже есть».
    */
   private mutationChange(tower: Tower, pickId: string): string {
-    const a = computeStats(tower.id, tower.level, tower.picks);
-    const b = computeStats(tower.id, tower.level, [...tower.picks, pickId]);
+    const a = computeStats(tower.id, tower.level, tower.picks, tower.rank);
+    const b = computeStats(tower.id, tower.level, [...tower.picks, pickId], tower.rank);
+    // радиус — как на карточке башни: с условием уровня, тёмной клеткой и слизью
+    const near = a.range > 0 ? tower.stats.range / a.range : 1;
     const n = (x: number): string => num(Math.round(x * 10) / 10);
     const n2 = (x: number): string => num(Math.round(x * 100) / 100);
     const spiralMul = CONFIG.towerLevels[Math.min(Math.max(1, tower.level), MAX_TOWER_LEVEL) - 1].damageMul;
@@ -3286,7 +3396,7 @@ export class GameScene extends Phaser.Scene {
       ['chgDotSec', a.dotSec, b.dotSec, n],
       ['chgAcid', a.acidMul, b.acidMul, n2],
       ['chgCone', a.coneDeg, b.coneDeg, (x) => String(Math.round(x))],
-      ['chgRange', a.range, b.range, (x) => String(Math.round(x))],
+      ['chgRange', a.range * near, b.range * near, (x) => String(Math.round(x))],
       ['chgAura', a.auraMul, b.auraMul, n2],
       ['chgFreeze', a.freezeSec, b.freezeSec, n],
       ['chgThawSlow', a.thawSlowSec, b.thawSlowSec, n],
@@ -3332,7 +3442,7 @@ export class GameScene extends Phaser.Scene {
    * у яда и ловушки — урон за одно применение (решение владельца 25 октября 2026, сообщение 5, п. 3.2).
    */
   private cardStats(tower: Tower): string[] {
-    const st = tower.stats;
+    const st = tower.fireStats;
     const n = (x: number): string => num(Math.round(x * 10) / 10);
     const pause = this.pauseLine(tower);
     const hit = t('statHit', { n: hitNum(st.damage) });
@@ -3382,6 +3492,7 @@ export class GameScene extends Phaser.Scene {
     };
     this.cardLatch = tower.latchMul;
     this.cardAura = tower.auraMul;
+    this.cardDamage = tower.auraDamageMul;
     this.cardWave = this.waveIdx;
     const tier = tower.pendingTier;
     const merge = tower.level >= MAX_TOWER_LEVEL ? 'max' : tower.level >= mergeCap(currentLevel()) ? 'cap' : this.mergeMode ? 'active' : this.mergeCandidates(tower).length > 0 ? 'ready' : 'none';
@@ -3392,9 +3503,10 @@ export class GameScene extends Phaser.Scene {
       maxLevel: MAX_TOWER_LEVEL,
       stats: this.cardStats(tower),
       pending: tier === null ? null : mutationOptions(tower.id, tier).map((m) => ({ ...label(m.id), change: this.mutationChange(tower, m.id) })),
-      picked: [...new Map(tower.picks.map((id) => [id, tower.picks.filter((p) => p === id).length] as const))].map(([id, n]) => {
+      picked: [...new Set(tower.picks)].map((id) => {
         const l = label(id);
-        return n > 1 && copiesWork(tower.id, tower.level, tower.picks, id) ? { ...l, name: `${l.name} ×${n}` } : l;
+        const n = workingCopies(tower.id, tower.level, tower.picks, id);
+        return n > 1 ? { ...l, name: `${l.name} ×${n}` } : l;
       }),
       beam: tower.isBeam,
       merge,
@@ -3546,6 +3658,7 @@ export class GameScene extends Phaser.Scene {
   }
 
   private onKey(code: string): void {
+    if (gameHeld()) return; // открыта реклама: касания до игры не доходят, а клавиши доходят
     if (code === 'Space') {
       if (this.state === 'playing' || (this.state === 'paused' && performance.now() >= this.resumeAllowedAt)) this.togglePause();
     } else if (code === 'KeyF') {
@@ -3592,8 +3705,10 @@ export class GameScene extends Phaser.Scene {
   /** «Альманах» с паузы: экран альманаха ложится поверх приостановленной партии, «Назад» возвращает на паузу. */
   private openAlmanac(): void {
     if (this.state !== 'paused' || performance.now() < this.resumeAllowedAt) return;
-    this.scene.launch('Almanac', { from: 'game' });
-    this.scene.pause();
+    leaveOnce(this, () => {
+      this.scene.launch('Almanac', { from: 'game' });
+      this.scene.pause();
+    });
   }
 
   /**
@@ -3602,6 +3717,11 @@ export class GameScene extends Phaser.Scene {
    */
   private leaveToMenu(): void {
     if (this.state !== 'paused' || performance.now() < this.resumeAllowedAt) return;
+    leaveOnce(this, () => this.closeRun());
+  }
+
+  /** Попытка закончена выходом «В меню». */
+  private closeRun(): void {
     // волна засчитана, если она вся вышла и поле пустое — пауза между волнами (находка аудита MASTER-0001, решение владельца 28 октября 2026, сообщение 1, п. 7.1)
     const cleared = Math.max(0, this.phase === 'pause' && this.bacteria.length === 0 ? this.waveIdx : this.waveIdx - 1);
     const settled = takeSettled(); // часть попытки уже засчитала другая вкладка (src/unfinished.ts)
@@ -3669,9 +3789,18 @@ export class GameScene extends Phaser.Scene {
     const cleared = Math.max(0, this.phase === 'pause' && this.bacteria.length === 0 ? this.waveIdx : this.waveIdx - 1);
     if (cleared > this.unfinishedWaves) {
       this.unfinishedWaves = cleared;
-      writeUnfinished(currentLevel(), cleared, this.attemptRecord(false, false, cleared));
+      this.spendAdStart();
+      this.openCapsules(cleared);
+      writeUnfinished(currentLevel(), cleared, this.attemptRecord(false, false, cleared), this.capsuleDna);
       if (QA_MODE) qaLog(this, 'unfinished', { waves: cleared });
     } else keepUnfinishedAlive();
+  }
+
+  /** Прибавка за рекламу потрачена: пройдена первая волна или попытка закончена. До этого «Заново» и обновление страницы её возвращают. */
+  private spendAdStart(): void {
+    if (this.adStartCoins <= 0 || this.adCoinsSpent) return;
+    this.adCoinsSpent = true;
+    spendAdCoins();
   }
 
   /** Итог партии для очков ДНК: пройдено волн, победа, повтор пройденного уровня, остаток монет, побеждённые боссы, «без потерь». */
@@ -3716,17 +3845,20 @@ export class GameScene extends Phaser.Scene {
       this.state = 'paused';
       this.resumeAllowedAt = performance.now() + 250;
       this.ghost.setVisible(false);
-      this.showOverlay(t('paused'), `${t(`levelName${currentLevel()}` as TextKey)} · ${t('levelLabel', { n: currentLevel() })}`);
+      // Особое условие уровня — строкой под его названием: в бою от условия виден только значок, а кнопка «Следующий уровень» ведёт в бой мимо карточки уровня
+      const cond = activeCondition();
+      this.showOverlay(t('paused'), `${t(`levelName${currentLevel()}` as TextKey)} · ${t('levelLabel', { n: currentLevel() })}`, cond ? [{ row: 0, text: conditionText(cond) }] : []);
       // Меню паузы: «Продолжить» по центру, ниже два ряда по 76 px — «Альманах» и «Настройки» (на месте прежней кнопки «Звук»), затем «Заново» и «В меню»; тап по свободному месту экрана тоже продолжает игру
-      this.pauseResumeButton = this.addEndButton(W / 2, H / 2 + 20, 320, 76, t('resumeBtn'), 'go', () => {
+      const top = H / 2 + (cond ? WINDOW.pauseShift : 0);
+      this.pauseResumeButton = this.addEndButton(W / 2, top + 20, 320, 76, t('resumeBtn'), 'go', () => {
         if (performance.now() >= this.resumeAllowedAt) this.togglePause();
       });
-      this.pauseAlmanacButton = this.addEndButton(W / 2 - 180, H / 2 + 110, 320, 76, t('almanacBtn'), 'calm', () => this.openAlmanac());
-      this.pauseSettingsButton = this.addEndButton(W / 2 + 180, H / 2 + 110, 320, 76, t('settingsTitle'), 'calm', () => this.openSettings(), 30);
-      this.pauseRestartButton = this.addEndButton(W / 2 - 180, H / 2 + 200, 320, 76, t('restart'), 'calm', () => {
-        if (performance.now() >= this.resumeAllowedAt) this.scene.restart();
+      this.pauseAlmanacButton = this.addEndButton(W / 2 - 180, top + 110, 320, 76, t('almanacBtn'), 'calm', () => this.openAlmanac());
+      this.pauseSettingsButton = this.addEndButton(W / 2 + 180, top + 110, 320, 76, t('settingsTitle'), 'calm', () => this.openSettings(), 30);
+      this.pauseRestartButton = this.addEndButton(W / 2 - 180, top + 200, 320, 76, t('restart'), 'calm', () => {
+        if (performance.now() >= this.resumeAllowedAt) leaveOnce(this, () => this.scene.restart());
       });
-      this.pauseMenuButton = this.addEndButton(W / 2 + 180, H / 2 + 200, 320, 76, t('toMenu'), 'calm', () => this.leaveToMenu());
+      this.pauseMenuButton = this.addEndButton(W / 2 + 180, top + 200, 320, 76, t('toMenu'), 'calm', () => this.leaveToMenu());
     } else if (this.state === 'paused') {
       // Пробел на паузе продолжает игру и при открытом окне «Настройки»: окно закрывается вместе с паузой
       this.settingsWindow?.close(false);
@@ -3881,6 +4013,7 @@ export class GameScene extends Phaser.Scene {
   private endGame(won: boolean): void {
     this.state = won ? 'won' : 'lost';
     gameplay(false);
+    this.spendAdStart();
     const settled = takeSettled(); // часть попытки уже засчитала другая вкладка (src/unfinished.ts): ДНК — только сверх засчитанного, попытка не прибавляется
     endUnfinished(); // попытка закончилась: записи «не завершена» больше нет
     this.restartAllowedAt = Infinity; // отсчёт — со следующего кадра, когда экран конца уже виден (`update`): на медленном телефоне его первый кадр длится долго
@@ -3888,7 +4021,9 @@ export class GameScene extends Phaser.Scene {
     this.panel.clearToasts(); // уведомление (например, «Новая бактерия») гаснет, когда показывается экран победы или проигрыша
     // Снаряды в полёте не должны «зависать» под экраном конца уровня
     for (const projectile of this.projectiles) projectile.destroy();
+    for (const shot of this.blanks) shot.destroy();
     this.projectiles = [];
+    this.blanks = [];
     for (const shot of this.groundShots) shot.destroy();
     this.groundShots = [];
     this.bursts = [];
@@ -3951,53 +4086,48 @@ export class GameScene extends Phaser.Scene {
     if (total > 0) sfx.dnaGain(won ? 650 : 700);
     music.duck(true);
     music.setBoss(false);
-    const jokes = won ? WIN_JOKES : LOSE_JOKES;
-    const joke = t(jokes[(currentLevel() + attemptNumber(currentLevel())) % jokes.length]);
+    // фразы проигрыша идут по кругу по всем попыткам игрока: два проигрыша подряд, даже на разных уровнях, фразу не повторяют
+    const joke = t(won ? WIN_JOKES[(currentLevel() + attemptNumber(currentLevel())) % WIN_JOKES.length] : LOSE_JOKES[totalAttempts() % LOSE_JOKES.length]);
     this.showOverlay(won ? t('victory') : t('gameOver'), t('killed', { n: this.kills, joke }), rows, won ? this.stars : null);
     this.addEndButtons(won);
   }
 
-  /** Строка проигрыша: порода, отнявшая больше всего жизней; null — жизни никто не отнял. Советов, чем бить, нет: механики игрок изучает в альманахе. */
+  /** Строка проигрыша: кто отнял больше всего жизней, порода или босс под своим именем; null — жизни никто не отнял. Советов, чем бить, нет: механики игрок изучает в альманахе. */
   private leakLine(): string | null {
-    let top: BacteriumKind | null = null;
-    let most = 0;
-    for (const kind of KINDS) {
-      const n = this.livesLostByKind[kind] ?? 0;
-      if (n > most) {
-        most = n;
-        top = kind;
-      }
-    }
-    if (top === null) return null;
     const cap = (id: string): string => id.charAt(0).toUpperCase() + id.slice(1);
-    const kind = t(`bacName${cap(top)}` as TextKey);
+    const all = [
+      ...KINDS.map((id) => ({ key: `bacName${cap(id)}`, n: this.livesLostByKind[id] ?? 0 })),
+      ...(Object.entries(this.livesLostByBoss) as [BossId, number][]).map(([id, n]) => ({ key: `boss${cap(id)}`, n })),
+    ];
+    const top = all.reduce((best, x) => (x.n > best.n ? x : best));
+    if (top.n <= 0) return null;
     // дробные потери (рой отнимает по 0,25) — точно, до двух знаков (находка аудита MASTER-0103, решение владельца 28 октября 2026, сообщение 2, п. 5)
-    return t('loseLeakOnly', { kind, n: num(Math.round(most * 100) / 100) });
+    return t('loseLeakOnly', { kind: t(top.key as TextKey), n: num(Math.round(top.n * 100) / 100) });
   }
 
   /**
-   * Кнопки экрана конца уровня: первый ряд «Заново» (перезапуск только ею: тап мимо кнопки уровень не перезапускает) и «Улучшения» (экран трат очков ДНК);
-   * второй ряд — «Следующий уровень» (только после победы и не на последнем уровне) и «В меню».
+   * Кнопки экрана конца уровня: красная — главный следующий шаг, рядом «Улучшения» (экран трат очков ДНК). После проигрыша главная «Заново» (перезапуск только ею: тап мимо кнопки уровень
+   * не перезапускает), после победы — «Следующий уровень», а «Заново» уходит во второй ряд, к «В меню». Следующего уровня нет — главная снова «Заново».
    */
   private addEndButtons(won: boolean): void {
     const w = 320;
     const h = 76;
     const y = H / 2 + 200;
     const y2 = y + h + 14;
+    const hasNext = won && currentLevel() < CONFIG.levels.count && isLevelOpen(currentLevel() + 1);
     // «Заново» и «В меню» — после полноэкранной рекламы, если она есть (раздел 2.4 плана этапа 9: только здесь, во время попытки — никогда)
-    const restart = this.addEndButton(W / 2 - 180, y, w, h, t('restart'), 'go', () => {
+    const restart = this.addEndButton(W / 2 - 180, hasNext ? y2 : y, w, h, t('restart'), hasNext ? 'calm' : 'go', () => {
       if (performance.now() >= this.restartAllowedAt) this.leaveAfterAd(() => this.scene.restart());
     });
     const upgrades = this.addEndButton(W / 2 + 180, y, w, h, t('upgradesBtn'), 'main', () => {
-      if (performance.now() >= this.restartAllowedAt) this.scene.start('Upgrades');
+      // откуда пришли, говорится всегда: без данных Phaser отдаёт прежние, и «Играть» вела на выбор уровня, если в древо хоть раз заходили из меню
+      if (performance.now() >= this.restartAllowedAt) leaveOnce(this, () => this.scene.start('Upgrades', { from: 'game' }));
     });
-    const hasNext = won && currentLevel() < CONFIG.levels.count && isLevelOpen(currentLevel() + 1);
     if (hasNext) {
-      this.nextButton = this.addEndButton(W / 2 - 180, y2, w, h, t('nextLevel'), 'go', () => {
+      this.nextButton = this.addEndButton(W / 2 - 180, y, w, h, t('nextLevel'), 'go', () => {
         if (performance.now() < this.restartAllowedAt) return;
         // прогресс мог измениться в другой вкладке: уровень закрыт — экран выбора уровней (находка аудита MASTER-0063)
-        if (isLevelOpen(currentLevel() + 1)) this.scene.start('Game', { level: currentLevel() + 1 });
-        else this.scene.start('Levels');
+        leaveOnce(this, () => (isLevelOpen(currentLevel() + 1) ? this.scene.start('Game', { level: currentLevel() + 1 }) : this.scene.start('Levels')));
       }, 28);
     }
     this.menuButton = this.addEndButton(hasNext ? W / 2 + 180 : W / 2, y2, w, h, t('toMenu'), 'calm', () => {
@@ -4009,7 +4139,7 @@ export class GameScene extends Phaser.Scene {
     if (COPY_ENABLED) {
       const copyW = 340;
       const copy = this.addLabeledButton(W - copyW / 2 - 24, 56, copyW, 60, t('copyAttempt'), 'calm', () => {
-        void copyText(this.attemptText).then((ok) => copy.label.setText(t(ok ? 'copyAttemptDone' : 'copyAttemptFail')));
+        void copyText(this.attemptText).then((ok) => copy.label.active && copy.label.setText(t(ok ? 'copyAttemptDone' : 'copyAttemptFail'))); // экран могли закрыть раньше ответа
       }, 26);
       this.copyButton = copy.rect;
     }
@@ -4027,14 +4157,21 @@ export class GameScene extends Phaser.Scene {
     const button = this.addLabeledButton(rewardW / 2 + 24, 56, rewardW, 60, t('adRewardBtn', { n }), 'main', () => {
       if (this.adReward !== 'idle' || this.adLeaving || performance.now() < this.restartAllowedAt) return;
       this.adReward = 'busy';
-      void showRewardedAd().then((result) => {
-        this.adReward = result;
-        if (result === 'rewarded') grantAdCoins(n);
+      const show = (result: RewardedResult): void => {
         if (QA_MODE) qaLog(this, 'adRewarded', { result, coins: result === 'rewarded' ? n : 0 });
-        if (!button.label.active) return; // экран уже закрыт
+        // экран конца уже закрыт (кнопка новой попытки — своя) или награда получена раньше, чем закрылась реклама
+        if (!button.label.active || this.adReward === 'rewarded') return;
+        this.adReward = result;
         button.label.setText(t(result === 'rewarded' ? 'adRewardDone' : result === 'closed' ? 'adRewardNone' : 'adRewardFail', { n }));
         fitText(button.label, rewardW - 24);
         button.label.setAlpha(0.75);
+      };
+      // монеты — в миг, когда площадка подтвердила просмотр: реклама могла открыться с опозданием, а страницу могут обновить, не закрыв её
+      void showRewardedAd(() => {
+        grantAdCoins(n);
+        show('rewarded');
+      }).then((result) => {
+        if (result !== 'rewarded') show(result);
       });
     }, 26);
     fitText(button.label, rewardW - 24);
@@ -4046,13 +4183,15 @@ export class GameScene extends Phaser.Scene {
     if (this.adLeaving || this.adReward === 'busy') return;
     // реклама с вознаграждением уже показана на этом экране (с наградой или без) — полноэкранной нет; не показалась (`error`) — полноэкранная может быть
     if (!adsAvailable() || this.adReward === 'rewarded' || this.adReward === 'closed') {
-      go();
+      leaveOnce(this, go);
       return;
     }
     this.adLeaving = true;
     if (QA_MODE) qaLog(this, 'adFullscreen', {});
+    // пока ждали рекламу, игрок мог уйти в «Улучшения» и даже начать новую партию: тогда прежний переход отменён
+    const { run } = this;
     void showFullscreenAd().then(() => {
-      if (this.state === 'won' || this.state === 'lost') go();
+      if (run === this.run) leaveOnce(this, go);
     });
   }
 
@@ -4083,7 +4222,9 @@ export class GameScene extends Phaser.Scene {
    */
   private showOverlay(title: string, line2: string, extra: { row: number; text: string }[] = [], stars: number | null = null): void {
     const paused = this.state === 'paused';
-    const { w, bottom: edge } = paused ? WINDOW.pause : WINDOW.end;
+    const withCondition = paused && extra.length > 0;
+    const { w, bottom: low } = paused ? WINDOW.pause : WINDOW.end;
+    const edge = low + (withCondition ? WINDOW.pauseShift : 0);
     const waves = this.waveTotal();
     const cleared = this.state === 'won' ? waves : Math.max(0, this.waveIdx - 1);
     const size = WINDOW.crest * 2;
@@ -4095,7 +4236,7 @@ export class GameScene extends Phaser.Scene {
     c.translate(WINDOW.crest, WINDOW.crest);
     paintCrest(c, WINDOW.seal, { organ: organOf(currentLevel()), closed: false, waves, cleared }, stars);
     crest.refresh();
-    const [titleY, line2Y, ...rowY] = stars === null ? WINDOW.lines : WINDOW.starLines;
+    const [titleY, line2Y, ...rowY] = withCondition ? WINDOW.pauseLines : stars === null ? WINDOW.lines : WINDOW.starLines;
     const head = this.add.text(W / 2, titleY, title, this.textStyle(58, COLOR.gold)).setOrigin(0.5);
     if (this.stage) head.setFontFamily(TITLE_FONT).setFontSize(46);
     const line2Text = this.add.text(W / 2, line2Y, line2, this.textStyle(paused ? 26 : 30, paused ? TEXT_COLORS.soft : TEXT_COLORS.main)).setOrigin(0.5);
@@ -4108,16 +4249,19 @@ export class GameScene extends Phaser.Scene {
       head,
       line2Text,
     ];
-    const rows = [
-      { size: 30, color: COLOR.gold },
-      { size: 24, color: TEXT_COLORS.main },
-      { size: 24, color: TEXT_COLORS.main },
-      { size: fs(20, 22), color: TEXT_COLORS.soft },
-    ];
+    const rows = paused
+      ? [{ size: 22, color: TEXT_COLORS.main }]
+      : [
+          { size: 30, color: COLOR.gold },
+          { size: 24, color: TEXT_COLORS.main },
+          { size: 24, color: TEXT_COLORS.main },
+          { size: fs(20, 22), color: TEXT_COLORS.soft },
+        ];
     for (const { row, text } of extra) {
       const r = rows[row];
       const line = this.add.text(W / 2, rowY[row], text, this.textStyle(r.size, r.color)).setOrigin(0.5);
-      fitText(line, w - 70); // длинная строка (названия бактерий и башен) сжимается, но не мельче 21 px, дальше переносится — не выходит за окно
+      if (paused) evenWrap(line.setAlign('center'), w - 90);
+      else fitText(line, w - 70); // длинная строка (названия бактерий и башен) сжимается, но не мельче 21 px, дальше переносится — не выходит за окно
       items.push(line);
     }
     let bottom = 0;

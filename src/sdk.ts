@@ -11,7 +11,7 @@
  *    так же, как по `game_api_pause` (общая «остановка» `onGameHold`: звук и партия возвращаются, когда закрылись и реклама, и пауза площадки).
  *
  * Скрипт SDK подгружается только на площадке: в тестовой сборке (`?qa`), на localhost, на github.io и из файла его нет; подставной SDK для проверок — `window.YaGames`, заданный до запуска игры.
- * Любая ошибка или молчание SDK дольше `LOAD_TIMEOUT_MS` не мешают игре: она запускается без SDK.
+ * Любая ошибка или молчание SDK дольше `LOAD_TIMEOUT_MS` не мешают игре: она запускается без SDK. Опоздавший ответ не пропадает: SDK подключается посреди игры (`attach`).
  */
 import { QA_ENABLED } from './debug';
 
@@ -62,7 +62,7 @@ declare global {
 
 /** Путь к скрипту SDK: относительный по правилу площадки для архива игры (docs/stage-9-plan: п. 1.19.1). */
 const SDK_SRC = '/sdk.js';
-/** Сколько ждать загрузку и инициализацию SDK, мс; дальше игра запускается без него. */
+/** Сколько ждать загрузку и сколько — инициализацию SDK, мс; дальше игра запускается без него. */
 const LOAD_TIMEOUT_MS = 4000;
 /** Адреса, где площадки нет: скрипт SDK не подгружается (иначе в консоли ошибка 404). */
 const NO_PLATFORM = /^$|^localhost$|^127\.0\.0\.1$|\.github\.io$/;
@@ -71,11 +71,16 @@ const NO_PLATFORM = /^$|^localhost$|^127\.0\.0\.1$|\.github\.io$/;
 const AD_OPEN_TIMEOUT_MS = 3000;
 
 let sdk: YandexSdk | null = null;
+/** Игра нарисована и принимает ввод; площадка об этом уже знает. */
+let gameReady = false;
 let readySent = false;
 let playing = false;
 /** Причины остановки игры: `platform` — пауза площадки (`game_api_pause`), `ad` — открыта реклама. Звук молчит и партия стоит, пока есть хоть одна. */
 const holds = new Set<'platform' | 'ad'>();
 let holdListener: ((held: boolean) => void) | null = null;
+/** Открытые сейчас показы. Их бывает два: опоздавшая реклама за награду и полноэкранная. Игра стоит, пока не закрылись оба. */
+const openAds = new Set<symbol>();
+let lateListener: (() => void) | null = null;
 
 const wait = (ms: number): Promise<void> => new Promise((resolve) => window.setTimeout(resolve, ms));
 
@@ -90,19 +95,46 @@ function loadScript(): Promise<boolean> {
   });
 }
 
-/** Подключает SDK, если он есть; ждёт не дольше `LOAD_TIMEOUT_MS`. Вызывать один раз до создания игры. */
+/** Есть ли на странице `YaGames`: подставной SDK проверок или загруженный скрипт площадки. */
+async function platformScript(): Promise<boolean> {
+  if (window.YaGames) return true;
+  if (QA_ENABLED || NO_PLATFORM.test(window.location.hostname)) return false;
+  return (await loadScript()) && window.YaGames !== undefined;
+}
+
+/** Подключает SDK, если он есть; загрузки скрипта и инициализации ждёт не дольше `LOAD_TIMEOUT_MS` каждой. Вызывать один раз до создания игры. */
 export async function initSdk(): Promise<void> {
+  let late = false;
+  const script = platformScript();
+  const init = script.then((found) => (found ? window.YaGames!.init() : null)).then(
+    (found) => {
+      if (found) attach(found, late);
+    },
+    () => undefined, // SDK отказал: игра идёт без него
+  );
+  const inTime = (step: Promise<unknown>): Promise<boolean> => Promise.race([step.then(() => true), wait(LOAD_TIMEOUT_MS).then(() => false)]);
+  if (await inTime(script)) await inTime(init);
+  late = true;
+}
+
+/** SDK ответил. `late` — игра уже запущена без него: площадке говорится всё, что она пропустила, реклама и облако включаются с этого мига. */
+function attach(found: YandexSdk, late: boolean): void {
+  sdk = found;
   try {
-    if (!window.YaGames) {
-      if (QA_ENABLED || NO_PLATFORM.test(window.location.hostname)) return;
-      const loaded = await Promise.race([loadScript(), wait(LOAD_TIMEOUT_MS).then(() => false)]);
-      if (!loaded || !window.YaGames) return;
-    }
-    const ready = await Promise.race([window.YaGames.init(), wait(LOAD_TIMEOUT_MS).then(() => null)]);
-    sdk = ready ?? null;
+    sdk.on?.('game_api_pause', () => setHold('platform', true));
+    sdk.on?.('game_api_resume', () => setHold('platform', false));
   } catch {
-    sdk = null;
+    /* площадка не обязана отвечать: игра идёт дальше */
   }
+  if (!late) return;
+  sendReady();
+  if (playing) sendGameplay();
+  lateListener?.();
+}
+
+/** Кого известить, если SDK подключился уже после запуска игры (облачное сохранение). */
+export function onSdkLate(listener: () => void): void {
+  lateListener = listener;
 }
 
 /** Подключён ли SDK (для проверок). */
@@ -130,14 +162,19 @@ export function sdkLanguage(): 'ru' | 'en' | null {
   return lang.toLowerCase().startsWith('ru') ? 'ru' : 'en';
 }
 
-/** `LoadingAPI.ready()`: игра нарисована и принимает ввод. Один раз за запуск. */
+/** Игра нарисована и принимает ввод: `LoadingAPI.ready()`, один раз за запуск. */
 export function sdkReady(): void {
-  if (readySent) return;
+  gameReady = true;
+  sendReady();
+}
+
+function sendReady(): void {
+  if (!sdk || !gameReady || readySent) return;
   readySent = true;
   try {
-    sdk?.features?.LoadingAPI?.ready();
+    sdk.features?.LoadingAPI?.ready();
   } catch {
-    /* площадка не обязана отвечать: игра идёт дальше */
+    /* см. выше */
   }
 }
 
@@ -151,16 +188,10 @@ function setHold(reason: 'platform' | 'ad', on: boolean): void {
 
 /**
  * Остановка игры площадкой: `held` true — пришло `game_api_pause` или открылась реклама (заглушить звук, поставить партию на паузу), false — закрылось всё, что останавливало игру
- * (вернуть звук, снять паузу, поставленную площадкой). Подписка на `game_api_pause` и `game_api_resume` — здесь же.
+ * (вернуть звук, снять паузу, поставленную площадкой). Подписка на `game_api_pause` и `game_api_resume` — в `attach`.
  */
 export function onGameHold(listener: (held: boolean) => void): void {
   holdListener = listener;
-  try {
-    sdk?.on?.('game_api_pause', () => setHold('platform', true));
-    sdk?.on?.('game_api_resume', () => setHold('platform', false));
-  } catch {
-    /* см. выше */
-  }
 }
 
 /** Стоит ли игра сейчас по воле площадки (пауза или реклама). */
@@ -178,10 +209,11 @@ export type RewardedResult = 'rewarded' | 'closed' | 'error';
 
 /**
  * Показ рекламы (общая часть): пока окно открыто — остановка `ad`; итог — когда окно закрылось, показ не удался или окно не открылось за `AD_OPEN_TIMEOUT_MS`.
- * Окно, открывшееся позже срока, всё равно останавливает игру до своего закрытия.
+ * Окно, открывшееся позже срока, всё равно останавливает игру до своего закрытия. `onReward` — в тот миг, когда площадка подтвердила просмотр: и до закрытия окна, и у опоздавшего показа.
  */
-function showAd(kind: 'fullscreen' | 'rewarded'): Promise<RewardedResult> {
+function showAd(kind: 'fullscreen' | 'rewarded', onReward?: () => void): Promise<RewardedResult> {
   return new Promise((resolve) => {
+    const show = Symbol(kind);
     let opened = false;
     let rewarded = false;
     let done = false;
@@ -195,16 +227,20 @@ function showAd(kind: 'fullscreen' | 'rewarded'): Promise<RewardedResult> {
     }, AD_OPEN_TIMEOUT_MS);
     const close = (result: RewardedResult): void => {
       window.clearTimeout(timer);
-      setHold('ad', false);
+      openAds.delete(show);
+      setHold('ad', openAds.size > 0);
       finish(result);
     };
     const callbacks: AdCallbacks = {
       onOpen: () => {
         opened = true;
+        openAds.add(show);
         setHold('ad', true);
       },
       onRewarded: () => {
+        if (rewarded) return;
         rewarded = true;
+        onReward?.();
       },
       onClose: () => close(rewarded ? 'rewarded' : opened ? 'closed' : 'error'),
       onError: () => close(rewarded ? 'rewarded' : 'error'),
@@ -225,18 +261,22 @@ export async function showFullscreenAd(): Promise<void> {
   await showAd('fullscreen');
 }
 
-/** Реклама с вознаграждением (раздел 2.1 плана): награду выдаёт `onRewarded`, а не закрытие окна. Без SDK — `error`. */
-export async function showRewardedAd(): Promise<RewardedResult> {
+/** Реклама с вознаграждением (раздел 2.1 плана): награду выдаёт `onReward` — площадка подтвердила просмотр, — а не итог показа. Без SDK — `error`. */
+export async function showRewardedAd(onReward: () => void): Promise<RewardedResult> {
   if (!adsAvailable()) return 'error';
-  return showAd('rewarded');
+  return showAd('rewarded', onReward);
 }
 
 /** Разметка игрового процесса (`GameplayAPI.start()` / `stop()`): идёт ли партия, а не пауза, меню или экран конца. Повторные вызовы с тем же значением игнорируются. */
 export function gameplay(active: boolean): void {
   if (playing === active) return;
   playing = active;
+  sendGameplay();
+}
+
+function sendGameplay(): void {
   try {
-    if (active) sdk?.features?.GameplayAPI?.start();
+    if (playing) sdk?.features?.GameplayAPI?.start();
     else sdk?.features?.GameplayAPI?.stop();
   } catch {
     /* см. выше */

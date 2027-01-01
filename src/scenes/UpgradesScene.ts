@@ -14,10 +14,11 @@ import { maxLevel, UPGRADE_IDS, type UpgradeId } from '../save';
 import { sfx } from '../sound';
 import { music } from '../music';
 import { currentLevel, favoriteBranch, isTowerOpen } from '../progress';
-import { setScreenInfo } from '../screens';
+import { leaveOnce, rebuildOnSave, setScreenInfo } from '../screens';
 import { settings } from '../settings';
 import { FONT, TEXT_COLORS } from '../theme';
 import { Breath, Comets, DETAIL, DETAIL_MID, HEAD_Y, MENU_BTN, MID, pageTitle, PLAY_BTN, sceneCanvas, Sky, Tip, VIEW, viewFade, viewMask } from '../ui/atomUi';
+import { GLASS, padlock } from '../ui/panelArt';
 import { buttonImage, panelImage } from '../ui/skin';
 
 const { width: W } = CONFIG.screen;
@@ -73,17 +74,20 @@ const INFO_VARS: Partial<Record<UpgradeId, () => Record<string, string | number>
   fizzKey: () => ({ n: CONFIG.keyNodes.fizz.shards, pct: Math.round(CONFIG.keyNodes.fizz.damageShare * 100) }),
   syringeKey: () => ({ sec: seconds(CONFIG.keyNodes.syringe.armorBreakSec) }),
   probioticKey: () => ({ n: num(Math.round(CONFIG.keyNodes.probiotic.perNeighbor * firstWaveIncome() * 10) / 10) }),
-  vaccineKey: () => ({ kills: CONFIG.keyNodes.vaccine.kills, was: CONFIG.vaccine.memoryKills, mul: num(CONFIG.vaccine.memoryMul) }),
+  vaccineKey: () => ({ kills: CONFIG.keyNodes.vaccine.kills, was: CONFIG.vaccine.memoryKills, pct: Math.round((CONFIG.vaccine.memoryMul - 1) * 100) }),
 };
 
 /** Имя башни ветки: именительный падеж («Таблетка») и родительный («Таблетки»). */
 const towerName = (branch: string): string => t(`tower${branch[0].toUpperCase()}${branch.slice(1)}` as TextKey);
 const ofTower = (branch: string): string => t(`towerOf${branch[0].toUpperCase()}${branch.slice(1)}` as TextKey);
 
-/** Строка описания узла-«включателя»: башня — «Открывает башню …», остальные — своя строка (`upgInfo` + id с заглавной буквы). */
+/** Что башня делает: начало её записи в Альманахе, до шутки. Одного предложения хватает всем, кроме Пробиотика («Не стреляет. В начале волны приносит монеты …»). */
+const towerDoes = (id: UpgradeId): string => t(`alm${id[0].toUpperCase()}${id.slice(1)}` as TextKey).split('. ').slice(0, id === 'towerProbiotic' ? 2 : 1).join('. ');
+
+/** Строка описания узла-«включателя»: башня — «Открывает башню …» и как она действует, остальные — своя строка (`upgInfo` + id с заглавной буквы). */
 function infoText(id: UpgradeId): string {
   const spec = CONFIG.meta.upgrades[id];
-  if (spec.effect === 'tower') return t('upgInfoTower', { name: t(nameKey(id)) });
+  if (spec.effect === 'tower') return `${t('upgInfoTower', { name: t(nameKey(id)) })}. ${towerDoes(id)}`;
   return t(`upgInfo${id[0].toUpperCase()}${id.slice(1)}` as TextKey, INFO_VARS[id]?.());
 }
 
@@ -194,6 +198,15 @@ function recommendedIds(): UpgradeId[] {
   });
 }
 
+/**
+ * Улучшение, на котором открывается экран: то, что можно купить прямо сейчас (сначала «★ рекомендуем», потом «Сильное вещество», дальше по порядку древа). Ничего не по карману — самое дешёвое
+ * из открытых, чтобы на кнопке стояла цена; открытых нет — «Сильное вещество».
+ */
+function openingUpgrade(): UpgradeId {
+  const open = [...new Set<UpgradeId>([...recommendedIds(), 'damage', ...UPGRADE_IDS])].filter((id) => isBranchOpen(CONFIG.meta.upgrades[id].branch) && nextNodeOf(id) !== null);
+  return open.find(canBuy) ?? open.sort((a, b) => nextPrice(a)! - nextPrice(b)!)[0] ?? 'damage';
+}
+
 /** Башня узла; null — узел ядра. */
 const towerOf = (key: string): AtomTower | null => {
   const node = NET.nodes.get(key)!;
@@ -266,6 +279,8 @@ export class UpgradesScene extends Phaser.Scene {
   private buyOn!: Phaser.GameObjects.Image;
   private buyOff!: Phaser.GameObjects.Image;
   private buyLabel!: Phaser.GameObjects.Text;
+  /** Замок на кнопке покупки: у выбранного улучшения следующий узел в закрытом кольце. */
+  private buyLock!: Phaser.GameObjects.Graphics;
   private respecOn!: Phaser.GameObjects.Image;
   private respecOff!: Phaser.GameObjects.Image;
   private respecIcon!: Phaser.GameObjects.Graphics;
@@ -304,8 +319,8 @@ export class UpgradesScene extends Phaser.Scene {
     this.fresh = new Set();
     for (let k = 2; k <= CONFIG.meta.network.ringOpenAfter.length && isRingOpen(k); k++) if (!wasMet(`ring:${k}`)) this.fresh.add(k);
     this.appear = { k: 1 };
-    this.selected = 'damage';
-    this.selectedKey = representative('damage');
+    this.selected = openingUpgrade();
+    this.selectedKey = representative(this.selected);
     this.sky = new Sky(this, MID, true);
     this.buildField();
     pageTitle(this, MID.x, HEAD_Y, t('upgradesTitle'), 42);
@@ -313,8 +328,9 @@ export class UpgradesScene extends Phaser.Scene {
     this.listen();
     this.buildRespec();
     this.buildDetail();
-    this.addButton(PLAY_BTN, t('upgPlay'), 'go', 36, () => (this.from === 'menu' ? this.scene.start('Levels') : this.scene.start('Game', { level: this.nextLevelToPlay() })));
-    this.addButton(MENU_BTN, t('toMenu'), 'calm', 28, () => this.scene.start('Menu'));
+    this.addButton(PLAY_BTN, t('upgPlay'), 'go', 36, () => leaveOnce(this, () => (this.from === 'menu' ? this.scene.start('Levels') : this.scene.start('Game', { level: this.nextLevelToPlay() }))));
+    this.addButton(MENU_BTN, t('toMenu'), 'calm', 28, () => leaveOnce(this, () => this.scene.start('Menu')));
+    rebuildOnSave(this);
     this.refresh();
     this.showFreshRings();
     this.paint();
@@ -818,6 +834,8 @@ export class UpgradesScene extends Phaser.Scene {
     this.buyOn = buttonImage(this, { ...BUY_CENTER, ...BUY }, 'go');
     this.buyOff = buttonImage(this, { ...BUY_CENTER, ...BUY }, 'off');
     this.buyLabel = this.add.text(BUY_CENTER.x, BUY_CENTER.y, '', this.style(28)).setOrigin(0.5);
+    this.buyLock = this.add.graphics();
+    padlock(this.buyLock, BUY_CENTER.x, BUY_CENTER.y, 1.7, 0x9fb3d9, GLASS.shut);
     this.add.zone(BUY_CENTER.x, BUY_CENTER.y, BUY.w, BUY.h).setInteractive({ useHandCursor: true }).on('pointerdown', () => this.onBuy());
   }
 
@@ -919,7 +937,9 @@ export class UpgradesScene extends Phaser.Scene {
     const next = effectParts(id, level + 1);
     const info = INFO_EFFECTS.has(spec.effect);
     const maxed = level >= maxLevel(id);
-    this.detailEffect.setText(maxed || info ? effectText(id, level) : `${now.label ? `${now.label}\n` : ''}${t('upgNowNext', { now: now.value, next: next.value })}`);
+    // пауза считается множителем («в 1,04 раза»): у некупленного узла «сейчас в 1 раза» ничего не говорит, остаётся «Станет …»
+    const change = level === 0 && spec.effect === 'cooldown' ? t('upgFirst', { next: next.value }) : t('upgNowNext', { now: now.value, next: next.value });
+    this.detailEffect.setText(maxed || info ? effectText(id, level) : `${now.label ? `${now.label}\n` : ''}${change}`);
     // длинная строка переносится у стрелки: «Сейчас в 1,09 раза →» и «станет в 1,14 раза»
     if (!maxed && !info && this.detailEffect.getWrappedText(this.detailEffect.text.slice(now.label ? now.label.length + 1 : 0)).length > 1) this.detailEffect.setText(this.detailEffect.text.replace(' → ', ' →\n'));
     // итог башни до и после покупки — сразу под процентами
@@ -927,9 +947,9 @@ export class UpgradesScene extends Phaser.Scene {
     // условие: ветка башни — купленным узлом башни; путь по сети — родителем (кольцо закрыто — без текста, как и само кольцо)
     const lines: string[] = [];
     const towerNode = towerNodeId(spec.branch);
-    // узел, который купит кнопка (выбранный, если не куплен, иначе следующий): его кольцо закрыто — ни условия, ни подписи кнопки
+    // узел, который купит кнопка (выбранный, если не куплен, иначе следующий): его кольцо закрыто — условия нет, на кнопке замок
     const target = NET.nodes.get(buyKey ?? firstUnbought(id) ?? '');
-    // узлы сектора башни до её уровня (`fromLevel`) закрыты так же, как кольцо: без текста
+    // узлы сектора башни до её уровня (`fromLevel`) закрыты так же, как кольцо: на кнопке замок без текста
     const ringClosed = !maxed && target !== undefined && (!isRingOpen(target.ring) || !towerGateOpen(target.upgrade, 0, true));
     if (!ringClosed && !isBranchOpen(spec.branch) && requirementOf(id)?.id !== towerNode) lines.push(t('upgLockedTower', { name: t(nameKey(towerNode)) }));
     const req = requirementOf(id);
@@ -947,6 +967,7 @@ export class UpgradesScene extends Phaser.Scene {
     this.buyOn.setVisible(can);
     this.buyOff.setVisible(!can);
     const label = maxed ? t('upgMax') : ringClosed ? '' : !open ? t('upgClosed') : t('upgBuy', { n: price ?? 0 });
+    this.buyLock.setVisible(ringClosed);
     this.buyLabel.setText(label).setColor(can ? TEXT_COLORS.main : TEXT_COLORS.soft);
     this.buyLabel.setScale(Math.min(1, (BUY.w - 24) / Math.max(1, this.buyLabel.width)));
     this.drawEmblem(id);
@@ -1007,6 +1028,7 @@ export class UpgradesScene extends Phaser.Scene {
         result: this.detailResult.text,
         hint: this.detailHint.text,
         buy: { x: BUY_CENTER.x, y: BUY_CENTER.y, w: BUY.w, h: BUY.h },
+        lock: this.buyLock.visible,
         fits: this.detailFits(),
       },
       play: { x: PLAY_BTN.x, y: PLAY_BTN.y, w: PLAY_BTN.w, h: PLAY_BTN.h },

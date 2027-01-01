@@ -385,29 +385,21 @@ export function fieldPainter(word: string, font: string): (c: Pen, cut: { x: num
   };
 }
 
-/** Место под башню: клетка, её середина в мире и расстояние от неё до середины ближайшей дорожки. */
+/** Место под башню: клетка и её середина в мире. */
 export interface Spot {
   key: string;
   x: number;
   y: number;
-  far: number;
 }
 
 /** Все места, где башня может стоять, в том числе под налётом и у закрытых веток: их открывают в бою. */
 export function freeCells(): Spot[] {
-  const lane: Point[] = [];
-  for (const e of EDGES)
-    for (let s = 0; s < e.length; s += 20) {
-      const p = pointAt(e, s);
-      lane.push([p.x, p.y]);
-    }
   const list: Spot[] = [];
   for (let col = 0; col < LEVEL.cols; col++)
     for (let row = 0; row < LEVEL.rows; row++) {
       const key = cellKey(col, row);
       if (PATH_TILES.has(key) || BLOCKED_TILES.has(key) || TOOTH_TILES.has(key) || CARTILAGE_TILES.has(key)) continue;
-      const { x, y } = tileCenter(col, row);
-      list.push({ key, x, y, far: Math.min(...lane.map(([px, py]) => Math.hypot(px - x, py - y))) });
+      list.push({ key, ...tileCenter(col, row) });
     }
   return list;
 }

@@ -1,8 +1,8 @@
 [
   {
-    "group": "Экран и камера (desktop-ru, phone-ru)",
+    "group": "Экран и камера, правки новичка, толпа на поле (desktop-ru, phone-ru, novice, crowd)",
     "key": "screen-ru",
-    "scenarios": "desktop-ru phone-ru",
+    "scenarios": "desktop-ru phone-ru novice crowd",
     "towers_only": ""
   },
   {

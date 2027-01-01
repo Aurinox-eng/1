@@ -16,8 +16,8 @@ import { rgba } from './pen';
 
 /** Картинка поля: плотность (как у холста, но не больше), на сколько кусков разрезана, запас на стыках (пикселей мира). За краем `near` — боковые куски для дальнего вида, они реже. */
 const FIELD = { density: 2, cols: 3, rows: 2, overlap: 2, near: 120, farDensity: 0.75 };
-/** Места под башни. `far` — яркость мест, до которых от дорожки дальше `reach[1]` пикселей мира (ближе `reach[0]` — полная); `freshSec` — как часто проверяется, какие места свободны. */
-const SPOT = { half: 32, density: 2.25, far: 0.45, reach: [95, 285], freshSec: 0.25 };
+/** Места под башни. Все свободные клетки одинаковой яркости: где башня выгоднее, игра не подсказывает (решение владельца 26 декабря 2026). `freshSec` — как часто проверяется, какие места свободны. */
+const SPOT = { half: 32, density: 2.25, freshSec: 0.25 };
 const SPOT_LOOK = { open: { color: 0xa9bfff, alpha: 0.85 }, pick: { color: 0xffd48a, alpha: 1 } } as const;
 type SpotLook = keyof typeof SPOT_LOOK;
 /** Когда места видны: `open` — в начале боя, пока не поставлена первая башня; `pick` — башня выбрана на панели; `hidden` — в остальное время. */
@@ -100,9 +100,9 @@ export class BattleStage {
     this.spots = (Object.keys(SPOT_LOOK) as SpotLook[]).map((mode) => {
       const art = bakeCanvasArt(scene, `look-spot-${mode}`, squareBox(SPOT.half), (c) => paintSpot(c, mode === 'pick'), SPOT.density);
       const blitter = scene.add.blitter(0, 0, art).setVisible(false);
-      const bobs = cells.map(({ key, x, y, far }) => {
+      const bobs = cells.map(({ key, x, y }) => {
         const bob = blitter.create((x - SPOT.half) * SPOT.density, (y - SPOT.half) * SPOT.density);
-        bob.setTint(SPOT_LOOK[mode].color).setAlpha(1 - (1 - SPOT.far) * Phaser.Math.Clamp((far - SPOT.reach[0]) / (SPOT.reach[1] - SPOT.reach[0]), 0, 1));
+        bob.setTint(SPOT_LOOK[mode].color);
         return { key, bob };
       });
       rack.add(blitter);
@@ -190,9 +190,9 @@ export class BattleStage {
     wound.glow.setPosition(x, y).setVisible(true);
   }
 
-  /** Готовит рисунки тех, кто скоро выйдет (`soon`); рисунки тех, кого нет ни там, ни в `keep`, убираются из памяти. */
-  prepare(soon: readonly BugId[], keep: readonly BugId[]): void {
-    dropBugs(this.scene, [...soon, ...keep]);
+  /** Готовит рисунки тех, кто скоро выйдет (`soon`); рисунки тех, кого нет ни там, ни в `keep`, ни на экране, убираются из памяти. `flashing` — видна ли ещё вспышка гибели с такой картинкой. */
+  prepare(soon: readonly BugId[], keep: readonly BugId[], flashing: (key: string) => boolean): void {
+    dropBugs(this.scene, [...soon, ...keep], flashing);
     this.cast = soon;
     this.warming = true;
   }

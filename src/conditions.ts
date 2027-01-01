@@ -5,15 +5,15 @@ import { LEVEL_WAVES, QA_CONDITION } from './debug';
 /**
  * Особое условие уровня (план docs/content-plan-2026-10-26.md, раздел 5; числа — `CONFIG.conditions`): «Сладкое» — бактерии быстрее, награда больше; «Без продажи» — башни нельзя продать;
  * «Заложенность» — башни видят ближе, монет за волну больше; «Запас» — башен на поле не больше `reserve.maxTowers`; «Отёк» — постройка дороже, награда больше;
- * «Корка» — броня бактерий больше, стартовых монет больше; «Чих» — раз в `sneeze.everySec` секунд всех бактерий сдувает вперёд по дорожке;
+ * «Корка» — Бронированные прочнее, стартовых монет больше; «Чих» — раз в `sneeze.everySec` секунд всех бактерий сдувает вперёд по дорожке;
  * «Глубокий вдох» — каждая `breath.every`-я волна больше и приносит больше монет; «Кислая среда» — лужи Сиропа живут меньше; «Голод» — награда меньше, стартовых монет больше;
  * «Флора» — бактерии прочнее, Пробиотик приносит больше; «Перистальтика» — бактерии быстрее; «Промывание» — волны выходят плотными пачками; «Резистентность» — одна башня бьёт слабее;
- * «Фильтр» — рой и споры не отнимают жизни, остальные отнимают больше; «Обезвоживание» — паузы между волнами короче;
+ * «Фильтр» — рой и споры не отнимают жизни, остальные отнимают больше; «Обезвоживание» — паузы между волнами и промежутки между бактериями короче;
  * «Детокс» — яд Антибиотика сильнее, бактерии лечатся; «Обострение» — с волны `exacerbation.fromWave` паузы между волнами короче;
  * «Жар» — бактерии и башни быстрее; «Тромб» — ветка с тромбом закрыта до волны `thrombus.untilWave`;
  * «Лимфоузлы» — мини-боссы прочнее, ДНК за первую победу над ними больше; «Иммунный ответ» — жизней больше, награда меньше;
  * «Ломкость» — Холод держит дольше, бактерии быстрее; «Перелом» — стартовых монет меньше;
- * «Аритмия» — паузы между волнами случайные; «Тахикардия» — бактерии быстрее, награда больше;
+ * «Аритмия» — паузы между волнами случайные, часть волн выходит быстрее; «Тахикардия» — бактерии быстрее, награда больше;
  * «Барьер» — первые волны урон башен меньше; «Мигрень» — раз в `migraine.everySec` секунд все башни ненадолго заглушены.
  * Условие берётся по таблице `conditions.byLevel` (в режиме проверки — только с `&levelwaves`, как карта и волны уровня); `?qa&cond=…` ставит условие на любом уровне.
  */
@@ -95,8 +95,13 @@ export function conditionTowerDamageMul(towerId: string): number {
 
 /** Номер волны, которая идёт сейчас (сцена ставит его в начале каждой волны; нужен «Барьеру»). */
 let currentWave = 1;
+/** «Аритмия» (уровень 27): множитель промежутков выхода этой волны — свой у каждой волны. */
+let waveGapMul = 1;
 export function setConditionWave(wave: number): void {
   currentWave = wave;
+  if (active !== 'arrhythmia') return;
+  const { gapMinMul } = CONFIG.conditions.arrhythmia;
+  waveGapMul = gapMinMul + Math.random() * (1 - gapMinMul);
 }
 
 /** «Барьер» (уровень 29): множитель урона всех башен в первые `barrier.waves` волн; дальше и без условия — 1. */
@@ -129,8 +134,11 @@ export function conditionRandomPause(): number | null {
   return pauseMinSec + Math.random() * (pauseMaxSec - pauseMinSec);
 }
 
-/** «Обострение» (уровень 20): множитель промежутков выхода бактерий волны `wave` (с волны `exacerbation.fromWave`); без условия — 1. */
+/** Множитель промежутков выхода бактерий волны `wave`: «Обезвоживание» (уровень 18) — всегда, «Аритмия» (уровень 27) — свой у каждой волны, «Обострение» (уровень 20) —
+ *  с волны `exacerbation.fromWave`; без условия — 1. */
 export function conditionSpawnGapMul(wave: number): number {
+  if (active === 'dehydration') return CONFIG.conditions.dehydration.pauseMul;
+  if (active === 'arrhythmia') return waveGapMul;
   return active === 'exacerbation' && wave >= CONFIG.conditions.exacerbation.fromWave ? CONFIG.conditions.exacerbation.pauseMul : 1;
 }
 
@@ -175,9 +183,9 @@ export function conditionPriceMul(): number {
   return active === 'swelling' ? CONFIG.conditions.swelling.priceMul : 1;
 }
 
-/** Множитель брони бактерий и боссов от условия партии («Корка»). */
-export function conditionArmorMul(): number {
-  return active === 'crust' ? CONFIG.conditions.crust.armorMul : 1;
+/** «Корка» (уровень 8): множитель прочности Бронированных; без условия — 1. */
+export function conditionArmoredHpMul(): number {
+  return active === 'crust' ? CONFIG.conditions.crust.armoredHpMul : 1;
 }
 
 /** Прибавка к стартовым монетам от условия уровня `level` («Корка»), монет: берётся при старте партии, до `setActiveCondition`. */
@@ -212,8 +220,13 @@ export function canSell(): boolean {
   return active !== 'nosell';
 }
 
-/** Строка условия для экрана выбора уровня (числа — из `CONFIG.conditions`). */
-export function conditionLine(id: ConditionId): string {
+/** Число и единица не расходятся по строкам: «20 %», «8 с» (неразрывный пробел). */
+const keepUnits = (text: string): string => text.replace(/(\d) (?=(%|с|s|секунд[ыу]?|seconds?)(\s|$|,))/g, '$1\u00a0');
+
+/** Строка условия для карточки уровня и окна паузы (числа — из `CONFIG.conditions`). */
+export const conditionText = (id: ConditionId): string => keepUnits(conditionLine(id));
+
+function conditionLine(id: ConditionId): string {
   if (id === 'sweet') {
     const { speedMul, rewardMul } = CONFIG.conditions.sweet;
     return t('condSweet', { speed: Math.round((speedMul - 1) * 100), reward: Math.round((rewardMul - 1) * 100) });
@@ -227,7 +240,7 @@ export function conditionLine(id: ConditionId): string {
     const { priceMul, rewardMul } = CONFIG.conditions.swelling;
     return t('condSwelling', { price: Math.round((priceMul - 1) * 100), reward: Math.round((rewardMul - 1) * 100) });
   }
-  if (id === 'crust') return t('condCrust', { armor: num(CONFIG.conditions.crust.armorMul), coins: CONFIG.conditions.crust.startCoins });
+  if (id === 'crust') return t('condCrust', { mul: num(CONFIG.conditions.crust.armoredHpMul), coins: CONFIG.conditions.crust.startCoins });
   if (id === 'sneeze') return t('condSneeze', { sec: seconds(CONFIG.conditions.sneeze.everySec) });
   if (id === 'breath') return t('condBreath', { n: CONFIG.conditions.breath.every, mul: CONFIG.conditions.breath.countMul });
   if (id === 'acidic') return t('condAcidic', { mul: Math.round(1 / CONFIG.conditions.acidic.puddleSecMul) });
@@ -240,7 +253,7 @@ export function conditionLine(id: ConditionId): string {
   if (id === 'dehydration') return t('condDehydration', { pct: Math.round((1 - CONFIG.conditions.dehydration.pauseMul) * 100) });
   if (id === 'detox') return t('condDetox', { mul: CONFIG.conditions.detox.poisonMul, pct: num(CONFIG.conditions.detox.healShare * 100) });
   if (id === 'exacerbation') return t('condExacerbation', { n: CONFIG.conditions.exacerbation.fromWave, mul: Math.round(1 / CONFIG.conditions.exacerbation.pauseMul) });
-  if (id === 'heat') return t('condHeat', { pct: Math.round((CONFIG.conditions.heat.speedMul - 1) * 100) });
+  if (id === 'heat') return t('condHeat', { speed: Math.round((CONFIG.conditions.heat.speedMul - 1) * 100), tower: Math.round((CONFIG.conditions.heat.towerMul - 1) * 100) });
   if (id === 'thrombus') return t('condThrombus', { n: CONFIG.conditions.thrombus.untilWave });
   if (id === 'lymphnodes') return t('condLymphnodes', { pct: Math.round((CONFIG.conditions.lymphnodes.miniBossHpMul - 1) * 100), mul: CONFIG.conditions.lymphnodes.miniBossDnaMul });
   if (id === 'immune') return t('condImmune', { n: CONFIG.conditions.immune.lives, pct: Math.round((1 - CONFIG.conditions.immune.rewardMul) * 100) });

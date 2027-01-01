@@ -7,6 +7,16 @@ import { glassPlate } from '../look/glassUi';
 /** Полоса, углубление под числом, карточка башни (обычная, выбранная, закрытая), металл рам: тень, бронза, золото. */
 export const GLASS = { bar: 0x0a0e1a, well: 0x04060c, card: 0x182039, armed: 0x22355f, shut: 0x0e121e, dim: 0x45402f, bronze: 0x94804f, gold: 0xe9bd68 } as const;
 
+/** Замок: корпус, дужка и скважина. (x, y) — середина рисунка, `k` — во сколько раз он крупнее замка на карточке закрытой башни (18 px в ширину), `hole` — цвет подложки под ним. */
+export function padlock(g: Phaser.GameObjects.Graphics, x: number, y: number, k: number, color: number, hole: number): void {
+  g.lineStyle(3 * k, color, 1);
+  g.beginPath();
+  g.arc(x, y - 3 * k, 6 * k, Math.PI, 0, false);
+  g.strokePath();
+  g.fillStyle(color, 1).fillRoundedRect(x - 9 * k, y - 3 * k, 18 * k, 14 * k, 3 * k);
+  g.fillStyle(hole, 1).fillCircle(x, y + 4 * k, 2.4 * k);
+}
+
 /** Пластина со срезанными углами: (x, y) — левый верхний угол, `cut` — катет среза; линия рамы ложится внутрь края. */
 export function cutPlate(g: Phaser.GameObjects.Graphics, x: number, y: number, w: number, h: number, cut: number, look: { fill: number; alpha?: number; line?: number; width?: number }): void {
   if (inLook(g.scene)) {
