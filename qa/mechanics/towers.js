@@ -23,7 +23,8 @@
     const seen = {};
     const mods = picks.map((pick) => {
       const copy = (seen[pick] = (seen[pick] ?? -1) + 1);
-      return { ...specs.find((m) => m.id === pick), copy, share: shares[Math.min(copy, shares.length - 1)] };
+      const spec = specs.find((m) => m.id === pick);
+      return { ...spec, weakenBy: spec.acidMul ? spec.acidMul - 1 : 0, copy, share: shares[Math.min(copy, shares.length - 1)] };
     });
     const stars = c.ranks.byTower[id].slice(0, rank);
     const { sectors } = c.meta.network;
@@ -76,7 +77,8 @@
 
   /** Что у башни должно получиться: измеряемые величины и их значения. */
   const RULES = {
-    pill: (n) => ({ pause: n.pause, range: n.range, targets: n.targets, damage: n.damage, fifth: n.g.skill('nthMul') }),
+    // «Ослабление»: пятый выстрел бьёт по мишени, ослабленной четвёртым (пауза Таблетки короче его двух секунд); вторая и третья копии прибавляют по своим долям
+    pill: (n) => ({ pause: n.pause, range: n.range, targets: n.targets, damage: n.damage, fifth: n.g.skill('nthMul') * (1 + n.g.add('weakenBy')) }),
     syrup: (n) => ({
       pause: n.pause,
       range: n.range,
@@ -92,7 +94,7 @@
       const hits = Array.from({ length: n.pulses }, (_, i) => n.damage + i * n.g.add('spiral') * n.L.damageMul);
       hits[0] *= n.g.skill('firstHitMul');
       hits[n.pulses - 1] *= n.g.skill('lastHitMul');
-      return { pause: n.pause, pulses: n.pulses, hits, width: (n.T.beamHalfWidthPx + n.g.node('beamWidth')) * n.g.star('beamWidthMul') };
+      return { pause: n.pause, pulses: n.pulses, hits, width: (n.T.beamHalfWidthPx * n.g.mod('beamWidthMul') + n.g.node('beamWidth')) * n.g.star('beamWidthMul') };
     },
     ampule: (n) => ({ pause: n.pause, range: n.range, targets: n.targets, damage: n.damage }),
     antibiotic: (n) => ({
@@ -523,8 +525,8 @@
         }
       });
       const all = c.mutations[id].flat().map((m) => m.id);
-      compare(k, id, 'все четыре вместе', { level: 5, picks: all });
-      compare(k, id, 'все четыре вместе, взятые в обратном порядке', { level: 5, picks: [...all].reverse() });
+      compare(k, id, 'все вместе', { level: 5, picks: all });
+      compare(k, id, 'все вместе, взятые в обратном порядке', { level: 5, picks: [...all].reverse() });
     });
   }
 

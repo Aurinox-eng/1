@@ -164,6 +164,51 @@
     k.same('держится, с', lasts(k, () => k.strike(foes[0]) > 1), acidSec, 0, 0.04);
   });
 
+  test(section, `${mut('fizzFull')} ${tower('fizz')}`, (k) => {
+    k.start({ level: 15 });
+    const { blastFullTargets, blastRestMul } = c.towers.fizz;
+    const damage = c.towers.fizz.damage * c.towerLevels[2].damageMul;
+    const foes = Array.from({ length: 13 }, (_, i) => ({ x: X + 100, y: Y + i * 3 }));
+    const lost = (picks) => volley(k, () => k.tower('fizz', X, Y, { level: 3, picks }), foes).map((d) => d / damage);
+    const full = (list) => list.filter((d) => Math.abs(d - 1) < 1e-6).length;
+    const plain = lost([]);
+    const wide = lost(['fizzFull']);
+    k.all('полный урон получили', { 'без свойства': [full(plain), blastFullTargets], 'со свойством': [full(wide), blastFullTargets + spec('fizz', 'fizzFull').fullTargetsAdd] });
+    k.same('одиннадцатая по близости получила', wide[10], blastRestMul, 1e-6);
+  });
+
+  test(section, `${mut('fizzFoam')} ${tower('fizz')}`, (k) => {
+    k.start({ level: 15 });
+    const { foamSec, foamFactor } = spec('fizz', 'fizzFoam');
+    const blasted = (picks, kind) => {
+      k.clear();
+      const t = k.tower('fizz', X, Y, { level: 3, picks });
+      const b = k.spawn(kind, { x: X + 120, y: Y, hp: 1e7, speed: 30 });
+      k.until(() => b.hp < b.maxHp, 8);
+      t.disable(1e3);
+      return b;
+    };
+    const wet = blasted(['fizzFoam'], 'coccus');
+    k.same('скорость после взрыва ×', k.speed(wet, 0.5) / 30, foamFactor, 0.02);
+    k.same('действует, с', 0.5 + lasts(k, () => wet.slowed), foamSec, 0, 0.05);
+    k.same('без свойства скорость прежняя', k.speed(blasted([], 'coccus'), 0.5) / 30, 1, 0.02);
+    k.same('Слизню всё равно', k.speed(blasted(['fizzFoam'], 'slick'), 0.5) / 30, 1, 0.02);
+  });
+
+  test(section, `${mut('pillWeaken')} ${tower('pill')}`, (k) => {
+    k.start({ level: 15 });
+    const { acidMul, acidSec } = spec('pill', 'pillWeaken');
+    k.clear();
+    const t = k.tower('pill', X, Y, { level: 3, picks: ['pillWeaken'] });
+    const near = k.dummy(X + 100, Y);
+    const far = k.dummy(X + 130, Y);
+    k.until(() => near.hp < near.maxHp, 5);
+    t.disable(1e3);
+    k.same('удар любой башни по раненой ×', k.strike(near), acidMul, 1e-6);
+    k.same('по соседней ×', k.strike(far), 1, 1e-6);
+    k.same('держится, с', lasts(k, () => k.strike(near) > 1), acidSec, 0, 0.04);
+  });
+
   test(section, `${keyNode('fizz')}`, (k) => {
     k.start({ level: 15, tree: own('fizz') });
     const { shards, damageShare, rangeMul } = c.keyNodes.fizz;

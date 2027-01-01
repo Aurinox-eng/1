@@ -113,6 +113,9 @@ export interface TowerStats extends TowerRow {
   smallKnockMul: number;
   wetSec: number;
   wetFactor: number;
+  /** Проба: «Вязкая пена» Шипучки — бактерии во взрыве foamSec секунд идут в foamFactor раза медленнее. */
+  foamSec: number;
+  foamFactor: number;
   flush: boolean;
   knockFreezeSec: number;
   stunSec: number;
@@ -275,6 +278,8 @@ export function computeStats(id: TowerKey, level: number, picks: readonly string
     smallKnockMul: 1,
     wetSec: 0,
     wetFactor: 1,
+    foamSec: 0,
+    foamFactor: 1,
     flush: false,
     knockFreezeSec: 0,
     stunSec: 0,
@@ -390,6 +395,12 @@ export function computeStats(id: TowerKey, level: number, picks: readonly string
       s.wetSec += spec.wetSec * share;
       s.wetFactor = Math.min(s.wetFactor, spec.wetFactor ?? 1);
     }
+    if (spec.foamSec && share > 0) {
+      s.foamSec += spec.foamSec * share;
+      s.foamFactor = Math.min(s.foamFactor, spec.foamFactor ?? 1);
+    }
+    if (spec.fullTargetsAdd && s.blastFullTargets > 0) s.blastFullTargets += whole(spec.fullTargetsAdd);
+    if (spec.beamWidthMul) s.beamHalfWidthPx *= scaled(spec.beamWidthMul);
     if (spec.flush) s.flush = true;
     if (spec.knockFreezeSec) s.knockFreezeSec += spec.knockFreezeSec * share;
     if (spec.incomeMul) incomeMul *= scaled(spec.incomeMul);
