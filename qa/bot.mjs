@@ -315,6 +315,8 @@ const REVIEW = STRATEGY_SPEC === 'review';
 const REVIEW_TOWERS = new Set(['pill', 'syrup', 'fizz', 'syringe']);
 /** Задан ли --mut для Шприца (тогда второй порог Шприцев образца берётся из него, а не «Спираль»). */
 const REVIEW_SYRINGE_MUT = REVIEW && typeof args.mut === 'string' && /(^|;)syringe:/.test(args.mut);
+/** Проба третьего выбора: `--mid=pill:1,fizz:1` — какой вариант брать на уровне III (0 — первый, 1 — второй); не названные башни берут первый. */
+const MID_PICK = Object.fromEntries(String(args.mid ?? '').split(',').filter(Boolean).map((x) => [x.split(':')[0], Number(x.split(':')[1])]));
 const REVIEW_GROUPS = {
   syringeA: { type: 'syringe', cell: [0, 9], t0: { syringePierce: 2, syringeMore: 2 }, t1: 'syringeSpiral' },
   syringeB: { type: 'syringe', cell: [1, 9], t0: { syringePierce: 2, syringeMore: 2 }, t1: 'syringeSpiral' },
@@ -1450,9 +1452,9 @@ function makePlayer({ world, rng, buttons, forced = null, mapId = null }) {
     const g = key ? RG[key] : null;
     if (!g) return null;
     // --mut=syringe:<первый>,<второй> задаёт второй порог Шприцев образца (по умолчанию — «Спираль», как в отчёте): замер «Второго луча» вместо «Спирали» (решение владельца 25 октября 2026, сообщение 1, п. 2.2)
-    // проба третьего выбора: у первых четырёх башен порогов три, на среднем (уровень III) — первый вариант
+    // проба третьего выбора: у первых четырёх башен порогов три, на среднем (уровень III) — первый вариант или тот, что назван в --mid
     const tiers = MUTATION_IDS[tw.id]?.length ?? 2;
-    if (tiers === 3 && tw.pending === 1) return null;
+    if (tiers === 3 && tw.pending === 1) return MUTATION_IDS[tw.id][1][MID_PICK[tw.id] ?? 0] ?? null;
     if (tw.pending === tiers - 1) return tw.id === 'syringe' && REVIEW_SYRINGE_MUT ? MUT_IDS.syringe[1] : g.t1;
     const have = {};
     for (const other of view.towers) if (groupOf(other) === key) for (const id of other.picks ?? []) have[id] = (have[id] ?? 0) + 1;
