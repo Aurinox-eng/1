@@ -10840,8 +10840,9 @@ async function mergeFlow(browser, baseUrl) {
   check(`${p} когда мутация выбрана у обеих башен уровня 2, «Слить» доступна`, s.ui.card.merge.enabled && towerIn(s, A)?.pending === null, `merge.enabled ${s.ui.card.merge.enabled}`);
   s = await mergeInto(game, B, A);
   const t3 = towerIn(s, A);
+  const wait3 = S4.mutations.pill[1].length > 0 && S4.mutationLevels[1] === 3 ? 1 : null; // на уровне III башня ждёт выбора среднего порога
   const d3 = statsDiff(t3.stats, expectedStats('pill', 3, [pickA3, pickB3]));
-  check(`${p} слияние двух уровней 2 даёт уровень ${t3?.level}; клетка ${B.join(';')} свободна; у результата мутации обеих башен: свои «${pickA3}» и принесённые «${pickB3}» → [${t3?.picks.join(', ')}]; первый порог закрыт своим выбором, новый выбор не ждёт (pending ${t3?.pending}); числа с учётом обеих мутаций совпадают с таблицей (${d3.join('; ') || 'ошибок нет'})`, t3?.level === 3 && !towerIn(s, B) && JSON.stringify(t3.picks) === JSON.stringify([pickA3, pickB3]) && t3.pending === null && d3.length === 0, `уровень ${t3?.level}, picks ${t3?.picks}, pending ${t3?.pending}`);
+  check(`${p} слияние двух уровней 2 даёт уровень ${t3?.level}; клетка ${B.join(';')} свободна; у результата мутации обеих башен: свои «${pickA3}» и принесённые «${pickB3}» → [${t3?.picks.join(', ')}]; первый порог закрыт своим выбором, ждёт только выбор уровня III (pending ${t3?.pending}, ждали ${wait3}); числа с учётом обеих мутаций совпадают с таблицей (${d3.join('; ') || 'ошибок нет'})`, t3?.level === 3 && !towerIn(s, B) && JSON.stringify(t3.picks) === JSON.stringify([pickA3, pickB3]) && t3.pending === wait3 && d3.length === 0, `уровень ${t3?.level}, picks ${t3?.picks}, pending ${t3?.pending}`);
 
   // ---- мутации складываются: у результата сначала мутации цели (по которой тапнули вторым), затем принесённые источником
   s = await game.state();
@@ -10858,7 +10859,7 @@ async function mergeFlow(browser, baseUrl) {
   s = await mergeInto(game, B, D);
   const td = towerIn(s, D);
   const dm = statsDiff(td.stats, expectedStats('pill', 3, [pickD, pickB]));
-  check(`${p} при слиянии двух Таблеток уровня 2 с разными мутациями (цель «${pickD}», источник «${sourcePicks}») у результата мутации обеих: сначала цели (по которой тапнули вторым), затем источника — picks [${td.picks.join(', ')}], уровень ${td.level}, pending ${td.pending} (выбор третьего уровня не нужен); числа ${dm.join('; ') || 'совпадают с таблицей'}`, td.level === 3 && JSON.stringify(td.picks) === JSON.stringify([pickD, pickB]) && td.pending === null && dm.length === 0 && pickB !== pickD, `picks ${td.picks}, уровень ${td.level}`);
+  check(`${p} при слиянии двух Таблеток уровня 2 с разными мутациями (цель «${pickD}», источник «${sourcePicks}») у результата мутации обеих: сначала цели (по которой тапнули вторым), затем источника — picks [${td.picks.join(', ')}], уровень ${td.level}, pending ${td.pending} (ждёт только выбор уровня III: ${wait3}); числа ${dm.join('; ') || 'совпадают с таблицей'}`, td.level === 3 && JSON.stringify(td.picks) === JSON.stringify([pickD, pickB]) && td.pending === wait3 && dm.length === 0 && pickB !== pickD, `picks ${td.picks}, уровень ${td.level}`);
   await game.page.close();
 
   // ---- рост двух Таблеток до IV (числа по таблице) и две башни высшего уровня: слияние между ними невозможно
@@ -11217,6 +11218,7 @@ async function specialCard(context, baseUrl) {
     const up = await game.page.evaluate(([c, r, pk]) => window.__pvb.upgradeTower(c, r, pk), [cell[0], cell[1], [id]]);
     let s = await game.state();
     if (!(selectedIs(s, cell) && s.ui.card.visible)) s = await selectPlaced(game, cell);
+    if (towerIn(s, cell).pending !== null) s = await tapCard(game, 'pick', 1); // уровень III: пока ждёт выбор, списка свойств на карточке нет
     const tw = towerIn(s, cell);
     const name = readI18n(`mut${id.charAt(0).toUpperCase()}${id.slice(1)}`)[0];
     const line = s.ui.card.lines.mutations;
