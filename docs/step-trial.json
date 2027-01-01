@@ -1,12 +1,132 @@
 {
- "note": "Уровни 1–4, третий выбор свойства: бот берёт вторые варианты (vtoroj4) и смесь «Ослабление» + «Вязкая пена» (smes4)",
- "stateRun": "0",
- "maxParallelJobs": 4,
+ "note": "Уровень 2 при прочности 3,3 и 3,4 от готовых состояний после уровня 1 (прогон 53186808454); уровень 1, когда на уровне III берут вторые варианты (vtoroj1) и смесь (smes1)",
+ "stateRun": "53186808454",
+ "maxParallelJobs": 6,
  "jobs": [
   {
-   "id": "vtoroj4-1",
+   "id": "u2-33-1",
+   "level": 2,
+   "to": 2,
+   "chain": 1,
+   "prev": "1",
+   "run": "53186808454",
+   "art": "step-trial-L1-tri-1",
+   "lanes": "1 2 3",
+   "procs": 3,
+   "extra": "--step --cfg=levels.specs.1.plan.hpScale:3.3",
+   "games": 16,
+   "replays": 3,
+   "ref": "3412a316a44d3c3da3946deba6e391f0322a8969"
+  },
+  {
+   "id": "u2-33-4",
+   "level": 2,
+   "to": 2,
+   "chain": 1,
+   "prev": "1",
+   "run": "53186808454",
+   "art": "step-trial-L1-tri-4",
+   "lanes": "4 5 6",
+   "procs": 3,
+   "extra": "--step --cfg=levels.specs.1.plan.hpScale:3.3",
+   "games": 16,
+   "replays": 3,
+   "ref": "3412a316a44d3c3da3946deba6e391f0322a8969"
+  },
+  {
+   "id": "u2-33-7",
+   "level": 2,
+   "to": 2,
+   "chain": 1,
+   "prev": "1",
+   "run": "53186808454",
+   "art": "step-trial-L1-tri-7",
+   "lanes": "7 8 9",
+   "procs": 3,
+   "extra": "--step --cfg=levels.specs.1.plan.hpScale:3.3",
+   "games": 16,
+   "replays": 3,
+   "ref": "3412a316a44d3c3da3946deba6e391f0322a8969"
+  },
+  {
+   "id": "u2-33-10",
+   "level": 2,
+   "to": 2,
+   "chain": 1,
+   "prev": "1",
+   "run": "53186808454",
+   "art": "step-trial-L1-tri-10",
+   "lanes": "10 11 12",
+   "procs": 3,
+   "extra": "--step --cfg=levels.specs.1.plan.hpScale:3.3",
+   "games": 16,
+   "replays": 3,
+   "ref": "3412a316a44d3c3da3946deba6e391f0322a8969"
+  },
+  {
+   "id": "u2-34-1",
+   "level": 2,
+   "to": 2,
+   "chain": 1,
+   "prev": "1",
+   "run": "53186808454",
+   "art": "step-trial-L1-tri-1",
+   "lanes": "1 2 3",
+   "procs": 3,
+   "extra": "--step --cfg=levels.specs.1.plan.hpScale:3.4",
+   "games": 16,
+   "replays": 3,
+   "ref": "3412a316a44d3c3da3946deba6e391f0322a8969"
+  },
+  {
+   "id": "u2-34-4",
+   "level": 2,
+   "to": 2,
+   "chain": 1,
+   "prev": "1",
+   "run": "53186808454",
+   "art": "step-trial-L1-tri-4",
+   "lanes": "4 5 6",
+   "procs": 3,
+   "extra": "--step --cfg=levels.specs.1.plan.hpScale:3.4",
+   "games": 16,
+   "replays": 3,
+   "ref": "3412a316a44d3c3da3946deba6e391f0322a8969"
+  },
+  {
+   "id": "u2-34-7",
+   "level": 2,
+   "to": 2,
+   "chain": 1,
+   "prev": "1",
+   "run": "53186808454",
+   "art": "step-trial-L1-tri-7",
+   "lanes": "7 8 9",
+   "procs": 3,
+   "extra": "--step --cfg=levels.specs.1.plan.hpScale:3.4",
+   "games": 16,
+   "replays": 3,
+   "ref": "3412a316a44d3c3da3946deba6e391f0322a8969"
+  },
+  {
+   "id": "u2-34-10",
+   "level": 2,
+   "to": 2,
+   "chain": 1,
+   "prev": "1",
+   "run": "53186808454",
+   "art": "step-trial-L1-tri-10",
+   "lanes": "10 11 12",
+   "procs": 3,
+   "extra": "--step --cfg=levels.specs.1.plan.hpScale:3.4",
+   "games": 16,
+   "replays": 3,
+   "ref": "3412a316a44d3c3da3946deba6e391f0322a8969"
+  },
+  {
+   "id": "vtoroj1-1",
    "level": 1,
-   "to": 4,
+   "to": 1,
    "chain": 1,
    "prev": "0",
    "lanes": "1 2 3",
@@ -14,12 +134,12 @@
    "extra": "--step --mid=pill:1,syrup:1,fizz:1,syringe:1",
    "games": 16,
    "replays": 3,
-   "ref": "c5ea6f45f6e91f8635d8fc52de7f059f2f5712c4"
+   "ref": "3412a316a44d3c3da3946deba6e391f0322a8969"
   },
   {
-   "id": "vtoroj4-4",
+   "id": "vtoroj1-4",
    "level": 1,
-   "to": 4,
+   "to": 1,
    "chain": 1,
    "prev": "0",
    "lanes": "4 5 6",
@@ -27,12 +147,12 @@
    "extra": "--step --mid=pill:1,syrup:1,fizz:1,syringe:1",
    "games": 16,
    "replays": 3,
-   "ref": "c5ea6f45f6e91f8635d8fc52de7f059f2f5712c4"
+   "ref": "3412a316a44d3c3da3946deba6e391f0322a8969"
   },
   {
-   "id": "vtoroj4-7",
+   "id": "vtoroj1-7",
    "level": 1,
-   "to": 4,
+   "to": 1,
    "chain": 1,
    "prev": "0",
    "lanes": "7 8 9",
@@ -40,12 +160,12 @@
    "extra": "--step --mid=pill:1,syrup:1,fizz:1,syringe:1",
    "games": 16,
    "replays": 3,
-   "ref": "c5ea6f45f6e91f8635d8fc52de7f059f2f5712c4"
+   "ref": "3412a316a44d3c3da3946deba6e391f0322a8969"
   },
   {
-   "id": "vtoroj4-10",
+   "id": "vtoroj1-10",
    "level": 1,
-   "to": 4,
+   "to": 1,
    "chain": 1,
    "prev": "0",
    "lanes": "10 11 12",
@@ -53,12 +173,12 @@
    "extra": "--step --mid=pill:1,syrup:1,fizz:1,syringe:1",
    "games": 16,
    "replays": 3,
-   "ref": "c5ea6f45f6e91f8635d8fc52de7f059f2f5712c4"
+   "ref": "3412a316a44d3c3da3946deba6e391f0322a8969"
   },
   {
-   "id": "smes4-1",
+   "id": "smes1-1",
    "level": 1,
-   "to": 4,
+   "to": 1,
    "chain": 1,
    "prev": "0",
    "lanes": "1 2 3",
@@ -66,12 +186,12 @@
    "extra": "--step --mid=pill:1,fizz:1",
    "games": 16,
    "replays": 3,
-   "ref": "c5ea6f45f6e91f8635d8fc52de7f059f2f5712c4"
+   "ref": "3412a316a44d3c3da3946deba6e391f0322a8969"
   },
   {
-   "id": "smes4-4",
+   "id": "smes1-4",
    "level": 1,
-   "to": 4,
+   "to": 1,
    "chain": 1,
    "prev": "0",
    "lanes": "4 5 6",
@@ -79,12 +199,12 @@
    "extra": "--step --mid=pill:1,fizz:1",
    "games": 16,
    "replays": 3,
-   "ref": "c5ea6f45f6e91f8635d8fc52de7f059f2f5712c4"
+   "ref": "3412a316a44d3c3da3946deba6e391f0322a8969"
   },
   {
-   "id": "smes4-7",
+   "id": "smes1-7",
    "level": 1,
-   "to": 4,
+   "to": 1,
    "chain": 1,
    "prev": "0",
    "lanes": "7 8 9",
@@ -92,12 +212,12 @@
    "extra": "--step --mid=pill:1,fizz:1",
    "games": 16,
    "replays": 3,
-   "ref": "c5ea6f45f6e91f8635d8fc52de7f059f2f5712c4"
+   "ref": "3412a316a44d3c3da3946deba6e391f0322a8969"
   },
   {
-   "id": "smes4-10",
+   "id": "smes1-10",
    "level": 1,
-   "to": 4,
+   "to": 1,
    "chain": 1,
    "prev": "0",
    "lanes": "10 11 12",
@@ -105,7 +225,7 @@
    "extra": "--step --mid=pill:1,fizz:1",
    "games": 16,
    "replays": 3,
-   "ref": "c5ea6f45f6e91f8635d8fc52de7f059f2f5712c4"
+   "ref": "3412a316a44d3c3da3946deba6e391f0322a8969"
   }
  ]
 }
