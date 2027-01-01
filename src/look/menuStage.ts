@@ -423,7 +423,7 @@ export class MenuStage {
     const { input } = this.scene;
     const p = input.activePointer;
     const held = this.time < this.tapped;
-    const mouse = !held && !p.wasTouch && p.x + p.y > 0 && this.clear(p.x, p.y) > 0 && !input.hitTestPointer(p).length;
+    const mouse = !held && !p.wasTouch && input.manager.isOver && p.x + p.y > 0 && this.clear(p.x, p.y) > 0 && !input.hitTestPointer(p).length;
     if (mouse) [touch.x, touch.y] = [p.x, p.y];
     const aim = held ? TOUCH.tap : mouse ? TOUCH.mouse : 0;
     const r = touch.r + (aim - touch.r) * (1 - Math.exp(-dt / (aim > touch.r ? 0.06 : 0.2)));
