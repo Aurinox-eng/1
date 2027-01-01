@@ -2147,9 +2147,10 @@ async function runProduction(browser, prodUrl, qaUrl) {
   const savedWorld = { graph: GRAPH, geo: GEO, free: FREE, path: PATH, start: [...LEVEL.startCenter] };
   LEVEL.startCenter = readMapStart('throat');
   setupWorld(probeGraph, probeState);
-  // Что сейчас на экране игровой сборки (окна проверок в ней нет), узнаём по картинке: сетка точек по полосе кнопок меню (координаты игры). Заставка меню живая, а кнопки неподвижны;
-  // в бою на этом месте поле и верх панели башен
-  const band = { x: 190, y: 585, w: 900, h: 50 };
+  // Что сейчас на экране игровой сборки (окна проверок в ней нет), узнаём по картинке: сетка точек по таблетке «Играть» (координаты игры). Толпа бактерий на заставке живая, а таблетка неподвижна;
+  // в бою на этом месте поле
+  const band = { x: 560, y: 380, w: 160, h: 190 };
+  const same = (a, b) => a.filter((c, i) => Math.abs(c[0] - b[i][0]) + Math.abs(c[1] - b[i][1]) + Math.abs(c[2] - b[i][2]) <= 24).length;
   const gridOf = async (pg) => {
     const r = await pg.evaluate(() => {
       const q = document.querySelector('canvas').getBoundingClientRect();
@@ -2160,13 +2161,15 @@ async function runProduction(browser, prodUrl, qaUrl) {
     for (let i = 0; i < 16; i++) for (let j = 0; j < 9; j++) pts.push([r.left + (band.x + ((i + 0.5) * band.w) / 16) * k, r.top + (band.y + ((j + 0.5) * band.h) / 9) * k]);
     return samplePixels(pg, await pg.screenshot(), pts);
   };
-  // пока картинки загружаются, полоса пустая и тёмная: на сервере загрузка бывает дольше паузы, поэтому ждём, когда в ней появится рисунок
+  // пока игра загружается, место пустое и тёмное: на сервере загрузка бывает дольше паузы, поэтому ждём, когда там появится рисунок и перестанет меняться (таблетка упала, камера боя остановилась)
   const paintedGrid = async (pg) => {
     const painted = (grid) => grid.filter((c) => c[0] + c[1] + c[2] > 60).length >= grid.length * 0.2;
     let grid = await gridOf(pg);
-    for (const started = Date.now(); !painted(grid) && Date.now() - started < 60000; ) {
+    for (const started = Date.now(); Date.now() - started < 60000; ) {
+      const last = grid;
       await sleep(500);
       grid = await gridOf(pg);
+      if (painted(grid) && same(grid, last) >= grid.length * 0.9) break;
     }
     return grid;
   };
@@ -2224,7 +2227,6 @@ async function runProduction(browser, prodUrl, qaUrl) {
 
   // Адрес с номером уровня не обходит блокировку: при пустом хранилище `?level=10` открывает главное меню, а не бой уровня 10. В игровой сборке нет интерфейса проверок,
   // поэтому, что открылось, узнаём по картинке: сетка точек 16 × 9 на снимке, число совпадений цвета с эталонами (меню — адрес без уровня, бой — `?level=1`).
-  const same = (a, b) => a.filter((c, i) => Math.abs(c[0] - b[i][0]) + Math.abs(c[1] - b[i][1]) + Math.abs(c[2] - b[i][2]) <= 24).length;
   const shotAt = async (url, seed) => {
     const ctx = await newDeviceContext(browser, VIEWPORTS.desktop, 'ru');
     if (seed) await ctx.addInitScript((save) => window.localStorage.setItem('pvb.meta5', save), seed);
