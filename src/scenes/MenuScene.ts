@@ -90,8 +90,9 @@ export class MenuScene extends Phaser.Scene {
     );
   }
 
-  update(_time: number, delta: number): void {
-    this.stage.move(delta);
+  /** Время кадра берётся настоящее: сглаженное движок первые 120 кадров и без фокуса считает не больше 1/60 секунды, и на медленном телефоне вход и уход шли бы в несколько раз дольше. */
+  update(): void {
+    this.stage.move(this.game.loop.rawDelta);
   }
 
   /**

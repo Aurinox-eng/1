@@ -427,6 +427,29 @@ async function waitForGame(page, predicate, label, { gameSec = 120, realMs = 900
   throw new Error(`Игра не дошла до условия: ${label} (за ${Math.round(realMs / 1000)} с реального времени игра прожила ${f1(lived)} из ${gameSec} игровых секунд)`);
 }
 
+/**
+ * Вкладка в фоне: браузер не даёт ей кадров. Заморозка страницы (`Page.setWebLifecycleState`) на сервере останавливает её не всегда, поэтому кадры придерживает сама страница.
+ * Обещание выполняется, когда игра попросила следующий кадр и не получила его. Вернуть кадры — `giveFrames`.
+ */
+const holdFrames = (page) =>
+  page.evaluate(
+    () =>
+      new Promise((done) => {
+        const raf = window.requestAnimationFrame;
+        const held = [];
+        window.requestAnimationFrame = (cb) => {
+          held.push(cb);
+          done();
+          return 0;
+        };
+        window.__giveFrames = () => {
+          window.requestAnimationFrame = raf;
+          for (const cb of held.splice(0)) window.requestAnimationFrame(cb);
+        };
+      }),
+  );
+const giveFrames = (page) => page.evaluate(() => window.__giveFrames());
+
 /** Номер шага игры (state.clock.frames), до которого партия считается только что начатой: перезапуск и начало уровня обнуляют счётчик кадров (GameScene.create). */
 const FRESH_FRAMES = 3;
 
@@ -3488,7 +3511,8 @@ async function runSdkAds(browser, baseUrl) {
     const dna0 = (await metaOf(game.page)).dna;
     await waitForGame(game.page, (x) => (x.unfinished?.waves ?? 0) >= 1, 'запись «пройдено 1 волна» (фоновая вкладка)', { gameSec: 600 });
     const key = await game.page.evaluate(() => Object.keys(window.localStorage).find((k) => k.startsWith('pvb.unf5.') && !k.endsWith('.settled')) ?? null);
-    // вкладка «ушла в фон»: страница заморожена (кадры и таймеры стоят — отметка «жива» не обновляется)
+    // вкладка «ушла в фон»: кадров нет, отметка «жива» не обновляется и «засчитано» не забирается (одной заморозки мало: smoke 45262748404 и 53245913102)
+    await holdFrames(game.page);
     await game.cdp.send('Page.setWebLifecycleState', { state: 'frozen' });
     const other = await context.newPage();
     watchConsole(other, `${p} вкладка Б`);
@@ -3516,13 +3540,13 @@ async function runSdkAds(browser, baseUrl) {
     const markKey = `${key}.settled`;
     const stored1 = await other.evaluate(([k, m]) => ({ record: window.localStorage.getItem(k), mark: JSON.parse(window.localStorage.getItem(m) ?? 'null') }), [key, markKey]);
     const unfMark = i18nText('attemptUnfinished', 0, { w: n, total: rec?.line?.waveTotal ?? 0 });
-    // отметка «засчитано» может быть уже забрана вкладкой А: на сервере заморозка страницы не всегда останавливает её таймеры (smoke 45262748404) — тогда её проверяет следующая проверка («вкладка А вернулась»)
-    check(`${p} вкладка Б засчитала попытку фоновой вкладки А: пройдено ${n}, ДНК ${dna0} → ${dna1} (за ${n} волн — ${wantN}), попыток ${attempts(save0)} → ${attempts(save1)}, запись А стёрта, отметка «засчитано ${stored1.mark ? `${stored1.mark.waves} волн` : 'уже забрана вкладкой А'}»`,
-      key !== null && rec !== null && n >= 1 && dna1 - dna0 === wantN && attempts(save1) === attempts(save0) + 1 && (save1?.log?.at(-1) ?? '').includes(` | ${unfMark} | `) && stored1.record === null && ((stored1.mark?.waves === n && stored1.mark?.dna === wantN) || stored1.mark === null),
+    check(`${p} вкладка Б засчитала попытку фоновой вкладки А: пройдено ${n}, ДНК ${dna0} → ${dna1} (за ${n} волн — ${wantN}), попыток ${attempts(save0)} → ${attempts(save1)}, запись А стёрта, отметка «засчитано ${stored1.mark?.waves ?? 0} волн»`,
+      key !== null && rec !== null && n >= 1 && dna1 - dna0 === wantN && attempts(save1) === attempts(save0) + 1 && (save1?.log?.at(-1) ?? '').includes(` | ${unfMark} | `) && stored1.record === null && stored1.mark?.waves === n && stored1.mark?.dna === wantN,
       JSON.stringify({ key, n, dna0, dna1, wantN, stored1, line: (save1?.log?.at(-1) ?? '').slice(0, 160) }));
     await other.close();
     // вкладка А вернулась: забирает отметку (раз в 5 с), запись дальше несёт засчитанную часть
     await game.cdp.send('Page.setWebLifecycleState', { state: 'active' });
+    await giveFrames(game.page);
     const back = await waitForGame(game.page, (x) => (x.unfinished?.settled ?? 0) >= 1, 'вкладка А забрала отметку «засчитано»', { gameSec: 600 });
     const markLeft = await game.page.evaluate((m) => window.localStorage.getItem(m), markKey);
     check(`${p} вкладка А вернулась: узнала, что засчитано ${back.unfinished?.settled} волн (ждали ${n}), отметка стёрта`, back.unfinished?.settled === n && markLeft === null, JSON.stringify({ unfinished: back.unfinished, markLeft }));
