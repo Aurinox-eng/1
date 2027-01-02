@@ -114,9 +114,9 @@
     "towers_only": ""
   },
   {
-    "group": "Звёзды, меню, выход, две вкладки (stars, menu-flow, menu-reset, levels-lock, menu-exit, two-tabs)",
+    "group": "Звёзды, меню, запасной вид заставки, выход, две вкладки (stars, menu-flow, menu-spare, menu-reset, levels-lock, menu-exit, two-tabs)",
     "key": "meta-menu",
-    "scenarios": "stars menu-flow menu-reset levels-lock menu-exit two-tabs",
+    "scenarios": "stars menu-flow menu-spare menu-reset levels-lock menu-exit two-tabs",
     "towers_only": ""
   },
   {
