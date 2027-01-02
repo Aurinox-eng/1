@@ -96,7 +96,6 @@
  *                          вкладка Б засчитывает её попытку, вернувшаяся вкладка А забирает отметку «засчитано», при «В меню» ДНК в сумме — как без прерывания, попытка не прибавляется, строка итога одна
  *   step-dps              шаг игры и скорость (15 октября 2026): слитая Таблетка стреляет одинаково часто на ×1 и ×5 (расхождение не больше 1 %), скорострельность близка к 1000 / пауза
  *   menu-flow              главное меню и выбор уровня (этап 5, шаг 3; компьютер ru, телефон en): игра открывается на меню (`?qa&menu`), «Играть» → 10 карточек (уровень 1 открыт, остальные закрыты), стрелка «›» → уровни 11–12 и обратно, тап по закрытой ничего не делает, по открытой — партия, пауза → «В меню», «Улучшения» из меню и возврат
- *   menu-spare             запасной вид заставки: WebP не открывается (Safari до 14-й версии, плохая связь), картинки рисует код; все сразу (компьютер ru, телефон en) и одна бактерия
  *   levels-lock            открытие уровней по звёздам (`&stars=`), экран конца уровня: «Следующий уровень» после победы (не на последнем уровне), «В меню», тап по «Следующий уровень» открывает уровень 2
  *   dna-cap                предел счёта ДНК (решение владельца 28 октября 2026, сообщение 2, п. 3, вариант Г): счёт не больше стоимости ещё не купленных узлов открытых колец и узлов башен;
  *                          начисление до предела и стоп, на пределе счёт серый; после сброса сети и после открытия кольца (победа на уровне 2) предел растёт
@@ -190,7 +189,7 @@ if (['stage-1', 'stage-1b', 'stage-1b-qa', 'td-1-mockup', 'tmp'].includes(tag)) 
   process.exit(2);
 }
 
-const SCENARIOS = ['desktop-ru', 'phone-ru', 'novice', 'desktop-en', 'phone-en', 'rules', 'graph', 'combat', 'dash', 'split', 'spore', 'armored', 'intro', 'lose-ru', 'lose-en', 'win-ru', 'win-en', 'towers', 'card', 'merge', 'mutations', 'sell', 'special', 'danger', 'rotate', 'production', 'fullgame', 'locked', 'strip', 'almanac', 'almanac-pause', 'damage-numbers', 'crowd', 'sell-gap', 'restart-button', 'deflation', 'camera-fit', 'colors', 'meta-save', 'meta-dna', 'meta-shop', 'meta-effects', 'tree-effects', 'tree-shop', 'tree-result', 'level-waves', 'progress-save', 'stars', 'menu-flow', 'menu-spare', 'menu-reset', 'levels-lock', 'step-dps', 'sound', 'sound-events', 'sdk', 'sdk-ads', 'sdk-cloud', 'lose-line', 'attempt-line', 'toast-queue', 'toast-boss', 'keys', 'settings', 'fonts', 'shake', 'bosses', 'level2', 'wards', 'spots', 'spiral-cap', 'marks', 'menu-exit', 'resume-tap', 'two-tabs', 'treemock', 'faces', 'real-game', 'dna-cap', 'xp', 'names', 'ranks', ...Object.keys(MECHANICS).map((section) => `mech-${section}`)]
+const SCENARIOS = ['desktop-ru', 'phone-ru', 'novice', 'desktop-en', 'phone-en', 'rules', 'graph', 'combat', 'dash', 'split', 'spore', 'armored', 'intro', 'lose-ru', 'lose-en', 'win-ru', 'win-en', 'towers', 'card', 'merge', 'mutations', 'sell', 'special', 'danger', 'rotate', 'production', 'fullgame', 'locked', 'strip', 'almanac', 'almanac-pause', 'damage-numbers', 'crowd', 'sell-gap', 'restart-button', 'deflation', 'camera-fit', 'colors', 'meta-save', 'meta-dna', 'meta-shop', 'meta-effects', 'tree-effects', 'tree-shop', 'tree-result', 'level-waves', 'progress-save', 'stars', 'menu-flow', 'menu-reset', 'levels-lock', 'step-dps', 'sound', 'sound-events', 'sdk', 'sdk-ads', 'sdk-cloud', 'lose-line', 'attempt-line', 'toast-queue', 'toast-boss', 'keys', 'settings', 'fonts', 'shake', 'bosses', 'level2', 'wards', 'spots', 'spiral-cap', 'marks', 'menu-exit', 'resume-tap', 'two-tabs', 'treemock', 'faces', 'real-game', 'dna-cap', 'xp', 'names', 'ranks', ...Object.keys(MECHANICS).map((section) => `mech-${section}`)]
 const only = args.only === undefined ? null : String(args.only);
 if (only !== null && !SCENARIOS.includes(only)) {
   console.error(`Неизвестный сценарий --only=${only}. Есть: ${SCENARIOS.join(', ')}`);
@@ -2148,9 +2147,10 @@ async function runProduction(browser, prodUrl, qaUrl) {
   const savedWorld = { graph: GRAPH, geo: GEO, free: FREE, path: PATH, start: [...LEVEL.startCenter] };
   LEVEL.startCenter = readMapStart('throat');
   setupWorld(probeGraph, probeState);
-  // Что сейчас на экране игровой сборки (окна проверок в ней нет), узнаём по картинке: сетка точек по полосе кнопок меню (координаты игры). Заставка меню живая, а кнопки неподвижны;
-  // в бою на этом месте поле и верх панели башен
-  const band = { x: 190, y: 585, w: 900, h: 50 };
+  // Что сейчас на экране игровой сборки (окна проверок в ней нет), узнаём по картинке: сетка точек по таблетке «Играть» (координаты игры). Толпа бактерий на заставке живая, а таблетка неподвижна;
+  // в бою на этом месте поле
+  const band = { x: 560, y: 380, w: 160, h: 190 };
+  const same = (a, b) => a.filter((c, i) => Math.abs(c[0] - b[i][0]) + Math.abs(c[1] - b[i][1]) + Math.abs(c[2] - b[i][2]) <= 24).length;
   const gridOf = async (pg) => {
     const r = await pg.evaluate(() => {
       const q = document.querySelector('canvas').getBoundingClientRect();
@@ -2161,13 +2161,15 @@ async function runProduction(browser, prodUrl, qaUrl) {
     for (let i = 0; i < 16; i++) for (let j = 0; j < 9; j++) pts.push([r.left + (band.x + ((i + 0.5) * band.w) / 16) * k, r.top + (band.y + ((j + 0.5) * band.h) / 9) * k]);
     return samplePixels(pg, await pg.screenshot(), pts);
   };
-  // пока картинки загружаются, полоса пустая и тёмная: на сервере загрузка бывает дольше паузы, поэтому ждём, когда в ней появится рисунок
+  // пока игра загружается, место пустое и тёмное: на сервере загрузка бывает дольше паузы, поэтому ждём, когда там появится рисунок и перестанет меняться (таблетка упала, камера боя остановилась)
   const paintedGrid = async (pg) => {
     const painted = (grid) => grid.filter((c) => c[0] + c[1] + c[2] > 60).length >= grid.length * 0.2;
     let grid = await gridOf(pg);
-    for (const started = Date.now(); !painted(grid) && Date.now() - started < 60000; ) {
+    for (const started = Date.now(); Date.now() - started < 60000; ) {
+      const last = grid;
       await sleep(500);
       grid = await gridOf(pg);
+      if (painted(grid) && same(grid, last) >= grid.length * 0.9) break;
     }
     return grid;
   };
@@ -2225,7 +2227,6 @@ async function runProduction(browser, prodUrl, qaUrl) {
 
   // Адрес с номером уровня не обходит блокировку: при пустом хранилище `?level=10` открывает главное меню, а не бой уровня 10. В игровой сборке нет интерфейса проверок,
   // поэтому, что открылось, узнаём по картинке: сетка точек 16 × 9 на снимке, число совпадений цвета с эталонами (меню — адрес без уровня, бой — `?level=1`).
-  const same = (a, b) => a.filter((c, i) => Math.abs(c[0] - b[i][0]) + Math.abs(c[1] - b[i][1]) + Math.abs(c[2] - b[i][2]) <= 24).length;
   const shotAt = async (url, seed) => {
     const ctx = await newDeviceContext(browser, VIEWPORTS.desktop, 'ru');
     if (seed) await ctx.addInitScript((save) => window.localStorage.setItem('pvb.meta5', save), seed);
@@ -12249,7 +12250,17 @@ async function openMenu(context, baseUrl, prefix, { query = '', isTouch = false 
     }
     throw new Error(`Окно не закрылось (кнопка «${button}» осталась): ${label}`);
   };
-  await waitUi('menu', 'главное меню');
+  /** Заставка на месте: таблетки упали, круги открылись, надписи проявились (около секунды, на медленном сервере дольше). */
+  const waitReady = async (label, timeoutMs = 30000) => {
+    const started = Date.now();
+    while (Date.now() - started < timeoutMs) {
+      const u = await ui();
+      if (u?.stage?.ready) return u;
+      await sleep(60);
+    }
+    throw new Error(`Заставка не закончила вход: ${label}`);
+  };
+  await waitReady('главное меню');
   const rect = await page.evaluate(() => {
     const r = document.querySelector('canvas').getBoundingClientRect();
     return { left: r.left, top: r.top, width: r.width, height: r.height };
@@ -12259,7 +12270,7 @@ async function openMenu(context, baseUrl, prefix, { query = '', isTouch = false 
     await input.tap(g(r.x, r.y));
     await settle();
   };
-  return { page, input, ui, waitUi, waitButton, waitClosed, g, tapRect };
+  return { page, input, ui, waitUi, waitReady, waitButton, waitClosed, g, tapRect };
 }
 
 const insideScreen = (r) => r.x - r.w / 2 >= 0 && r.x + r.w / 2 <= W && r.y - r.h / 2 >= 0 && r.y + r.h / 2 <= H;
@@ -12275,7 +12286,7 @@ async function runMenuFlow(browser, baseUrl) {
     let u = await app.ui();
     check(`${p} игра открывается на главном меню: название «${TITLES[lang]}», кнопки «Играть» и «Улучшения» внутри экрана и не налезают друг на друга`, u.texts[0] === TITLES[lang] && insideScreen(u.buttons.play) && insideScreen(u.buttons.upgrades) && !overlaps(u.buttons.play, u.buttons.upgrades), JSON.stringify(u));
     const cr = u.labels && u.labels.copyright;
-    check(`${p} все картинки заставки открылись, запасных рисунков нет`, Array.isArray(u.spare) && u.spare.length === 0, JSON.stringify(u.spare));
+    check(`${p} заставка: вход закончен, бактерий в толпе ${u.stage.crowd}, внутри чистых кругов кнопок ни одной`, u.stage.ready && u.stage.crowd > 300 && u.stage.inside === 0, JSON.stringify(u.stage));
     check(`${p} строка «© 2026 Aurinox» внизу меню (одинаковая на русском и английском), внутри экрана и не перекрывает кнопки`, !!cr && readI18n('copyright')[li] === '© 2026 Aurinox' && insideScreen(cr) && !overlaps(cr, u.buttons.play) && !overlaps(cr, u.buttons.upgrades) && !overlaps(cr, u.buttons.almanac), JSON.stringify({ cr, buttons: u.buttons }));
     // «Настройки» (этап 8, на месте прежней кнопки «Звук»): окно поверх меню, «−» убавляет громкость на шаг, «Закрыть» возвращает меню
     check(`${p} кнопка «Настройки» в углу меню внутри экрана и не налезает на другие кнопки`, !!u.buttons.settings && insideScreen(u.buttons.settings) && !overlaps(u.buttons.settings, u.buttons.play) && !overlaps(u.buttons.settings, u.buttons.upgrades) && !overlaps(u.buttons.settings, u.buttons.almanac), JSON.stringify(u.buttons));
@@ -12528,9 +12539,8 @@ async function runLevelsLock(browser, baseUrl) {
   check(`${p} после проигрыша «Следующего уровня» нет, есть «Заново», «Улучшения» и «В меню»`, s.nextButton === null && s.endButton && s.upgradesButton && s.menuButton && !overlaps(s.menuButton, s.endButton) && !overlaps(s.menuButton, s.upgradesButton), JSON.stringify([s.endButton, s.upgradesButton, s.menuButton]));
   await shot(lose.page, 'levels-lose-buttons');
   await lose.input.tap(lose.g(s.menuButton.x, s.menuButton.y));
-  await sleep(600);
-  u = await lose.page.evaluate(() => window.__pvbUi?.get() ?? null);
-  check(`${p} «В меню» после проигрыша ведёт в главное меню`, u !== null && u.scene === 'menu', JSON.stringify(u && u.scene));
+  u = await waitUiWhere(lose.page, (x) => x?.scene === 'menu', 15000, 'меню после проигрыша').catch(() => uiOf(lose.page));
+  check(`${p} «В меню» после проигрыша ведёт в главное меню`, u?.scene === 'menu', JSON.stringify(u && u.scene));
   await context.close();
 }
 
@@ -14067,39 +14077,6 @@ async function runAlmanacPause(browser, baseUrl) {
 }
 
 /**
- * Запасной вид заставки (src/look/menuSpare.ts): Safari до 14-й версии не открывает WebP, а при плохой связи файл не приходит. Сервер отдаёт на месте картинок непонятное содержимое:
- * ответ есть, картинка не открывается. Каждую такую картинку должен нарисовать код (иначе движок покажет зелёную рамку), части одной вещи заменяются вместе, меню работает.
- */
-async function runMenuSpare(browser, baseUrl) {
-  const files = fs.readdirSync(path.join(ROOT, 'src', 'look', 'menu')).map((file) => path.parse(file).name);
-  for (const [deviceKey, lang, broken] of [['desktop', 'ru', 'все'], ['phone', 'en', 'все'], ['desktop', 'en', 'titan']]) {
-    const device = VIEWPORTS[deviceKey];
-    const one = broken !== 'все';
-    const p = `[запасной вид заставки, ${device.label}, ${lang}, ${one ? `не открылась ${broken}` : 'не открылось ничего'}]`;
-    const context = await newDeviceContext(browser, device, lang);
-    // имя файла в сборке — имя картинки, черта и хеш
-    const lost = (url) => url.pathname.endsWith('.webp') && (!one || new RegExp(`/${broken}-(?!glow|halo)`).test(url.pathname));
-    await context.route(lost, (route) => route.fulfill({ status: 200, contentType: 'image/webp', body: 'это не картинка' }));
-    const before = consoleProblems.length;
-    const app = await openMenu(context, baseUrl, p, { isTouch: device.hasTouch });
-    let u = await app.ui();
-    const want = files.filter((name) => (one ? name.startsWith(broken) : !name.startsWith('logo-') || name.startsWith(`logo-${lang}-`)));
-    const drawn = u.spare ?? [];
-    check(`${p} кодом нарисованы ровно те картинки, которых не хватает: ${want.length} из ${files.length} файлов`, [...drawn].sort().join() === [...want].sort().join(), JSON.stringify({ drawn, want }));
-    await sleep(2500);
-    await shot(app.page, `menu-spare-${deviceKey}-${lang}-${one ? broken : 'all'}`);
-    await app.tapRect(u.buttons.play);
-    u = await app.waitUi('levels', 'выбор уровня из запасной заставки');
-    check(`${p} «Играть» открывает выбор уровня`, !!u.buttons.play, JSON.stringify(Object.keys(u.buttons)));
-    // о каждой картинке, которую не удалось открыть, движок пишет в консоль: здесь так и задумано, остальные сообщения остаются ошибками
-    const said = consoleProblems.splice(before);
-    consoleProblems.push(...said.filter((line) => !/Failed to process file/.test(line)));
-    check(`${p} движок сообщил о картинках, которые не открылись`, said.length > 0, `${said.length} сообщений`);
-    await context.close();
-  }
-}
-
-/**
  * «Сбросить прогресс» в главном меню (решение владельца): кнопка слева вверху, тап открывает окно подтверждения («Да, сбросить» и «Отмена»); «Отмена» ничего не меняет;
  * «Да, сбросить» обнуляет сохранение (очки ДНК, уровни, звёзды, подсказки), звук и скорость остаются; нижние кнопки меню под окном не нажимаются.
  */
@@ -14143,35 +14120,29 @@ async function runMenuReset(browser, baseUrl) {
       window.localStorage.setItem('pvb.sound', '1');
     });
     await page.reload({ waitUntil: 'load', timeout: 90000 });
-    await app.waitUi('menu', 'меню после загрузки сохранения');
+    await app.waitReady('меню после загрузки сохранения');
     const balanceText = (n) => readI18n('dnaBalance')[li].replace('{n}', String(n));
     let u = await app.ui();
     check(`${p} в меню очки ДНК из сохранения (${balanceText(77)}), кнопка «${readI18n('resetBtn')[li]}» внутри экрана слева, не налезает на «Настройки»`,
       u.texts.includes(balanceText(77)) && u.buttons.reset && insideScreen(u.buttons.reset) && u.buttons.reset.x < W / 2 && !overlaps(u.buttons.reset, u.buttons.settings), JSON.stringify({ texts: u.texts, reset: u.buttons.reset }));
-    // «Сбросить прогресс» не выделена: цвет надписи — как у «Настроек». Обе — одни надписи без заливки у края экрана, поэтому берём точки сеткой по надписи и из них самые светлые: это буквы
-    let menuPng = await shot(page, `reset-menu-${deviceKey}-${lang}`);
+    // «Сбросить прогресс» не выделена: цвет надписи — как у «Настроек». Обе стоят на тёмных пилюлях: точки берём сеткой по надписи и из них самые светлые, это буквы
+    const menuPng = await shot(page, `reset-menu-${deviceKey}-${lang}`);
     const inkOf = async (r) => {
       const points = [];
-      for (let x = r.x - r.w / 2 + 28; x < r.x + r.w / 2 - 28; x += 1.5) for (let y = r.y - 7; y <= r.y + 7; y += 1.5) points.push(app.g(x, y));
+      for (let x = r.x - r.w / 2 + 44; x < r.x + r.w / 2 - 44; x += 1.5) for (let y = r.y - 7; y <= r.y + 7; y += 1.5) points.push(app.g(x, y));
       const px = (await samplePixels(page, menuPng, points.map((q) => [q.x, q.y]))).map((c) => c.slice(0, 3)).sort((a, b) => b[0] + b[1] + b[2] - a[0] - a[1] - a[2]);
       return px[Math.round(px.length * 0.04)];
     };
-    let [resetInk, settingsInk] = [await inkOf(u.buttons.reset), await inkOf(u.buttons.settings)];
-    // пока капсулы влетают (на медленном сервере до 7 с), под надписью проходит их голубой след: снимок повторяется, когда он ушёл
-    for (let i = 0; i < 5 && resetInk.some((v, n) => Math.abs(v - settingsInk[n]) > 24); i++) {
-      await sleep(2500);
-      menuPng = await shot(page, `reset-menu-${deviceKey}-${lang}`);
-      [resetInk, settingsInk] = [await inkOf(u.buttons.reset), await inkOf(u.buttons.settings)];
-    }
+    const [resetInk, settingsInk] = [await inkOf(u.buttons.reset), await inkOf(u.buttons.settings)];
     check(`${p} кнопка «${readI18n('resetBtn')[li]}» того же цвета, что «${readI18n('settingsTitle')[li]}»`, resetInk.every((v, i) => Math.abs(v - settingsInk[i]) <= 24), `сброс ${resetInk}, настройки ${settingsInk}`);
     u = await openReset(u, 'окно подтверждения');
-    // подложка под заголовком, текстом и кнопками непрозрачная: над солнцем «Играть» и золотыми дорогами она того же цвета, что у её края, где под ней тёмное поле
+    // подложка под заголовком, текстом и кнопками непрозрачная: над белой таблеткой «Играть» и чистым кругом она того же цвета, что у её края, где под ней толпа бактерий
     const dialogPng = await shot(page, `reset-dialog-${deviceKey}-${lang}`);
     const plate = u.labels.resetPlate;
     const probes = [[W / 2, 414], [W / 2 - 140, 414], [W / 2 + 140, 414], [plate.x - plate.w / 2 + 40, 414]].map(([gx, gy]) => app.g(gx, gy));
     const plateFill = await samplePixels(page, dialogPng, probes.map((q) => [q.x, q.y]));
     const wantFill = plateFill.pop();
-    check(`${p} под окном подтверждения непрозрачная подложка: в трёх точках над солнцем и дорогами цвет тот же, что у края подложки (${wantFill.slice(0, 3).join(', ')} ± 6)`,
+    check(`${p} под окном подтверждения непрозрачная подложка: в трёх точках над таблеткой и кругом цвет тот же, что у края подложки (${wantFill.slice(0, 3).join(', ')} ± 6)`,
       Boolean(plate) && plate.x - plate.w / 2 <= u.buttons.resetYes.x - u.buttons.resetYes.w / 2 && plate.x + plate.w / 2 >= u.buttons.resetNo.x + u.buttons.resetNo.w / 2 && plate.y + plate.h / 2 >= u.buttons.resetYes.y + u.buttons.resetYes.h / 2 && plateFill.every((px) => wantFill.slice(0, 3).every((v, i) => Math.abs(px[i] - v) <= 6)), `подложка ${JSON.stringify(plate)}, точки ${plateFill.map((px) => px.slice(0, 3).join('/')).join('; ')}`);
     check(`${p} тап открывает окно подтверждения: «${readI18n('resetTitle')[li]}», «${readI18n('resetYes')[li]}» и «${readI18n('resetNo')[li]}» внутри экрана рядом`,
       u.buttons.resetYes && u.buttons.resetNo && insideScreen(u.buttons.resetYes) && insideScreen(u.buttons.resetNo) && !overlaps(u.buttons.resetYes, u.buttons.resetNo) && u.texts.includes(readI18n('resetTitle')[li]), JSON.stringify({ texts: u.texts, yes: u.buttons.resetYes, no: u.buttons.resetNo }));
@@ -14542,7 +14513,6 @@ try {
   if (wants('crowd')) await safe('[толпа на поле]', () => runCrowd(browser, qaServer.url));
   if (wants('crowd')) await safe('[последний погиб, волна вышла]', () => runLastKill(browser, qaServer.url));
   if (wants('sell-gap')) await safe('[зазор Слить и Продать]', () => runSellGap(browser, qaServer.url));
-  if (wants('menu-spare')) await safe('[запасной вид заставки]', () => runMenuSpare(browser, qaServer.url));
   if (wants('menu-reset')) await safe('[сброс прогресса]', () => runMenuReset(browser, qaServer.url));
   if (wants('levels-lock')) await safe('[открытие уровней и конец уровня]', () => runLevelsLock(browser, qaServer.url));
   if (wants('sound')) await safe('[звук]', () => runSound(browser, qaServer.url));
