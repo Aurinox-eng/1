@@ -3683,6 +3683,10 @@ async function runNovice(browser, baseUrl) {
     const rapid = `${readI18n('mutPillRapid')[li]} ×${works}`;
     check(`${p} шесть «Скорострелов»: на карточке столько, сколько работает, «${rapid}»`, many.card.lines.mutations.split(/: |, /).includes(rapid), many.card.lines.mutations);
     await shot(game.page, `novice-card-${deviceKey}-${lang}`);
+    // у Шприца места под строки меньше всего: справа кнопки поворота луча
+    const every = await card('syringe', 4, { picks: S4.mutations.syringe.flat().map((m) => m.id) });
+    check(`${p} Шприц со всеми свойствами: числа и список не выходят за края карточки, она растёт вверх`, every.card.listFits === true && every.card.top < many.card.top, JSON.stringify({ fits: every.card.listFits, top: every.card.top, usual: many.card.top, list: every.card.lines.mutations }));
+    await shot(game.page, `novice-card-list-${deviceKey}-${lang}`);
 
     // ---- (В) пауза: условие уровня под названием, между ним и кнопкой есть просвет; без условия строки нет
     const pauses = await game.page.evaluate(() => {
