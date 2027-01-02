@@ -3708,6 +3708,10 @@ async function runNovice(browser, baseUrl) {
     const rapid = `${readI18n('mutPillRapid')[li]} ×${works}`;
     check(`${p} шесть «Скорострелов»: на карточке столько, сколько работает, «${rapid}»`, many.card.lines.mutations.split(/: |, /).includes(rapid), many.card.lines.mutations);
     await shot(game.page, `novice-card-${deviceKey}-${lang}`);
+    // у Шприца места под строки меньше всего: справа кнопки поворота луча
+    const every = await card('syringe', 4, { picks: S4.mutations.syringe.flat().map((m) => m.id) });
+    check(`${p} Шприц со всеми свойствами: числа и список не выходят за края карточки, она растёт вверх`, every.card.listFits === true && every.card.top < many.card.top, JSON.stringify({ fits: every.card.listFits, top: every.card.top, usual: many.card.top, list: every.card.lines.mutations }));
+    await shot(game.page, `novice-card-list-${deviceKey}-${lang}`);
 
     // ---- (В) пауза: условие уровня под названием, между ним и кнопкой есть просвет; без условия строки нет
     const pauses = await game.page.evaluate(() => {
@@ -5990,7 +5994,7 @@ async function specialFizzLimit(context, baseUrl) {
   const [helper] = freeCellsNear(cell);
   if (!helper) throw new Error(`рядом с клеткой входа ${cell.join(';')} нет свободной клетки в радиусе слияния`);
   const run = async (field, label) => {
-    const picks = [pickIndex('fizz', 0, 'blastMul'), pickIndex('fizz', 1, field)];
+    const picks = [pickIndex('fizz', 0, 'blastMul'), pickIndex('fizz', LAST(), field)];
     const extra = ['waves.total:1', 'waves.list.0.coccus:80', 'waves.intervalStartSec:0.2', 'waves.intervalEndSec:0.2', 'bacteria.baseSpeed:20', 'types.coccus.hp:900', 'towers.fizz.cooldownMs:800', SPECIAL_SHORTCUT];
     const game = await openGame(context, baseUrl, `${p} ${label}`, { query: ALL_TOWERS + middleEntranceOnly(), speed: 3, cfg: s4Cfg(extra) });
     await panTo(game, 'right');
@@ -10185,7 +10189,7 @@ const parseKv = (text) =>
   Object.fromEntries([...text.matchAll(/(\w+):\s*('([^']*)'|true|false|-?[\d.]+)/g)].map(([, key, raw, str]) => [key, str !== undefined ? str : raw === 'true' ? true : raw === 'false' ? false : Number(raw)]));
 
 /**
- * Таблицы этапа 4 из src/config.ts: уровни башен (`towerLevels`), пороги мутаций (`mutationLevels`), мутации по башням (`mutations`: башня → порог → два варианта)
+ * Таблицы этапа 4 из src/config.ts: уровни башен (`towerLevels`), пороги мутаций (`mutationLevels`), мутации по башням (`mutations`: башня → порог → два варианта или пусто: выбора на этом пороге нет)
  * и доля возврата при продаже. Проверки сверяют игру с этими таблицами, а не с числами в тексте проверки, поэтому подбор баланса их не ломает.
  */
 function readStage4Tables() {
@@ -10206,7 +10210,7 @@ function readStage4Tables() {
       .map((line) => [...line.matchAll(/\{([^}]*)\}/g)].map((x) => parseKv(x[1])));
   }
   for (const id of TOWER_IDS) {
-    if (!mutations[id] || mutations[id].length !== mutationLevels.length || mutations[id].some((tier) => tier.length !== 2)) throw new Error(`В таблице mutations config.ts для «${id}» не два варианта на каждый порог`);
+    if (!mutations[id] || mutations[id].length !== mutationLevels.length || mutations[id].some((tier) => tier.length !== 2 && tier.length !== 0) || mutations[id][0].length === 0 || mutations[id].at(-1).length === 0) throw new Error(`В таблице mutations config.ts для «${id}» на пороге не два варианта`);
   }
   // доли отдачи повторных мутаций при слиянии (mutationStack.copyShares: 1-й экземпляр 100 %, 2-й 50 %, 3-й и дальше — последняя доля)
   const cs = /copyShares:\s*\[([^\]]*)\]/.exec(src);
@@ -10215,6 +10219,8 @@ function readStage4Tables() {
   return { levels, mutationLevels, mutations, copyShares, sellRefund: readConfigNumber('economy', 'sellRefund') };
 }
 let S4 = null;
+/** Номер последнего порога мутаций (уровень IV). Между ним и первым (II) у части башен есть средний (III). */
+const LAST = () => S4.mutationLevels.length - 1;
 /** До какого уровня сценарии слияния и мутаций растят башни (в таблице towerLevels — до VIII; строки V–VIII проверяет сценарий xp). */
 const TEST_TOP = 4;
 const prepareStage4 = () => {
@@ -10515,6 +10521,17 @@ function cardTexts() {
   const mentions = [
     ['pillRapid', 'cooldownMul', rate],
     ['fizzFast', 'cooldownMul', rate],
+    // средний порог (уровень III) у первых четырёх башен
+    ['pillFar', 'rangeMul', (v) => ru(v)],
+    ['pillWeaken', 'acidMul', (v) => ru(v)],
+    ['pillWeaken', 'acidSec', (v) => ru(v)],
+    ['syrupOften', 'cooldownMul', rate],
+    ['syrupFar', 'rangeMul', (v) => ru(v)],
+    ['fizzFull', 'fullTargetsAdd', (v) => (v === 5 && TW.fizz.blastFullTargets === 5 ? ['десять', 'ten'] : ru(v + TW.fizz.blastFullTargets))],
+    ['fizzFoam', 'foamSec', (v) => ru(v)],
+    ['fizzFoam', 'foamFactor', (v) => ru(Math.round((1 - v) * 100))],
+    ['syringeFast', 'cooldownMul', (v) => ru(1 / v)],
+    ['syringeWide', 'beamWidthMul', (v) => ru(v)],
     ['syrupSticky', 'puddleSecMul', (v) => ru(v)],
     ['syrupWide', 'puddleRadiusMul', (v) => ru(v)],
     ['fizzBig', 'blastMul', (v) => ru(v)],
@@ -10852,8 +10869,9 @@ async function mergeFlow(browser, baseUrl) {
   check(`${p} когда мутация выбрана у обеих башен уровня 2, «Слить» доступна`, s.ui.card.merge.enabled && towerIn(s, A)?.pending === null, `merge.enabled ${s.ui.card.merge.enabled}`);
   s = await mergeInto(game, B, A);
   const t3 = towerIn(s, A);
+  const wait3 = S4.mutations.pill[1].length > 0 && S4.mutationLevels[1] === 3 ? 1 : null; // на уровне III башня ждёт выбора среднего порога
   const d3 = statsDiff(t3.stats, expectedStats('pill', 3, [pickA3, pickB3]));
-  check(`${p} слияние двух уровней 2 даёт уровень ${t3?.level}; клетка ${B.join(';')} свободна; у результата мутации обеих башен: свои «${pickA3}» и принесённые «${pickB3}» → [${t3?.picks.join(', ')}]; первый порог закрыт своим выбором, новый выбор не ждёт (pending ${t3?.pending}); числа с учётом обеих мутаций совпадают с таблицей (${d3.join('; ') || 'ошибок нет'})`, t3?.level === 3 && !towerIn(s, B) && JSON.stringify(t3.picks) === JSON.stringify([pickA3, pickB3]) && t3.pending === null && d3.length === 0, `уровень ${t3?.level}, picks ${t3?.picks}, pending ${t3?.pending}`);
+  check(`${p} слияние двух уровней 2 даёт уровень ${t3?.level}; клетка ${B.join(';')} свободна; у результата мутации обеих башен: свои «${pickA3}» и принесённые «${pickB3}» → [${t3?.picks.join(', ')}]; первый порог закрыт своим выбором, ждёт только выбор уровня III (pending ${t3?.pending}, ждали ${wait3}); числа с учётом обеих мутаций совпадают с таблицей (${d3.join('; ') || 'ошибок нет'})`, t3?.level === 3 && !towerIn(s, B) && JSON.stringify(t3.picks) === JSON.stringify([pickA3, pickB3]) && t3.pending === wait3 && d3.length === 0, `уровень ${t3?.level}, picks ${t3?.picks}, pending ${t3?.pending}`);
 
   // ---- мутации складываются: у результата сначала мутации цели (по которой тапнули вторым), затем принесённые источником
   s = await game.state();
@@ -10870,7 +10888,7 @@ async function mergeFlow(browser, baseUrl) {
   s = await mergeInto(game, B, D);
   const td = towerIn(s, D);
   const dm = statsDiff(td.stats, expectedStats('pill', 3, [pickD, pickB]));
-  check(`${p} при слиянии двух Таблеток уровня 2 с разными мутациями (цель «${pickD}», источник «${sourcePicks}») у результата мутации обеих: сначала цели (по которой тапнули вторым), затем источника — picks [${td.picks.join(', ')}], уровень ${td.level}, pending ${td.pending} (выбор третьего уровня не нужен); числа ${dm.join('; ') || 'совпадают с таблицей'}`, td.level === 3 && JSON.stringify(td.picks) === JSON.stringify([pickD, pickB]) && td.pending === null && dm.length === 0 && pickB !== pickD, `picks ${td.picks}, уровень ${td.level}`);
+  check(`${p} при слиянии двух Таблеток уровня 2 с разными мутациями (цель «${pickD}», источник «${sourcePicks}») у результата мутации обеих: сначала цели (по которой тапнули вторым), затем источника — picks [${td.picks.join(', ')}], уровень ${td.level}, pending ${td.pending} (ждёт только выбор уровня III: ${wait3}); числа ${dm.join('; ') || 'совпадают с таблицей'}`, td.level === 3 && JSON.stringify(td.picks) === JSON.stringify([pickD, pickB]) && td.pending === wait3 && dm.length === 0 && pickB !== pickD, `picks ${td.picks}, уровень ${td.level}`);
   await game.page.close();
 
   // ---- рост двух Таблеток до IV (числа по таблице) и две башни высшего уровня: слияние между ними невозможно
@@ -10911,51 +10929,51 @@ async function mergeFlow(browser, baseUrl) {
 // ---------------------------------------------------------------- мутации
 
 /**
- * Один проход по башне: вырастить её до высшего уровня (помощники — в клетки pool, их мутации выбирает growTo: первый вариант), на втором уровне выбрать вариант o0 первого порога,
- * на четвёртом — o1 второго; на каждом шаге сверить с таблицами config.ts, что ждёт выбора (pending), видны ли варианты и какие числа у башни (towers[].stats).
+ * Один проход по башне: вырастить её до высшего уровня (помощники — в клетки pool, их мутации выбирает growTo: первый вариант), на каждом пороге, где у башни есть выбор, взять вариант o;
+ * на каждом шаге сверить с таблицами config.ts, что ждёт выбора (pending), видны ли варианты и какие числа у башни (towers[].stats).
  * С 8 октября 2026 мутации складываются при слиянии: у башни в `picks` сначала её собственные выборы, затем принесённые помощниками (по порядку слияний), повторы допустимы
  * и дают убывающую отдачу (copyShares); ожидаемые числа считаются по этому списку, а порог (pending) закрывают только собственные выборы башни (их число — `own`).
  */
-async function mutationPass(game, id, o0, o1, main, pool) {
+async function mutationPass(game, id, o, main, pool) {
   const issues = [];
   const note1 = (what, ok, detail) => {
     if (!ok) issues.push(`${what}: ${detail}`);
   };
-  const [t0, t1] = [S4.mutations[id][0][o0].id, S4.mutations[id][1][o1].id];
+  /** Пороги, на которых у башни есть выбор: номер порога, уровень и мутация, которую возьмёт проход. */
+  const tiers = S4.mutations[id].map((options, tier) => ({ tier, from: S4.mutationLevels[tier], pick: options[o]?.id })).filter((t) => t.pick);
   const top = Math.min(S4.levels.length, TEST_TOP); // слияние до высшего уровня проверяют до IV (до VIII — сценарий xp: перебор чисел и опыт)
-  const [l0, l1] = S4.mutationLevels;
   const useless = readI18n('chgNone')[0];
   const picks = []; // все мутации башни по порядку (свои и принесённые)
   let own = 0; // сколько порогов башня закрыла своим выбором
   await growTo(game, id, top, main, pool, async (level, st, carried) => {
     picks.push(...carried);
     let tw = towerIn(st, main);
-    const tiers = S4.mutationLevels.filter((l) => level >= l).length;
-    const want = tiers > own ? own : null;
+    const next = tiers[own] && level >= tiers[own].from ? tiers[own] : null;
+    const want = next ? next.tier : null;
     note1(`ур.${level}: что ждёт выбора`, tw.pending === want, `pending ${tw.pending}, ждали ${want}`);
     if (level > 1) note1(`ур.${level}: карточка`, st.ui.card.visible && selectedIs(st, main) && st.ui.card.picks.every((r) => r.visible === (want !== null)), `карточка ${st.ui.card.visible}, варианты ${st.ui.card.picks.map((r) => r.visible).join(',')}`);
     note1(`ур.${level}: мутации`, JSON.stringify(tw.picks) === JSON.stringify(picks), `picks ${tw.picks}, ждали ${picks}`);
     let bad = statsDiff(tw.stats, expectedStats(id, level, picks));
     note1(`ур.${level} до выбора: числа`, bad.length === 0, bad.join(', '));
-    if ((level === l0 || level === l1) && want !== null) {
+    if (next) {
       // обоих вариантов у башни ещё нет, поэтому каждый что-то меняет (24 декабря 2026: у 16 мутаций карточка писала «без изменений»)
       const { changes } = st.ui.card.lines;
       note1(`ур.${level}: у нового варианта нет строки «${useless}»`, changes.length === 2 && !changes.includes(useless), JSON.stringify(changes));
-      const index = want === 0 ? o0 : o1;
-      const after = await tapCard(game, 'pick', index);
-      picks.push(S4.mutations[id][want][index].id);
+      const after = await tapCard(game, 'pick', o);
+      picks.push(next.pick);
       own++;
       tw = towerIn(after, main);
       note1(`ур.${level}: выбор «${picks.at(-1)}»`, JSON.stringify(tw.picks) === JSON.stringify(picks) && tw.pending === null && after.ui.card.picks.every((r) => !r.visible), `picks ${tw.picks}, pending ${tw.pending}`);
       bad = statsDiff(tw.stats, expectedStats(id, level, picks));
       note1(`ур.${level} после выбора «${picks.at(-1)}»: числа`, bad.length === 0, bad.join(', '));
-      const again = await tapCard(game, 'pick', 1 - index);
+      const again = await tapCard(game, 'pick', 1 - o);
       note1(`ур.${level}: повторный тап по месту кнопки выбора ничего не меняет`, JSON.stringify(towerIn(again, main).picks) === JSON.stringify(picks), `picks ${towerIn(again, main).picks}`);
     }
   });
   const end = towerIn(await game.state(), main);
-  note1('итог', JSON.stringify(end.picks) === JSON.stringify(picks) && end.picks[0] === t0 && end.picks.at(-1) === t1 && end.level === top && end.pending === null, `picks ${end.picks} (ждали ${picks}; первая своя ${t0}, последняя своя ${t1}), уровень ${end.level}, pending ${end.pending}`);
-  return { issues, t0, t1, picks: end.picks };
+  const [first, last] = [tiers[0].pick, tiers.at(-1).pick];
+  note1('итог', JSON.stringify(end.picks) === JSON.stringify(picks) && own === tiers.length && end.picks[0] === first && end.picks.at(-1) === last && end.level === top && end.pending === null, `picks ${end.picks} (ждали ${picks}; первая своя ${first}, последняя своя ${last}), уровень ${end.level}, pending ${end.pending}`);
+  return { issues, chosen: tiers.map((t) => `«${t.pick}» на уровне ${t.from}`).join(', '), picks: end.picks };
 }
 
 async function mutationsFlow(browser, baseUrl) {
@@ -10966,10 +10984,10 @@ async function mutationsFlow(browser, baseUrl) {
     const game = await openGame(context, baseUrl, `${p} ${id}`, { query: ALL_TOWERS, speed: 1, cfg: s4Cfg() });
     const [a, b, c, d, e] = [FREE.a, FREE.b, FREE.c, FREE.d, FREE.e];
     const results = [];
-    // два прохода: варианты (1-й, 1-й) и (2-й, 2-й) — так каждая из четырёх мутаций башни хотя бы раз выбрана на своём уровне
-    for (const [main, o] of [[a, 0], [b, 1]]) results.push(await mutationPass(game, id, o, o, main, [c, d, e]));
+    // два прохода: везде первый вариант, потом везде второй — так каждая мутация башни хотя бы раз выбрана на своём уровне
+    for (const [main, o] of [[a, 0], [b, 1]]) results.push(await mutationPass(game, id, o, main, [c, d, e]));
     for (const r of results) {
-      check(`${p} «${id}»: выбор «${r.t0}» на уровне ${S4.mutationLevels[0]} и «${r.t1}» на уровне ${S4.mutationLevels[1]}: pending, карточка, числа (урон, пауза, радиус, взрыв, лужа, замедление, удары) совпали с towerLevels и mutations на каждом уровне 1…${Math.min(S4.levels.length, TEST_TOP)}; выбор окончателен`, r.issues.length === 0, r.issues.slice(0, 4).join(' | '));
+      check(`${p} «${id}»: выбор ${r.chosen}: pending, карточка, числа (урон, пауза, радиус, взрыв, лужа, замедление, удары) совпали с towerLevels и mutations на каждом уровне 1…${Math.min(S4.levels.length, TEST_TOP)}; выбор окончателен`, r.issues.length === 0, r.issues.slice(0, 4).join(' | '));
     }
     const s = await game.state();
     // Выбирают и помощники (growTo выбирает им мутацию перед слиянием), а мутации каждой башни уходят в цель слияния: в итоговом списке главной башни ровно столько мутаций, сколько
@@ -11086,18 +11104,22 @@ function pickIndex(id, tier, field) {
   return i;
 }
 /**
- * Для проверок боя пороги мутаций сближены (`mutationLevels.1:2`): второй порог открывается на втором уровне, и башню с двумя мутациями собирают одним слиянием, а не пятнадцатью.
- * Сами пороги (2 и 4) проверяет сценарий `mutations`: там башня растёт до высшего уровня по-настоящему. Мутация «Бронебойная» — первого порога, её проверка идёт на настоящих порогах.
+ * Для проверок боя пороги мутаций сближены: все открываются на втором уровне, и башню с мутациями первого и последнего порога собирают одним слиянием, а не пятнадцатью (на среднем пороге берётся второй вариант).
+ * Сами пороги проверяет сценарий `mutations`: там башня растёт до высшего уровня по-настоящему. Мутация «Бронебойная» — первого порога, её проверка идёт на настоящих порогах.
  */
-const SPECIAL_SHORTCUT = 'mutationLevels.1:2';
+const SPECIAL_SHORTCUT = 'mutationLevels.1:2,mutationLevels.2:2';
 
-/** Башня вида id уровня 2 в клетке cell (помощник — в helper) с выбранными вариантами picks (по порогам); бросает ошибку, если мутации не те. */
+/** Башня вида id уровня 2 в клетке cell (помощник — в helper) с выбранными вариантами picks (первый порог, последний); бросает ошибку, если мутации не те. */
 async function specialTower(game, id, cell, helper, picks) {
   await growTo(game, id, 2, cell, [helper]);
   let s = await game.state();
-  for (let tier = 0; tier < picks.length; tier++) s = await tapCard(game, 'pick', picks[tier]);
+  // picks — вариант первого порога и, если есть, последнего; на среднем берётся второй: ни урона, ни паузы, ни числа полных целей взрыва он не меняет
+  const chosen = S4.mutations[id]
+    .map((options, tier) => options[tier === 0 ? picks[0] : tier === LAST() ? picks[1] : 1]?.id)
+    .slice(0, picks.length > 1 ? undefined : 1);
+  const want = chosen.filter(Boolean);
+  for (const [tier, pick] of chosen.entries()) if (pick) s = await tapCard(game, 'pick', S4.mutations[id][tier].findIndex((m) => m.id === pick));
   const tw = towerIn(s, cell);
-  const want = picks.map((index, tier) => S4.mutations[id][tier][index].id);
   if (JSON.stringify(tw.picks) !== JSON.stringify(want)) throw new Error(`мутации башни «${id}»: ${tw.picks.join(', ') || 'нет'} вместо ${want.join(', ')}`);
   return tw;
 }
@@ -11117,7 +11139,7 @@ const denseWave = (count, gap) => ['waves.total:1', `waves.list.0.coccus:${count
 /** «Цепная» Шипучка: после взрыва — второй, поэтому взрывов больше выстрелов (у «Кислоты» — поровну). */
 async function specialChain(context, baseUrl) {
   const p = '[особые мутации: Шипучка «Цепная»]';
-  const tier1 = [pickIndex('fizz', 1, 'chain'), 1 - pickIndex('fizz', 1, 'chain')];
+  const tier1 = [pickIndex('fizz', LAST(), 'chain'), 1 - pickIndex('fizz', LAST(), 'chain')];
   const run = async (index, label) => {
     const { game } = await trunkGame(context, baseUrl, `${p} ${label}`, { id: 'fizz', picks: [0, index], extra: [...denseWave(50, 0.3), 'types.coccus.hp:60'], speed: 3 });
     await startWave(game);
@@ -11131,14 +11153,14 @@ async function specialChain(context, baseUrl) {
   };
   const chain = await run(tier1[0], 'цепная');
   const plain = await run(tier1[1], 'без цепной (контроль)');
-  check(`${p} с мутацией «${S4.mutations.fizz[1][tier1[0]].id}» взрывов больше выстрелов: выстрелов ${chain.end.shots}, взрывов ${chain.end.effects.blasts} (лишних до ${chain.spare}); каждый выстрел даёт не больше одного лишнего взрыва`, chain.end.shots >= 5 && chain.spare >= 1 && chain.end.effects.blasts <= 2 * chain.end.shots, `выстрелов ${chain.end.shots}, взрывов ${chain.end.effects.blasts}`);
-  check(`${p} контроль: с «${S4.mutations.fizz[1][tier1[1]].id}» взрывов не больше выстрелов (выстрелов ${plain.end.shots}, взрывов ${plain.end.effects.blasts}, лишних не было)`, plain.end.shots >= 5 && plain.spare <= 0, `выстрелов ${plain.end.shots}, взрывов ${plain.end.effects.blasts}, лишних до ${plain.spare}`);
+  check(`${p} с мутацией «${S4.mutations.fizz[LAST()][tier1[0]].id}» взрывов больше выстрелов: выстрелов ${chain.end.shots}, взрывов ${chain.end.effects.blasts} (лишних до ${chain.spare}); каждый выстрел даёт не больше одного лишнего взрыва`, chain.end.shots >= 5 && chain.spare >= 1 && chain.end.effects.blasts <= 2 * chain.end.shots, `выстрелов ${chain.end.shots}, взрывов ${chain.end.effects.blasts}`);
+  check(`${p} контроль: с «${S4.mutations.fizz[LAST()][tier1[1]].id}» взрывов не больше выстрелов (выстрелов ${plain.end.shots}, взрывов ${plain.end.effects.blasts}, лишних не было)`, plain.end.shots >= 5 && plain.spare <= 0, `выстрелов ${plain.end.shots}, взрывов ${plain.end.effects.blasts}, лишних до ${plain.spare}`);
 }
 
 /** «Второй луч» Шприца: каждая очередь вспыхивает на двух линиях — вспышек вдвое больше (у «Спирали» — по числу ударов). */
 async function specialTwin(context, baseUrl) {
   const p = '[особые мутации: Шприц «Второй луч»]';
-  const idx = pickIndex('syringe', 1, 'secondBeam');
+  const idx = pickIndex('syringe', LAST(), 'secondBeam');
   const run = async (index, label) => {
     const game = await openGame(context, baseUrl, `${p} ${label}`, { query: ALL_TOWERS, speed: 2, cfg: s4Cfg([SPECIAL_SHORTCUT, ...denseWave(30, 0.5), 'types.coccus.hp:99', 'towers.syringe.cooldownMs:60000']) });
     for (let i = 0; i < 3; i++) await game.input.wheel(game.g(540, 360), 500);
@@ -11155,8 +11177,8 @@ async function specialTwin(context, baseUrl) {
   };
   const twin = await run(idx, 'второй луч');
   const plain = await run(1 - idx, 'без второго луча (контроль)');
-  check(`${p} с мутацией «${S4.mutations.syringe[1][idx].id}» очередь из ${twin.pulses} ударов даёт ${twin.end.effects.beams} вспышек луча — вдвое больше, чем ударов (${2 * twin.pulses}); выстрелов ${twin.end.shots}`, twin.end.shots === 1 && twin.end.effects.beams === 2 * twin.pulses, `выстрелов ${twin.end.shots}, вспышек ${twin.end.effects.beams}, ударов ${twin.pulses}`);
-  check(`${p} контроль: с «${S4.mutations.syringe[1][1 - idx].id}» вспышек ровно по числу ударов (${plain.pulses}): ${plain.end.effects.beams}; выстрелов ${plain.end.shots}`, plain.end.shots === 1 && plain.end.effects.beams === plain.pulses, `выстрелов ${plain.end.shots}, вспышек ${plain.end.effects.beams}, ударов ${plain.pulses}`);
+  check(`${p} с мутацией «${S4.mutations.syringe[LAST()][idx].id}» очередь из ${twin.pulses} ударов даёт ${twin.end.effects.beams} вспышек луча — вдвое больше, чем ударов (${2 * twin.pulses}); выстрелов ${twin.end.shots}`, twin.end.shots === 1 && twin.end.effects.beams === 2 * twin.pulses, `выстрелов ${twin.end.shots}, вспышек ${twin.end.effects.beams}, ударов ${twin.pulses}`);
+  check(`${p} контроль: с «${S4.mutations.syringe[LAST()][1 - idx].id}» вспышек ровно по числу ударов (${plain.pulses}): ${plain.end.effects.beams}; выстрелов ${plain.end.shots}`, plain.end.shots === 1 && plain.end.effects.beams === plain.pulses, `выстрелов ${plain.end.shots}, вспышек ${plain.end.effects.beams}, ударов ${plain.pulses}`);
 }
 
 /**
@@ -11169,9 +11191,9 @@ async function specialCard(context, baseUrl) {
   const r1 = (n) => Math.round(n * 10) / 10;
   // ---- Шприц со «Спиралью»: описание, число в карточке, число с аурой Витамина
   {
-    const idxSpiral = pickIndex('syringe', 1, 'spiral');
+    const idxSpiral = pickIndex('syringe', LAST(), 'spiral');
     const idxMore = pickIndex('syringe', 0, 'pulsesAdd');
-    const spec = S4.mutations.syringe[1][idxSpiral];
+    const spec = S4.mutations.syringe[LAST()][idxSpiral];
     const game = await openGame(context, baseUrl, `${p} Шприц`, { query: ALL_TOWERS, speed: 1, cfg: s4Cfg([SPECIAL_SHORTCUT]) });
     for (let i = 0; i < 3; i++) await game.input.wheel(game.g(540, 360), 500);
     await settle();
@@ -11181,7 +11203,8 @@ async function specialCard(context, baseUrl) {
     const [helper] = freeCellsNear(cell);
     if (!helper) throw new Error(`рядом с клеткой ${cell.join(';')} нет свободной клетки в радиусе слияния`);
     await growTo(game, 'syringe', 2, cell, [helper]);
-    let s = await tapCard(game, 'pick', idxMore); // первый порог; следом открывается второй (порог сближен до 2-го уровня)
+    let s = await tapCard(game, 'pick', idxMore); // первый порог; следом открываются остальные (пороги сближены до 2-го уровня)
+    for (let tier = 1; tier < LAST(); tier++) if (S4.mutations.syringe[tier].length > 0) s = await tapCard(game, 'pick', 1);
     const lv = S4.levels[towerIn(s, cell).level - 1];
     const wantN = ru1(r1(spec.spiral * lv.damageMul));
     const pending = s.ui.card.lines.pending;
@@ -11224,6 +11247,7 @@ async function specialCard(context, baseUrl) {
     const up = await game.page.evaluate(([c, r, pk]) => window.__pvb.upgradeTower(c, r, pk), [cell[0], cell[1], [id]]);
     let s = await game.state();
     if (!(selectedIs(s, cell) && s.ui.card.visible)) s = await selectPlaced(game, cell);
+    if (towerIn(s, cell).pending !== null) s = await tapCard(game, 'pick', 1); // уровень III: пока ждёт выбор, списка свойств на карточке нет
     const tw = towerIn(s, cell);
     const name = readI18n(`mut${id.charAt(0).toUpperCase()}${id.slice(1)}`)[0];
     const line = s.ui.card.lines.mutations;
@@ -11236,7 +11260,7 @@ const ru1 = (n) => String(n).replace('.', ',');
 /** «Едкая» лужа Сиропа: бактерии в ней теряют HP — лужа убивает сама (у Сиропа урона нет); без «Едкой» никто не гибнет. */
 async function specialCaustic(context, baseUrl) {
   const p = '[особые мутации: Сироп «Едкая»]';
-  const idx = pickIndex('syrup', 1, 'poisonPerSec');
+  const idx = pickIndex('syrup', LAST(), 'poisonPerSec');
   const run = async (index, label) => {
     const { game } = await trunkGame(context, baseUrl, `${p} ${label}`, { id: 'syrup', picks: [pickIndex('syrup', 0, 'puddleRadiusMul'), index], extra: [...denseWave(24, 0.5), 'types.coccus.hp:3'], speed: 3 });
     await startWave(game);
@@ -11246,14 +11270,14 @@ async function specialCaustic(context, baseUrl) {
   };
   const caustic = await run(idx, 'едкая');
   const plain = await run(1 - idx, 'без едкой (контроль)');
-  check(`${p} с мутацией «${S4.mutations.syrup[1][idx].id}» бактерии гибнут в луже без выстрелов (у Сиропа урона нет): убито ${caustic.kills} из ${caustic.spawned} вышедших, бактерий замедлено ${caustic.slows}; состояние «${caustic.state}»`, caustic.kills >= 3 && caustic.slows > 0 && caustic.kills + caustic.leaked === caustic.spawned, `убито ${caustic.kills}, дошло ${caustic.leaked}, вышло ${caustic.spawned}`);
-  check(`${p} контроль: с «${S4.mutations.syrup[1][1 - idx].id}» лужа никого не убивает (убито ${plain.kills}), все ${plain.spawned} дошли до организма (${plain.leaked}); лужи работали (замедлено ${plain.slows})`, plain.kills === 0 && plain.leaked === plain.spawned && plain.slows > 0, `убито ${plain.kills}, дошло ${plain.leaked}, вышло ${plain.spawned}, замедлено ${plain.slows}`);
+  check(`${p} с мутацией «${S4.mutations.syrup[LAST()][idx].id}» бактерии гибнут в луже без выстрелов (у Сиропа урона нет): убито ${caustic.kills} из ${caustic.spawned} вышедших, бактерий замедлено ${caustic.slows}; состояние «${caustic.state}»`, caustic.kills >= 3 && caustic.slows > 0 && caustic.kills + caustic.leaked === caustic.spawned, `убито ${caustic.kills}, дошло ${caustic.leaked}, вышло ${caustic.spawned}`);
+  check(`${p} контроль: с «${S4.mutations.syrup[LAST()][1 - idx].id}» лужа никого не убивает (убито ${plain.kills}), все ${plain.spawned} дошли до организма (${plain.leaked}); лужи работали (замедлено ${plain.slows})`, plain.kills === 0 && plain.leaked === plain.spawned && plain.slows > 0, `убито ${plain.kills}, дошло ${plain.leaked}, вышло ${plain.spawned}, замедлено ${plain.slows}`);
 }
 
 /** «Двойной выстрел» Таблетки: за один выстрел бьёт две цели (прирост счётчика выстрелов — по два); без него — по одной. */
 async function specialDouble(context, baseUrl) {
   const p = '[особые мутации: Таблетка «Двойной выстрел»]';
-  const idx = pickIndex('pill', 1, 'extraTargets');
+  const idx = pickIndex('pill', LAST(), 'extraTargets');
   const run = async (index, label) => {
     const { game } = await trunkGame(context, baseUrl, `${p} ${label}`, { id: 'pill', picks: [pickIndex('pill', 0, 'armorPierce'), index], extra: [...denseWave(40, 0.4), 'types.coccus.hp:99'], speed: 2 });
     await startWave(game);
@@ -11269,8 +11293,8 @@ async function specialDouble(context, baseUrl) {
   };
   const double = await run(idx, 'двойной');
   const plain = await run(1 - idx, 'без двойного (контроль)');
-  check(`${p} с мутацией «${S4.mutations.pill[1][idx].id}» за один выстрел башня бьёт две цели: приросты счётчика выстрелов [${double.jumps.join(', ')}] — есть двойные (${double.jumps.filter((x) => x === 2).length}) и нет тройных; всего выстрелов ${double.end.shots}`, double.jumps.filter((x) => x === 2).length >= 2 && Math.max(...double.jumps) === 2, `приросты ${double.jumps.join(',')}`);
-  check(`${p} контроль: с «${S4.mutations.pill[1][1 - idx].id}» каждый выстрел — одна цель: приросты [${plain.jumps.join(', ')}], выстрелов ${plain.end.shots}`, plain.jumps.length >= 5 && Math.max(...plain.jumps) === 1, `приросты ${plain.jumps.join(',')}`);
+  check(`${p} с мутацией «${S4.mutations.pill[LAST()][idx].id}» за один выстрел башня бьёт две цели: приросты счётчика выстрелов [${double.jumps.join(', ')}] — есть двойные (${double.jumps.filter((x) => x === 2).length}) и нет тройных; всего выстрелов ${double.end.shots}`, double.jumps.filter((x) => x === 2).length >= 2 && Math.max(...double.jumps) === 2, `приросты ${double.jumps.join(',')}`);
+  check(`${p} контроль: с «${S4.mutations.pill[LAST()][1 - idx].id}» каждый выстрел — одна цель: приросты [${plain.jumps.join(', ')}], выстрелов ${plain.end.shots}`, plain.jumps.length >= 5 && Math.max(...plain.jumps) === 1, `приросты ${plain.jumps.join(',')}`);
 }
 
 /** «Бронебойная» Таблетка: удар по бронированной бактерии не ослабляется бронёй (без мутации — max(урон·доля, урон − броня)). Первый порог — настоящий второй уровень. */
