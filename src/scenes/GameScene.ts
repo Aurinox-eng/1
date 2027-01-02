@@ -2781,6 +2781,7 @@ export class GameScene extends Phaser.Scene {
     let restNear: number | null = null;
     for (let i = 0; i < inCircle.length; i++) {
       const { bacterium } = inCircle[i];
+      if (st.foamSec > 0) bacterium.slow(st.foamFactor, st.foamSec, false, st.towerId);
       if (QA_MODE) {
         if (i < fullLimit) fullFar = inCircle[i].dist;
         else if (restNear === null) restNear = inCircle[i].dist;

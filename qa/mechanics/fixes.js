@@ -213,9 +213,9 @@
     }
   });
 
-  test(section, 'Над бактерией значок той башни, что облила её кислотой', (k) => {
+  test(section, 'Над бактерией значок той башни, что облила её кислотой или ослабила', (k) => {
     k.start({ level: 1 });
-    for (const [name, id, pick] of [['Шипучка', 'fizz', 'fizzAcid'], ['Капельница', 'drip', 'dripSting']]) {
+    for (const [name, id, pick] of [['Шипучка', 'fizz', 'fizzAcid'], ['Капельница', 'drip', 'dripSting'], ['Таблетка', 'pill', 'pillWeaken']]) {
       k.clear();
       const b = k.dummy(1100);
       k.tower(id, 1000, 700, { level: 4, picks: [pick] });
