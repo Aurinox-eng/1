@@ -224,6 +224,7 @@ const HELP = `Бот-замерщик баланса: играет целые п
   --focus=a,b                           «сосредоточение на связке»: только a и b, башни одного вида кучкой в радиусе слияния, слияния до IV
   --core=a,b                            эксперт без ограничения башен: ядро a + b кучкой, Сироп и Шипучка против стен, остальные открытые башни — по общим правилам
   --mut=башня:мутация,мутация;…         мутации на порогах (id из config.ts), например pill:pillRapid,pillDouble;fizz:fizzBig,fizzChain; не названные башни — по умолчанию (DEFAULT_MUT); --mut=alt — второй набор (на каждом пороге другой вариант); правила fx:… — например pill:pillRapid,pillHunter;fx:scout (fx:scout — разведка ключевых клеток Шприца и Сиропа перед попытками уровня, только с --ladder)
+  --mid=башня:номер,…                   вариант мутации на среднем пороге (уровень III), у кого он есть: 0 — первый (по умолчанию), 1 — второй; например pill:1,fizz:1
   --runs=N                              партий (по умолчанию 10)
   --speed=2                             ускорение игрового времени, 0.1…5 (по умолчанию 2)
   --exclude=башня,…                     каких башен эксперт не строит
@@ -255,7 +256,7 @@ if (args.help || args.h) {
   console.log(HELP);
   process.exit(0);
 }
-const KNOWN = new Set(['profile', 'strategy', 'pair', 'focus', 'core', 'mut', 'runs', 'speed', 'exclude', 'cfg', 'tag', 'seed', 'max-game-sec', 'max-real-sec', 'verbose', 'shots', 'canvas', 'norender', 'step', 'level', 'meta', 'campaign', 'ladder', 'ladder-total', 'ladder-budget-sec', 'ladder-last', 'from-level', 'to-level', 'state-in', 'state-out', 'run-offset', 'solo', 'lamps', 'farm', 'help']);
+const KNOWN = new Set(['profile', 'strategy', 'pair', 'focus', 'core', 'mut', 'mid', 'runs', 'speed', 'exclude', 'cfg', 'tag', 'seed', 'max-game-sec', 'max-real-sec', 'verbose', 'shots', 'canvas', 'norender', 'step', 'level', 'meta', 'campaign', 'ladder', 'ladder-total', 'ladder-budget-sec', 'ladder-last', 'from-level', 'to-level', 'state-in', 'state-out', 'run-offset', 'solo', 'lamps', 'farm', 'help']);
 for (const key of Object.keys(args)) if (!KNOWN.has(key)) die(`Неизвестный параметр --${key}. Справка: node qa/bot.mjs --help`);
 
 function numArg(name, fallback, { min = -Infinity, max = Infinity, int = false } = {}) {
@@ -315,6 +316,13 @@ const REVIEW = STRATEGY_SPEC === 'review';
 const REVIEW_TOWERS = new Set(['pill', 'syrup', 'fizz', 'syringe']);
 /** Задан ли --mut для Шприца (тогда второй порог Шприцев образца берётся из него, а не «Спираль»). */
 const REVIEW_SYRINGE_MUT = REVIEW && typeof args.mut === 'string' && /(^|;)syringe:/.test(args.mut);
+/** `--mid=pill:1,fizz:1` — какой вариант мутации брать на среднем пороге (уровень III): 0 — первый, 1 — второй; не названные башни берут первый. */
+const MID_PICK = {};
+for (const item of String(args.mid ?? '').split(',').filter(Boolean)) {
+  const match = /^(\w+):([01])$/.exec(item);
+  if (!match) die(`--mid: не понял «${item}». Нужно башня:0 или башня:1, например pill:1,fizz:1`);
+  MID_PICK[match[1]] = Number(match[2]);
+}
 const REVIEW_GROUPS = {
   syringeA: { type: 'syringe', cell: [0, 9], t0: { syringePierce: 2, syringeMore: 2 }, t1: 'syringeSpiral' },
   syringeB: { type: 'syringe', cell: [1, 9], t0: { syringePierce: 2, syringeMore: 2 }, t1: 'syringeSpiral' },
@@ -665,7 +673,7 @@ let MERGE_LIMIT = 99;
 const NO_LATE_BUY = { value: false };
 /** Запись «replays:N» в --mut: N повторов пройденного уровня перед следующим (лестница; 0 — без повторов). */
 const REPLAYS = { value: 0 };
-if (MUT_ALT) for (const [towerId, ids] of Object.entries(DEFAULT_MUT)) MUT_IDS[towerId] = ids.map((id, tier) => (MUTATION_IDS[towerId]?.[tier] ?? []).find((x) => x !== id) ?? id);
+if (MUT_ALT) for (const [towerId, ids] of Object.entries(DEFAULT_MUT)) MUT_IDS[towerId] = ids.map((id) => MUTATION_IDS[towerId]?.find((pair) => pair.includes(id))?.find((x) => x !== id) ?? id);
 else if (args.mut !== undefined) {
   if (args.mut === true) die('--mut=башня:мутация,мутация;… — после «=» нужна запись, например pill:pillRapid,pillDouble');
   for (const part of String(args.mut).split(';').filter(Boolean)) {
@@ -713,12 +721,16 @@ if (SCOUT && REVIEW) die('--mut=fx:scout не сочетается с --strategy
 const SCOUT_TYPES = ['syringe', 'syrup'].filter((id) => TABLE[id] && !EXCLUDE.has(id) && (!SOLO_ALLOWED || SOLO_ALLOWED.has(id)) && STRATEGY !== 'zone');
 /** Башни, у которых «одиночный» вариант первого порога — названный в мутациях (у Сиропа «Липкий»: одна копия уже даёт предельное замедление) и берётся первым; у остальных одиночный — другой вариант порога. */
 const SINGLE_FIRST = new Set(['syrup']);
-/** Номер варианта мутации (0/1) на каждом пороге для каждой башни. */
+/**
+ * Номер варианта мутации (0/1) на каждом пороге config.ts для каждой башни: первый и последний порог — по MUT_IDS, средний (уровень III) — по --mid;
+ * null — на этом пороге у башни выбора нет (игра такой порог пропускает).
+ */
 const MUT_PICKS = {};
 for (const [towerId, ids] of Object.entries(MUT_IDS)) {
   if (!TABLE[towerId]) continue;
-  const picks = ids.map((id, tier) => MUTATION_IDS[towerId]?.[tier]?.indexOf(id) ?? -1);
-  if (picks.some((index) => index < 0)) die(`Мутации «${towerId}»: в config.ts на порогах нет вариантов ${ids.join(', ')} (есть ${JSON.stringify(MUTATION_IDS[towerId])}) — поправьте --mut или DEFAULT_MUT в qa/bot.mjs.`);
+  const pairs = MUTATION_IDS[towerId] ?? [];
+  const picks = pairs.map((pair, tier) => (pair.length === 0 ? null : tier === 0 ? pair.indexOf(ids[0]) : tier === pairs.length - 1 ? pair.indexOf(ids[1]) : (MID_PICK[towerId] ?? 0)));
+  if (ids.length !== 2 || picks.length < 2 || picks.some((index) => index !== null && index < 0)) die(`Мутации «${towerId}»: в config.ts на порогах нет вариантов ${ids.join(', ')} (есть ${JSON.stringify(pairs)}) — поправьте --mut или DEFAULT_MUT в qa/bot.mjs.`);
   MUT_PICKS[towerId] = picks;
 }
 
@@ -1444,13 +1456,16 @@ function makePlayer({ world, rng, buttons, forced = null, mapId = null }) {
     }
     return firstRow(queue) ?? null;
   };
-  /** Мутация башни (tw.pending — номер порога) по образцу: id варианта первого порога — с наибольшим недобором в группе, второго — у группы фиксированный. */
+  /** Мутация башни (tw.pending — номер порога) по образцу: id варианта первого порога — с наибольшим недобором в группе, последнего — у группы фиксированный. */
   const reviewPickId = (view, tw) => {
     const key = groupOf(tw);
     const g = key ? RG[key] : null;
     if (!g) return null;
     // --mut=syringe:<первый>,<второй> задаёт второй порог Шприцев образца (по умолчанию — «Спираль», как в отчёте): замер «Второго луча» вместо «Спирали» (решение владельца 25 октября 2026, сообщение 1, п. 2.2)
-    if (tw.pending === 1) return tw.id === 'syringe' && REVIEW_SYRINGE_MUT ? MUT_IDS.syringe[1] : g.t1;
+    // средний порог (уровень III, у кого он есть) — вариант из --mid, иначе первый
+    const last = MUTATION_IDS[tw.id].length - 1;
+    if (tw.pending === last) return tw.id === 'syringe' && REVIEW_SYRINGE_MUT ? MUT_IDS.syringe[1] : g.t1;
+    if (tw.pending > 0) return MUTATION_IDS[tw.id][tw.pending][MID_PICK[tw.id] ?? 0] ?? null;
     const have = {};
     for (const other of view.towers) if (groupOf(other) === key) for (const id of other.picks ?? []) have[id] = (have[id] ?? 0) + 1;
     // П3 (решение владельца 20 ноября 2026, сообщение 1, п. 4.1): на уровнях, где бронированные выходят раньше 25-й волны (план уровня, `plan.firstWave.armored`), бронебойный удар —
@@ -2376,7 +2391,7 @@ const saveResults = () => {
   const payload = {
     tag: TAG,
     startedAt: startedAt.toISOString(),
-    args: { profiles: PROFILES, strategy: STRATEGY_LABEL, mut: MUT_IDS, fx: [...FX], runs: RUNS, speed: SPEED, level: LEVEL, exclude: [...EXCLUDE], solo: SOLO, lamps: LAMP_MODE, cfg: CFG_STRING, seed: SEED, maxGameSec: MAX_GAME_SEC, campaign: CAMPAIGN, meta: META_FIXED },
+    args: { profiles: PROFILES, strategy: STRATEGY_LABEL, mut: MUT_IDS, mid: MID_PICK, fx: [...FX], runs: RUNS, speed: SPEED, level: LEVEL, exclude: [...EXCLUDE], solo: SOLO, lamps: LAMP_MODE, cfg: CFG_STRING, seed: SEED, maxGameSec: MAX_GAME_SEC, campaign: CAMPAIGN, meta: META_FIXED },
     campaign: CAMPAIGN ? { n: CAMPAIGN, series, metaTable: META } : undefined,
     ladder: LADDER ? { k: LADDER, from: LADDER_FROM, to: LADDER_TO, lanes: ladderLanes, metaTable: META } : undefined,
     towerTable: TABLE,
