@@ -280,16 +280,14 @@
     k.all('второй уровень', { 'ждёт выбора, порог': [waits, 0], 'нажатие сразу после слияния, вариантов взято': [early, 0], 'после выбора вариантов взято': [picked.length, 1], 'второй раз выбрать нельзя, вариантов': [two.picks.length, 1] });
     k.same('взят тот вариант, что нажат', picked[0], c.mutations.pill[0][1].id);
     const steps = [];
-    const levels = [1, 2, 3, 4, 5, 8];
-    for (const level of levels) {
+    for (const level of [1, 2, 3, 4, 5, 8]) {
       const t = k.tower('pill', X, Y, { level });
       t.tiersDone = 0;
       let n = 0;
       while (t.pickMutation(0)) n++;
       steps.push(n);
     }
-    const due = (level) => c.mutations.pill.filter((pair, tier) => pair.length > 0 && level >= c.mutationLevels[tier]).length;
-    k.same('выборов положено на уровнях I, II, III, IV, V, VIII', steps.join(', '), levels.map(due).join(', '));
+    k.same('выборов положено на уровнях I, II, III, IV, V, VIII', steps.join(', '), '0, 1, 1, 2, 2, 2');
   });
 
   // ---------------------------------------------------------------- опыт и ранги

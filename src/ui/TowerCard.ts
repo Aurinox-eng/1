@@ -59,8 +59,6 @@ export interface CardGeometry {
   /** Верхний край карточки на экране и размер шрифта описания и строки «было → станет» (для проверок: строка не мельче описания, не сжата, умещается в кнопке выбора). */
   top: number;
   pickText: { descSize: number; changeSize: number; changeScale: number[]; fits: boolean[] };
-  /** Числа башни и список модификаций не выходят за края карточки. */
-  listFits: boolean;
 }
 
 /** Высота кнопок «Слить», «Продать» и выбора мутации; ширина «Слить» и «Продать». Между «Слить» и «Продать» — зазор SELL_GAP (решение владельца 8 и 13 октября 2026: без подтверждений, зазор больше). */
@@ -135,9 +133,6 @@ export class TowerCard {
   private compact = false;
   /** Высота кнопок выбора мутации сейчас: обычная `PICK_BTN_H` или больше, если текст варианта длиннее (этап 8, п. 1: 21 px без сжатия). */
   private pickBtnH = PICK_BTN_H;
-  /** На сколько пикселей карточка с числами выше обычной: длинный список модификаций растит её вверх. */
-  private listExtra = 0;
-  private listFits = true;
 
   constructor(
     private readonly scene: Phaser.Scene,
@@ -187,10 +182,11 @@ export class TowerCard {
     this.setShown(false);
   }
 
-  /** Область карточки: при выборе мутации и с длинным списком модификаций — выше обычной, растёт вверх от нижнего края. */
+  /** Область карточки: при выборе мутации — выше обычной, растёт вверх от нижнего края. */
   private areaFor(m: CardModel): Rect {
+    if (!m.pending) return this.area;
     const bottom = this.area.y + this.area.h;
-    const h = m.pending ? this.pickBtnH + (PICK_CARD_H - PICK_BTN_H) : this.area.h + this.listExtra;
+    const h = this.pickBtnH + (PICK_CARD_H - PICK_BTN_H);
     return { x: this.area.x, y: bottom - h, w: this.area.w, h };
   }
 
@@ -215,13 +211,12 @@ export class TowerCard {
   /** Показывает карточку и раскладывает всё по модели. */
   show(m: CardModel): void {
     this.pickBtnH = PICK_BTN_H;
-    this.listExtra = 0;
     this.layout(m, false);
   }
 
   /**
    * Раскладка карточки. При выборе мутации описание и «было → станет» (21 px, без сжатия) могут не уместиться в кнопке выбора обычной высоты: тогда кнопки и карточка
-   * становятся выше (карточка растёт вверх) и раскладка повторяется один раз (`relaid`). Так же растёт карточка с числами, когда список модификаций длинный.
+   * становятся выше (карточка растёт вверх) и раскладка повторяется один раз (`relaid`).
    */
   private layout(m: CardModel, relaid: boolean): void {
     this.compact = m.merge === 'active';
@@ -295,7 +290,6 @@ export class TowerCard {
     this.shownMutations = '';
     this.shownPending = [];
     this.shownChanges = [];
-    this.listFits = true;
     if (m.pending) {
       this.shownPending = m.pending.slice(0, 2).map((o) => `${o.name} — ${o.desc}`);
       this.shownChanges = m.pending.slice(0, 2).map((o) => o.change);
@@ -345,14 +339,6 @@ export class TowerCard {
       }
       // строки — по середине карточки: перенос в списке модификаций не выводит их за её край
       const end = m.picked.length > 0 ? this.listText.y + this.listText.height : ty - 2;
-      // строки не уместились — карточка выше, раскладка заново (один раз)
-      const block = end - (y + 9);
-      if (!relaid && block > h) {
-        this.listExtra = Math.ceil(block + 18 - h);
-        this.layout(m, true);
-        return;
-      }
-      this.listFits = block <= h;
       const shift = Math.round(cy - (y + 9 + end) / 2);
       for (const text of [...this.statTexts, this.listText]) text.setY(text.y + shift);
     }
@@ -484,7 +470,6 @@ export class TowerCard {
       close: r('close'),
       top: this.shown ? this.cardTopY : this.area.y,
       pickText: { descSize: PICK_FONT, changeSize: PICK_FONT, changeScale: this.pickChanges.map((c) => c.scaleX), fits: [...this.pickFits] },
-      listFits: this.listFits,
       lines: { stats: this.shown ? [...this.shownStats] : [], mutations: this.shown ? this.shownMutations : '', pending: this.shown ? [...this.shownPending] : [], changes: this.shown ? [...this.shownChanges] : [] },
     };
   }
